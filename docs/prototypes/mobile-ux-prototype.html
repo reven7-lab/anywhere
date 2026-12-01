@@ -1,378 +1,553 @@
 <!DOCTYPE html>
 <!--
-  PROTOTYPE (Throwaway): Three structurally different mobile UX variants for `anywhere` (Herdr Core mobile client),
-  switchable via `?variant=A|B|C` and the floating bottom switcher bar.
-  Captures Issue #9 ("定义移动端核心信息架构与终端/Agent 交互原型").
+  PROTOTYPE (Throwaway): Precision Obsidian Instrument — Three structurally different mobile UX variants
+  for `anywhere` (Herdr Core mobile client), switchable via `?variant=A|B|C` and the floating bottom bar.
+  Includes 4 curated theme presets (Graphite / Ink / Moss / Paper), Phone & Foldable Dual-Pane responsive
+  modes, zero-emoji 1.5px SVG iconography, Live Multi-Pane Overview, Voice Dictation, and Command Palette.
+  Captures Issue #9 & docs/design-system.md.
 -->
 <html lang="zh-CN">
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>anywhere — Mobile UX Prototype (Throwaway)</title>
+<title>anywhere — Mobile UX Prototype (Precision Obsidian Instrument)</title>
 <style>
-  :root {
-    --bg: #0e0f11;
-    --surface: #17191d;
-    --surface-2: #1f2228;
-    --surface-3: #282c34;
-    --border: rgba(255,255,255,0.09);
-    --fg: #f3f4f6;
-    --muted: #9ca3af;
-    --dim: #6b7280;
-    --accent: #3b82f6;
+  /* Theme Preset Tokens (docs/design-system.md) */
+  :root, body[data-theme="graphite"] {
+    --stage: #060709;
+    --bg: #0b0c0e;
+    --surface: #14161a;
+    --raised: #1c1f26;
+    --hover: #242832;
+    --term: #0e1014;
+    --glass: rgba(22, 25, 31, 0.82);
+    --border: rgba(255, 255, 255, 0.08);
+    --highlight: rgba(255, 255, 255, 0.12);
+    --fg: #f2f4f7;
+    --fg2: #a0a7b4;
+    --muted: #747c8b;
     --amber: #f59e0b;
-    --amber-bg: rgba(245,158,11,0.16);
+    --amber-bg: rgba(245, 158, 11, 0.14);
+    --amber-ring: rgba(245, 158, 11, 0.42);
+    --blue: #3b82f6;
+    --blue-bg: rgba(59, 130, 246, 0.15);
     --green: #22c55e;
-    --green-bg: rgba(34,197,94,0.15);
+    --green-bg: rgba(34, 197, 94, 0.13);
     --red: #ef4444;
-    --red-bg: rgba(239,68,68,0.15);
-    --term-bg: #111318;
-    --glass: rgba(26,29,36,0.82);
+    --red-bg: rgba(239, 68, 68, 0.14);
+    --working: #8b95a7;
+    --bezel: #22262e;
+    --scrim: rgba(0, 0, 0, 0.62);
   }
-  body.light {
-    --bg: #f4f4f2;
+  body[data-theme="ink"] {
+    --stage: #02040a;
+    --bg: #04070e;
+    --surface: #0d1321;
+    --raised: #161f33;
+    --hover: #1f2b44;
+    --term: #050811;
+    --glass: rgba(13, 19, 33, 0.84);
+    --border: rgba(148, 163, 184, 0.14);
+    --highlight: rgba(255, 255, 255, 0.10);
+    --fg: #f8fafc;
+    --fg2: #94a3b8;
+    --muted: #6d7d94;
+    --amber: #fbbf24;
+    --amber-bg: rgba(251, 191, 36, 0.15);
+    --amber-ring: rgba(251, 191, 36, 0.44);
+    --blue: #60a5fa;
+    --blue-bg: rgba(96, 165, 250, 0.16);
+    --green: #34d399;
+    --green-bg: rgba(52, 211, 153, 0.14);
+    --red: #f87171;
+    --red-bg: rgba(248, 113, 113, 0.14);
+    --working: #94a3b8;
+    --bezel: #182236;
+  }
+  body[data-theme="moss"] {
+    --stage: #060908;
+    --bg: #0b100e;
+    --surface: #131a17;
+    --raised: #1c2521;
+    --hover: #24302b;
+    --term: #0d1310;
+    --glass: rgba(19, 26, 23, 0.84);
+    --border: rgba(212, 240, 225, 0.09);
+    --highlight: rgba(255, 255, 255, 0.10);
+    --fg: #ecf3ee;
+    --fg2: #96a89e;
+    --muted: #6f8077;
+    --amber: #f59e0b;
+    --amber-bg: rgba(245, 158, 11, 0.14);
+    --amber-ring: rgba(245, 158, 11, 0.42);
+    --blue: #38bdf8;
+    --blue-bg: rgba(56, 189, 248, 0.15);
+    --green: #34d399;
+    --green-bg: rgba(52, 211, 153, 0.14);
+    --red: #f87171;
+    --red-bg: rgba(248, 113, 113, 0.14);
+    --working: #8ea69b;
+    --bezel: #1e2823;
+  }
+  body[data-theme="paper"] {
+    --stage: #e4e2da;
+    --bg: #f4f3ef;
     --surface: #ffffff;
-    --surface-2: #ecece8;
-    --surface-3: #e2e2dc;
-    --border: rgba(0,0,0,0.09);
-    --fg: #18181b;
-    --muted: #52525b;
-    --dim: #71717a;
-    --accent: #2563eb;
+    --raised: #eceae3;
+    --hover: #e3e0d7;
+    --term: #faf9f5;
+    --glass: rgba(255, 255, 255, 0.88);
+    --border: rgba(24, 24, 27, 0.09);
+    --highlight: rgba(255, 255, 255, 0.90);
+    --fg: #16171a;
+    --fg2: #52555e;
+    --muted: #6c707a;
     --amber: #b45309;
-    --amber-bg: rgba(245,158,11,0.16);
+    --amber-bg: rgba(180, 83, 9, 0.12);
+    --amber-ring: rgba(180, 83, 9, 0.35);
+    --blue: #2563eb;
+    --blue-bg: rgba(37, 99, 235, 0.12);
     --green: #15803d;
-    --green-bg: rgba(34,197,94,0.13);
+    --green-bg: rgba(21, 128, 61, 0.11);
     --red: #b91c1c;
-    --red-bg: rgba(239,68,68,0.12);
-    --term-bg: #fafaf8;
-    --glass: rgba(255,255,255,0.86);
+    --red-bg: rgba(185, 28, 28, 0.11);
+    --working: #52555e;
+    --bezel: #cbc8be;
+    --scrim: rgba(15, 23, 42, 0.38);
   }
+
   * { box-sizing: border-box; margin: 0; padding: 0; }
   body {
-    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", "Noto Sans CJK SC", sans-serif;
-    background: #08090b;
-    color: #e5e7eb;
+    font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Noto Sans CJK SC", sans-serif;
+    background: radial-gradient(circle at 30% 10%, rgba(59,130,246,0.06), transparent 45%), var(--stage);
+    color: var(--fg);
     min-height: 100vh;
-    padding: 20px 16px 88px;
+    padding: 20px 18px 92px;
     display: flex;
     justify-content: center;
     align-items: flex-start;
-    gap: 24px;
+    gap: 28px;
     flex-wrap: wrap;
+    -webkit-font-smoothing: antialiased;
   }
-  body.light { background: #e7e7e2; color: #18181b; }
 
-  /* Phone frame */
-  .phone-wrap { display: flex; flex-direction: column; align-items: center; gap: 10px; }
-  .phone {
-    width: 390px;
-    height: 812px;
-    border-radius: 42px;
+  .tnum { font-variant-numeric: tabular-nums; }
+  .mono { font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+  svg.ic { width: 16px; height: 16px; stroke: currentColor; fill: none; stroke-width: 1.65; stroke-linecap: round; stroke-linejoin: round; flex-shrink: 0; }
+  svg.ic.sm { width: 14px; height: 14px; }
+  svg.ic.lg { width: 18px; height: 18px; }
+
+  /* Stage controls above device */
+  .device-stage { display: flex; flex-direction: column; align-items: center; gap: 12px; }
+  .stage-bar {
+    display: flex; align-items: center; gap: 8px; flex-wrap: wrap; justify-content: center;
+    background: var(--surface); border: 1px solid var(--border); border-radius: 999px;
+    padding: 4px 8px; box-shadow: 0 6px 24px rgba(0,0,0,0.22);
+  }
+  .seg-btn {
+    border: none; background: transparent; color: var(--fg2); font-size: 11.5px; font-weight: 600;
+    padding: 5px 10px; border-radius: 999px; cursor: pointer; display: inline-flex; align-items: center; gap: 5px;
+    transition: background 120ms ease, color 120ms ease;
+  }
+  .seg-btn:hover { background: var(--raised); color: var(--fg); }
+  .seg-btn.active { background: var(--fg); color: var(--bg); }
+  .vdiv { width: 1px; height: 16px; background: var(--border); }
+
+  /* Device Chassis */
+  .device {
+    width: 390px; height: 816px;
+    border-radius: 44px;
     background: var(--bg);
     color: var(--fg);
-    border: 8px solid #262930;
-    box-shadow: 0 24px 64px rgba(0,0,0,0.55);
+    border: 8px solid var(--bezel);
+    box-shadow: 0 30px 80px rgba(0,0,0,0.52), inset 0 0 0 1px var(--highlight);
     overflow: hidden;
     position: relative;
-    display: flex;
-    flex-direction: column;
+    display: flex; flex-direction: column;
+    transition: width 260ms cubic-bezier(0.22, 1, 0.36, 1), border-radius 260ms cubic-bezier(0.22, 1, 0.36, 1);
   }
-  body.light .phone { border-color: #c8c8c0; }
+  .device.foldable { width: 760px; height: 780px; border-radius: 28px; }
   .statusbar {
-    height: 30px;
-    padding: 0 22px;
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    font-size: 11px;
-    font-weight: 600;
-    color: var(--muted);
-    flex-shrink: 0;
+    height: 32px; padding: 0 22px; flex-shrink: 0;
+    display: flex; align-items: center; justify-content: space-between;
+    font-size: 11.5px; font-weight: 600; color: var(--fg2);
   }
-  .screen {
-    flex: 1;
-    min-height: 0;
-    position: relative;
-    display: flex;
-    flex-direction: column;
-    overflow: hidden;
+  .screen { flex: 1; min-height: 0; position: relative; display: flex; flex-direction: column; overflow: hidden; }
+  .fold-split { flex: 1; min-height: 0; display: flex; overflow: hidden; }
+  .fold-rail {
+    width: 304px; flex-shrink: 0; border-right: 1px solid var(--border);
+    background: var(--bg); display: flex; flex-direction: column; overflow: hidden;
   }
-  .scroll { flex: 1; min-height: 0; overflow-y: auto; padding: 8px 14px 86px; }
-  .scroll::-webkit-scrollbar { width: 4px; }
-  .scroll::-webkit-scrollbar-thumb { background: var(--surface-3); border-radius: 4px; }
+  .fold-main { flex: 1; min-width: 0; display: flex; flex-direction: column; position: relative; overflow: hidden; }
 
-  /* Reusable components */
+  .scroll { flex: 1; min-height: 0; overflow-y: auto; padding: 8px 16px 96px; }
+  .scroll.tight { padding: 8px 12px 16px; }
+  .scroll::-webkit-scrollbar { width: 4px; }
+  .scroll::-webkit-scrollbar-thumb { background: var(--raised); border-radius: 4px; }
+
+  /* Layout helpers */
   .row { display: flex; align-items: center; gap: 8px; }
   .between { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
   .col { display: flex; flex-direction: column; }
   .flex1 { flex: 1; min-width: 0; }
   .trunc { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+  /* Controls */
   .btn {
-    border: 1px solid var(--border);
-    background: var(--surface-2);
-    color: var(--fg);
-    border-radius: 10px;
-    padding: 6px 10px;
-    font-size: 12px;
-    cursor: pointer;
-    display: inline-flex;
-    align-items: center;
-    gap: 5px;
+    border: 1px solid var(--border); background: var(--raised); color: var(--fg);
+    border-radius: 10px; padding: 7px 11px; font-size: 12px; font-weight: 600;
+    cursor: pointer; display: inline-flex; align-items: center; gap: 6px;
+    transition: background 100ms ease, border-color 100ms ease;
   }
-  .btn:hover { background: var(--surface-3); }
-  .btn.primary { background: var(--accent); border-color: transparent; color: #fff; }
-  .btn.amber { background: var(--amber-bg); border-color: rgba(245,158,11,0.35); color: var(--amber); }
+  .btn:hover { background: var(--hover); }
+  .btn.primary { background: var(--blue); border-color: transparent; color: #fff; }
+  .btn.primary:hover { filter: brightness(1.08); }
+  .btn.amber { background: var(--amber-bg); border-color: var(--amber-ring); color: var(--amber); }
   .btn.danger { background: var(--red-bg); border-color: rgba(239,68,68,0.35); color: var(--red); }
+
   .icon-btn {
-    width: 32px; height: 32px; border-radius: 999px;
-    border: 1px solid var(--border); background: var(--glass);
-    color: var(--fg); cursor: pointer; display: inline-flex; align-items: center; justify-content: center;
-    font-size: 14px; backdrop-filter: blur(10px);
+    width: 36px; height: 36px; border-radius: 999px;
+    border: 1px solid var(--border); background: var(--glass); color: var(--fg);
+    cursor: pointer; display: inline-flex; align-items: center; justify-content: center;
+    backdrop-filter: blur(14px);
+    box-shadow: inset 0 1px 0 var(--highlight);
+    transition: background 100ms ease, color 100ms ease, border-color 100ms ease;
+    position: relative;
   }
-  .icon-btn:hover { background: var(--surface-3); }
+  .icon-btn:hover { background: var(--hover); }
+  .icon-btn.lit { border-color: var(--blue); color: var(--blue); background: var(--blue-bg); }
+  .icon-btn.warn::after {
+    content: ""; position: absolute; top: 6px; right: 6px; width: 6px; height: 6px;
+    border-radius: 50%; background: var(--amber);
+  }
+
+  /* Semantic Pills & Indicators */
   .pill {
-    font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 999px;
+    font-size: 11px; font-weight: 600; padding: 3px 9px; border-radius: 999px;
     display: inline-flex; align-items: center; gap: 4px; white-space: nowrap;
   }
-  .pill.needs { background: var(--amber-bg); color: var(--amber); }
+  .pill.needs { background: var(--amber-bg); color: var(--amber); border: 1px solid var(--amber-ring); }
   .pill.ok { background: var(--green-bg); color: var(--green); }
   .pill.err { background: var(--red-bg); color: var(--red); }
-  .pill.blue { background: rgba(59,130,246,0.16); color: var(--accent); }
-  .pill.muted { background: var(--surface-2); color: var(--muted); }
-  .dot-done { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); display: inline-block; }
+  .pill.blue { background: var(--blue-bg); color: var(--blue); }
+  .pill.muted { background: var(--raised); color: var(--fg2); }
+  .dot-done { width: 8px; height: 8px; border-radius: 50%; background: var(--blue); display: inline-block; box-shadow: 0 0 0 3px var(--blue-bg); }
   .spinner {
-    width: 12px; height: 12px; border: 2px solid var(--surface-3); border-top-color: var(--accent);
-    border-radius: 50%; animation: spin 1s linear infinite; display: inline-block;
+    width: 13px; height: 13px; border: 1.8px solid var(--border); border-top-color: var(--working);
+    border-radius: 50%; animation: spin 1.1s linear infinite; display: inline-block;
   }
   @keyframes spin { to { transform: rotate(360deg); } }
 
-  /* Banner alert */
+  /* Floating Glass Alert Banner */
   .alert-banner {
-    position: absolute; top: 6px; left: 12px; right: 12px; z-index: 30;
-    background: var(--glass); border: 1px solid rgba(245,158,11,0.45);
-    backdrop-filter: blur(12px); border-radius: 999px;
-    padding: 8px 14px; font-size: 12px; cursor: pointer;
-    display: flex; align-items: center; justify-content: space-between;
-    box-shadow: 0 8px 24px rgba(0,0,0,0.35);
+    position: absolute; top: 8px; left: 14px; right: 14px; z-index: 30;
+    background: var(--glass); border: 1px solid var(--amber-ring);
+    backdrop-filter: blur(18px); border-radius: 999px;
+    padding: 9px 14px; font-size: 12.5px; cursor: pointer;
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    box-shadow: 0 12px 32px rgba(0,0,0,0.34), inset 0 1px 0 var(--highlight);
   }
 
-  /* Avatar & cards */
-  .avatar {
-    width: 34px; height: 34px; border-radius: 9px; flex-shrink: 0;
-    display: flex; align-items: center; justify-content: center;
-    font-weight: 700; font-size: 14px; color: #fff;
+  /* Cards & Lists */
+  .screen-h1 { font-size: 26px; font-weight: 700; letter-spacing: -0.025em; line-height: 1.2; }
+  .sec-kicker {
+    font-size: 11px; font-weight: 600; color: var(--muted); letter-spacing: 0.055em;
+    text-transform: uppercase; margin: 16px 4px 7px;
   }
-  .sec-title { font-size: 11px; font-weight: 600; color: var(--dim); margin: 12px 4px 6px; text-transform: uppercase; letter-spacing: 0.04em; }
-  .card-group { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; overflow: hidden; }
+  .card-group {
+    background: var(--surface); border: 1px solid var(--border); border-radius: 16px;
+    overflow: hidden; box-shadow: inset 0 1px 0 rgba(255,255,255,0.03);
+  }
   .card-row {
-    padding: 10px 12px; display: flex; align-items: center; gap: 10px; cursor: pointer;
-    border-bottom: 1px solid var(--border);
+    padding: 11px 13px; display: flex; align-items: center; gap: 11px; cursor: pointer;
+    border-bottom: 1px solid var(--border); transition: background 100ms ease;
   }
   .card-row:last-child { border-bottom: none; }
-  .card-row:hover { background: var(--surface-2); }
+  .card-row:hover { background: var(--raised); }
+  .card-row.selected { background: var(--blue-bg); }
+  .avatar {
+    width: 36px; height: 36px; border-radius: 10px; flex-shrink: 0;
+    display: flex; align-items: center; justify-content: center;
+    font-weight: 700; font-size: 14.5px; color: #fff;
+    box-shadow: inset 0 1px 0 rgba(255,255,255,0.22);
+  }
   .search-pill {
     width: 100%; border-radius: 999px; background: var(--surface); border: 1px solid var(--border);
-    color: var(--muted); padding: 9px 14px; font-size: 13px; text-align: left; cursor: pointer;
-    margin: 8px 0 6px; display: flex; align-items: center; gap: 8px;
+    color: var(--muted); padding: 10px 14px; font-size: 13px; text-align: left; cursor: pointer;
+    margin: 10px 0 4px; display: flex; align-items: center; justify-content: space-between;
+    transition: border-color 120ms ease, background 120ms ease;
   }
+  .search-pill:hover { background: var(--raised); color: var(--fg2); }
+  .kbd-hint { font-size: 10.5px; color: var(--muted); border: 1px solid var(--border); padding: 1px 6px; border-radius: 6px; }
 
-  /* Variant A floating twin pill */
+  /* Micro Pane Topology Icon (Spaces list) */
+  .mini-map {
+    width: 24px; height: 17px; border-radius: 4px; border: 1px solid var(--border);
+    background: var(--bg); padding: 2px; display: grid; grid-template-columns: 1.15fr 1fr; gap: 1.5px;
+  }
+  .mini-map .cell { border-radius: 1.5px; background: var(--raised); }
+  .mini-map .cell.blue { background: var(--blue); }
+  .mini-map .cell.amber { background: var(--amber); }
+  .mini-map .stack { display: grid; grid-template-rows: 1fr 1fr; gap: 1.5px; }
+
+  /* Floating Twin-Pill Nav (Variant A) */
   .twin-pill-nav {
-    position: absolute; bottom: 14px; left: 50%; transform: translateX(-50%); z-index: 20;
-    background: var(--glass); border: 1px solid var(--border); backdrop-filter: blur(14px);
+    position: absolute; bottom: 16px; left: 50%; transform: translateX(-50%); z-index: 20;
+    background: var(--glass); border: 1px solid var(--border); backdrop-filter: blur(20px);
     border-radius: 999px; padding: 4px; display: flex; gap: 4px;
-    box-shadow: 0 10px 28px rgba(0,0,0,0.35);
+    box-shadow: 0 14px 36px rgba(0,0,0,0.38), inset 0 1px 0 var(--highlight);
   }
   .twin-pill-nav button {
-    border: none; background: transparent; color: var(--muted); cursor: pointer;
-    padding: 8px 18px; border-radius: 999px; font-size: 13px; font-weight: 600;
-    display: flex; align-items: center; gap: 6px; position: relative;
+    border: none; background: transparent; color: var(--fg2); cursor: pointer;
+    padding: 9px 18px; border-radius: 999px; font-size: 13px; font-weight: 600;
+    display: flex; align-items: center; gap: 7px; transition: background 140ms ease, color 140ms ease;
   }
-  .twin-pill-nav button.active { background: var(--accent); color: #fff; }
+  .twin-pill-nav button.active { background: var(--blue); color: #fff; box-shadow: 0 2px 10px rgba(59,130,246,0.35); }
   .badge-red {
     background: var(--red); color: #fff; font-size: 10px; font-weight: 700;
-    min-width: 16px; height: 16px; border-radius: 999px; padding: 0 4px;
+    min-width: 17px; height: 17px; border-radius: 999px; padding: 0 5px;
     display: inline-flex; align-items: center; justify-content: center;
   }
 
-  /* Variant C 4-tab bar */
+  /* Variant C 4-Tab Bar */
   .four-tab-nav {
-    height: 56px; border-top: 1px solid var(--border); background: var(--surface);
+    height: 58px; border-top: 1px solid var(--border); background: var(--surface);
     display: grid; grid-template-columns: repeat(4, 1fr); flex-shrink: 0;
   }
   .four-tab-nav button {
     border: none; background: transparent; color: var(--muted); cursor: pointer;
-    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
-    font-size: 10px; font-weight: 600; position: relative;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
+    font-size: 10.5px; font-weight: 600;
   }
-  .four-tab-nav button.active { color: var(--accent); }
+  .four-tab-nav button.active { color: var(--blue); }
 
-  /* Terminal screen */
+  /* Terminal Canvas */
   .term-header {
-    padding: 6px 10px; border-bottom: 1px solid var(--border); background: var(--surface);
+    height: 52px; padding: 0 10px; border-bottom: 1px solid var(--border); background: var(--surface);
     display: flex; align-items: center; gap: 6px; flex-shrink: 0;
   }
-  .pane-dots { display: flex; gap: 4px; justify-content: center; margin-top: 2px; }
-  .pane-dots span { width: 5px; height: 5px; border-radius: 50%; background: var(--dim); }
-  .pane-dots span.active { background: var(--accent); width: 12px; border-radius: 3px; }
+  .pane-dots { display: flex; gap: 4px; justify-content: center; margin-top: 3px; }
+  .pane-dots span { width: 5px; height: 4px; border-radius: 999px; background: var(--muted); opacity: 0.45; transition: width 160ms ease; }
+  .pane-dots span.active { background: var(--blue); width: 14px; opacity: 1; }
+  .term-subbar {
+    padding: 5px 12px; background: var(--bg); border-bottom: 1px solid var(--border);
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    font-size: 11px; color: var(--fg2); flex-shrink: 0;
+  }
   .term-canvas-wrap {
-    flex: 1; min-height: 0; background: var(--term-bg); position: relative;
-    overflow: auto; padding: 10px 12px;
-    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-    font-size: 11.5px; line-height: 1.5;
+    flex: 1; min-height: 0; background: var(--term); position: relative;
+    overflow: auto; padding: 12px 14px; font-size: 11.5px; line-height: 1.52;
   }
   .term-content { white-space: pre; }
   .term-content.fit { white-space: pre-wrap; word-break: break-word; }
-  .diff-add { background: var(--green-bg); color: var(--green); display: block; padding: 0 4px; }
-  .diff-del { background: var(--red-bg); color: var(--red); display: block; padding: 0 4px; }
-  .term-link { color: #60a5fa; text-decoration: underline; cursor: pointer; }
-  .kitty-box {
-    margin: 6px 0; border: 1px solid var(--border); border-radius: 8px; padding: 8px;
-    background: var(--surface); display: inline-flex; align-items: center; gap: 8px;
+  .diff-add { background: var(--green-bg); color: var(--green); display: block; padding: 1px 6px; border-radius: 3px; }
+  .diff-del { background: var(--red-bg); color: var(--red); display: block; padding: 1px 6px; border-radius: 3px; }
+  .term-link { color: var(--blue); text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
+  .kitty-card {
+    margin: 8px 0; border: 1px solid var(--border); border-radius: 10px; padding: 9px 11px;
+    background: var(--surface); display: inline-flex; align-items: center; gap: 10px;
   }
+  .kitty-bars { display: flex; align-items: flex-end; gap: 3px; height: 28px; padding: 4px 6px; background: var(--bg); border-radius: 6px; }
+  .kitty-bars span { width: 4px; border-radius: 2px; background: var(--blue); }
+
+  /* Tactile Key Bar */
   .keybar-wrap {
-    padding: 6px 8px 10px; background: var(--surface); border-top: 1px solid var(--border);
-    display: flex; align-items: center; gap: 6px; flex-shrink: 0;
+    padding: 7px 9px 11px; background: var(--surface); border-top: 1px solid var(--border);
+    display: flex; align-items: center; gap: 7px; flex-shrink: 0;
   }
-  .keybar-scroll {
-    flex: 1; min-width: 0; display: flex; gap: 5px; overflow-x: auto; padding-bottom: 2px;
-  }
+  .keybar-scroll { flex: 1; min-width: 0; display: flex; gap: 5px; overflow-x: auto; }
   .keybar-scroll::-webkit-scrollbar { height: 0; }
   .kbtn {
-    border: 1px solid var(--border); background: var(--surface-2); color: var(--fg);
-    border-radius: 8px; padding: 6px 9px; font-size: 11px; font-family: ui-monospace, monospace;
+    border: 1px solid var(--border); background: var(--raised); color: var(--fg);
+    border-radius: 8px; padding: 7px 10px; font-size: 11.5px; font-weight: 500;
     cursor: pointer; white-space: nowrap; flex-shrink: 0;
+    box-shadow: inset 0 1px 0 var(--highlight);
+    transition: background 90ms ease, transform 90ms ease;
   }
-  .kbtn.macro { border-color: rgba(59,130,246,0.4); color: var(--accent); }
-  .kbtn:active { background: var(--accent); color: #fff; }
+  .kbtn:hover { background: var(--hover); }
+  .kbtn:active { background: var(--blue); color: #fff; border-color: transparent; }
+  .kbtn.macro { background: var(--blue-bg); border-color: rgba(59,130,246,0.32); color: var(--blue); font-weight: 600; }
 
-  /* Compose floating card */
+  /* Floating Frosted Compose Card */
   .compose-card {
-    position: absolute; left: 10px; right: 10px; bottom: 56px; z-index: 25;
-    background: var(--surface); border: 1px solid var(--border); border-radius: 16px;
-    padding: 10px; box-shadow: 0 12px 32px rgba(0,0,0,0.45);
+    position: absolute; left: 12px; right: 12px; bottom: 60px; z-index: 25;
+    background: var(--glass); border: 1px solid var(--border); border-radius: 18px;
+    padding: 12px; backdrop-filter: blur(20px);
+    box-shadow: 0 18px 44px rgba(0,0,0,0.46), inset 0 1px 0 var(--highlight);
   }
   .compose-card textarea {
     width: 100%; height: 64px; resize: none; border: none; outline: none;
-    background: transparent; color: var(--fg); font-family: inherit; font-size: 13px;
+    background: transparent; color: var(--fg); font-family: inherit; font-size: 13.5px; line-height: 1.45;
   }
+  .wave { display: inline-flex; align-items: center; gap: 2px; height: 14px; }
+  .wave i { display: block; width: 2.5px; background: var(--amber); border-radius: 2px; animation: eq 0.8s ease-in-out infinite alternate; }
+  .wave i:nth-child(2) { animation-delay: 0.15s; }
+  .wave i:nth-child(3) { animation-delay: 0.3s; }
+  .wave i:nth-child(4) { animation-delay: 0.45s; }
+  @keyframes eq { from { height: 4px; } to { height: 14px; } }
 
-  /* Bottom sheet & Drawer overlays */
+  /* Live Multi-Pane Thumbnail Overview */
+  .overview-grid {
+    display: grid; grid-template-columns: 1.15fr 1fr; gap: 10px; min-height: 290px; margin-bottom: 12px;
+  }
+  .overview-col { display: grid; grid-template-rows: 1fr 1fr; gap: 10px; }
+  .thumb-pane {
+    background: var(--term); border: 1px solid var(--border); border-radius: 12px;
+    padding: 9px; cursor: pointer; display: flex; flex-direction: column; justify-content: space-between;
+    transition: border-color 120ms ease, background 120ms ease; overflow: hidden;
+  }
+  .thumb-pane:hover { border-color: var(--blue); }
+  .thumb-pane.blocked { border-color: var(--amber); box-shadow: 0 0 0 1px var(--amber-ring), 0 8px 24px rgba(245,158,11,0.12); }
+  .thumb-code { font-size: 9px; line-height: 1.4; color: var(--fg2); opacity: 0.85; white-space: pre; overflow: hidden; margin-top: 6px; }
+
+  /* Sheets & Drawers */
   .overlay-bg {
-    position: absolute; inset: 0; z-index: 35; background: rgba(0,0,0,0.55);
-    display: flex; flex-direction: column; justify-content: flex-end;
+    position: absolute; inset: 0; z-index: 35; background: var(--scrim);
+    display: flex; flex-direction: column; justify-content: flex-end; backdrop-filter: blur(3px);
   }
   .sheet {
     background: var(--surface); border-top: 1px solid var(--border);
-    border-radius: 20px 20px 0 0; max-height: 78%; display: flex; flex-direction: column;
-    overflow: hidden;
+    border-radius: 22px 22px 0 0; max-height: 82%; display: flex; flex-direction: column;
+    overflow: hidden; box-shadow: 0 -16px 48px rgba(0,0,0,0.4);
   }
-  .drawer-bg {
-    position: absolute; inset: 0; z-index: 35; background: rgba(0,0,0,0.55);
-    display: flex;
-  }
-  .drawer {
-    width: 82%; height: 100%; background: var(--surface); border-right: 1px solid var(--border);
-    display: flex; flex-direction: column; overflow: hidden;
-  }
-  .sheet-head { padding: 12px 14px; border-bottom: 1px solid var(--border); display: flex; align-items: center; justify-content: space-between; }
-  .sheet-body { flex: 1; overflow-y: auto; padding: 10px 14px 18px; }
+  .sheet-grab { width: 36px; height: 4px; border-radius: 999px; background: var(--border); margin: 8px auto 2px; }
+  .sheet-head { padding: 8px 16px 12px; border-bottom: 1px solid var(--border); display: flex; align-items: center; justify-content: space-between; }
+  .sheet-body { flex: 1; overflow-y: auto; padding: 12px 16px 20px; }
+  .drawer-bg { position: absolute; inset: 0; z-index: 35; background: var(--scrim); display: flex; }
+  .drawer { width: 84%; height: 100%; background: var(--bg); border-right: 1px solid var(--border); display: flex; flex-direction: column; }
 
-  /* Right side live state inspector */
+  /* Live Inspector Panel */
   .inspector {
-    width: 360px; max-width: 100%;
-    background: #13151a; border: 1px solid rgba(255,255,255,0.1);
-    border-radius: 16px; padding: 16px; font-size: 12.5px; line-height: 1.5;
+    width: 340px; max-width: 100%; background: var(--surface); border: 1px solid var(--border);
+    border-radius: 18px; padding: 18px; font-size: 12.5px; line-height: 1.5;
+    box-shadow: 0 16px 48px rgba(0,0,0,0.22);
   }
-  body.light .inspector { background: #fff; border-color: rgba(0,0,0,0.1); color: #18181b; }
-  .inspector h2 { font-size: 14px; margin-bottom: 6px; }
-  .inspector .sub { font-size: 11.5px; color: #9ca3af; margin-bottom: 12px; }
-  body.light .inspector .sub { color: #52525b; }
-  .kv { display: grid; grid-template-columns: 115px 1fr; gap: 6px 8px; padding: 6px 0; border-bottom: 1px solid rgba(128,128,128,0.15); font-size: 12px; }
-  .kv b { color: #9ca3af; font-weight: 600; }
+  .inspector h2 { font-size: 14px; font-weight: 700; letter-spacing: -0.01em; margin-bottom: 4px; }
+  .inspector .sub { font-size: 11.5px; color: var(--fg2); margin-bottom: 12px; }
+  .kv { display: grid; grid-template-columns: 108px 1fr; gap: 6px 8px; padding: 7px 0; border-bottom: 1px solid var(--border); font-size: 12px; }
+  .kv b { color: var(--muted); font-weight: 600; }
   .log-box {
-    margin-top: 10px; background: rgba(0,0,0,0.28); border-radius: 10px; padding: 8px 10px;
-    font-family: ui-monospace, monospace; font-size: 11px; max-height: 170px; overflow-y: auto;
+    margin-top: 12px; background: var(--bg); border: 1px solid var(--border); border-radius: 12px;
+    padding: 9px 11px; font-size: 11px; color: var(--fg2); max-height: 180px; overflow-y: auto;
   }
-  body.light .log-box { background: #f4f4f2; }
 
-  /* Floating Prototype Variant Switcher (UI.md spec) */
+  /* Floating Variant Switcher (UI.md spec) */
   .proto-switcher {
     position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%); z-index: 999;
-    background: #111827; color: #f9fafb; border: 1px solid rgba(255,255,255,0.2);
-    border-radius: 999px; padding: 6px 10px; display: flex; align-items: center; gap: 10px;
-    box-shadow: 0 12px 32px rgba(0,0,0,0.45); font-size: 12.5px; font-weight: 600;
+    background: rgba(15, 18, 24, 0.92); color: #f8fafc; border: 1px solid rgba(255,255,255,0.16);
+    backdrop-filter: blur(14px); border-radius: 999px; padding: 6px 10px;
+    display: flex; align-items: center; gap: 10px; box-shadow: 0 14px 36px rgba(0,0,0,0.48);
+    font-size: 12px; font-weight: 600;
   }
   .proto-switcher button {
     width: 28px; height: 28px; border-radius: 50%; border: none; background: rgba(255,255,255,0.12);
-    color: #fff; cursor: pointer; font-size: 14px;
+    color: #fff; cursor: pointer; display: inline-flex; align-items: center; justify-content: center;
   }
   .proto-switcher button:hover { background: #3b82f6; }
-  .proto-tag { background: #f59e0b; color: #111; font-size: 10px; padding: 2px 6px; border-radius: 999px; }
+  .proto-tag { background: #f59e0b; color: #111; font-size: 10px; font-weight: 700; padding: 2px 7px; border-radius: 999px; letter-spacing: 0.04em; }
+
+  @media (prefers-reduced-motion: reduce) {
+    .spinner, .wave i { animation: none !important; }
+    * { transition: none !important; }
+  }
 </style>
 </head>
-<body>
+<body data-theme="graphite">
 
-<div class="phone-wrap">
-  <div class="phone" id="phone"></div>
-  <div style="font-size:11.5px;color:#9ca3af;text-align:center;">
-    点击界面交互体验完整流 · <code>← / →</code> 键或下方浮条切换 3 套结构变体（<code>?variant=A|B|C</code>）
-  </div>
+<div class="device-stage">
+  <div class="stage-bar" id="stageBar"></div>
+  <div class="device" id="device"></div>
 </div>
 
 <aside class="inspector" id="inspector"></aside>
 
 <div class="proto-switcher" role="region" aria-label="Prototype Variant Switcher">
   <span class="proto-tag">PROTOTYPE</span>
-  <button id="prevVar" title="Previous variant (Left arrow)">←</button>
+  <button id="prevVar" aria-label="Previous variant"><svg class="ic sm" viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></svg></button>
   <span id="varLabel">A (Twin-Pill Official Parity)</span>
-  <button id="nextVar" title="Next variant (Right arrow)">→</button>
+  <button id="nextVar" aria-label="Next variant"><svg class="ic sm" viewBox="0 0 24 24"><path d="M9 18l6-6-6-6"/></svg></button>
 </div>
 
 <script>
+const ICONS = {
+  inbox: '<polyline points="22 12 16 12 14 15 10 15 8 12 2 12"/><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/>',
+  grid: '<rect width="7" height="7" x="3" y="3" rx="1.5"/><rect width="7" height="7" x="14" y="3" rx="1.5"/><rect width="7" height="7" x="14" y="14" rx="1.5"/><rect width="7" height="7" x="3" y="14" rx="1.5"/>',
+  search: '<circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>',
+  settings: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>',
+  bell: '<path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/>',
+  terminal: '<polyline points="4 17 10 11 4 5"/><line x1="12" x2="20" y1="19" y2="19"/>',
+  folder: '<path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/>',
+  branch: '<line x1="6" x2="6" y1="3" y2="15"/><circle cx="18" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M18 9a9 9 0 0 1-9 9"/>',
+  server: '<rect width="20" height="8" x="2" y="2" rx="2"/><rect width="20" height="8" x="2" y="14" rx="2"/><line x1="6" x2="6.01" y1="6" y2="6"/><line x1="6" x2="6.01" y1="18" y2="18"/>',
+  shield: '<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10"/><path d="m9 12 2 2 4-4"/>',
+  eye: '<path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/>',
+  expand: '<path d="M8 3H5a2 2 0 0 0-2 2v3"/><path d="M21 8V5a2 2 0 0 0-2-2h-3"/><path d="M3 16v3a2 2 0 0 0 2 2h3"/><path d="M16 21h3a2 2 0 0 0 2-2v-3"/>',
+  layout: '<rect width="18" height="18" x="3" y="3" rx="2"/><line x1="12" x2="12" y1="3" y2="21"/><line x1="12" x2="21" y1="12" y2="12"/>',
+  keyboard: '<rect width="20" height="16" x="2" y="4" rx="2"/><path d="M6 8h.01M10 8h.01M14 8h.01M18 8h.01M8 12h.01M12 12h.01M16 12h.01M7 16h10"/>',
+  pen: '<path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/>',
+  mic: '<path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" x2="12" y1="19" y2="22"/>',
+  paperclip: '<path d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48"/>',
+  pin: '<line x1="12" x2="12" y1="17" y2="22"/><path d="M5 17h14v-1.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V6h1a2 2 0 0 0 0-4H8a2 2 0 0 0 0 4h1v4.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24Z"/>',
+  cmd: '<path d="M15 6v12a3 3 0 1 0 3-3H6a3 3 0 1 0 3 3V6a3 3 0 1 0-3 3h12a3 3 0 1 0-3-3"/>',
+  plus: '<line x1="12" x2="12" y1="5" y2="19"/><line x1="5" x2="19" y1="12" y2="12"/>',
+  back: '<path d="m15 18-6-6 6-6"/>',
+  next: '<path d="m9 18 6-6-6-6"/>',
+  x: '<path d="M18 6 6 18"/><path d="m6 6 12 12"/>',
+  menu: '<line x1="4" x2="20" y1="12" y2="12"/><line x1="4" x2="20" y1="6" y2="6"/><line x1="4" x2="20" y1="18" y2="18"/>',
+  send: '<line x1="22" x2="11" y1="2" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/>',
+  phone: '<rect width="14" height="20" x="5" y="2" rx="2"/><path d="M12 18h.01"/>',
+  tablet: '<rect width="18" height="14" x="3" y="5" rx="2"/><line x1="9" x2="9" y1="5" y2="19"/>',
+  alert: '<path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/><path d="M12 9v4"/><path d="M12 17h.01"/>',
+  layers: '<polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/>',
+};
+const ic = (name, cls = "") => `<svg class="ic ${cls}" viewBox="0 0 24 24" aria-hidden="true">${ICONS[name] || ""}</svg>`;
+
 const VARIANTS = [
-  { key: "A", name: "A (Twin-Pill Official Parity · 推荐基准)" },
+  { key: "A", name: "A (Twin-Pill Official Parity · 定案基准)" },
   { key: "B", name: "B (Unified Drawer Stream · 极简满屏)" },
-  { key: "C", name: "C (Four-Tab Workbench · 顶部上下文+4Tab)" },
+  { key: "C", name: "C (Four-Tab Workbench · 4-Tab 工作台)" },
 ];
+const THEMES = ["graphite", "ink", "moss", "paper"];
 
 const state = {
   variant: "A",
-  theme: "dark",
-  demoMode: false,
-  tab: "inbox", // inbox | spaces | code | machines (C only) | terminal
+  theme: "graphite",
+  form: "phone", // phone | foldable
+  tab: "inbox",
+  inboxSort: "priority", // priority | space
   showAlertBanner: true,
   drawerOpen: false,
-  sheet: null, // null | 'panes' | 'jump' | 'files' | 'worktree' | 'peek' | 'machines' | 'newmenu'
-  codeSubTab: "changes", // files | changes
+  sheet: null, // null | 'overview' | 'jump' | 'palette' | 'files' | 'worktree' | 'peek' | 'machines' | 'newmenu'
+  overviewMode: "grid", // grid (live thumbnails) | list
+  codeSubTab: "changes",
   searchOpen: false,
   searchQuery: "",
   composeOpen: false,
-  composeAttach: ["screenshot_retry.png"],
+  dictating: false,
+  composeAttach: ["retry_trace.png"],
   drafts: { "studio/t1": "yes, and add a regression test for the jitter clock" },
-  resizeMode: "observe", // observe | fit
+  resizeMode: "observe",
   activePaneIdx: 0,
   selectedFile: "src/retry.rs",
   commitMsg: "",
   machines: [
-    { id: "studio", host: "studio.lan", jump: null, cred: "ed25519 (Keystore)", certDays: null, status: "connected", lingerOk: true },
-    { id: "prod-gpu", host: "10.24.8.12", jump: "bastion-hz (2222)", cred: "CA Cert (ed25519-cert)", certDays: 0.6, status: "connected", lingerOk: false },
+    { id: "studio", os: "macOS", host: "studio.lan", jump: null, cred: "ed25519 (Keystore TEE)", certHours: null, status: "connected", lingerOk: true, fdaWarn: true },
+    { id: "prod-gpu", os: "Linux", host: "10.24.8.12", jump: "bastion-hz:2222", cred: "OpenSSH CA Cert", certHours: 14, status: "connected", lingerOk: false, fdaWarn: false },
   ],
   agents: [
-    { addr: "studio/t1", space: "lumen-api", color: "#0ea5a4", letter: "L", title: "RetryPolicy optional jitter", machine: "studio", status: "blocked", turn: 4, seen: 3, pinned: false, helpers: "2 helpers · 1 working", settled: false },
-    { addr: "prod-gpu/t4", space: "tidepool", color: "#ea580c", letter: "T", title: "Nightly compaction benchmark", machine: "prod-gpu", status: "done", turn: 7, seen: 6, pinned: true, helpers: "1 helper · done", settled: false },
-    { addr: "studio/t2", space: "fernweh", color: "#2563eb", letter: "F", title: "Refactor SSH jump handle pool", machine: "studio", status: "working", turn: 2, seen: 2, pinned: false, helpers: "", settled: false },
-    { addr: "studio/t3", space: "lumen-api", color: "#0ea5a4", letter: "L", title: "zsh", machine: "studio", status: "idle", turn: 1, seen: 1, pinned: false, helpers: "", settled: true },
+    { addr: "studio/t1", space: "lumen-api", branch: "feat/jitter +2", color: "#0d9488", letter: "L", title: "RetryPolicy optional jitter", machine: "studio", status: "blocked", turn: 4, seen: 3, pinned: false, helpers: "2 helpers · 1 working", ago: "now", settled: false },
+    { addr: "prod-gpu/t4", space: "tidepool", branch: "main", color: "#d97706", letter: "T", title: "Nightly compaction benchmark", machine: "prod-gpu", status: "done", turn: 7, seen: 6, pinned: true, helpers: "1 helper · done", ago: "2m", settled: false },
+    { addr: "studio/t2", space: "fernweh", branch: "ssh-pool", color: "#2563eb", letter: "F", title: "Refactor single-hop jump pool", machine: "studio", status: "working", turn: 2, seen: 2, pinned: false, helpers: "", ago: "14m", settled: false },
+    { addr: "studio/t3", space: "lumen-api", branch: "feat/jitter", color: "#0d9488", letter: "L", title: "zsh", machine: "studio", status: "idle", turn: 1, seen: 1, pinned: false, helpers: "", ago: "1h", settled: true },
   ],
   panesInTab: [
-    { addr: "studio/t1", name: "RetryPolicy optional jitter", app: "Claude Code", status: "blocked", cols: 142 },
-    { addr: "studio/t2", name: "Flaky billing retry test", app: "Codex", status: "working", cols: 142 },
-    { addr: "studio/t3", name: "zsh (tests)", app: "Shell", status: "idle", cols: 142 },
+    { addr: "studio/t1", name: "RetryPolicy optional jitter", app: "Claude Code", status: "blocked", cols: 142, preview: "- delay = base * 2^attempt\n+ delay = base * 2^attempt + jitter\n❯ 1. Yes   2. Accept edits   3. No" },
+    { addr: "studio/t2", name: "Flaky billing retry test", app: "Codex", status: "working", cols: 142, preview: "Running 18 integration tests...\n  retry_policy::jitter ... ok\n  retry_policy::cap ... running" },
+    { addr: "studio/t3", name: "zsh (watch)", app: "Shell", status: "idle", cols: 142, preview: "~/src/lumen-api (feat/jitter)\n$ cargo nextest run --no-fail-fast\n  12 passed, 0 failed" },
   ],
   subAgents: [
     { addr: "studio/t8", parent: "studio/t1", title: "Integration tests on staging", status: "working", kept: false },
-    { addr: "studio/t9", parent: "studio/t1", title: "Clippy lint check", status: "done", kept: false },
+    { addr: "studio/t9", parent: "studio/t1", title: "Clippy lint & fmt audit", status: "done", kept: false },
   ],
   changes: [
     { path: "src/retry.rs", status: "M", add: 18, del: 4 },
@@ -382,18 +557,11 @@ const state = {
     { branch: "main", path: "~/src/lumen-api", main: true, open: true },
     { branch: "feat/jitter-policy", path: "~/.herdr/worktrees/lumen-api/feat-jitter-policy", main: false, open: true },
   ],
-  logs: ["Initialized Variant A (Official Herdr Mobile parity benchmark)."],
+  logs: ["Loaded Precision Obsidian Instrument system (Graphite)."],
 };
 
-function log(msg) {
-  state.logs.unshift(`[${new Date().toTimeString().slice(0,8)}] ${msg}`);
-  if (state.logs.length > 25) state.logs.pop();
-}
-
-function getParamVariant() {
-  const v = new URLSearchParams(location.search).get("variant");
-  return VARIANTS.some(x => x.key === v) ? v : "A";
-}
+const log = (m) => { state.logs.unshift(`[${new Date().toTimeString().slice(0,8)}] ${m}`); if (state.logs.length > 24) state.logs.pop(); };
+const getParamVariant = () => { const v = new URLSearchParams(location.search).get("variant"); return VARIANTS.some(x => x.key === v) ? v : "A"; };
 
 function setVariant(key) {
   state.variant = key;
@@ -402,143 +570,145 @@ function setVariant(key) {
   const url = new URL(location.href);
   url.searchParams.set("variant", key);
   history.replaceState(null, "", url.toString());
-  log(`Switched layout variant -> ${key}`);
+  log(`Switched structural variant -> ${key}`);
   render();
 }
-
-function cycleVariant(dir) {
-  const idx = VARIANTS.findIndex(v => v.key === state.variant);
-  const next = VARIANTS[(idx + dir + VARIANTS.length) % VARIANTS.length];
-  setVariant(next.key);
+function cycleVariant(d) {
+  const i = VARIANTS.findIndex(v => v.key === state.variant);
+  setVariant(VARIANTS[(i + d + VARIANTS.length) % VARIANTS.length].key);
 }
 
-function openTerminal(paneIdx = 0) {
-  state.activePaneIdx = paneIdx;
-  state.tab = "terminal";
+function openTerminal(idx = 0) {
+  state.activePaneIdx = idx;
+  if (state.form === "phone") state.tab = "terminal";
   state.drawerOpen = false;
   state.sheet = null;
   state.showAlertBanner = false;
-  const p = state.panesInTab[paneIdx];
+  const p = state.panesInTab[idx];
   const a = state.agents.find(x => x.addr === p.addr);
-  if (a && a.status === "done") {
-    a.seen = a.turn;
-    a.status = "idle";
-    log(`herdr.seen=${a.turn} written for ${a.addr} (looking=true)`);
-  }
-  log(`Attached ${p.addr} in mode=${state.resizeMode} (desktop cols=${p.cols})`);
+  if (a && a.status === "done") { a.seen = a.turn; a.status = "idle"; log(`herdr.seen=${a.turn} synced for ${a.addr}`); }
+  log(`Attached ${p.addr} (${state.resizeMode}, desktop ${p.cols} cols)`);
   render();
 }
 
-function sendKey(label) {
+function sendKey(k) {
   const p = state.panesInTab[state.activePaneIdx];
-  if (state.resizeMode === "observe") {
-    log(`Key bar "${label}" -> OpenRPC terminal.keys(${p.addr}) [0 desktop resize!]`);
-  } else {
-    log(`Key bar "${label}" -> Framed DATA(${p.addr}) [active phone cols]`);
-  }
-  if (label === "1" || label === "yes") {
+  log(state.resizeMode === "observe" ? `Key "${k}" -> terminal.keys(${p.addr}) [0 desktop resize]` : `Key "${k}" -> Framed DATA(${p.addr})`);
+  if (k === "1" || k === "yes") {
     const a = state.agents.find(x => x.addr === p.addr);
-    if (a && a.status === "blocked") {
-      a.status = "working";
-      p.status = "working";
-      log(`Agent ${p.addr} approved -> status=working`);
-    }
+    if (a && a.status === "blocked") { a.status = "working"; p.status = "working"; log(`Approved ${p.addr} -> working`); }
   }
   render();
 }
 
 function sendCompose() {
   const p = state.panesInTab[state.activePaneIdx];
-  const text = (state.drafts[p.addr] || "").trim();
-  if (!text && !state.composeAttach.length) return;
-  if (state.composeAttach.length) {
-    log(`Uploaded ${state.composeAttach.length} image(s) via terminal.put_chunks(${p.addr})`);
-    state.composeAttach = [];
-  }
-  log(`Compose -> terminal.send(${p.addr}, "${text.slice(0,36)}") [no resize]`);
+  const txt = (state.drafts[p.addr] || "").trim();
+  if (!txt && !state.composeAttach.length) return;
+  if (state.composeAttach.length) { log(`Uploaded ${state.composeAttach.length} image(s) via terminal.put_chunks`); state.composeAttach = []; }
+  log(`Compose -> terminal.send(${p.addr}) [zero desktop resize]`);
   state.drafts[p.addr] = "";
+  state.dictating = false;
   state.composeOpen = false;
   render();
 }
 
-function renderStatusBadge(a) {
+function statusIndicator(a) {
   if (a.status === "blocked") return `<span class="pill needs">Needs you</span>`;
-  if (a.status === "done") return `<span class="dot-done" title="Unseen Done (turn > herdr.seen)"></span>`;
-  if (a.status === "working") return `<span class="spinner"></span>`;
-  return `<span style="font-size:11px;color:var(--dim)">idle</span>`;
+  if (a.status === "done") return `<span class="dot-done" title="Unseen Done"></span>`;
+  if (a.status === "working") return `<span class="spinner" title="Working"></span>`;
+  return `<span class="tnum" style="font-size:11.5px;color:var(--muted)">${a.ago}</span>`;
 }
 
-function renderInboxBody() {
-  const groups = [
-    { key: "blocked", label: "Needs you" },
-    { key: "done", label: "Done" },
-    { key: "working", label: "Working" },
-    { key: "idle", label: "Idle" },
-  ];
-  const demoBar = state.demoMode
-    ? `<div class="card-group" style="margin-bottom:8px;padding:8px 12px;border-color:rgba(59,130,246,0.4)"><div class="between"><span style="font-size:12px">🧪 <b>Demo 模式</b>（离线双虚拟机）</span><button class="btn" onclick="state.demoMode=false;log('Exited demo mode');render()">退出</button></div></div>`
-    : "";
+function renderInboxList(compact = false) {
+  const sections = state.inboxSort === "priority"
+    ? [
+        { label: "Needs you", items: state.agents.filter(a => a.status === "blocked") },
+        { label: "Done", items: state.agents.filter(a => a.status === "done") },
+        { label: "Working", items: state.agents.filter(a => a.status === "working") },
+        { label: "Idle", items: state.agents.filter(a => a.status === "idle") },
+      ]
+    : [...new Set(state.agents.map(a => a.space))].map(sp => ({
+        label: sp, items: state.agents.filter(a => a.space === sp),
+      }));
+
   return `
-    ${demoBar}
-    <button class="search-pill" onclick="state.sheet='jump';render()">🔍 Jump to a terminal, space or helper...</button>
-    ${groups.map(g => {
-      const items = state.agents.filter(a => a.status === g.key);
-      if (!items.length) return "";
-      return `
-        <div class="sec-title">${g.label} (${items.length})</div>
-        <div class="card-group">
-          ${items.map((a, idx) => `
-            <div class="card-row" onclick="openTerminal(${Math.min(idx, state.panesInTab.length-1)})">
-              <div class="avatar" style="background:${a.color}">${a.letter}</div>
-              <div class="flex1">
-                <div class="row" style="gap:6px">
-                  <b style="font-size:13px">${a.space}</b>
-                  <span class="trunc" style="font-size:12.5px;color:var(--muted)">${a.title}</span>
-                  ${a.pinned ? '<span style="font-size:10px">📌</span>' : ''}
-                </div>
-                <div class="row" style="font-size:11px;color:var(--dim);margin-top:2px">
-                  <span>${a.helpers ? a.helpers + ' · ' : ''}${a.machine}</span>
-                  ${a.settled ? '<span class="pill muted" style="font-size:9.5px;padding:0 5px">settled</span>' : ''}
-                </div>
+    ${!compact ? `
+      <button class="search-pill" onclick="state.sheet='jump';render()">
+        <span class="row">${ic("search","sm")} <span>Jump to a terminal, space or helper...</span></span>
+        <span class="kbd-hint mono">⌘K</span>
+      </button>
+      <div class="between" style="margin:6px 2px 0">
+        <span style="font-size:11.5px;color:var(--muted)">Sort</span>
+        <div class="row" style="gap:4px">
+          <button class="seg-btn ${state.inboxSort==='priority'?'active':''}" onclick="state.inboxSort='priority';render()">Priority</button>
+          <button class="seg-btn ${state.inboxSort==='space'?'active':''}" onclick="state.inboxSort='space';render()">By Space</button>
+        </div>
+      </div>
+    ` : ""}
+    ${sections.filter(s => s.items.length).map(sec => `
+      <div class="sec-kicker between"><span>${sec.label}</span><span class="tnum">${sec.items.length}</span></div>
+      <div class="card-group">
+        ${sec.items.map((a, idx) => `
+          <div class="card-row ${state.form==='foldable' && state.panesInTab[state.activePaneIdx].addr===a.addr ? 'selected' : ''}" onclick="openTerminal(${Math.min(idx, state.panesInTab.length-1)})">
+            <div class="avatar" style="background:${a.color}">${a.letter}</div>
+            <div class="flex1">
+              <div class="row" style="gap:6px">
+                <span style="font-size:14px;font-weight:600">${a.space}</span>
+                <span class="trunc" style="font-size:13px;color:var(--fg2)">${a.title}</span>
+                ${a.pinned ? `<span style="color:var(--blue)">${ic("pin","sm")}</span>` : ""}
               </div>
-              <div class="col" style="align-items:flex-end;gap:4px">
-                ${renderStatusBadge(a)}
-                <div class="row" style="gap:3px" onclick="event.stopPropagation()">
-                  <button class="kbtn" style="padding:2px 5px;font-size:10px" title="右滑：置顶" onclick="aPin('${a.addr}')">📌</button>
-                  <button class="kbtn" style="padding:2px 5px;font-size:10px" title="左滑：发 Esc 中断" onclick="aEsc('${a.addr}')">Esc</button>
-                  ${a.helpers ? `<button class="kbtn" style="padding:2px 5px;font-size:10px" title="Peek Sub-agents" onclick="state.sheet='peek';render()">Peek</button>` : ''}
-                </div>
+              <div class="row tnum" style="font-size:11.5px;color:var(--muted);margin-top:2px;gap:6px">
+                <span class="trunc">${a.helpers ? a.helpers + " · " : ""}${a.machine}</span>
+                ${a.settled ? `<span class="pill muted" style="font-size:9.5px;padding:1px 6px">settled</span>` : ""}
               </div>
             </div>
-          `).join("")}
-        </div>
-      `;
-    }).join("")}
+            <div class="col" style="align-items:flex-end;gap:5px">
+              ${statusIndicator(a)}
+              ${!compact ? `
+                <div class="row" style="gap:4px" onclick="event.stopPropagation()">
+                  <button class="kbtn" style="padding:3px 6px" title="Right swipe: Pin" onclick="aPin('${a.addr}')">${ic("pin","sm")}</button>
+                  <button class="kbtn mono" style="padding:3px 6px;font-size:10px" title="Left swipe: Send Esc" onclick="aEsc('${a.addr}')">Esc</button>
+                  ${a.helpers ? `<button class="kbtn" style="padding:3px 6px;font-size:10px" onclick="state.sheet='peek';render()">Peek</button>` : ""}
+                </div>
+              ` : ""}
+            </div>
+          </div>
+        `).join("")}
+      </div>
+    `).join("")}
   `;
 }
 
-function renderSpacesBody() {
+function renderSpacesList(compact = false) {
   return `
-    <div class="between" style="margin:4px 0 8px">
-      <span style="font-size:12px;color:var(--muted)">镜像各机 doc("herdr-app") · 单 Pane 列表切换</span>
-      <button class="btn" onclick="state.sheet='newmenu';render()">+ New</button>
-    </div>
     ${state.machines.map(m => `
-      <div class="sec-title between">
-        <span>💻 ${m.id} ${m.jump ? `· 经 ${m.jump}` : '· 直连'}</span>
-        ${m.certDays !== null ? `<span class="pill needs" style="text-transform:none">CA 剩 ${Math.round(m.certDays*24)}h</span>` : '<span class="pill ok">已连</span>'}
+      <div class="sec-kicker between">
+        <span class="row" style="gap:5px">${ic("server","sm")} <span>${m.id}${m.jump ? " · via " + m.jump : ""}</span></span>
+        ${m.certHours !== null
+          ? `<span class="pill needs tnum" style="text-transform:none;padding:1px 7px;font-size:10px">CA ${m.certHours}h</span>`
+          : `<span class="pill ok" style="text-transform:none;padding:1px 7px;font-size:10px">Direct</span>`}
       </div>
-      ${!m.lingerOk ? `<div class="card-group" style="margin-bottom:8px;padding:8px 10px;border-color:rgba(245,158,11,0.4);font-size:11px;color:var(--amber)">⚠ Linux 未开 linger，断连会停机：<code>sudo loginctl enable-linger</code></div>` : ''}
+      ${!compact && !m.lingerOk ? `
+        <div class="card-group" style="margin-bottom:8px;padding:9px 12px;border-color:var(--amber-ring);background:var(--amber-bg)">
+          <div class="row" style="font-size:11.5px;color:var(--amber)">${ic("alert","sm")} <span>Linux linger disabled — run <code class="mono">sudo loginctl enable-linger</code></span></div>
+        </div>
+      ` : ""}
       <div class="card-group">
         ${state.agents.filter(a => a.machine === m.id).map((a, i) => `
           <div class="card-row" onclick="openTerminal(${i % state.panesInTab.length})">
             <div class="avatar" style="background:${a.color}">${a.letter}</div>
             <div class="flex1">
-              <div class="between"><b style="font-size:13px">${a.space}</b>${renderStatusBadge(a)}</div>
-              <div class="row" style="margin-top:4px;gap:5px;flex-wrap:wrap">
-                <span class="pill blue">agents · 3 panes</span>
-                <span class="pill muted">docs</span>
-                ${a.settled ? '<span class="pill muted">settled</span>' : ''}
+              <div class="between">
+                <span style="font-size:14px;font-weight:600">${a.space}</span>
+                ${statusIndicator(a)}
+              </div>
+              <div class="row" style="margin-top:4px;gap:6px">
+                <div class="mini-map" title="Live Tab split layout">
+                  <div class="cell blue"></div>
+                  <div class="stack"><div class="cell ${a.status==='blocked'?'amber':''}"></div><div class="cell"></div></div>
+                </div>
+                <span class="row" style="font-size:11px;color:var(--muted);gap:4px">${ic("branch","sm")} <span class="mono">${a.branch}</span></span>
               </div>
             </div>
           </div>
@@ -550,38 +720,38 @@ function renderSpacesBody() {
 
 function renderCodeBody() {
   return `
-    <div class="row" style="margin-bottom:8px">
-      <button class="btn ${state.codeSubTab==='changes'?'primary':''}" onclick="state.codeSubTab='changes';render()">Changes (${state.changes.length})</button>
-      <button class="btn ${state.codeSubTab==='files'?'primary':''}" onclick="state.codeSubTab='files';render()">Files 树</button>
-      <button class="btn" onclick="state.sheet='worktree';render()">⎇ Worktree</button>
+    <div class="row" style="margin-bottom:10px">
+      <button class="btn ${state.codeSubTab==='changes'?'primary':''}" onclick="state.codeSubTab='changes';render()">Changes <span class="tnum">(${state.changes.length})</span></button>
+      <button class="btn ${state.codeSubTab==='files'?'primary':''}" onclick="state.codeSubTab='files';render()">${ic("folder","sm")} Files</button>
+      <button class="btn" onclick="state.sheet='worktree';render()">${ic("branch","sm")} Worktree</button>
     </div>
-    ${state.codeSubTab === 'changes' ? `
-      <div class="card-group" style="margin-bottom:8px">
+    ${state.codeSubTab === "changes" ? `
+      <div class="card-group" style="margin-bottom:10px">
         ${state.changes.map(c => `
           <div class="card-row" onclick="state.selectedFile='${c.path}';log('Loaded remote diff: ${c.path}');render()">
-            <span class="pill ${c.status==='A'?'ok':'needs'}">${c.status}</span>
-            <span class="flex1 trunc" style="font-size:12px">${c.path}</span>
-            <span style="color:var(--green);font-size:11px">+${c.add}</span>
-            <span style="color:var(--red);font-size:11px">-${c.del}</span>
+            <span class="pill ${c.status==='A'?'ok':'needs'} mono">${c.status}</span>
+            <span class="flex1 trunc mono" style="font-size:12px">${c.path}</span>
+            <span class="tnum mono" style="color:var(--green);font-size:11px">+${c.add}</span>
+            <span class="tnum mono" style="color:var(--red);font-size:11px">-${c.del}</span>
           </div>
         `).join("")}
       </div>
-      <div class="card-group" style="padding:8px;font-family:ui-monospace,monospace;font-size:11px;margin-bottom:10px">
-        <div style="color:var(--dim);margin-bottom:4px">@@ -38,6 +38,10 @@ ${state.selectedFile}</div>
+      <div class="card-group mono" style="padding:10px;font-size:11px;line-height:1.55;margin-bottom:10px;background:var(--term)">
+        <div style="color:var(--muted);margin-bottom:4px">@@ -38,6 +38,10 @@ ${state.selectedFile}</div>
         <span class="diff-del">- let delay = base * 2u64.pow(attempt);</span>
         <span class="diff-add">+ let jitter = rng.gen_range(0..=base / 2);</span>
         <span class="diff-add">+ let delay = base * 2u64.pow(attempt) + jitter;</span>
       </div>
       <div class="row">
-        <input id="commitInput" value="${state.commitMsg}" placeholder="Commit message (git add -A && commit)" style="flex:1;padding:8px 10px;border-radius:10px;border:1px solid var(--border);background:var(--surface);color:var(--fg);font-size:12px" oninput="state.commitMsg=this.value" />
+        <input value="${state.commitMsg}" placeholder="Commit message (git add -A && commit)" style="flex:1;padding:9px 11px;border-radius:10px;border:1px solid var(--border);background:var(--bg);color:var(--fg);font-size:12.5px" oninput="state.commitMsg=this.value" />
         <button class="btn primary" onclick="doCommit()">Commit</button>
       </div>
     ` : `
       <div class="card-group">
-        ${["src/retry.rs","src/ssh_pool.rs","tests/retry_test.rs","README.md"].map(f => `
+        ${["src/retry.rs","src/ssh_pool.rs","tests/retry_test.rs","GLOSSARY.md"].map(f => `
           <div class="card-row">
-            <span class="flex1 trunc" style="font-size:12.5px">📄 ${f}</span>
-            <button class="btn" onclick="log('Inserted path ${f} into active terminal');openTerminal(state.activePaneIdx)">插入路径</button>
+            <span class="flex1 trunc mono" style="font-size:12px">${f}</span>
+            <button class="btn" style="padding:5px 9px;font-size:11px" onclick="log('Inserted path ${f} into active terminal');openTerminal(state.activePaneIdx)">Insert path</button>
           </div>
         `).join("")}
       </div>
@@ -591,126 +761,125 @@ function renderCodeBody() {
 
 function renderMachinesBody() {
   return `
-    <div class="between" style="margin-bottom:8px">
-      <b style="font-size:13px">SSH Profiles · Jump Hosts · 凭据</b>
-      <button class="btn primary" onclick="log('Opened ~/.ssh/config single-hop import wizard')">导入 ssh_config</button>
+    <div class="between" style="margin-bottom:10px">
+      <span style="font-size:12.5px;color:var(--fg2)">0 or 1-Hop Jump Hosts · Keys & CA Certs</span>
+      <button class="btn primary" onclick="log('Opened ~/.ssh/config + Tailscale + hc machine discovery')">Discover / Import</button>
     </div>
-    <div class="sec-title">已配置机器 (0 或 1 级跳板)</div>
-    <div class="card-group" style="margin-bottom:10px">
+    <div class="card-group" style="margin-bottom:12px">
       ${state.machines.map(m => `
         <div class="card-row">
           <div class="flex1">
-            <div class="between"><b>${m.id}</b><span class="pill ok">${m.status}</span></div>
-            <div style="font-size:11.5px;color:var(--muted)">目标：${m.host} ${m.jump ? `· 跳板：${m.jump}` : '· 直连'}</div>
-            <div style="font-size:11px;color:var(--dim)">凭据：${m.cred}</div>
+            <div class="between"><span style="font-weight:600">${m.id} <span style="font-size:11px;color:var(--muted)">(${m.os})</span></span><span class="pill ok">Connected</span></div>
+            <div class="mono" style="font-size:11.5px;color:var(--fg2);margin-top:2px">${m.host}${m.jump ? "  ←  " + m.jump : "  · Direct"}</div>
+            <div class="row" style="font-size:11px;color:var(--muted);margin-top:3px">${ic("shield","sm")} <span>${m.cred}</span></div>
           </div>
         </div>
       `).join("")}
     </div>
-    <div class="sec-title">OpenSSH CA 证书生命周期</div>
-    <div class="card-group" style="padding:10px 12px">
-      <div class="between"><b style="font-size:12.5px">prod-ed25519-cert.pub</b><span class="pill needs">剩余 14h</span></div>
-      <div style="font-size:11px;color:var(--muted);margin:4px 0 8px">Principals: loki, deploy · Keystore TEE 硬件加密保护</div>
-      <div class="row">
-        <button class="btn amber" onclick="state.machines[1].certDays=7;log('Replaced OpenSSH CA cert -> valid 7d, auto-reconnecting');render()">原地替换新证书</button>
-        <button class="btn" onclick="state.theme=state.theme==='dark'?'light':'dark';render()">切换深/浅主题</button>
-      </div>
+    <div class="card-group" style="padding:12px;margin-bottom:10px">
+      <div class="between"><span class="mono" style="font-size:12px;font-weight:600">prod-ed25519-cert.pub</span><span class="pill needs tnum">Expires in ${state.machines[1].certHours}h</span></div>
+      <div style="font-size:11.5px;color:var(--muted);margin:4px 0 9px">Principals: loki, deploy · Hardware AndroidKeyStore TEE</div>
+      <button class="btn amber" onclick="state.machines[1].certHours=168;log('Replaced OpenSSH CA cert (valid 7d) -> reconnecting');render()">Replace CA Cert In-Place</button>
+    </div>
+    <div class="card-group" style="padding:12px;border-color:var(--amber-ring)">
+      <div class="row" style="font-size:12px;font-weight:600;color:var(--amber)">${ic("alert","sm")} <span>studio is a Mac: Full Disk Access</span></div>
+      <div style="font-size:11.5px;color:var(--fg2);margin:4px 0 8px">Grant <code class="mono">herdr-core</code> Full Disk Access once to prevent macOS folder prompts.</div>
+      <button class="btn" onclick="log('Opened macOS Privacy_AllFiles settings on studio')">Open setting on studio</button>
     </div>
   `;
 }
 
-function renderTerminalScreen() {
+function renderTerminalView() {
   const pane = state.panesInTab[state.activePaneIdx];
   const draft = state.drafts[pane.addr] || "";
+  const siblingBlocked = state.panesInTab.some((p, i) => i !== state.activePaneIdx && p.status === "blocked");
   return `
     <div class="term-header">
-      ${state.variant === "B"
-        ? `<button class="icon-btn" onclick="state.drawerOpen=true;render()" title="Spaces & Inbox Drawer">☰</button>`
-        : `<button class="icon-btn" onclick="state.tab='inbox';render()" title="Back to Inbox">←</button>`}
-      <div class="flex1" style="text-align:center;cursor:pointer" onclick="state.sheet='panes';render()" title="点击打开 Pane 列表 / 左右点箭头切 Pane">
-        <div class="trunc" style="font-size:12.5px;font-weight:700">${pane.name}</div>
-        <div class="trunc" style="font-size:10.5px;color:var(--muted)">lumen-api · studio · ${pane.app}</div>
+      ${state.form === "foldable" ? "" : state.variant === "B"
+        ? `<button class="icon-btn" onclick="state.drawerOpen=true;render()" aria-label="Menu">${ic("menu")}</button>`
+        : `<button class="icon-btn" onclick="state.tab='inbox';render()" aria-label="Back to Inbox">${ic("back")}</button>`}
+      <div class="flex1" style="text-align:center;cursor:pointer" onclick="state.sheet='overview';render()" title="Tap for Live Multi-Pane Overview / Swipe Header for Panes">
+        <div class="trunc" style="font-size:13px;font-weight:600">${pane.name}</div>
+        <div class="trunc" style="font-size:11px;color:var(--muted)">lumen-api · studio · ${pane.app}</div>
         <div class="pane-dots">
           ${state.panesInTab.map((_, i) => `<span class="${i===state.activePaneIdx?'active':''}"></span>`).join("")}
         </div>
       </div>
-      <button class="icon-btn" title="切换 Observer(不改桌面宽) / 适配手机宽" onclick="toggleResizeMode()">${state.resizeMode==='observe'?'👁':'↔'}</button>
-      <button class="icon-btn" title="Files / Changes+Commit / Worktree" onclick="state.sheet='files';render()">📁</button>
-      <button class="icon-btn" title="终端内搜索" onclick="state.searchOpen=!state.searchOpen;render()">🔍</button>
+      <button class="icon-btn ${siblingBlocked?'warn':''}" title="Live Multi-Pane Overview" onclick="state.sheet='overview';render()">${ic("layout")}</button>
+      <button class="icon-btn ${state.resizeMode==='fit'?'lit':''}" title="Observer (hold desktop width) / Fit Phone" onclick="toggleResizeMode()">${state.resizeMode==='observe'?ic("eye"):ic("expand")}</button>
+      <button class="icon-btn" title="Files / Changes+Commit / Worktree" onclick="state.sheet='files';render()">${ic("folder")}</button>
+      <button class="icon-btn ${state.searchOpen?'lit':''}" title="Search screen & scrollback" onclick="state.searchOpen=!state.searchOpen;render()">${ic("search")}</button>
     </div>
 
-    ${state.variant === "B" ? `
-      <div class="row" style="padding:4px 10px;background:var(--surface-2);border-bottom:1px solid var(--border);font-size:11px">
-        <button class="btn primary" style="padding:3px 8px;font-size:11px">Terminal</button>
-        <button class="btn" style="padding:3px 8px;font-size:11px" onclick="state.codeSubTab='files';state.sheet='files';render()">Files</button>
-        <button class="btn" style="padding:3px 8px;font-size:11px" onclick="state.codeSubTab='changes';state.sheet='files';render()">Changes (${state.changes.length})</button>
-        <span class="flex1"></span>
-        <button class="btn" style="padding:3px 7px;font-size:11px" onclick="prevPane()">‹</button>
-        <button class="btn" style="padding:3px 7px;font-size:11px" onclick="nextPane()">›</button>
+    <div class="term-subbar">
+      <span class="row" style="gap:5px">
+        ${state.resizeMode === "observe"
+          ? `${ic("eye","sm")} <span>Observer · <span class="tnum">142</span> cols held (pan horizontally)</span>`
+          : `${ic("expand","sm")} <span>Active · Fit Phone (<span class="tnum">46</span> cols)</span>`}
+      </span>
+      <div class="row" style="gap:4px">
+        <button class="kbtn" style="padding:2px 6px" onclick="prevPane()" aria-label="Prev pane">${ic("back","sm")}</button>
+        <button class="kbtn" style="padding:2px 6px" onclick="nextPane()" aria-label="Next pane">${ic("next","sm")}</button>
       </div>
-    ` : `
-      <div class="between" style="padding:3px 10px;background:var(--surface-2);border-bottom:1px solid var(--border);font-size:10.5px;color:var(--muted)">
-        <span>${state.resizeMode==='observe' ? '👁 Observer 模式（保留桌面 142 列宽 · 可左右拖动查看）' : '↔ Fit Phone 模式（已接管为手机 46 列）'}</span>
-        <div class="row" style="gap:4px">
-          <button class="kbtn" style="padding:1px 6px;font-size:10px" onclick="prevPane()">‹ Pane</button>
-          <button class="kbtn" style="padding:1px 6px;font-size:10px" onclick="nextPane()">Pane ›</button>
-        </div>
-      </div>
-    `}
+    </div>
 
     ${state.searchOpen ? `
-      <div class="row" style="padding:6px 10px;background:var(--surface);border-bottom:1px solid var(--border)">
-        <input placeholder="Search screen & scrollback (libghostty-vt)..." value="${state.searchQuery}" oninput="state.searchQuery=this.value" style="flex:1;background:var(--surface-2);border:1px solid var(--border);border-radius:8px;padding:5px 8px;color:var(--fg);font-size:12px" />
-        <span style="font-size:11px;color:var(--muted)">1/3</span>
-        <button class="kbtn" onclick="state.searchOpen=false;render()">×</button>
+      <div class="row" style="padding:7px 12px;background:var(--surface);border-bottom:1px solid var(--border)">
+        ${ic("search","sm")}
+        <input placeholder="Search active screen & scrollback (libghostty-vt)..." value="${state.searchQuery}" oninput="state.searchQuery=this.value" style="flex:1;background:transparent;border:none;outline:none;color:var(--fg);font-size:12.5px" />
+        <span class="tnum" style="font-size:11px;color:var(--muted)">1 / 3</span>
+        <button class="kbtn" style="padding:3px 6px" onclick="state.searchOpen=false;render()">${ic("x","sm")}</button>
       </div>
-    ` : ''}
+    ` : ""}
 
-    <div class="term-canvas-wrap">
-      <div class="term-content ${state.resizeMode==='fit'?'fit':''}">● Ran cargo test -p retry-policy  (12 passed in 0.42s)   [far-right col 138: OK ✓]
-  Read <span class="term-link" onclick="state.codeSubTab='files';state.sheet='files';log('Clicked remote file path src/retry.rs:42 -> Files preview');render()">src/retry.rs:42</span> · helper <span class="term-link" onclick="state.sheet='peek';log('Clicked terminal address studio/t8 -> Sub-agent Peek');render()">studio/t8</span> · <span class="term-link" onclick="log('Clicked URL -> external browser')">https://herdr.dev</span>
+    <div class="term-canvas-wrap mono">
+      <div class="term-content ${state.resizeMode==='fit'?'fit':''}">● Ran cargo nextest -p retry-policy   (12 passed · 0.42s)               [col 138: OK]
+  Read <span class="term-link" onclick="state.codeSubTab='files';state.sheet='files';log('Jump to remote file src/retry.rs:42');render()">src/retry.rs:42</span> · helper <span class="term-link" onclick="state.sheet='peek';log('Peek sub-agent studio/t8');render()">studio/t8</span> · <span class="term-link" onclick="log('Open URL https://herdr.dev')">https://herdr.dev</span>
 
-<div class="kitty-box">🖼️ <span><b>Kitty Graphics</b> (static + anim tick)<br><span style="font-size:10px;color:var(--muted)">latency_hist.png · 320×120 decoded in Rust</span></span></div>
-<span class="diff-del">- 42 | let delay = base * 2u64.pow(attempt);                          // no jitter</span>
-<span class="diff-add">+ 42 | let jitter = rng.gen_range(0..=base / 2);                      // bounded jitter</span>
+<div class="kitty-card"><div class="kitty-bars"><span style="height:10px"></span><span style="height:20px"></span><span style="height:26px"></span><span style="height:15px"></span><span style="height:8px"></span></div><div><div style="font-weight:600;font-size:11px;color:var(--fg)">Kitty Graphics Frame (static + anim tick)</div><div style="font-size:10px;color:var(--muted)">latency_hist.png · Rust-decoded ui.Image</div></div></div>
+<span class="diff-del">- 42 | let delay = base * 2u64.pow(attempt);                       // deterministic</span>
+<span class="diff-add">+ 42 | let jitter = rng.gen_range(0..=base / 2);                   // bounded jitter</span>
 <span class="diff-add">+ 43 | let delay = base * 2u64.pow(attempt) + jitter;</span>
 
-Do you want to make this edit to retry.py?
+Do you want to make this edit to src/retry.rs?
   ❯ 1. Yes
     2. Yes, and switch to accept edits on
     3. No
-<span style="color:var(--dim)">Esc to cancel · Tab to amend · ▶▶ shift+tab to cycle</span></div>
+<span style="color:var(--muted)">Esc to cancel · Tab to amend · shift+tab to cycle</span></div>
     </div>
 
     ${state.composeOpen ? `
       <div class="compose-card">
         ${state.composeAttach.length ? `
-          <div class="row" style="margin-bottom:6px;flex-wrap:wrap">
-            ${state.composeAttach.map((img, i) => `<span class="pill blue">🖼️ ${img} <span style="cursor:pointer" onclick="state.composeAttach.splice(${i},1);render()">×</span></span>`).join("")}
+          <div class="row" style="margin-bottom:8px;flex-wrap:wrap">
+            ${state.composeAttach.map((img, i) => `<span class="pill blue">${ic("paperclip","sm")} ${img} <span style="cursor:pointer" onclick="state.composeAttach.splice(${i},1);render()">×</span></span>`).join("")}
           </div>
-        ` : ''}
-        <textarea placeholder="多行回复（原生 IME 兼容 · 自动持久化草稿）..." oninput="state.drafts['${pane.addr}']=this.value">${draft}</textarea>
-        <div class="between" style="margin-top:4px">
-          <div class="row">
-            <button class="kbtn" onclick="state.composeAttach.push('photo_'+(state.composeAttach.length+1)+'.png');log('Attached photo for terminal.put');render()">📎 附图</button>
-            <span style="font-size:10.5px;color:var(--dim)">草稿已本地保存</span>
+        ` : ""}
+        <textarea placeholder="Multiline reply (native IME · auto-saved draft)..." oninput="state.drafts['${pane.addr}']=this.value">${draft}</textarea>
+        <div class="between" style="margin-top:6px">
+          <div class="row" style="gap:6px">
+            <button class="kbtn" onclick="state.composeAttach.push('shot_'+(state.composeAttach.length+1)+'.png');log('Attached photo for terminal.put');render()">${ic("paperclip","sm")}</button>
+            <button class="kbtn ${state.dictating?'macro':''}" onclick="state.dictating=!state.dictating;log(state.dictating?'SpeechDictationBridge listening (on-device)':'Stopped dictation');render()">${ic("mic","sm")}</button>
+            ${state.dictating
+              ? `<span class="row" style="font-size:11px;color:var(--amber);gap:5px"><span class="wave"><i></i><i></i><i></i><i></i></span> Listening...</span>`
+              : `<span style="font-size:11px;color:var(--muted)">Draft saved</span>`}
           </div>
-          <div class="row">
-            <button class="kbtn" onclick="state.composeOpen=false;render()">收起</button>
-            <button class="btn primary" onclick="sendCompose()">发送 ↵</button>
+          <div class="row" style="gap:6px">
+            <button class="kbtn" onclick="state.composeOpen=false;state.dictating=false;render()">Hide</button>
+            <button class="btn primary" style="padding:6px 12px" onclick="sendCompose()">${ic("send","sm")} Send</button>
           </div>
         </div>
       </div>
-    ` : ''}
+    ` : ""}
 
     <div class="keybar-wrap">
-      <div class="keybar-scroll">
+      <div class="keybar-scroll mono">
         ${["esc","^C","tab","⇧tab","←","↑","↓","→","1","yes","/new","↵"].map(k =>
           `<button class="kbtn ${["1","yes","/new","↵"].includes(k)?'macro':''}" onclick="sendKey('${k}')">${k}</button>`
         ).join("")}
       </div>
-      <button class="icon-btn" title="直输键盘模式（切为 Fit Phone 活跃 Viewer）" onclick="state.resizeMode='fit';log('Direct keyboard mode -> active viewer (Fit Phone)');render()">⌨</button>
-      <button class="icon-btn" title="Compose 富输入浮层" onclick="state.composeOpen=!state.composeOpen;render()" style="${draft?'border-color:var(--accent);color:var(--accent)':''}">✎</button>
+      <button class="icon-btn ${state.resizeMode==='fit'?'lit':''}" title="Direct Keyboard (Fit Phone)" onclick="state.resizeMode='fit';log('Direct keyboard -> Active Fit Phone');render()">${ic("keyboard")}</button>
+      <button class="icon-btn ${draft||state.composeOpen?'lit':''}" title="Compose & Voice Dictation" onclick="state.composeOpen=!state.composeOpen;render()">${ic("pen")}</button>
     </div>
   `;
 }
@@ -718,89 +887,137 @@ Do you want to make this edit to retry.py?
 function renderSheet() {
   if (!state.sheet) return "";
   let title = "", body = "";
-  if (state.sheet === "panes") {
-    title = "当前 Tab 的 Panes（列表切换）";
+  if (state.sheet === "overview") {
+    title = "Tab Panes · Live Overview (observe)";
     body = `
-      <div class="card-group" style="margin-bottom:10px">
-        ${state.panesInTab.map((p, i) => `
-          <div class="card-row" onclick="openTerminal(${i})">
-            <div class="flex1">
-              <div class="between"><b>${p.name}</b>${p.status==='blocked'?'<span class="pill needs">Needs you</span>':p.status==='working'?'<span class="spinner"></span>':'<span class="pill muted">idle</span>'}</div>
-              <div style="font-size:11px;color:var(--muted)">${p.addr} · ${p.app} ${i===state.activePaneIdx?'· 当前显示':''}</div>
-            </div>
-          </div>
-        `).join("")}
+      <div class="between" style="margin-bottom:10px">
+        <div class="row" style="gap:4px">
+          <button class="seg-btn ${state.overviewMode==='grid'?'active':''}" onclick="state.overviewMode='grid';render()">${ic("layout","sm")} Live Grid</button>
+          <button class="seg-btn ${state.overviewMode==='list'?'active':''}" onclick="state.overviewMode='list';render()">${ic("layers","sm")} List</button>
+        </div>
+        <button class="btn primary" style="padding:5px 10px" onclick="state.sheet='newmenu';render()">${ic("plus","sm")} Split Pane</button>
       </div>
+      ${state.overviewMode === "grid" ? `
+        <div class="overview-grid">
+          <div class="thumb-pane ${state.panesInTab[0].status==='blocked'?'blocked':''}" onclick="openTerminal(0)">
+            <div>
+              <div class="between"><span style="font-size:11.5px;font-weight:700">${state.panesInTab[0].name}</span><span class="pill needs" style="font-size:9.5px;padding:1px 6px">Needs you</span></div>
+              <div class="thumb-code mono">${state.panesInTab[0].preview}</div>
+            </div>
+            <span style="font-size:10px;color:var(--muted)">${state.panesInTab[0].addr} · ${state.panesInTab[0].app}</span>
+          </div>
+          <div class="overview-col">
+            ${[1,2].map(i => `
+              <div class="thumb-pane" onclick="openTerminal(${i})">
+                <div>
+                  <div class="between"><span class="trunc" style="font-size:11px;font-weight:700">${state.panesInTab[i].name}</span>${state.panesInTab[i].status==='working'?'<span class="spinner"></span>':''}</div>
+                  <div class="thumb-code mono">${state.panesInTab[i].preview}</div>
+                </div>
+                <span style="font-size:10px;color:var(--muted)">${state.panesInTab[i].addr}</span>
+              </div>
+            `).join("")}
+          </div>
+        </div>
+      ` : `
+        <div class="card-group" style="margin-bottom:10px">
+          ${state.panesInTab.map((p, i) => `
+            <div class="card-row" onclick="openTerminal(${i})">
+              <div class="flex1">
+                <div class="between"><span style="font-weight:600;font-size:13px">${p.name}</span>${p.status==='blocked'?'<span class="pill needs">Needs you</span>':p.status==='working'?'<span class="spinner"></span>':'<span class="pill muted">idle</span>'}</div>
+                <div style="font-size:11px;color:var(--muted)">${p.addr} · ${p.app}</div>
+              </div>
+              <button class="kbtn" style="padding:4px 7px;font-size:10.5px" onclick="event.stopPropagation();log('pane.swap(${p.addr})')">Swap</button>
+            </div>
+          `).join("")}
+        </div>
+      `}
       <div class="row">
-        <button class="btn primary" onclick="state.sheet='newmenu';render()">+ 追加新 Pane</button>
-        <button class="btn" onclick="log('Toggled Settled archive on current Tab');state.sheet=null;render()">归档 Tab (Settled)</button>
+        <button class="btn" onclick="log('tab.settle -> archived quietly until Needs you');state.sheet=null;render()">Settle Tab</button>
+        <button class="btn" onclick="log('tab.rename prompt opened')">Rename Tab</button>
       </div>
     `;
-  } else if (state.sheet === "jump") {
-    title = "Jump to a terminal...";
+  } else if (state.sheet === "jump" || state.sheet === "palette") {
+    const isPal = state.sheet === "palette";
+    title = isPal ? "Command Palette (app.palette)" : "Jump to a terminal...";
     body = `
-      <input placeholder="模糊搜索 Space / Tab / Agent / Sub-agent..." style="width:100%;padding:8px 12px;border-radius:10px;border:1px solid var(--border);background:var(--surface-2);color:var(--fg);margin-bottom:10px" />
-      <div class="card-group">
-        <div class="card-row" onclick="openTerminal(0)"><div class="flex1"><b>lumen-api</b> · RetryPolicy optional jitter<div style="font-size:11px;color:var(--dim)">studio · Main Agent</div></div><span class="pill needs">Needs you</span></div>
-        <div class="card-row" style="padding-left:28px" onclick="state.sheet='peek';render()"><div class="flex1">↳ Integration tests on staging<div style="font-size:11px;color:var(--dim)">studio/t8 · Sub-agent</div></div><span class="spinner"></span></div>
-        <div class="card-row" style="padding-left:28px" onclick="state.sheet='peek';render()"><div class="flex1">↳ Clippy lint check<div style="font-size:11px;color:var(--dim)">studio/t9 · Sub-agent</div></div><span class="dot-done"></span></div>
+      <div class="row" style="margin-bottom:10px">
+        <button class="seg-btn ${!isPal?'active':''}" onclick="state.sheet='jump';render()">${ic("search","sm")} Jump</button>
+        <button class="seg-btn ${isPal?'active':''}" onclick="state.sheet='palette';render()">${ic("cmd","sm")} Commands</button>
       </div>
+      <input placeholder="${isPal ? 'Type any herdr-app command (theme, zoom, worktree...)' : 'Search spaces, tabs, agents, sub-agents...'}" style="width:100%;padding:9px 12px;border-radius:10px;border:1px solid var(--border);background:var(--bg);color:var(--fg);margin-bottom:10px;font-size:13px" />
+      ${isPal ? `
+        <div class="card-group">
+          ${[
+            ["app.theme · Cycle Preset", "Graphite / Ink / Moss / Paper", "cycleTheme()"],
+            ["app.zoom_in · Increase Terminal Font", "+1sp", "log('app.zoom_in')"],
+            ["worktree.new · New Git Worktree & Space", "lumen-api", "state.sheet='worktree';render()"],
+            ["agent.next · Jump to Next Blocking Agent", "studio/t1", "openTerminal(0)"],
+            ["machine.discover · Scan ssh_config / Tailscale", "3 sources", "state.sheet='machines';render()"],
+          ].map(([cmd, sub, act]) => `
+            <div class="card-row" onclick="${act}"><div class="flex1"><div style="font-weight:600;font-size:13px">${cmd}</div><div style="font-size:11px;color:var(--muted)">${sub}</div></div></div>
+          `).join("")}
+        </div>
+      ` : `
+        <div class="card-group">
+          <div class="card-row" onclick="openTerminal(0)"><div class="flex1"><b>lumen-api</b> · RetryPolicy optional jitter<div style="font-size:11px;color:var(--muted)">studio · Main Agent</div></div><span class="pill needs">Needs you</span></div>
+          <div class="card-row" style="padding-left:30px" onclick="state.sheet='peek';render()"><div class="flex1">↳ Integration tests on staging<div style="font-size:11px;color:var(--muted)">studio/t8 · Sub-agent</div></div><span class="spinner"></span></div>
+          <div class="card-row" style="padding-left:30px" onclick="state.sheet='peek';render()"><div class="flex1">↳ Clippy lint & fmt audit<div style="font-size:11px;color:var(--muted)">studio/t9 · Sub-agent</div></div><span class="dot-done"></span></div>
+        </div>
+      `}
     `;
   } else if (state.sheet === "files") {
-    title = "远端 Files & Git Changes";
+    title = "Remote Files & Git Changes";
     body = renderCodeBody();
   } else if (state.sheet === "worktree") {
-    title = "Git Worktree (lumen-api)";
+    title = "Git Worktree · lumen-api";
     body = `
       <div class="card-group" style="margin-bottom:10px">
         ${state.worktrees.map((w, i) => `
           <div class="card-row">
             <div class="flex1">
-              <div class="between"><b>${w.branch}</b>${w.main?'<span class="pill muted">main</span>':'<span class="pill blue">open</span>'}</div>
-              <div style="font-size:11px;color:var(--dim)">${w.path}</div>
+              <div class="between"><span class="mono" style="font-weight:600;font-size:12.5px">${w.branch}</span>${w.main?'<span class="pill muted">main</span>':'<span class="pill blue">open</span>'}</div>
+              <div class="mono" style="font-size:11px;color:var(--muted)">${w.path}</div>
             </div>
-            ${!w.main ? `<button class="btn danger" onclick="log('Checked dirty/submodules/locked -> removed worktree ${w.branch}');state.worktrees.splice(${i},1);render()">删除</button>` : ''}
+            ${!w.main ? `<button class="btn danger" style="padding:5px 9px" onclick="log('Verified dirty/submodules/locked -> removed ${w.branch}');state.worktrees.splice(${i},1);render()">Remove</button>` : ""}
           </div>
         `).join("")}
       </div>
-      <button class="btn primary" onclick="state.worktrees.push({branch:'fix/ca-renew',path:'~/.herdr/worktrees/lumen-api/fix-ca-renew',main:false,open:true});log('Created worktree + Space fix/ca-renew');render()">+ New worktree & Space</button>
+      <button class="btn primary" onclick="state.worktrees.push({branch:'fix/ca-renew',path:'~/.herdr/worktrees/lumen-api/fix-ca-renew',main:false,open:true});log('Created worktree + Space fix/ca-renew');render()">${ic("plus","sm")} New worktree & Space</button>
     `;
   } else if (state.sheet === "peek") {
-    title = "Sub-agent Peek（无独立 Pane）";
+    title = "Sub-agent Peek";
     body = `
-      <div class="card-group" style="margin-bottom:10px">
+      <div class="card-group">
         ${state.subAgents.map(s => `
           <div class="card-row">
             <div class="flex1">
-              <b>${s.title}</b>
-              <div style="font-size:11px;color:var(--dim)">${s.addr} · parent ${s.parent} · ${s.kept ? '已 Keep 为正式 Tab' : '后台 Helper'}</div>
+              <div style="font-weight:600;font-size:13px">${s.title}</div>
+              <div style="font-size:11px;color:var(--muted)">${s.addr} · parent ${s.parent} · ${s.kept ? "Kept as Tab" : "Background helper"}</div>
             </div>
-            <button class="btn ${s.kept?'':'primary'}" onclick="sKeep('${s.addr}')">${s.kept?'Park 退回':'Keep 转 Tab'}</button>
+            <button class="btn ${s.kept?'':'primary'}" onclick="sKeep('${s.addr}')">${s.kept?"Park":"Keep as Tab"}</button>
           </div>
         `).join("")}
       </div>
     `;
   } else if (state.sheet === "machines") {
     title = "Settings · Machines & Jump Hosts";
-    body = renderMachinesBody() + `<div style="margin-top:10px"><button class="btn" onclick="state.demoMode=true;state.sheet=null;log('Entered offline Try the demo mode');render()">🧪 启动 Try the demo</button></div>`;
+    body = renderMachinesBody();
   } else if (state.sheet === "newmenu") {
-    title = "新建 Terminal / Agent（已探测远端）";
+    title = "New Terminal / Agent";
     body = `
       <div class="card-group">
-        <div class="card-row" onclick="log('Started default Shell terminal');state.sheet=null;openTerminal(2)"><div class="flex1"><b>Shell (Terminal)</b></div><span class="pill muted">默认</span></div>
-        <div class="card-row" onclick="log('Started Claude Code (cached known_agents)');state.sheet=null;openTerminal(0)"><div class="flex1"><b>Claude Code</b><div style="font-size:11px;color:var(--dim)">claude · 已安装</div></div><span class="pill ok">1</span></div>
-        <div class="card-row" onclick="log('Started Codex --no-daemon');state.sheet=null;openTerminal(1)"><div class="flex1"><b>Codex</b><div style="font-size:11px;color:var(--dim)">codex --no-daemon · 已安装</div></div><span class="pill ok">2</span></div>
-        <div class="card-row" onclick="log('Started Template: reviewer.md (templates.list)');state.sheet=null;openTerminal(0)"><div class="flex1"><b>Template · reviewer</b><div style="font-size:11px;color:var(--dim)">~/.config/herdr-core/templates/reviewer.md</div></div><span class="pill blue">模板</span></div>
-      </div>
-      <div class="row" style="margin-top:10px">
-        <button class="btn" onclick="state.sheet='worktree';render()">⎇ New / Open Worktree</button>
+        <div class="card-row" onclick="log('tab.new default shell');state.sheet=null;openTerminal(2)"><div class="flex1"><b>Terminal (Shell)</b></div><span class="pill muted">Default</span></div>
+        <div class="card-row" onclick="log('tab.new claude (known_agents)');state.sheet=null;openTerminal(0)"><div class="flex1"><b>Claude Code</b><div class="mono" style="font-size:11px;color:var(--muted)">claude · installed</div></div><span class="pill ok tnum">1</span></div>
+        <div class="card-row" onclick="log('tab.new codex --no-daemon');state.sheet=null;openTerminal(1)"><div class="flex1"><b>Codex</b><div class="mono" style="font-size:11px;color:var(--muted)">codex --no-daemon · installed</div></div><span class="pill ok tnum">2</span></div>
+        <div class="card-row" onclick="log('tab.new template reviewer.md');state.sheet=null;openTerminal(0)"><div class="flex1"><b>Template · reviewer</b><div class="mono" style="font-size:11px;color:var(--muted)">templates.list</div></div><span class="pill blue">Template</span></div>
       </div>
     `;
   }
   return `
     <div class="overlay-bg" onclick="if(event.target===this){state.sheet=null;render()}">
       <div class="sheet">
-        <div class="sheet-head"><b style="font-size:13.5px">${title}</b><button class="icon-btn" onclick="state.sheet=null;render()">×</button></div>
+        <div class="sheet-grab"></div>
+        <div class="sheet-head"><span style="font-weight:700;font-size:14px">${title}</span><button class="icon-btn" onclick="state.sheet=null;render()">${ic("x")}</button></div>
         <div class="sheet-body">${body}</div>
       </div>
     </div>
@@ -812,119 +1029,138 @@ function renderDrawer() {
   return `
     <div class="drawer-bg" onclick="if(event.target===this){state.drawerOpen=false;render()}">
       <div class="drawer">
-        <div class="sheet-head"><b>anywhere · Spaces & Inbox</b><button class="icon-btn" onclick="state.drawerOpen=false;render()">×</button></div>
-        <div class="sheet-body">
-          <div class="sec-title" style="margin-top:0">Spaces</div>
-          ${renderSpacesBody()}
-          <div class="sec-title">Inbox</div>
-          ${renderInboxBody()}
-          <div style="margin-top:12px"><button class="btn" style="width:100%" onclick="state.drawerOpen=false;state.sheet='machines';render()">⚙ Settings & Jump Hosts</button></div>
-        </div>
+        <div class="sheet-head" style="padding-top:14px"><span style="font-weight:700">anywhere · Spaces & Inbox</span><button class="icon-btn" onclick="state.drawerOpen=false;render()">${ic("x")}</button></div>
+        <div class="scroll tight">${renderSpacesList(true)}${renderInboxList(true)}</div>
+        <div style="padding:10px 12px;border-top:1px solid var(--border)"><button class="btn" style="width:100%;justify-content:center" onclick="state.drawerOpen=false;state.sheet='machines';render()">${ic("settings","sm")} Settings & Jump Hosts</button></div>
       </div>
     </div>
   `;
 }
 
 function render() {
-  document.body.classList.toggle("light", state.theme === "light");
-  const blockedCount = state.agents.filter(a => a.status === "blocked").length;
+  document.body.dataset.theme = state.theme;
+  const dev = document.getElementById("device");
+  dev.classList.toggle("foldable", state.form === "foldable");
+
+  document.getElementById("stageBar").innerHTML = `
+    <button class="seg-btn ${state.form==='phone'?'active':''}" onclick="state.form='phone';render()">${ic("phone","sm")} Phone (390)</button>
+    <button class="seg-btn ${state.form==='foldable'?'active':''}" onclick="state.form='foldable';render()">${ic("tablet","sm")} Foldable (760)</button>
+    <span class="vdiv"></span>
+    ${THEMES.map(t => `<button class="seg-btn ${state.theme===t?'active':''}" style="text-transform:capitalize" onclick="state.theme='${t}';log('Theme -> ${t}');render()">${t}</button>`).join("")}
+    <span class="vdiv"></span>
+    <button class="seg-btn" onclick="state.sheet='palette';render()">${ic("cmd","sm")} Palette</button>
+  `;
+
+  const blocked = state.agents.filter(a => a.status === "blocked").length;
   const vMeta = VARIANTS.find(x => x.key === state.variant);
   document.getElementById("varLabel").textContent = vMeta.name;
 
-  let screenHtml = "";
-  const alertHtml = state.showAlertBanner && blockedCount > 0 ? `
+  const alertHtml = state.showAlertBanner && blocked > 0 ? `
     <div class="alert-banner" onclick="openTerminal(0)">
-      <span>🔔 <b>lumen-api</b> · Fix CI <b style="color:var(--amber)">needs you</b></span>
-      <span style="font-size:11px;color:var(--muted)">点此直达 →</span>
+      <span class="row" style="gap:7px;color:var(--blue)">${ic("bell","sm")} <span style="color:var(--fg)"><b>lumen-api</b> · Fix CI <b style="color:var(--amber)">needs you</b></span></span>
+      <span style="font-size:11px;color:var(--muted)">Jump →</span>
     </div>
   ` : "";
 
-  if (state.variant === "B") {
-    // Variant B: Terminal-first full height with unified drawer
-    screenHtml = `${alertHtml}${renderTerminalScreen()}${renderDrawer()}${renderSheet()}`;
-  } else if (state.variant === "C") {
-    // Variant C: Context ribbon + 4-tab bottom bar
-    const ribbon = `
-      <div class="between" style="padding:6px 12px;background:var(--surface);border-bottom:1px solid var(--border);font-size:11.5px;flex-shrink:0">
-        <span>💻 <b>studio</b> / lumen-api · <span style="color:var(--amber)">1 blocked</span></span>
-        <button class="kbtn" onclick="openTerminal(state.activePaneIdx)">打开终端</button>
+  let bodyHtml = "";
+  if (state.form === "foldable") {
+    bodyHtml = `
+      <div class="fold-split">
+        <div class="fold-rail">
+          <div class="between" style="padding:8px 14px 4px">
+            <span style="font-weight:700;font-size:15px;letter-spacing:-0.02em">anywhere</span>
+            <button class="icon-btn" style="width:30px;height:30px" onclick="state.sheet='newmenu';render()">${ic("plus","sm")}</button>
+          </div>
+          <div style="padding:0 12px"><button class="search-pill" style="margin:6px 0" onclick="state.sheet='jump';render()"><span class="row">${ic("search","sm")} <span>Jump...</span></span><span class="kbd-hint mono">⌘K</span></button></div>
+          <div class="scroll tight">
+            ${renderSpacesList(true)}
+            ${renderInboxList(true)}
+          </div>
+          <div class="between" style="padding:10px 12px;border-top:1px solid var(--border)">
+            <button class="btn" style="flex:1;justify-content:center" onclick="state.sheet='machines';render()">${ic("settings","sm")} Settings</button>
+            <button class="btn" style="flex:1;justify-content:center" onclick="state.sheet='machines';render()">${ic("plus","sm")} Machine</button>
+          </div>
+        </div>
+        <div class="fold-main">
+          ${alertHtml}
+          ${renderTerminalView()}
+          ${renderSheet()}
+        </div>
       </div>
     `;
-    let mainBody = "";
-    if (state.tab === "terminal") mainBody = renderTerminalScreen();
-    else if (state.tab === "inbox") mainBody = `<div class="scroll">${renderInboxBody()}</div>`;
-    else if (state.tab === "spaces") mainBody = `<div class="scroll">${renderSpacesBody()}</div>`;
-    else if (state.tab === "code") mainBody = `<div class="scroll">${renderCodeBody()}</div>`;
-    else mainBody = `<div class="scroll">${renderMachinesBody()}</div>`;
-    screenHtml = `
+  } else if (state.variant === "B") {
+    bodyHtml = `${alertHtml}${renderTerminalView()}${renderDrawer()}${renderSheet()}`;
+  } else if (state.variant === "C") {
+    const main = state.tab === "terminal" ? renderTerminalView()
+      : state.tab === "inbox" ? `<div class="scroll">${renderInboxList()}</div>`
+      : state.tab === "spaces" ? `<div class="scroll">${renderSpacesList()}</div>`
+      : state.tab === "code" ? `<div class="scroll">${renderCodeBody()}</div>`
+      : `<div class="scroll">${renderMachinesBody()}</div>`;
+    bodyHtml = `
       ${alertHtml}
-      ${state.tab === "terminal" ? "" : ribbon}
-      <div class="flex1 col" style="min-height:0;overflow:hidden">${mainBody}</div>
+      <div class="flex1 col" style="min-height:0;overflow:hidden">${main}</div>
       <nav class="four-tab-nav">
-        <button class="${state.tab==='inbox'?'active':''}" onclick="state.tab='inbox';render()">📥<span>Inbox ${blockedCount?`(${blockedCount})`:''}</span></button>
-        <button class="${state.tab==='spaces'?'active':''}" onclick="state.tab='spaces';render()">⊞<span>Spaces</span></button>
-        <button class="${state.tab==='code'?'active':''}" onclick="state.tab='code';render()">📁<span>Code & Git</span></button>
-        <button class="${state.tab==='machines'?'active':''}" onclick="state.tab='machines';render()">🔐<span>Machines</span></button>
+        <button class="${state.tab==='inbox'?'active':''}" onclick="state.tab='inbox';render()">${ic("inbox")}<span>Inbox${blocked?` (${blocked})`:""}</span></button>
+        <button class="${state.tab==='spaces'?'active':''}" onclick="state.tab='spaces';render()">${ic("grid")}<span>Spaces</span></button>
+        <button class="${state.tab==='code'?'active':''}" onclick="state.tab='code';render()">${ic("folder")}<span>Code</span></button>
+        <button class="${state.tab==='machines'?'active':''}" onclick="state.tab='machines';render()">${ic("server")}<span>Machines</span></button>
       </nav>
       ${renderSheet()}
     `;
   } else {
-    // Variant A: Official Herdr Mobile Twin-Pill Benchmark
     if (state.tab === "terminal") {
-      screenHtml = `${alertHtml}${renderTerminalScreen()}${renderSheet()}`;
+      bodyHtml = `${alertHtml}${renderTerminalView()}${renderSheet()}`;
     } else {
-      const topBar = `
-        <div class="between" style="padding:4px 14px 2px;flex-shrink:0">
-          <h1 style="font-size:24px;font-weight:800">${state.tab === "inbox" ? "Inbox" : "Spaces"}</h1>
-          <div class="row">
-            ${state.tab === "spaces" ? `<button class="icon-btn" title="New Space / Worktree" onclick="state.sheet='newmenu';render()">+</button>` : ''}
-            <button class="icon-btn" title="Settings & Jump Hosts" onclick="state.sheet='machines';render()">⚙</button>
+      bodyHtml = `
+        ${alertHtml}
+        <div class="between" style="padding:6px 16px 2px;flex-shrink:0">
+          <h1 class="screen-h1">${state.tab === "inbox" ? "Inbox" : "Spaces"}</h1>
+          <div class="row" style="gap:6px">
+            <button class="icon-btn" title="Command Palette" onclick="state.sheet='palette';render()">${ic("cmd")}</button>
+            ${state.tab === "spaces" ? `<button class="icon-btn" title="New Space / Worktree" onclick="state.sheet='newmenu';render()">${ic("plus")}</button>` : ""}
+            <button class="icon-btn" title="Settings & Jump Hosts" onclick="state.sheet='machines';render()">${ic("settings")}</button>
           </div>
         </div>
-      `;
-      screenHtml = `
-        ${alertHtml}
-        ${topBar}
-        <div class="scroll">${state.tab === "inbox" ? renderInboxBody() : renderSpacesBody()}</div>
+        <div class="scroll">${state.tab === "inbox" ? renderInboxList() : renderSpacesList()}</div>
         <nav class="twin-pill-nav">
-          <button class="${state.tab==='inbox'?'active':''}" onclick="state.tab='inbox';render()">Inbox ${blockedCount?`<span class="badge-red">${blockedCount}</span>`:''}</button>
-          <button class="${state.tab==='spaces'?'active':''}" onclick="state.tab='spaces';render()">Spaces</button>
+          <button class="${state.tab==='inbox'?'active':''}" onclick="state.tab='inbox';render()">${ic("inbox")}<span>Inbox</span>${blocked?`<span class="badge-red tnum">${blocked}</span>`:""}</button>
+          <button class="${state.tab==='spaces'?'active':''}" onclick="state.tab='spaces';render()">${ic("grid")}<span>Spaces</span></button>
         </nav>
         ${renderSheet()}
       `;
     }
   }
 
-  document.getElementById("phone").innerHTML = `
-    <div class="statusbar">
+  dev.innerHTML = `
+    <div class="statusbar tnum">
       <span>9:41</span>
-      <span>5G · SSH 2/2</span>
+      <span class="row" style="gap:6px">${ic("shield","sm")} <span>SSH 2/2</span></span>
     </div>
-    <div class="screen">${screenHtml}</div>
+    <div class="screen">${bodyHtml}</div>
   `;
 
-  const activePane = state.panesInTab[state.activePaneIdx];
+  const p = state.panesInTab[state.activePaneIdx];
   document.getElementById("inspector").innerHTML = `
-    <h2>Live Prototype State & Structural Verdict</h2>
-    <div class="sub">当前变体：<b>${vMeta.name}</b></div>
-    <div class="kv"><b>当前视图</b><span>${state.tab}${state.sheet ? ' + sheet:' + state.sheet : ''}</span></div>
-    <div class="kv"><b>当前终端</b><span>${activePane.addr} (${activePane.app})</span></div>
-    <div class="kv"><b>PTY 尺寸模式</b><span>${state.resizeMode === 'observe' ? 'observe:true (保护桌面 142 列宽)' : 'Active Viewer (Fit Phone)'}</span></div>
-    <div class="kv"><b>Compose 草稿</b><span>${state.drafts[activePane.addr] ? '"' + state.drafts[activePane.addr].slice(0, 32) + '…"' : '(空)'}</span></div>
-    <div class="kv"><b>阻塞未处理数</b><span>${blockedCount} · Done 未读：${state.agents.filter(a=>a.status==='done').length}</span></div>
-    <div class="kv"><b>跳板 & CA 证书</b><span>prod-gpu 经 bastion-hz · CA 剩 ${Math.round(state.machines[1].certDays*24)}h</span></div>
-    <div class="kv"><b>选定结论</b><span style="color:#22c55e"><b>Variant A 胜出</b>（完全对标 herdr.dev 手机端双胶囊与全屏单终端；吸收 C 的跳板/CA 证书卡片入 Settings）</span></div>
-    <div class="log-box">${state.logs.map(l => `<div>${l}</div>`).join("")}</div>
+    <h2>Precision Obsidian Instrument</h2>
+    <div class="sub">${vMeta.name}</div>
+    <div class="kv"><b>Theme Preset</b><span style="text-transform:capitalize">${state.theme} (WCAG AA ≥ 4.5:1)</span></div>
+    <div class="kv"><b>Form Factor</b><span>${state.form === "foldable" ? "Foldable Dual-Pane (≥720dp)" : "Phone Compact (390dp)"}</span></div>
+    <div class="kv"><b>Iconography</b><span>Lucide 1.5px SVG only (0 emoji icons)</span></div>
+    <div class="kv"><b>Active Pane</b><span class="mono">${p.addr} · ${state.resizeMode}</span></div>
+    <div class="kv"><b>Compose Draft</b><span>${state.drafts[p.addr] ? '"' + state.drafts[p.addr].slice(0,28) + '…"' : "(empty)"}</span></div>
+    <div class="kv"><b>CA Cert TTL</b><span class="tnum">${state.machines[1].certHours}h remaining (prod-gpu)</span></div>
+    <div class="log-box mono">${state.logs.map(l => `<div>${l}</div>`).join("")}</div>
   `;
 }
 
-window.aPin = (addr) => { const a = state.agents.find(x => x.addr === addr); a.pinned = !a.pinned; log(`herdr.pinned=${a.pinned?1:''} -> ${addr}`); render(); };
-window.aEsc = (addr) => { log(`Swipe-left Esc -> terminal.interrupt(${addr})`); render(); };
-window.sKeep = (addr) => { const s = state.subAgents.find(x => x.addr === addr); s.kept = !s.kept; log(`${s.kept?'Keep':'Park'} sub-agent ${addr}`); render(); };
-window.toggleResizeMode = () => { state.resizeMode = state.resizeMode === "observe" ? "fit" : "observe"; log(`Switched PTY attach mode -> ${state.resizeMode}`); render(); };
+window.aPin = (addr) => { const a = state.agents.find(x => x.addr === addr); a.pinned = !a.pinned; log(`herdr.pinned=${a.pinned?1:""} -> ${addr}`); render(); };
+window.aEsc = (addr) => { log(`Left-swipe Esc -> terminal.interrupt(${addr})`); render(); };
+window.sKeep = (addr) => { const s = state.subAgents.find(x => x.addr === addr); s.kept = !s.kept; log(`${s.kept?"Keep":"Park"} sub-agent ${addr}`); render(); };
+window.toggleResizeMode = () => { state.resizeMode = state.resizeMode === "observe" ? "fit" : "observe"; log(`PTY mode -> ${state.resizeMode}`); render(); };
 window.prevPane = () => openTerminal((state.activePaneIdx - 1 + state.panesInTab.length) % state.panesInTab.length);
 window.nextPane = () => openTerminal((state.activePaneIdx + 1) % state.panesInTab.length);
 window.doCommit = () => { if (!state.commitMsg.trim()) return; log(`git add -A && git commit -m "${state.commitMsg.trim()}"`); state.commitMsg = ""; state.changes = []; render(); };
+window.cycleTheme = () => { state.theme = THEMES[(THEMES.indexOf(state.theme) + 1) % THEMES.length]; log(`app.theme -> ${state.theme}`); render(); };
 
 document.getElementById("prevVar").onclick = () => cycleVariant(-1);
 document.getElementById("nextVar").onclick = () => cycleVariant(1);
