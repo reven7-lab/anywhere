@@ -16,6 +16,10 @@ All coding tasks follow TDD. Local `herdr-core` integration tests use the host-i
 
 @docs/conventions.md
 
+## UI & Aesthetic Design
+
+All UI tasks load the `ui-ux-pro-max` skill and follow `docs/design-system.md`.
+
 ## Agent skills
 
 ### Issue tracker
