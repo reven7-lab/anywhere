@@ -1,0 +1,428 @@
+use std::borrow::Cow;
+use std::future::Future;
+use std::pin::Pin;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::time::Duration;
+
+use anywhere_ssh::{
+    AuthCallbacks, BootstrapOptions, ConnectPolicy, DiagnosticStage, JumpHostPool, JumpHostSpec,
+    KeyboardInteractiveRequest, KnownHostsStore, KnownHostsVerifier, NoopAuthCallbacks,
+    PasswordPrompt, SecretText, SshCredential, SshError, SshProfile, validate_hop_chain,
+};
+use russh::keys::ssh_key::{self, Algorithm, PrivateKey, certificate};
+use russh::server::{self, Auth, ChannelOpenHandle, Msg, Response, Server as _, Session, VerifiedPublicKey};
+use russh::{Channel, ChannelId, MethodKind, MethodSet};
+
+fn dummy_jump(id: &str) -> JumpHostSpec {
+    JumpHostSpec {
+        id: id.into(),
+        host: "127.0.0.1".into(),
+        port: 22,
+        username: "user".into(),
+        credential: SshCredential::Interactive,
+    }
+}
+
+#[test]
+fn hop_chain_allows_zero_or_one_jump_and_rejects_multi_hop() {
+    assert!(validate_hop_chain(&[]).is_ok());
+    assert!(validate_hop_chain(&[dummy_jump("jump-1")]).is_ok());
+
+    let err = validate_hop_chain(&[dummy_jump("jump-1"), dummy_jump("jump-2")])
+        .expect_err("multi-hop chain must be rejected");
+    assert!(matches!(err, SshError::MultiHopUnsupported { .. }));
+    assert_eq!(err.stage(), DiagnosticStage::Config);
+}
+
+#[tokio::test]
+async fn unresolvable_host_reports_dns_stage_and_refused_port_reports_tcp_stage() {
+    let verifier = Arc::new(KnownHostsVerifier::strict(KnownHostsStore::new()));
+    let pool = JumpHostPool::new(
+        ConnectPolicy {
+            connect_timeout: Duration::from_secs(3),
+            ..ConnectPolicy::default()
+        },
+        verifier,
+        Arc::new(NoopAuthCallbacks),
+    );
+
+    // .invalid is reserved by RFC 2606 and must fail DNS resolution.
+    let dns_profile = SshProfile {
+        id: "dns-fail".into(),
+        host: "nonexistent.anywhere.invalid".into(),
+        port: 22,
+        username: "alice".into(),
+        credential: SshCredential::Interactive,
+        jump_host: None,
+        bootstrap: BootstrapOptions::unix(),
+    };
+    let dns_err = match pool.connect(&dns_profile).await {
+        Ok(_) => panic!("DNS should fail for .invalid domain"),
+        Err(err) => err,
+    };
+    assert_eq!(dns_err.stage(), DiagnosticStage::Dns);
+    assert!(!dns_err.should_pause_retry());
+
+    // Bind an ephemeral port and immediately drop the listener to guarantee connection refused.
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let unused_port = listener.local_addr().unwrap().port();
+    drop(listener);
+
+    let tcp_profile = SshProfile {
+        id: "tcp-fail".into(),
+        host: "127.0.0.1".into(),
+        port: unused_port,
+        username: "alice".into(),
+        credential: SshCredential::Interactive,
+        jump_host: None,
+        bootstrap: BootstrapOptions::unix(),
+    };
+    let tcp_err = match pool.connect(&tcp_profile).await {
+        Ok(_) => panic!("TCP connection should fail on closed port"),
+        Err(err) => err,
+    };
+    assert_eq!(tcp_err.stage(), DiagnosticStage::Tcp);
+    assert!(!tcp_err.should_pause_retry());
+}
+
+#[tokio::test]
+async fn expired_user_certificate_is_rejected_locally_before_network_dial() {
+    let ca = PrivateKey::random(&mut russh::keys::key::safe_rng(), Algorithm::Ed25519).unwrap();
+    let user = PrivateKey::random(&mut russh::keys::key::safe_rng(), Algorithm::Ed25519).unwrap();
+    let mut builder = certificate::Builder::new_with_random_nonce(
+        &mut russh::keys::key::safe_rng(),
+        user.public_key(),
+        1_000,
+        2_000,
+    )
+    .unwrap();
+    builder.serial(1).unwrap();
+    builder.key_id("expired-local").unwrap();
+    builder.cert_type(certificate::CertType::User).unwrap();
+    builder.valid_principal("alice").unwrap();
+    let cert = builder.sign(&ca).unwrap().to_openssh().unwrap();
+    let pem = user.to_openssh(ssh_key::LineEnding::LF).unwrap();
+
+    let verifier = Arc::new(KnownHostsVerifier::strict(KnownHostsStore::new()));
+    let pool = JumpHostPool::new(
+        ConnectPolicy::default(),
+        verifier,
+        Arc::new(NoopAuthCallbacks),
+    );
+
+    // Even with a closed port, expired certificate fails locally at Auth stage before dialing.
+    let profile = SshProfile {
+        id: "expired-cert".into(),
+        host: "127.0.0.1".into(),
+        port: 1,
+        username: "alice".into(),
+        credential: SshCredential::Certificate {
+            private_key_pem: SecretText::new(pem.as_str()),
+            passphrase: None,
+            certificate_openssh: cert,
+        },
+        jump_host: None,
+        bootstrap: BootstrapOptions::unix(),
+    };
+    let err = match pool.connect(&profile).await {
+        Ok(_) => panic!("expired certificate must be blocked locally"),
+        Err(err) => err,
+    };
+    assert!(matches!(err, SshError::CertificateExpired { .. }));
+    assert_eq!(err.stage(), DiagnosticStage::Auth);
+    assert!(err.should_pause_retry());
+}
+
+#[derive(Clone)]
+enum MockAuthMode {
+    KeyboardInteractiveOtp(&'static str),
+    PasswordOnly(&'static str),
+    PubkeyThenOtp {
+        expected_key: ssh_key::PublicKey,
+        otp: &'static str,
+    },
+}
+
+#[derive(Clone)]
+struct MockServer {
+    mode: MockAuthMode,
+}
+
+struct MockHandler {
+    mode: MockAuthMode,
+    pubkey_passed: bool,
+}
+
+impl server::Server for MockServer {
+    type Handler = MockHandler;
+
+    fn new_client(&mut self, _peer_addr: Option<std::net::SocketAddr>) -> Self::Handler {
+        MockHandler {
+            mode: self.mode.clone(),
+            pubkey_passed: false,
+        }
+    }
+}
+
+impl server::Handler for MockHandler {
+    type Error = russh::Error;
+
+    async fn auth_publickey(
+        &mut self,
+        _user: &str,
+        public_key: VerifiedPublicKey<'_>,
+    ) -> Result<Auth, Self::Error> {
+        if let MockAuthMode::PubkeyThenOtp { expected_key, .. } = &self.mode
+            && public_key.public_key.key_data() == expected_key.key_data()
+        {
+            self.pubkey_passed = true;
+            let mut methods = MethodSet::empty();
+            methods.push(MethodKind::KeyboardInteractive);
+            return Ok(Auth::Reject {
+                proceed_with_methods: Some(methods),
+                partial_success: true,
+            });
+        }
+        Ok(Auth::reject())
+    }
+
+    async fn auth_keyboard_interactive<'a>(
+        &'a mut self,
+        _user: &str,
+        _submethods: &str,
+        response: Option<Response<'a>>,
+    ) -> Result<Auth, Self::Error> {
+        let expected = match &self.mode {
+            MockAuthMode::KeyboardInteractiveOtp(otp) => *otp,
+            MockAuthMode::PubkeyThenOtp { otp, .. } if self.pubkey_passed => *otp,
+            _ => {
+                let mut methods = MethodSet::empty();
+                methods.push(MethodKind::Password);
+                return Ok(Auth::Reject {
+                    proceed_with_methods: Some(methods),
+                    partial_success: false,
+                });
+            }
+        };
+
+        match response {
+            None => Ok(Auth::Partial {
+                name: Cow::Borrowed("MFA"),
+                instructions: Cow::Borrowed("Enter OTP"),
+                prompts: Cow::Owned(vec![(Cow::Borrowed("Verification code: "), false)]),
+            }),
+            Some(mut resp) => {
+                let first = resp
+                    .next()
+                    .map(|b| String::from_utf8_lossy(b.as_ref()).into_owned());
+                if first.as_deref() == Some(expected) {
+                    Ok(Auth::Accept)
+                } else {
+                    Ok(Auth::reject())
+                }
+            }
+        }
+    }
+
+    async fn auth_password(&mut self, _user: &str, password: &str) -> Result<Auth, Self::Error> {
+        match &self.mode {
+            MockAuthMode::PasswordOnly(expected) if password == *expected => Ok(Auth::Accept),
+            _ => Ok(Auth::reject()),
+        }
+    }
+
+    async fn channel_open_session(
+        &mut self,
+        _channel: Channel<Msg>,
+        reply: ChannelOpenHandle,
+        _session: &mut Session,
+    ) -> Result<(), Self::Error> {
+        reply.accept().await;
+        Ok(())
+    }
+
+    async fn exec_request(
+        &mut self,
+        channel: ChannelId,
+        data: &[u8],
+        session: &mut Session,
+    ) -> Result<(), Self::Error> {
+        session.channel_success(channel)?;
+        let reply = format!("ok:{}", String::from_utf8_lossy(data));
+        session.data(channel, reply.into_bytes())?;
+        session.exit_status_request(channel, 0)?;
+        session.eof(channel)?;
+        session.close(channel)?;
+        Ok(())
+    }
+}
+
+struct TestInteractiveCallbacks {
+    otp: Option<&'static str>,
+    password: Option<&'static str>,
+    kb_calls: AtomicUsize,
+    pw_calls: AtomicUsize,
+}
+
+impl AuthCallbacks for TestInteractiveCallbacks {
+    fn keyboard_interactive<'a>(
+        &'a self,
+        request: KeyboardInteractiveRequest,
+    ) -> Pin<Box<dyn Future<Output = Result<Option<Vec<SecretText>>, SshError>> + Send + 'a>> {
+        Box::pin(async move {
+            self.kb_calls.fetch_add(1, Ordering::SeqCst);
+            let Some(otp) = self.otp else {
+                return Ok(None);
+            };
+            let answers = request
+                .prompts
+                .iter()
+                .map(|_| SecretText::new(otp))
+                .collect();
+            Ok(Some(answers))
+        })
+    }
+
+    fn password<'a>(
+        &'a self,
+        _prompt: PasswordPrompt,
+    ) -> Pin<Box<dyn Future<Output = Result<Option<SecretText>, SshError>> + Send + 'a>> {
+        Box::pin(async move {
+            self.pw_calls.fetch_add(1, Ordering::SeqCst);
+            Ok(self.password.map(SecretText::new))
+        })
+    }
+}
+
+async fn start_mock_server(mode: MockAuthMode) -> (u16, ssh_key::PublicKey, tokio::task::JoinHandle<()>) {
+    let host_key =
+        PrivateKey::random(&mut russh::keys::key::safe_rng(), Algorithm::Ed25519).unwrap();
+    let host_pub = host_key.public_key().clone();
+    let cfg = server::Config {
+        auth_rejection_time: Duration::from_millis(10),
+        auth_rejection_time_initial: Some(Duration::from_millis(0)),
+        keys: vec![host_key],
+        ..server::Config::default()
+    };
+
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let handle = tokio::spawn(async move {
+        let mut srv = MockServer { mode };
+        let _ = srv.run_on_socket(Arc::new(cfg), &listener).await;
+    });
+    (port, host_pub, handle)
+}
+
+#[tokio::test]
+async fn interactive_auth_chain_supports_keyboard_interactive_password_and_pubkey_mfa() {
+    // 1. Standalone keyboard-interactive OTP
+    let (port_kb, host_pub_kb, srv_kb) =
+        start_mock_server(MockAuthMode::KeyboardInteractiveOtp("654321")).await;
+    let mut store = KnownHostsStore::new();
+    store.add_host_key("127.0.0.1", port_kb, &host_pub_kb).unwrap();
+    let cbs = Arc::new(TestInteractiveCallbacks {
+        otp: Some("654321"),
+        password: None,
+        kb_calls: AtomicUsize::new(0),
+        pw_calls: AtomicUsize::new(0),
+    });
+    let pool = JumpHostPool::new(
+        ConnectPolicy::default(),
+        Arc::new(KnownHostsVerifier::strict(store)),
+        Arc::clone(&cbs) as Arc<dyn AuthCallbacks>,
+    );
+    let conn = pool
+        .connect(&SshProfile {
+            id: "kb-only".into(),
+            host: "127.0.0.1".into(),
+            port: port_kb,
+            username: "alice".into(),
+            credential: SshCredential::Interactive,
+            jump_host: None,
+            bootstrap: BootstrapOptions::unix(),
+        })
+        .await
+        .expect("keyboard-interactive auth should succeed");
+    let out = conn.exec_once("ping").await.unwrap();
+    assert_eq!(out.stdout, b"ok:ping");
+    assert_eq!(cbs.kb_calls.load(Ordering::SeqCst), 1);
+    conn.disconnect().await;
+    srv_kb.abort();
+
+    // 2. Password callback fallback when keyboard-interactive is rejected
+    let (port_pw, host_pub_pw, srv_pw) =
+        start_mock_server(MockAuthMode::PasswordOnly("hunter2")).await;
+    let mut store = KnownHostsStore::new();
+    store.add_host_key("127.0.0.1", port_pw, &host_pub_pw).unwrap();
+    let cbs = Arc::new(TestInteractiveCallbacks {
+        otp: None,
+        password: Some("hunter2"),
+        kb_calls: AtomicUsize::new(0),
+        pw_calls: AtomicUsize::new(0),
+    });
+    let pool = JumpHostPool::new(
+        ConnectPolicy::default(),
+        Arc::new(KnownHostsVerifier::strict(store)),
+        Arc::clone(&cbs) as Arc<dyn AuthCallbacks>,
+    );
+    let conn = pool
+        .connect(&SshProfile {
+            id: "pw-fallback".into(),
+            host: "127.0.0.1".into(),
+            port: port_pw,
+            username: "alice".into(),
+            credential: SshCredential::Interactive,
+            jump_host: None,
+            bootstrap: BootstrapOptions::unix(),
+        })
+        .await
+        .expect("password fallback auth should succeed");
+    assert_eq!(cbs.pw_calls.load(Ordering::SeqCst), 1);
+    conn.disconnect().await;
+    srv_pw.abort();
+
+    // 3. Public key partial_success chaining into keyboard-interactive OTP
+    let user_key =
+        PrivateKey::random(&mut russh::keys::key::safe_rng(), Algorithm::Ed25519).unwrap();
+    let pem = user_key.to_openssh(ssh_key::LineEnding::LF).unwrap();
+    let (port_mfa, host_pub_mfa, srv_mfa) = start_mock_server(MockAuthMode::PubkeyThenOtp {
+        expected_key: user_key.public_key().clone(),
+        otp: "998877",
+    })
+    .await;
+    let mut store = KnownHostsStore::new();
+    store
+        .add_host_key("127.0.0.1", port_mfa, &host_pub_mfa)
+        .unwrap();
+    let cbs = Arc::new(TestInteractiveCallbacks {
+        otp: Some("998877"),
+        password: None,
+        kb_calls: AtomicUsize::new(0),
+        pw_calls: AtomicUsize::new(0),
+    });
+    let pool = JumpHostPool::new(
+        ConnectPolicy::default(),
+        Arc::new(KnownHostsVerifier::strict(store)),
+        Arc::clone(&cbs) as Arc<dyn AuthCallbacks>,
+    );
+    let conn = pool
+        .connect(&SshProfile {
+            id: "pubkey-plus-otp".into(),
+            host: "127.0.0.1".into(),
+            port: port_mfa,
+            username: "alice".into(),
+            credential: SshCredential::PrivateKey {
+                private_key_pem: SecretText::new(pem.as_str()),
+                passphrase: None,
+            },
+            jump_host: None,
+            bootstrap: BootstrapOptions::unix(),
+        })
+        .await
+        .expect("pubkey partial_success + OTP should succeed");
+    assert_eq!(cbs.kb_calls.load(Ordering::SeqCst), 1);
+    conn.disconnect().await;
+    srv_mfa.abort();
+}
