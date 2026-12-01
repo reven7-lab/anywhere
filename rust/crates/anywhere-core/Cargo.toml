@@ -1,0 +1,10 @@
+[package]
+name = "anywhere-core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+anywhere-protocol = { path = "../anywhere-protocol" }
+anywhere-ssh = { path = "../anywhere-ssh" }
+anywhere-vt = { path = "../anywhere-vt" }
