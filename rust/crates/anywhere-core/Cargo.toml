@@ -8,3 +8,12 @@ license.workspace = true
 anywhere-protocol = { path = "../anywhere-protocol" }
 anywhere-ssh = { path = "../anywhere-ssh" }
 anywhere-vt = { path = "../anywhere-vt" }
+base64 = "0.22"
+rusqlite = { version = "0.35", features = ["bundled"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"
+tokio = { version = "1", features = ["io-util", "macros", "net", "process", "rt", "sync", "time"] }
+
+[dev-dependencies]
+tokio = { version = "1", features = ["full"] }
