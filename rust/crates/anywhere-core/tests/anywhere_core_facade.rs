@@ -201,3 +201,89 @@ async fn anywhere_core_deduplicates_core_id_and_coordinates_space_pane_sub_agent
         MachineConnectionState::Suspended
     );
 }
+
+#[tokio::test]
+async fn core_exposes_idle_collapsed_dual_inbox_git_cache_terminal_controls_and_known_hosts() {
+    let clock = Arc::new(FakeClock::new(30_000));
+    let store = LocalStore::open_in_memory().unwrap();
+    let core = AnywhereCore::with_clock(store, clock).unwrap();
+
+    core.enable_demo_mode().await.unwrap();
+
+    // Dual inbox projections and idle_collapsed persistence.
+    assert!(!core.snapshot().idle_collapsed);
+    core.set_idle_collapsed(true).unwrap();
+    let snap = core.snapshot();
+    assert!(snap.idle_collapsed);
+    assert_eq!(snap.inbox_priority.sort_mode, InboxSortMode::Priority);
+    assert_eq!(snap.inbox_by_space.sort_mode, InboxSortMode::GroupedBySpace);
+
+    // Git metadata caches onto SpaceSnapshot after repo_status.
+    let status = core
+        .repo_status(DEMO_MACHINE_ID, "/home/demo/lumen-api")
+        .await
+        .unwrap();
+    assert_eq!(status.branch.as_deref(), Some("main"));
+    let lumen_space = core
+        .snapshot()
+        .spaces
+        .into_iter()
+        .find(|s| s.folder == "/home/demo/lumen-api")
+        .unwrap();
+    assert_eq!(lumen_space.git_branch.as_deref(), Some("main"));
+    assert_eq!(lumen_space.git_ahead, status.ahead);
+
+    // Terminal attach (FitPhone), resize, paste, selection, animation tick, detach.
+    let key = TerminalKey::new(DEMO_MACHINE_ID, "t1");
+    let frame = core
+        .terminal_attach(&key, AttachMode::FitPhone { cols: 60, rows: 24 }, 60, 24)
+        .await
+        .unwrap();
+    assert!(!frame.is_thumbnail);
+    assert_eq!(
+        core.terminal_mode(&key),
+        Some(AttachMode::FitPhone { cols: 60, rows: 24 })
+    );
+    let resized = core.terminal_resize(&key, 72, 26, 9, 18).await.unwrap();
+    assert_eq!(resized.cols, 72);
+    assert_eq!(resized.rows, 26);
+
+    let pasted = core.terminal_paste_text(&key, "hello world").await.unwrap();
+    assert!(!pasted.is_empty());
+
+    let line = core
+        .terminal_select_line(&key, anywhere_vt::ViewportPos::new(0, 0))
+        .await
+        .unwrap();
+    assert!(line.is_some());
+    assert_eq!(core.terminal_selected_text(&key).await.unwrap(), line);
+    assert!(core.terminal_select_all(&key).await.unwrap().is_some());
+
+    let (next_tick, _anim_frames) = core.terminal_tick_kitty_animations(30_000).await.unwrap();
+    assert!(next_tick.is_none());
+    assert!(core.terminal_detach(&key).await);
+
+    // Known hosts add/list/delete and heartbeat probe.
+    let kh_line = "example.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIMockKeyDataForKnownHostsTest";
+    core.add_known_host_line(kh_line).unwrap();
+    assert_eq!(core.list_known_host_lines().unwrap(), vec![kh_line]);
+    assert!(core.delete_known_host_line(kh_line).unwrap());
+    assert!(core.list_known_host_lines().unwrap().is_empty());
+
+    // Heartbeat probe updates inbound timestamp cleanly on connected machine.
+    core.send_heartbeat_probe(DEMO_MACHINE_ID).await.unwrap();
+
+    // New terminal/agent creation inside existing space creates tab and returns qualified terminal.
+    let new_term = core
+        .run_new_terminal_or_agent(
+            DEMO_MACHINE_ID,
+            "/home/demo/lumen-api",
+            vec!["sh".into()],
+            Some("scratch-shell".into()),
+            Some(format!("{DEMO_MACHINE_ID}/s-lumen")),
+            None,
+        )
+        .await
+        .unwrap();
+    assert!(new_term.starts_with(&format!("{DEMO_MACHINE_ID}/")));
+}

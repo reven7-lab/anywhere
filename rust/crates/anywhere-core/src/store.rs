@@ -501,6 +501,15 @@ impl LocalStore {
         rows.collect::<Result<Vec<_>, _>>().map_err(CoreError::from)
     }
 
+    pub fn delete_known_host_line(&self, line: &str) -> Result<bool, CoreError> {
+        let conn = self.conn.lock().unwrap();
+        let rows = conn.execute(
+            "DELETE FROM known_hosts WHERE entry_line = ?1;",
+            params![line.trim()],
+        )?;
+        Ok(rows > 0)
+    }
+
     pub fn load_known_hosts_store(&self) -> Result<KnownHostsStore, CoreError> {
         let text = self.list_known_host_lines()?.join("\n");
         if text.trim().is_empty() {
