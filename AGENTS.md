@@ -1,5 +1,21 @@
 # anywhere
 
+## Communication
+
+Chat replies use Chinese (简体中文).
+
+## Ponytail
+
+All coding tasks load the `ponytail` skill.
+
+## TDD
+
+All coding tasks follow TDD.
+
+## Conventions
+
+@docs/conventions.md
+
 ## Agent skills
 
 ### Issue tracker
