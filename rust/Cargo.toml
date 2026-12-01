@@ -1,0 +1,14 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/anywhere-protocol",
+    "crates/anywhere-ssh",
+    "crates/anywhere-vt",
+    "crates/anywhere-core",
+    "crates/anywhere-ffi",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+license = "Apache-2.0"
