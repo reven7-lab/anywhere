@@ -17,6 +17,7 @@ app/android/local.properties
 app/android/app/debug/
 app/android/app/profile/
 app/android/app/release/
+app/android/app/src/main/jniLibs/
 app/ios/Flutter/App.framework
 app/ios/Flutter/Flutter.framework
 app/ios/Flutter/Flutter.podspec

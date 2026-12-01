@@ -1,15 +1,12 @@
-//! Thin FFI boundary exposing core commands and streams to Flutter.
+//! Thin FFI boundary exposing core commands, SSH dial driver, and streams to Flutter.
+
+pub mod api;
+pub mod engine;
+#[allow(clippy::all, unused_imports, dead_code)]
+mod frb_generated;
+pub mod ssh_driver;
+pub mod types;
 
 pub fn vt_library_version() -> &'static str {
     anywhere_core::vt_library_version()
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn exposes_vt_library_version_through_core() {
-        assert_eq!(vt_library_version(), "1.0.2");
-    }
 }

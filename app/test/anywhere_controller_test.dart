@@ -1,0 +1,353 @@
+import 'dart:typed_data';
+
+import 'package:anywhere/core/anywhere_client.dart';
+import 'package:anywhere/core/fake_anywhere_client.dart';
+import 'package:flutter/widgets.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  group('AnywhereController & FakeAnywhereClient', () {
+    test('initializes streams, demo mode, dual inbox projections, and commands',
+        () async {
+      final client = FakeAnywhereClient();
+      final platform = PlatformServices.fake();
+      final controller = AnywhereController(client: client, platform: platform);
+
+      await controller.initialize(dbPath: ':memory:');
+      expect(controller.isInitialized, isTrue);
+      expect(controller.snapshot?.demoMode, isFalse);
+
+      await controller.enableDemoMode();
+      await Future<void>.delayed(Duration.zero);
+
+      final snap = controller.snapshot!;
+      expect(snap.demoMode, isTrue);
+      expect(snap.spaces.length, 2);
+      expect(snap.inboxPriority.needsYouCount, 1);
+      expect(snap.inboxPriority.doneCount, 1);
+      expect(snap.inboxBySpace.sortMode, FfiInboxSortMode.groupedBySpace);
+
+      await client.togglePinned(
+        qualifiedTerminal: '${FakeAnywhereClient.demoMachineId}/t1',
+        pinned: true,
+      );
+      await Future<void>.delayed(Duration.zero);
+      expect(controller.snapshot!.inbox.pinned.length, 1);
+
+      await client.setIdleCollapsed(collapsed: true);
+      await Future<void>.delayed(Duration.zero);
+      expect(controller.snapshot!.idleCollapsed, isTrue);
+
+      await controller.disableDemoMode();
+      expect(controller.snapshot!.demoMode, isFalse);
+
+      controller.dispose();
+      await platform.dispose();
+      await client.dispose();
+    });
+
+    test('tracks terminal frames, Kitty RGBA8888 cache, eviction, and OSC 52 clipboard',
+        () async {
+      final client = FakeAnywhereClient(startWithDemoData: true);
+      final platform = PlatformServices.fake();
+      final controller = AnywhereController(client: client, platform: platform);
+
+      await controller.initialize(dbPath: ':memory:');
+
+      final kittyFrame = FfiKittyImageFrame(
+        imageId: 42,
+        generation: BigInt.from(1),
+        width: 2,
+        height: 2,
+        rgba: Uint8List.fromList(List<int>.filled(16, 255)),
+      );
+      final frameWithKittyAndOsc52 = FfiTerminalFrame(
+        machineId: FakeAnywhereClient.demoMachineId,
+        terminalAddr: 't1',
+        isThumbnail: false,
+        delta: FfiTerminalFrameDelta(
+          dirty: FfiDirtyKind.partial,
+          cols: 120,
+          rows: 36,
+          defaultFg: const FfiRgb(r: 230, g: 230, b: 230),
+          defaultBg: const FfiRgb(r: 16, g: 16, b: 20),
+          cursor: const FfiCursorState(
+            visible: true,
+            blinking: false,
+            passwordInput: false,
+            style: FfiCursorStyle.block,
+            wideTail: false,
+          ),
+          dirtyRows: const <FfiDirtyRow>[],
+          hyperlinks: const <String>[],
+          selectionRanges: const <FfiSelectionRange>[],
+          searchMatches: const <FfiSearchHighlight>[],
+          scrollOffset: BigInt.zero,
+          totalLines: BigInt.from(36),
+          isAltScreen: false,
+          imagePlacementsGeneration: BigInt.from(1),
+          imagePlacements: const <FfiImagePlacement>[],
+          kittyFrames: <FfiKittyImageFrame>[kittyFrame],
+          removedImageIds: Uint32List(0),
+        ),
+        clipboardWrites: const <FfiClipboardWriteEvent>[
+          FfiClipboardWriteEvent(
+            location: FfiClipboardLocation.standard,
+            text: 'osc52-copied-secret',
+            clear: false,
+            programName: 'vim',
+          ),
+        ],
+        notifications: const <FfiDesktopNotification>[],
+        bellCount: BigInt.zero,
+        streamClosed: false,
+      );
+
+      client.emitTerminalFrame(frameWithKittyAndOsc52);
+      await Future<void>.delayed(Duration.zero);
+
+      expect(
+        controller.activeFrameFor(FakeAnywhereClient.demoMachineId, 't1'),
+        isNotNull,
+      );
+      expect(
+        controller
+            .kittyFramesFor(FakeAnywhereClient.demoMachineId, 't1')[42]
+            ?.width,
+        2,
+      );
+      final fakeClip =
+          platform.mediaAndClipboard as FakeMediaAndClipboardBridge;
+      expect(fakeClip.clipboardText, 'osc52-copied-secret');
+      expect(fakeClip.lastWriteWasSensitive, isTrue);
+
+      // Evict image id 42 via removedImageIds.
+      client.emitTerminalFrame(
+        FfiTerminalFrame(
+          machineId: FakeAnywhereClient.demoMachineId,
+          terminalAddr: 't1',
+          isThumbnail: false,
+          delta: FfiTerminalFrameDelta(
+            dirty: FfiDirtyKind.partial,
+            cols: 120,
+            rows: 36,
+            defaultFg: const FfiRgb(r: 230, g: 230, b: 230),
+            defaultBg: const FfiRgb(r: 16, g: 16, b: 20),
+            cursor: const FfiCursorState(
+              visible: true,
+              blinking: false,
+              passwordInput: false,
+              style: FfiCursorStyle.block,
+              wideTail: false,
+            ),
+            dirtyRows: const <FfiDirtyRow>[],
+            hyperlinks: const <String>[],
+            selectionRanges: const <FfiSelectionRange>[],
+            searchMatches: const <FfiSearchHighlight>[],
+            scrollOffset: BigInt.zero,
+            totalLines: BigInt.from(36),
+            isAltScreen: false,
+            imagePlacementsGeneration: BigInt.from(2),
+            imagePlacements: const <FfiImagePlacement>[],
+            kittyFrames: const <FfiKittyImageFrame>[],
+            removedImageIds: Uint32List.fromList(<int>[42]),
+          ),
+          clipboardWrites: const <FfiClipboardWriteEvent>[],
+          notifications: const <FfiDesktopNotification>[],
+          bellCount: BigInt.zero,
+          streamClosed: false,
+        ),
+      );
+      await Future<void>.delayed(Duration.zero);
+      expect(
+        controller.kittyFramesFor(FakeAnywhereClient.demoMachineId, 't1'),
+        isEmpty,
+      );
+
+      controller.dispose();
+      await platform.dispose();
+      await client.dispose();
+    });
+
+    test('queues alerts, plays distinct sound tones, and resolves host-key/auth prompts',
+        () async {
+      final client = FakeAnywhereClient(startWithDemoData: true);
+      final platform = PlatformServices.fake();
+      final controller = AnywhereController(client: client, platform: platform);
+
+      await controller.initialize(dbPath: ':memory:');
+
+      final alert = FfiAlertEvent(
+        kind: FfiAlertKind.blocked,
+        machineId: FakeAnywhereClient.demoMachineId,
+        spaceId: '${FakeAnywhereClient.demoMachineId}/s-lumen',
+        tabId: '${FakeAnywhereClient.demoMachineId}/tb-retry',
+        terminalAddr: 't1',
+        qualifiedTerminal: '${FakeAnywhereClient.demoMachineId}/t1',
+        turn: BigInt.from(2),
+        title: 'Approve edit',
+        timestampMs: BigInt.from(5_000),
+      );
+      client.emitAlert(alert);
+      await Future<void>.delayed(Duration.zero);
+
+      expect(controller.pendingAlerts, hasLength(1));
+      final sound = platform.soundAlertPlayer as FakeSoundAlertPlayer;
+      expect(sound.playedTones, <AlertToneKind>[AlertToneKind.blocked]);
+
+      controller.dismissAlert(alert);
+      expect(controller.pendingAlerts, isEmpty);
+
+      const hkPrompt = FfiHostKeyPrompt(
+        requestId: 'hk-1',
+        machineId: 'prod-1',
+        hop: FfiHopKind.target,
+        host: 'prod.example',
+        port: 22,
+        keyType: 'ssh-ed25519',
+        fingerprintSha256: 'SHA256:abc',
+        publicKeyOpenssh: 'ssh-ed25519 AAAA...',
+        failureReason: FfiHostKeyFailureReason.unknown,
+        expectedFingerprints: <String>[],
+      );
+      client.emitHostKeyPrompt(hkPrompt);
+      await Future<void>.delayed(Duration.zero);
+      expect(controller.currentHostKeyPrompt?.requestId, 'hk-1');
+
+      await controller.resolveHostKeyPrompt(
+        'hk-1',
+        FfiHostKeyDecision.acceptAndTrust,
+      );
+      expect(controller.pendingHostKeyPrompts, isEmpty);
+      expect(client.resolvedHostKeys['hk-1'], FfiHostKeyDecision.acceptAndTrust);
+
+      const authPrompt = FfiAuthPrompt(
+        requestId: 'auth-1',
+        machineId: 'prod-1',
+        hop: FfiHopKind.target,
+        host: 'prod.example',
+        username: 'dev',
+        kind: FfiAuthPromptKind.keyboardInteractive,
+        title: 'MFA',
+        instructions: 'Enter OTP',
+        fields: <FfiAuthPromptField>[
+          FfiAuthPromptField(prompt: 'Code', echo: false),
+        ],
+      );
+      client.emitAuthPrompt(authPrompt);
+      await Future<void>.delayed(Duration.zero);
+      expect(controller.currentAuthPrompt?.requestId, 'auth-1');
+
+      await controller.resolveAuthPrompt(
+        'auth-1',
+        const FfiAuthResponse(cancelled: false, answers: <String>['123456']),
+      );
+      expect(controller.pendingAuthPrompts, isEmpty);
+      expect(client.resolvedAuthPrompts['auth-1']?.answers, <String>['123456']);
+
+      controller.dispose();
+      await platform.dispose();
+      await client.dispose();
+    });
+
+    test('connectMachineWithVault resolves target and Jump Host secrets from CredentialVault',
+        () async {
+      final client = FakeAnywhereClient();
+      final platform = PlatformServices.fake();
+      final controller = AnywhereController(client: client, platform: platform);
+
+      await controller.initialize(dbPath: ':memory:');
+
+      await platform.credentialVault.writeSecret(
+        'slot-jump',
+        const CredentialSecretPayload(
+          privateKeyPem: 'JUMP_KEY_PEM',
+          certificateOpenssh: 'JUMP_CERT_OPENSSH',
+        ),
+      );
+      await platform.credentialVault.writeSecret(
+        'slot-target',
+        const CredentialSecretPayload(
+          privateKeyPem: 'TARGET_KEY_PEM',
+          passphrase: 'pass',
+        ),
+      );
+
+      await client.upsertJumpHost(
+        record: FfiJumpHostRecord(
+          id: 'jh-prod',
+          name: 'Bastion',
+          host: 'jump.internal',
+          port: 22,
+          username: 'ops',
+          credentialSlotId: 'slot-jump',
+          createdMs: BigInt.from(1),
+          updatedMs: BigInt.from(1),
+        ),
+      );
+      await client.upsertSshProfile(
+        record: FfiSshProfileRecord(
+          id: 'box-prod',
+          name: 'Prod Box',
+          host: '10.0.1.5',
+          port: 22,
+          username: 'dev',
+          jumpHostId: 'jh-prod',
+          credentialSlotId: 'slot-target',
+          remoteOs: FfiRemoteOs.unix,
+          enabled: true,
+          createdMs: BigInt.from(1),
+          updatedMs: BigInt.from(1),
+        ),
+      );
+
+      await controller.connectMachineWithVault('box-prod');
+
+      final supplied = client.recordedConnectCredentials['box-prod'];
+      expect(supplied, isNotNull);
+      expect(supplied!.target.kind, FfiCredentialKind.privateKey);
+      expect(supplied.target.privateKeyPem, 'TARGET_KEY_PEM');
+      expect(supplied.target.passphrase, 'pass');
+      expect(supplied.jumpHost?.kind, FfiCredentialKind.certificate);
+      expect(supplied.jumpHost?.certificateOpenssh, 'JUMP_CERT_OPENSSH');
+
+      controller.dispose();
+      await platform.dispose();
+      await client.dispose();
+    });
+
+    test('forwards AppLifecycleBridge and NetworkMonitor events into AnywhereClient',
+        () async {
+      final client = FakeAnywhereClient();
+      final platform = PlatformServices.fake(
+        graceDuration: const Duration(milliseconds: 50),
+      );
+      final controller = AnywhereController(client: client, platform: platform);
+
+      await controller.initialize(dbPath: ':memory:');
+
+      platform.lifecycleBridge.handleAppLifecycleState(AppLifecycleState.paused);
+      await Future<void>.delayed(const Duration(milliseconds: 90));
+      platform.lifecycleBridge
+          .handleAppLifecycleState(AppLifecycleState.resumed);
+
+      final fakeNet = platform.networkMonitor as FakeNetworkMonitor;
+      fakeNet.emit(NetworkStatus.offline);
+      fakeNet.emit(NetworkStatus.wifi);
+      await Future<void>.delayed(Duration.zero);
+
+      expect(client.recordedLifecycleInputs, <FfiLifecycleInput>[
+        FfiLifecycleInput.backgroundGrace,
+        FfiLifecycleInput.suspended,
+        FfiLifecycleInput.foregroundActive,
+      ]);
+      expect(client.recordedNetworkOnline, <bool>[false, true]);
+
+      controller.dispose();
+      await platform.dispose();
+      await client.dispose();
+    });
+  });
+}

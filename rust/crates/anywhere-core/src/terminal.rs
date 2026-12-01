@@ -60,6 +60,7 @@ pub enum AttachMode {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TerminalFrameOutput {
     pub key: TerminalKey,
+    pub is_thumbnail: bool,
     pub delta: TerminalFrameDelta,
     pub clipboard_writes: Vec<ClipboardWriteEvent>,
     pub notifications: Vec<DesktopNotification>,
@@ -69,6 +70,7 @@ pub struct TerminalFrameOutput {
 
 struct TerminalSession {
     key: TerminalKey,
+    is_thumbnail: bool,
     vt: VtTerminal,
     stream: Option<AttachedStreamHandle>,
     mode: AttachMode,
@@ -133,6 +135,7 @@ impl TerminalSession {
         let bell_count = self.vt.take_bell_count();
         Ok(Some(TerminalFrameOutput {
             key: self.key.clone(),
+            is_thumbnail: self.is_thumbnail,
             delta,
             clipboard_writes,
             notifications,
@@ -223,6 +226,7 @@ impl TerminalManager {
             }
             return Ok(TerminalFrameOutput {
                 key: key.clone(),
+                is_thumbnail: false,
                 delta: session.vt.extract_frame_delta()?,
                 clipboard_writes: session.vt.drain_clipboard_writes(),
                 notifications: session.vt.drain_notifications(),
@@ -257,6 +261,7 @@ impl TerminalManager {
 
         let mut session = TerminalSession {
             key: key.clone(),
+            is_thumbnail: false,
             vt,
             stream: Some(stream),
             mode: AttachMode::Observer,
@@ -268,6 +273,7 @@ impl TerminalManager {
             Some(out) => out,
             None => TerminalFrameOutput {
                 key: key.clone(),
+                is_thumbnail: false,
                 delta: session.vt.extract_frame_delta()?,
                 clipboard_writes: session.vt.drain_clipboard_writes(),
                 notifications: session.vt.drain_notifications(),
@@ -279,6 +285,84 @@ impl TerminalManager {
         self.active.insert(key.clone(), session);
         self.active_lru.push_back(key.clone());
         Ok(initial)
+    }
+
+    /// Attaches a terminal explicitly in either `Observer` or `FitPhone` mode.
+    pub async fn attach_terminal<T: CoreTransport + ?Sized>(
+        &mut self,
+        transport: &T,
+        key: &TerminalKey,
+        mode: AttachMode,
+        viewport_cols: u16,
+        viewport_rows: u16,
+    ) -> Result<TerminalFrameOutput, CoreError> {
+        let mut out = self
+            .show_terminal(transport, key, viewport_cols, viewport_rows)
+            .await?;
+        match mode {
+            AttachMode::Observer => {
+                if !matches!(self.session_mode(key), Some(AttachMode::Observer)) {
+                    out.delta = self
+                        .set_fit_phone(transport, key, false, viewport_cols, viewport_rows)
+                        .await?;
+                }
+            }
+            AttachMode::FitPhone { cols, rows } => {
+                let target_cols = cols.max(1);
+                let target_rows = rows.max(1);
+                if self.session_mode(key) != Some(AttachMode::FitPhone { cols: target_cols, rows: target_rows }) {
+                    out.delta = self
+                        .set_fit_phone(transport, key, true, target_cols, target_rows)
+                        .await?;
+                }
+            }
+        }
+        Ok(out)
+    }
+
+    /// Detaches and removes a single cached active or thumbnail terminal session.
+    pub fn detach_terminal(&mut self, key: &TerminalKey) -> bool {
+        let mut removed = false;
+        if let Some(mut session) = self.active.remove(key) {
+            session.detach_stream();
+            self.active_lru.retain(|k| k != key);
+            removed = true;
+        }
+        if let Some(mut thumb) = self.thumbnails.remove(key) {
+            thumb.detach_stream();
+            self.thumbnail_lru.retain(|k| k != key);
+            removed = true;
+        }
+        removed
+    }
+
+    /// Resizes an active terminal session. Only `FitPhone` mode forwards resize to the remote PTY.
+    pub fn resize_terminal(
+        &mut self,
+        key: &TerminalKey,
+        cols: u16,
+        rows: u16,
+        cell_width_px: u32,
+        cell_height_px: u32,
+    ) -> Result<TerminalFrameDelta, CoreError> {
+        let cols = cols.max(1);
+        let rows = rows.max(1);
+        let cw = cell_width_px.max(1);
+        let ch = cell_height_px.max(1);
+        let session = self
+            .active
+            .get_mut(key)
+            .ok_or_else(|| CoreError::TerminalNotFound(key.qualified()))?;
+        session.last_viewport = (cols, rows);
+        session.cell_px = (cw, ch);
+        if matches!(session.mode, AttachMode::FitPhone { .. }) {
+            session.mode = AttachMode::FitPhone { cols, rows };
+            if let Some(stream) = &session.stream {
+                stream.resize(cols, rows)?;
+            }
+            session.vt.resize(cols, rows, cw, ch)?;
+        }
+        Ok(session.vt.extract_frame_delta()?)
     }
 
     /// Toggles between non-invasive Observer mode and active Fit Phone PTY sizing.
@@ -397,6 +481,7 @@ impl TerminalManager {
         }
         let mut session = TerminalSession {
             key: key.clone(),
+            is_thumbnail: true,
             vt,
             stream: Some(stream),
             mode: AttachMode::Observer,
@@ -538,60 +623,72 @@ impl TerminalManager {
     }
 
     /// Uploads an image/file to the remote terminal using single-shot `terminal.put` (<= 32 KiB)
-    /// or chunked `put_begin`/`put_chunk`/`put_finish` (> 32 KiB when supported), optionally pasting its path.
+    /// or chunked `put_begin`/`put_chunk`/`put_finish` (> 32 KiB when supported).
+    pub async fn upload_image<T: CoreTransport + ?Sized>(
+        transport: &T,
+        terminal_addr: &str,
+        filename: &str,
+        bytes: &[u8],
+    ) -> Result<PutResult, CoreError> {
+        let use_chunks =
+            bytes.len() > PUT_CHUNK_THRESHOLD_BYTES && transport.capabilities().supports_put_chunks();
+        if !use_chunks {
+            return transport
+                .terminal_put(&TerminalPutParams {
+                    terminal: terminal_addr.to_owned(),
+                    name: filename.to_owned(),
+                    data: base64::engine::general_purpose::STANDARD.encode(bytes),
+                })
+                .await;
+        }
+        let transfer_id = format!("{:0<32}", fresh_random_id(""))
+            .chars()
+            .take(32)
+            .collect::<String>();
+        let began = transport
+            .terminal_put_begin(&TerminalPutBeginParams {
+                terminal: terminal_addr.to_owned(),
+                name: filename.to_owned(),
+                bytes: bytes.len(),
+                transfer: transfer_id,
+            })
+            .await?;
+        let transfer = began.transfer;
+        let mut offset = 0usize;
+        for chunk in bytes.chunks(PUT_CHUNK_SIZE_BYTES) {
+            let encoded = base64::engine::general_purpose::STANDARD.encode(chunk);
+            if let Err(err) = transport
+                .terminal_put_chunk(&TerminalPutChunkParams {
+                    transfer: transfer.clone(),
+                    offset,
+                    data: encoded,
+                })
+                .await
+            {
+                let _ = transport.terminal_put_abort(&transfer).await;
+                return Err(err);
+            }
+            offset += chunk.len();
+        }
+        match transport.terminal_put_finish(&transfer).await {
+            Ok(done) => Ok(done),
+            Err(err) => {
+                let _ = transport.terminal_put_abort(&transfer).await;
+                Err(err)
+            }
+        }
+    }
+
+    /// Uploads an image/file and optionally pastes the uploaded remote path into the terminal.
     pub async fn paste_image<T: CoreTransport + ?Sized>(
-        &self,
+        &mut self,
         transport: &T,
         key: &TerminalKey,
         filename: &str,
         bytes: &[u8],
         paste_path: bool,
     ) -> Result<PutResult, CoreError> {
-        let use_chunks =
-            bytes.len() > PUT_CHUNK_THRESHOLD_BYTES && transport.capabilities().supports_put_chunks();
-        let put_res = if !use_chunks {
-            transport
-                .terminal_put(&TerminalPutParams {
-                    terminal: key.terminal_addr.clone(),
-                    name: filename.to_owned(),
-                    data: base64::engine::general_purpose::STANDARD.encode(bytes),
-                })
-                .await?
-        } else {
-            let transfer_id = format!("{:0<32}", fresh_random_id("")).chars().take(32).collect::<String>();
-            let began = transport
-                .terminal_put_begin(&TerminalPutBeginParams {
-                    terminal: key.terminal_addr.clone(),
-                    name: filename.to_owned(),
-                    bytes: bytes.len(),
-                    transfer: transfer_id,
-                })
-                .await?;
-            let transfer = began.transfer;
-            let mut offset = 0usize;
-            for chunk in bytes.chunks(PUT_CHUNK_SIZE_BYTES) {
-                let encoded = base64::engine::general_purpose::STANDARD.encode(chunk);
-                if let Err(err) = transport
-                    .terminal_put_chunk(&TerminalPutChunkParams {
-                        transfer: transfer.clone(),
-                        offset,
-                        data: encoded,
-                    })
-                    .await
-                {
-                    let _ = transport.terminal_put_abort(&transfer).await;
-                    return Err(err);
-                }
-                offset += chunk.len();
-            }
-            match transport.terminal_put_finish(&transfer).await {
-                Ok(done) => done,
-                Err(err) => {
-                    let _ = transport.terminal_put_abort(&transfer).await;
-                    return Err(err);
-                }
-            }
-        };
+        let put_res = Self::upload_image(transport, &key.terminal_addr, filename, bytes).await?;
 
         if paste_path {
             if let Some(session) = self.active.get(key)
@@ -726,6 +823,85 @@ impl TerminalManager {
             .get_mut(key)
             .ok_or_else(|| CoreError::TerminalNotFound(key.qualified()))?;
         let _ = session.vt.adjust_selection(adjustment)?;
+        Ok(session.vt.selected_text()?)
+    }
+
+    /// Encodes paste text using the terminal's current bracketed paste mode and sends it to the PTY.
+    pub fn paste_text(&self, key: &TerminalKey, text: &str) -> Result<Vec<u8>, CoreError> {
+        let session = self
+            .active
+            .get(key)
+            .ok_or_else(|| CoreError::TerminalNotFound(key.qualified()))?;
+        let payload = session.vt.encode_paste(text)?;
+        if !payload.is_empty()
+            && let Some(stream) = &session.stream
+        {
+            stream.send_input(&payload)?;
+        }
+        Ok(payload)
+    }
+
+    /// Advances playing Kitty animations across cached terminals and returns the earliest next due timestamp
+    /// along with any frames updated by animation ticks.
+    pub fn tick_kitty_animations(
+        &mut self,
+        now_ms: u64,
+    ) -> Result<(Option<u64>, Vec<TerminalFrameOutput>), CoreError> {
+        let mut earliest: Option<u64> = None;
+        let mut outputs = Vec::new();
+        for session in self.active.values_mut().chain(self.thumbnails.values_mut()) {
+            if let Some(next_due) = session.vt.tick_animations(now_ms)? {
+                earliest = Some(match earliest {
+                    Some(cur) => cur.min(next_due),
+                    None => next_due,
+                });
+                let delta = session.vt.extract_frame_delta()?;
+                if delta.dirty != anywhere_vt::DirtyKind::Clean
+                    || !delta.kitty_frames.is_empty()
+                    || !delta.removed_image_ids.is_empty()
+                {
+                    outputs.push(TerminalFrameOutput {
+                        key: session.key.clone(),
+                        is_thumbnail: session.is_thumbnail,
+                        delta,
+                        clipboard_writes: session.vt.drain_clipboard_writes(),
+                        notifications: session.vt.drain_notifications(),
+                        bell_count: session.vt.take_bell_count(),
+                        stream_closed: session.stream.is_none(),
+                    });
+                }
+            }
+        }
+        Ok((earliest, outputs))
+    }
+
+    pub fn select_line(
+        &mut self,
+        key: &TerminalKey,
+        pos: ViewportPos,
+    ) -> Result<Option<String>, CoreError> {
+        let session = self
+            .active
+            .get_mut(key)
+            .ok_or_else(|| CoreError::TerminalNotFound(key.qualified()))?;
+        let _ = session.vt.select_line(pos)?;
+        Ok(session.vt.selected_text()?)
+    }
+
+    pub fn select_all(&mut self, key: &TerminalKey) -> Result<Option<String>, CoreError> {
+        let session = self
+            .active
+            .get_mut(key)
+            .ok_or_else(|| CoreError::TerminalNotFound(key.qualified()))?;
+        let _ = session.vt.select_all()?;
+        Ok(session.vt.selected_text()?)
+    }
+
+    pub fn selected_text(&self, key: &TerminalKey) -> Result<Option<String>, CoreError> {
+        let session = self
+            .active
+            .get(key)
+            .ok_or_else(|| CoreError::TerminalNotFound(key.qualified()))?;
         Ok(session.vt.selected_text()?)
     }
 
