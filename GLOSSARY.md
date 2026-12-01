@@ -72,11 +72,11 @@ _Avoid_: Notification, Note
 ### Anywhere Connectivity
 
 **Jump Host**:
-位于客户端与目标 `Machine` 之间、用于串联转发 SSH 连接的中间跳板机。
+位于客户端与目标 `Machine` 之间的单级中间跳板机（最多 1 跳，不做多级串联），用于转发 SSH 连接。
 _Avoid_: Bastion, Proxy Server, Relay
 
 **SSH Profile**:
-连接一台目标 `Machine` 的完整接入档案，包含目标主机地址、可选 `Jump Host` 链以及各跳绑定的 `SSH Credential`。
+连接一台目标 `Machine` 的完整接入档案，包含目标主机地址、可选的单个 `Jump Host` 引用以及各跳绑定的 `SSH Credential`。
 _Avoid_: Connection Config, Machine Config
 
 **SSH Credential**:
