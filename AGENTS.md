@@ -10,7 +10,7 @@ All coding tasks load the `ponytail` skill.
 
 ## TDD
 
-All coding tasks follow TDD.
+All coding tasks follow TDD. Local `herdr-core` integration tests use the host-installed `herdr-core` inside an isolated temporary directory — see `docs/testing.md`.
 
 ## Conventions
 
