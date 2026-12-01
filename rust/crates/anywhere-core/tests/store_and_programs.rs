@@ -1,0 +1,238 @@
+use anywhere_core::clock::{Clock, FakeClock};
+use anywhere_core::programs::{
+    agent_display_name, build_powershell_agent_probe_argv, build_unix_agent_probe_argv,
+    parse_installed_probe_output, resolve_program, startable_agents,
+};
+use anywhere_core::store::{
+    ClientViewRecord, InboxSortMode, JumpHostRecord, KNOWN_AGENTS_TTL_MS, KeyBarMacro, LocalStore,
+    SshCredentialMetaRecord, SshProfileRecord, ThemePreset, UserPreferences, VoiceEngine,
+};
+use anywhere_ssh::RemoteOs;
+use std::collections::BTreeMap;
+
+#[test]
+fn fake_clock_advances_deterministically() {
+    let clock = FakeClock::new(10_000);
+    assert_eq!(clock.now_ms(), 10_000);
+    assert_eq!(clock.now_unix_secs(), 10);
+    clock.advance_ms(2_500);
+    assert_eq!(clock.now_ms(), 12_500);
+    assert_eq!(clock.now_unix_secs(), 12);
+}
+
+#[test]
+fn programs_resolves_agents_shells_interpreters_and_probe_scripts() {
+    assert_eq!(resolve_program(Some("claude-code"), &[]).key, "claude");
+    assert_eq!(resolve_program(Some("codex"), &[]).key, "codex");
+    assert_eq!(resolve_program(None, &["agent".into()]).key, "cursor");
+    assert_eq!(resolve_program(None, &["/bin/zsh".into()]).key, "shell");
+    assert_eq!(
+        resolve_program(
+            None,
+            &[
+                "/bin/zsh".into(),
+                "-lic".into(),
+                "\"$@\"; exec \"$0\" -li".into(),
+                "/bin/zsh".into(),
+                "pi".into(),
+            ]
+        )
+        .key,
+        "pi"
+    );
+    assert_eq!(
+        resolve_program(None, &["uv".into(), "run".into(), "pytest".into()]).key,
+        "pytest"
+    );
+    assert_eq!(agent_display_name("claude-code"), "Claude Code");
+    assert_eq!(agent_display_name("unknown-custom"), "unknown-custom");
+
+    let startable = startable_agents();
+    assert_eq!(startable[0].key, "claude");
+    assert_eq!(startable[1].key, "codex");
+    assert_eq!(startable[2].key, "pi");
+
+    let cmds = vec!["pi".to_owned(), "codex".to_owned(), "missing".to_owned()];
+    let unix_argv = build_unix_agent_probe_argv(&cmds);
+    assert_eq!(unix_argv[0], "sh");
+    assert_eq!(&unix_argv[4..], cmds.as_slice());
+
+    let ps_argv = build_powershell_agent_probe_argv(&cmds);
+    assert_eq!(ps_argv[0], "-NoLogo");
+    assert!(ps_argv[2].contains("'pi','codex','missing'"));
+
+    let found = parse_installed_probe_output(
+        &cmds,
+        0,
+        "greeting\nherdr-has:pi\nherdr-has:codex\n\nherdr-check-complete\n",
+        "",
+    )
+    .unwrap();
+    assert_eq!(found, vec!["pi", "codex"]);
+
+    // Missing completion marker must error instead of falsely reporting zero agents.
+    assert!(parse_installed_probe_output(&cmds, 0, "herdr-has:pi\n", "").is_err());
+    assert!(parse_installed_probe_output(&cmds, 1, "herdr-check-complete\n", "boom").is_err());
+}
+
+#[test]
+fn sqlite_wal_store_migrations_crud_drafts_cache_and_non_secret_export_import() {
+    let dir = std::env::temp_dir().join(format!(
+        "aw-store-test-{}-{}",
+        std::process::id(),
+        1
+    ));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let db_path = dir.join("state.db");
+
+    let store = LocalStore::open(&db_path).unwrap();
+    assert_eq!(store.journal_mode().unwrap().to_ascii_lowercase(), "wal");
+    assert!(store.foreign_keys_enabled().unwrap());
+    assert!(store.schema_version().unwrap() >= 1);
+
+    // Jump host & credential metadata (zero private key bytes stored).
+    let cred = SshCredentialMetaRecord {
+        slot_id: "cred-1".into(),
+        label: "Work Ed25519 + CA".into(),
+        algorithm: "ssh-ed25519".into(),
+        fingerprint_sha256: "SHA256:abcdef123456".into(),
+        public_key_openssh: "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAITest user@host".into(),
+        cert_key_id: Some("alice-2026".into()),
+        cert_principals: vec!["alice".into(), "deploy".into()],
+        cert_valid_after: Some(1_700_000_000),
+        cert_valid_before: Some(1_800_000_000),
+        cert_ca_fingerprint: Some("SHA256:cafingerprint".into()),
+        created_ms: 100,
+    };
+    store.upsert_credential_meta(&cred).unwrap();
+    assert_eq!(store.list_credential_meta().unwrap(), vec![cred.clone()]);
+
+    let jump = JumpHostRecord {
+        id: "jump-prod".into(),
+        name: "Prod Jump".into(),
+        host: "jump.example.com".into(),
+        port: 2222,
+        username: "ops".into(),
+        credential_slot_id: Some("cred-1".into()),
+        created_ms: 100,
+        updated_ms: 100,
+    };
+    store.upsert_jump_host(&jump).unwrap();
+
+    let profile = SshProfileRecord {
+        id: "box-1".into(),
+        name: "Studio".into(),
+        host: "10.0.0.12".into(),
+        port: 22,
+        username: "dev".into(),
+        jump_host_id: Some("jump-prod".into()),
+        credential_slot_id: Some("cred-1".into()),
+        hc_session: Some("work".into()),
+        herdr_core_bin: None,
+        remote_os: RemoteOs::Unix,
+        enabled: true,
+        last_core_id: Some("core-studio-1".into()),
+        created_ms: 100,
+        updated_ms: 100,
+    };
+    store.upsert_ssh_profile(&profile).unwrap();
+    assert_eq!(store.list_ssh_profiles().unwrap(), vec![profile.clone()]);
+
+    // Known hosts persistence round-trip.
+    let kh_line = "jump.example.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAITest";
+    store.add_known_host_line(kh_line, 100).unwrap();
+    store.add_known_host_line(kh_line, 101).unwrap(); // idempotent
+    assert_eq!(store.list_known_host_lines().unwrap(), vec![kh_line.to_owned()]);
+
+    // Client view persistence.
+    let view = ClientViewRecord {
+        active_machine_id: Some("box-1".into()),
+        active_space_id: Some("box-1/s1".into()),
+        active_tab_id: Some("box-1/tb1".into()),
+        active_pane_id: Some("box-1/p1".into()),
+        inbox_sort_mode: InboxSortMode::GroupedBySpace,
+        idle_collapsed: true,
+        settled_tabs: BTreeMap::from([("box-1/tb2".into(), 5_000)]),
+        recent_json: "[]".into(),
+        updated_ms: 200,
+    };
+    store.save_client_view(&view).unwrap();
+    assert_eq!(store.load_client_view().unwrap(), view);
+
+    // Compose drafts keyed by (machine_id, terminal_addr).
+    store.save_compose_draft("box-1", "t7", "Please fix retry jitter", 300).unwrap();
+    store.save_compose_draft("box-1", "t8", "Run cargo test", 301).unwrap();
+    assert_eq!(
+        store.load_compose_draft("box-1", "t7").unwrap().as_deref(),
+        Some("Please fix retry jitter")
+    );
+    store.delete_compose_draft("box-1", "t7").unwrap();
+    assert_eq!(store.load_compose_draft("box-1", "t7").unwrap(), None);
+
+    // Cached known agents with 60s TTL check.
+    store
+        .save_cached_known_agents("box-1", r#"[{"key":"pi","installed":true}]"#, 1_000)
+        .unwrap();
+    let fresh = store
+        .load_cached_known_agents("box-1", 1_000 + KNOWN_AGENTS_TTL_MS - 1)
+        .unwrap()
+        .unwrap();
+    assert!(!fresh.is_stale);
+    let stale = store
+        .load_cached_known_agents("box-1", 1_000 + KNOWN_AGENTS_TTL_MS + 1)
+        .unwrap()
+        .unwrap();
+    assert!(stale.is_stale);
+
+    // Preferences round-trip.
+    let prefs = UserPreferences {
+        theme_preset: ThemePreset::Moss,
+        ghostty_scheme: "TokyoNight".into(),
+        font_family: "JetBrains Mono".into(),
+        font_size: 13.5,
+        ligatures: true,
+        high_contrast: true,
+        scroll_speed: 1.25,
+        key_bar_macros: vec![KeyBarMacro {
+            label: "Yes".into(),
+            send_text: Some("1\n".into()),
+            keys: Vec::new(),
+        }],
+        alert_sound_enabled: true,
+        alert_muted: false,
+        voice_engine: VoiceEngine::OfflineWhisper,
+        voice_offline_wifi_only: true,
+        default_worktree_dir: "~/.herdr/worktrees".into(),
+        demo_mode: false,
+    };
+    store.save_preferences(&prefs, 400).unwrap();
+    assert_eq!(store.load_preferences().unwrap(), prefs);
+
+    // Export config JSON must exclude any secret fields and preserve referential integrity on import.
+    let exported = store.export_config_json().unwrap();
+    assert!(!exported.contains("private_key"));
+    assert!(!exported.contains("passphrase"));
+    assert!(!exported.contains("secret"));
+
+    // Import into a clean database verifies full round-trip + referential integrity.
+    let store2 = LocalStore::open_in_memory().unwrap();
+    store2.import_config_json(&exported, 500).unwrap();
+    assert_eq!(store2.list_jump_hosts().unwrap().len(), 1);
+    assert_eq!(store2.list_ssh_profiles().unwrap().len(), 1);
+    assert_eq!(store2.list_credential_meta().unwrap().len(), 1);
+    assert_eq!(store2.list_known_host_lines().unwrap(), vec![kh_line.to_owned()]);
+    assert_eq!(store2.load_preferences().unwrap(), prefs);
+
+    // Broken jump_host_id reference must be rejected by import_config_json.
+    let broken = exported.replace("\"jump-prod\"", "\"missing-jump\"");
+    let store3 = LocalStore::open_in_memory().unwrap();
+    // Only replace jump_host_id in ssh_profiles while keeping jump_hosts empty.
+    let mut val: serde_json::Value = serde_json::from_str(&exported).unwrap();
+    val["jump_hosts"] = serde_json::json!([]);
+    assert!(store3.import_config_json(&val.to_string(), 600).is_err());
+    let _ = broken;
+
+    drop(store);
+    let _ = std::fs::remove_dir_all(&dir);
+}
