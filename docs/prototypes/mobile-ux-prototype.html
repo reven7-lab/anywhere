@@ -1,0 +1,942 @@
+<!DOCTYPE html>
+<!--
+  PROTOTYPE (Throwaway): Three structurally different mobile UX variants for `anywhere` (Herdr Core mobile client),
+  switchable via `?variant=A|B|C` and the floating bottom switcher bar.
+  Captures Issue #9 ("定义移动端核心信息架构与终端/Agent 交互原型").
+-->
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>anywhere — Mobile UX Prototype (Throwaway)</title>
+<style>
+  :root {
+    --bg: #0e0f11;
+    --surface: #17191d;
+    --surface-2: #1f2228;
+    --surface-3: #282c34;
+    --border: rgba(255,255,255,0.09);
+    --fg: #f3f4f6;
+    --muted: #9ca3af;
+    --dim: #6b7280;
+    --accent: #3b82f6;
+    --amber: #f59e0b;
+    --amber-bg: rgba(245,158,11,0.16);
+    --green: #22c55e;
+    --green-bg: rgba(34,197,94,0.15);
+    --red: #ef4444;
+    --red-bg: rgba(239,68,68,0.15);
+    --term-bg: #111318;
+    --glass: rgba(26,29,36,0.82);
+  }
+  body.light {
+    --bg: #f4f4f2;
+    --surface: #ffffff;
+    --surface-2: #ecece8;
+    --surface-3: #e2e2dc;
+    --border: rgba(0,0,0,0.09);
+    --fg: #18181b;
+    --muted: #52525b;
+    --dim: #71717a;
+    --accent: #2563eb;
+    --amber: #b45309;
+    --amber-bg: rgba(245,158,11,0.16);
+    --green: #15803d;
+    --green-bg: rgba(34,197,94,0.13);
+    --red: #b91c1c;
+    --red-bg: rgba(239,68,68,0.12);
+    --term-bg: #fafaf8;
+    --glass: rgba(255,255,255,0.86);
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", "Noto Sans CJK SC", sans-serif;
+    background: #08090b;
+    color: #e5e7eb;
+    min-height: 100vh;
+    padding: 20px 16px 88px;
+    display: flex;
+    justify-content: center;
+    align-items: flex-start;
+    gap: 24px;
+    flex-wrap: wrap;
+  }
+  body.light { background: #e7e7e2; color: #18181b; }
+
+  /* Phone frame */
+  .phone-wrap { display: flex; flex-direction: column; align-items: center; gap: 10px; }
+  .phone {
+    width: 390px;
+    height: 812px;
+    border-radius: 42px;
+    background: var(--bg);
+    color: var(--fg);
+    border: 8px solid #262930;
+    box-shadow: 0 24px 64px rgba(0,0,0,0.55);
+    overflow: hidden;
+    position: relative;
+    display: flex;
+    flex-direction: column;
+  }
+  body.light .phone { border-color: #c8c8c0; }
+  .statusbar {
+    height: 30px;
+    padding: 0 22px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--muted);
+    flex-shrink: 0;
+  }
+  .screen {
+    flex: 1;
+    min-height: 0;
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+  .scroll { flex: 1; min-height: 0; overflow-y: auto; padding: 8px 14px 86px; }
+  .scroll::-webkit-scrollbar { width: 4px; }
+  .scroll::-webkit-scrollbar-thumb { background: var(--surface-3); border-radius: 4px; }
+
+  /* Reusable components */
+  .row { display: flex; align-items: center; gap: 8px; }
+  .between { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .col { display: flex; flex-direction: column; }
+  .flex1 { flex: 1; min-width: 0; }
+  .trunc { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .btn {
+    border: 1px solid var(--border);
+    background: var(--surface-2);
+    color: var(--fg);
+    border-radius: 10px;
+    padding: 6px 10px;
+    font-size: 12px;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+  }
+  .btn:hover { background: var(--surface-3); }
+  .btn.primary { background: var(--accent); border-color: transparent; color: #fff; }
+  .btn.amber { background: var(--amber-bg); border-color: rgba(245,158,11,0.35); color: var(--amber); }
+  .btn.danger { background: var(--red-bg); border-color: rgba(239,68,68,0.35); color: var(--red); }
+  .icon-btn {
+    width: 32px; height: 32px; border-radius: 999px;
+    border: 1px solid var(--border); background: var(--glass);
+    color: var(--fg); cursor: pointer; display: inline-flex; align-items: center; justify-content: center;
+    font-size: 14px; backdrop-filter: blur(10px);
+  }
+  .icon-btn:hover { background: var(--surface-3); }
+  .pill {
+    font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 999px;
+    display: inline-flex; align-items: center; gap: 4px; white-space: nowrap;
+  }
+  .pill.needs { background: var(--amber-bg); color: var(--amber); }
+  .pill.ok { background: var(--green-bg); color: var(--green); }
+  .pill.err { background: var(--red-bg); color: var(--red); }
+  .pill.blue { background: rgba(59,130,246,0.16); color: var(--accent); }
+  .pill.muted { background: var(--surface-2); color: var(--muted); }
+  .dot-done { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); display: inline-block; }
+  .spinner {
+    width: 12px; height: 12px; border: 2px solid var(--surface-3); border-top-color: var(--accent);
+    border-radius: 50%; animation: spin 1s linear infinite; display: inline-block;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  /* Banner alert */
+  .alert-banner {
+    position: absolute; top: 6px; left: 12px; right: 12px; z-index: 30;
+    background: var(--glass); border: 1px solid rgba(245,158,11,0.45);
+    backdrop-filter: blur(12px); border-radius: 999px;
+    padding: 8px 14px; font-size: 12px; cursor: pointer;
+    display: flex; align-items: center; justify-content: space-between;
+    box-shadow: 0 8px 24px rgba(0,0,0,0.35);
+  }
+
+  /* Avatar & cards */
+  .avatar {
+    width: 34px; height: 34px; border-radius: 9px; flex-shrink: 0;
+    display: flex; align-items: center; justify-content: center;
+    font-weight: 700; font-size: 14px; color: #fff;
+  }
+  .sec-title { font-size: 11px; font-weight: 600; color: var(--dim); margin: 12px 4px 6px; text-transform: uppercase; letter-spacing: 0.04em; }
+  .card-group { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; overflow: hidden; }
+  .card-row {
+    padding: 10px 12px; display: flex; align-items: center; gap: 10px; cursor: pointer;
+    border-bottom: 1px solid var(--border);
+  }
+  .card-row:last-child { border-bottom: none; }
+  .card-row:hover { background: var(--surface-2); }
+  .search-pill {
+    width: 100%; border-radius: 999px; background: var(--surface); border: 1px solid var(--border);
+    color: var(--muted); padding: 9px 14px; font-size: 13px; text-align: left; cursor: pointer;
+    margin: 8px 0 6px; display: flex; align-items: center; gap: 8px;
+  }
+
+  /* Variant A floating twin pill */
+  .twin-pill-nav {
+    position: absolute; bottom: 14px; left: 50%; transform: translateX(-50%); z-index: 20;
+    background: var(--glass); border: 1px solid var(--border); backdrop-filter: blur(14px);
+    border-radius: 999px; padding: 4px; display: flex; gap: 4px;
+    box-shadow: 0 10px 28px rgba(0,0,0,0.35);
+  }
+  .twin-pill-nav button {
+    border: none; background: transparent; color: var(--muted); cursor: pointer;
+    padding: 8px 18px; border-radius: 999px; font-size: 13px; font-weight: 600;
+    display: flex; align-items: center; gap: 6px; position: relative;
+  }
+  .twin-pill-nav button.active { background: var(--accent); color: #fff; }
+  .badge-red {
+    background: var(--red); color: #fff; font-size: 10px; font-weight: 700;
+    min-width: 16px; height: 16px; border-radius: 999px; padding: 0 4px;
+    display: inline-flex; align-items: center; justify-content: center;
+  }
+
+  /* Variant C 4-tab bar */
+  .four-tab-nav {
+    height: 56px; border-top: 1px solid var(--border); background: var(--surface);
+    display: grid; grid-template-columns: repeat(4, 1fr); flex-shrink: 0;
+  }
+  .four-tab-nav button {
+    border: none; background: transparent; color: var(--muted); cursor: pointer;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+    font-size: 10px; font-weight: 600; position: relative;
+  }
+  .four-tab-nav button.active { color: var(--accent); }
+
+  /* Terminal screen */
+  .term-header {
+    padding: 6px 10px; border-bottom: 1px solid var(--border); background: var(--surface);
+    display: flex; align-items: center; gap: 6px; flex-shrink: 0;
+  }
+  .pane-dots { display: flex; gap: 4px; justify-content: center; margin-top: 2px; }
+  .pane-dots span { width: 5px; height: 5px; border-radius: 50%; background: var(--dim); }
+  .pane-dots span.active { background: var(--accent); width: 12px; border-radius: 3px; }
+  .term-canvas-wrap {
+    flex: 1; min-height: 0; background: var(--term-bg); position: relative;
+    overflow: auto; padding: 10px 12px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 11.5px; line-height: 1.5;
+  }
+  .term-content { white-space: pre; }
+  .term-content.fit { white-space: pre-wrap; word-break: break-word; }
+  .diff-add { background: var(--green-bg); color: var(--green); display: block; padding: 0 4px; }
+  .diff-del { background: var(--red-bg); color: var(--red); display: block; padding: 0 4px; }
+  .term-link { color: #60a5fa; text-decoration: underline; cursor: pointer; }
+  .kitty-box {
+    margin: 6px 0; border: 1px solid var(--border); border-radius: 8px; padding: 8px;
+    background: var(--surface); display: inline-flex; align-items: center; gap: 8px;
+  }
+  .keybar-wrap {
+    padding: 6px 8px 10px; background: var(--surface); border-top: 1px solid var(--border);
+    display: flex; align-items: center; gap: 6px; flex-shrink: 0;
+  }
+  .keybar-scroll {
+    flex: 1; min-width: 0; display: flex; gap: 5px; overflow-x: auto; padding-bottom: 2px;
+  }
+  .keybar-scroll::-webkit-scrollbar { height: 0; }
+  .kbtn {
+    border: 1px solid var(--border); background: var(--surface-2); color: var(--fg);
+    border-radius: 8px; padding: 6px 9px; font-size: 11px; font-family: ui-monospace, monospace;
+    cursor: pointer; white-space: nowrap; flex-shrink: 0;
+  }
+  .kbtn.macro { border-color: rgba(59,130,246,0.4); color: var(--accent); }
+  .kbtn:active { background: var(--accent); color: #fff; }
+
+  /* Compose floating card */
+  .compose-card {
+    position: absolute; left: 10px; right: 10px; bottom: 56px; z-index: 25;
+    background: var(--surface); border: 1px solid var(--border); border-radius: 16px;
+    padding: 10px; box-shadow: 0 12px 32px rgba(0,0,0,0.45);
+  }
+  .compose-card textarea {
+    width: 100%; height: 64px; resize: none; border: none; outline: none;
+    background: transparent; color: var(--fg); font-family: inherit; font-size: 13px;
+  }
+
+  /* Bottom sheet & Drawer overlays */
+  .overlay-bg {
+    position: absolute; inset: 0; z-index: 35; background: rgba(0,0,0,0.55);
+    display: flex; flex-direction: column; justify-content: flex-end;
+  }
+  .sheet {
+    background: var(--surface); border-top: 1px solid var(--border);
+    border-radius: 20px 20px 0 0; max-height: 78%; display: flex; flex-direction: column;
+    overflow: hidden;
+  }
+  .drawer-bg {
+    position: absolute; inset: 0; z-index: 35; background: rgba(0,0,0,0.55);
+    display: flex;
+  }
+  .drawer {
+    width: 82%; height: 100%; background: var(--surface); border-right: 1px solid var(--border);
+    display: flex; flex-direction: column; overflow: hidden;
+  }
+  .sheet-head { padding: 12px 14px; border-bottom: 1px solid var(--border); display: flex; align-items: center; justify-content: space-between; }
+  .sheet-body { flex: 1; overflow-y: auto; padding: 10px 14px 18px; }
+
+  /* Right side live state inspector */
+  .inspector {
+    width: 360px; max-width: 100%;
+    background: #13151a; border: 1px solid rgba(255,255,255,0.1);
+    border-radius: 16px; padding: 16px; font-size: 12.5px; line-height: 1.5;
+  }
+  body.light .inspector { background: #fff; border-color: rgba(0,0,0,0.1); color: #18181b; }
+  .inspector h2 { font-size: 14px; margin-bottom: 6px; }
+  .inspector .sub { font-size: 11.5px; color: #9ca3af; margin-bottom: 12px; }
+  body.light .inspector .sub { color: #52525b; }
+  .kv { display: grid; grid-template-columns: 115px 1fr; gap: 6px 8px; padding: 6px 0; border-bottom: 1px solid rgba(128,128,128,0.15); font-size: 12px; }
+  .kv b { color: #9ca3af; font-weight: 600; }
+  .log-box {
+    margin-top: 10px; background: rgba(0,0,0,0.28); border-radius: 10px; padding: 8px 10px;
+    font-family: ui-monospace, monospace; font-size: 11px; max-height: 170px; overflow-y: auto;
+  }
+  body.light .log-box { background: #f4f4f2; }
+
+  /* Floating Prototype Variant Switcher (UI.md spec) */
+  .proto-switcher {
+    position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%); z-index: 999;
+    background: #111827; color: #f9fafb; border: 1px solid rgba(255,255,255,0.2);
+    border-radius: 999px; padding: 6px 10px; display: flex; align-items: center; gap: 10px;
+    box-shadow: 0 12px 32px rgba(0,0,0,0.45); font-size: 12.5px; font-weight: 600;
+  }
+  .proto-switcher button {
+    width: 28px; height: 28px; border-radius: 50%; border: none; background: rgba(255,255,255,0.12);
+    color: #fff; cursor: pointer; font-size: 14px;
+  }
+  .proto-switcher button:hover { background: #3b82f6; }
+  .proto-tag { background: #f59e0b; color: #111; font-size: 10px; padding: 2px 6px; border-radius: 999px; }
+</style>
+</head>
+<body>
+
+<div class="phone-wrap">
+  <div class="phone" id="phone"></div>
+  <div style="font-size:11.5px;color:#9ca3af;text-align:center;">
+    点击界面交互体验完整流 · <code>← / →</code> 键或下方浮条切换 3 套结构变体（<code>?variant=A|B|C</code>）
+  </div>
+</div>
+
+<aside class="inspector" id="inspector"></aside>
+
+<div class="proto-switcher" role="region" aria-label="Prototype Variant Switcher">
+  <span class="proto-tag">PROTOTYPE</span>
+  <button id="prevVar" title="Previous variant (Left arrow)">←</button>
+  <span id="varLabel">A (Twin-Pill Official Parity)</span>
+  <button id="nextVar" title="Next variant (Right arrow)">→</button>
+</div>
+
+<script>
+const VARIANTS = [
+  { key: "A", name: "A (Twin-Pill Official Parity · 推荐基准)" },
+  { key: "B", name: "B (Unified Drawer Stream · 极简满屏)" },
+  { key: "C", name: "C (Four-Tab Workbench · 顶部上下文+4Tab)" },
+];
+
+const state = {
+  variant: "A",
+  theme: "dark",
+  demoMode: false,
+  tab: "inbox", // inbox | spaces | code | machines (C only) | terminal
+  showAlertBanner: true,
+  drawerOpen: false,
+  sheet: null, // null | 'panes' | 'jump' | 'files' | 'worktree' | 'peek' | 'machines' | 'newmenu'
+  codeSubTab: "changes", // files | changes
+  searchOpen: false,
+  searchQuery: "",
+  composeOpen: false,
+  composeAttach: ["screenshot_retry.png"],
+  drafts: { "studio/t1": "yes, and add a regression test for the jitter clock" },
+  resizeMode: "observe", // observe | fit
+  activePaneIdx: 0,
+  selectedFile: "src/retry.rs",
+  commitMsg: "",
+  machines: [
+    { id: "studio", host: "studio.lan", jump: null, cred: "ed25519 (Keystore)", certDays: null, status: "connected", lingerOk: true },
+    { id: "prod-gpu", host: "10.24.8.12", jump: "bastion-hz (2222)", cred: "CA Cert (ed25519-cert)", certDays: 0.6, status: "connected", lingerOk: false },
+  ],
+  agents: [
+    { addr: "studio/t1", space: "lumen-api", color: "#0ea5a4", letter: "L", title: "RetryPolicy optional jitter", machine: "studio", status: "blocked", turn: 4, seen: 3, pinned: false, helpers: "2 helpers · 1 working", settled: false },
+    { addr: "prod-gpu/t4", space: "tidepool", color: "#ea580c", letter: "T", title: "Nightly compaction benchmark", machine: "prod-gpu", status: "done", turn: 7, seen: 6, pinned: true, helpers: "1 helper · done", settled: false },
+    { addr: "studio/t2", space: "fernweh", color: "#2563eb", letter: "F", title: "Refactor SSH jump handle pool", machine: "studio", status: "working", turn: 2, seen: 2, pinned: false, helpers: "", settled: false },
+    { addr: "studio/t3", space: "lumen-api", color: "#0ea5a4", letter: "L", title: "zsh", machine: "studio", status: "idle", turn: 1, seen: 1, pinned: false, helpers: "", settled: true },
+  ],
+  panesInTab: [
+    { addr: "studio/t1", name: "RetryPolicy optional jitter", app: "Claude Code", status: "blocked", cols: 142 },
+    { addr: "studio/t2", name: "Flaky billing retry test", app: "Codex", status: "working", cols: 142 },
+    { addr: "studio/t3", name: "zsh (tests)", app: "Shell", status: "idle", cols: 142 },
+  ],
+  subAgents: [
+    { addr: "studio/t8", parent: "studio/t1", title: "Integration tests on staging", status: "working", kept: false },
+    { addr: "studio/t9", parent: "studio/t1", title: "Clippy lint check", status: "done", kept: false },
+  ],
+  changes: [
+    { path: "src/retry.rs", status: "M", add: 18, del: 4 },
+    { path: "tests/retry_test.rs", status: "A", add: 42, del: 0 },
+  ],
+  worktrees: [
+    { branch: "main", path: "~/src/lumen-api", main: true, open: true },
+    { branch: "feat/jitter-policy", path: "~/.herdr/worktrees/lumen-api/feat-jitter-policy", main: false, open: true },
+  ],
+  logs: ["Initialized Variant A (Official Herdr Mobile parity benchmark)."],
+};
+
+function log(msg) {
+  state.logs.unshift(`[${new Date().toTimeString().slice(0,8)}] ${msg}`);
+  if (state.logs.length > 25) state.logs.pop();
+}
+
+function getParamVariant() {
+  const v = new URLSearchParams(location.search).get("variant");
+  return VARIANTS.some(x => x.key === v) ? v : "A";
+}
+
+function setVariant(key) {
+  state.variant = key;
+  state.drawerOpen = false;
+  if (key !== "C" && (state.tab === "code" || state.tab === "machines")) state.tab = "inbox";
+  const url = new URL(location.href);
+  url.searchParams.set("variant", key);
+  history.replaceState(null, "", url.toString());
+  log(`Switched layout variant -> ${key}`);
+  render();
+}
+
+function cycleVariant(dir) {
+  const idx = VARIANTS.findIndex(v => v.key === state.variant);
+  const next = VARIANTS[(idx + dir + VARIANTS.length) % VARIANTS.length];
+  setVariant(next.key);
+}
+
+function openTerminal(paneIdx = 0) {
+  state.activePaneIdx = paneIdx;
+  state.tab = "terminal";
+  state.drawerOpen = false;
+  state.sheet = null;
+  state.showAlertBanner = false;
+  const p = state.panesInTab[paneIdx];
+  const a = state.agents.find(x => x.addr === p.addr);
+  if (a && a.status === "done") {
+    a.seen = a.turn;
+    a.status = "idle";
+    log(`herdr.seen=${a.turn} written for ${a.addr} (looking=true)`);
+  }
+  log(`Attached ${p.addr} in mode=${state.resizeMode} (desktop cols=${p.cols})`);
+  render();
+}
+
+function sendKey(label) {
+  const p = state.panesInTab[state.activePaneIdx];
+  if (state.resizeMode === "observe") {
+    log(`Key bar "${label}" -> OpenRPC terminal.keys(${p.addr}) [0 desktop resize!]`);
+  } else {
+    log(`Key bar "${label}" -> Framed DATA(${p.addr}) [active phone cols]`);
+  }
+  if (label === "1" || label === "yes") {
+    const a = state.agents.find(x => x.addr === p.addr);
+    if (a && a.status === "blocked") {
+      a.status = "working";
+      p.status = "working";
+      log(`Agent ${p.addr} approved -> status=working`);
+    }
+  }
+  render();
+}
+
+function sendCompose() {
+  const p = state.panesInTab[state.activePaneIdx];
+  const text = (state.drafts[p.addr] || "").trim();
+  if (!text && !state.composeAttach.length) return;
+  if (state.composeAttach.length) {
+    log(`Uploaded ${state.composeAttach.length} image(s) via terminal.put_chunks(${p.addr})`);
+    state.composeAttach = [];
+  }
+  log(`Compose -> terminal.send(${p.addr}, "${text.slice(0,36)}") [no resize]`);
+  state.drafts[p.addr] = "";
+  state.composeOpen = false;
+  render();
+}
+
+function renderStatusBadge(a) {
+  if (a.status === "blocked") return `<span class="pill needs">Needs you</span>`;
+  if (a.status === "done") return `<span class="dot-done" title="Unseen Done (turn > herdr.seen)"></span>`;
+  if (a.status === "working") return `<span class="spinner"></span>`;
+  return `<span style="font-size:11px;color:var(--dim)">idle</span>`;
+}
+
+function renderInboxBody() {
+  const groups = [
+    { key: "blocked", label: "Needs you" },
+    { key: "done", label: "Done" },
+    { key: "working", label: "Working" },
+    { key: "idle", label: "Idle" },
+  ];
+  const demoBar = state.demoMode
+    ? `<div class="card-group" style="margin-bottom:8px;padding:8px 12px;border-color:rgba(59,130,246,0.4)"><div class="between"><span style="font-size:12px">🧪 <b>Demo 模式</b>（离线双虚拟机）</span><button class="btn" onclick="state.demoMode=false;log('Exited demo mode');render()">退出</button></div></div>`
+    : "";
+  return `
+    ${demoBar}
+    <button class="search-pill" onclick="state.sheet='jump';render()">🔍 Jump to a terminal, space or helper...</button>
+    ${groups.map(g => {
+      const items = state.agents.filter(a => a.status === g.key);
+      if (!items.length) return "";
+      return `
+        <div class="sec-title">${g.label} (${items.length})</div>
+        <div class="card-group">
+          ${items.map((a, idx) => `
+            <div class="card-row" onclick="openTerminal(${Math.min(idx, state.panesInTab.length-1)})">
+              <div class="avatar" style="background:${a.color}">${a.letter}</div>
+              <div class="flex1">
+                <div class="row" style="gap:6px">
+                  <b style="font-size:13px">${a.space}</b>
+                  <span class="trunc" style="font-size:12.5px;color:var(--muted)">${a.title}</span>
+                  ${a.pinned ? '<span style="font-size:10px">📌</span>' : ''}
+                </div>
+                <div class="row" style="font-size:11px;color:var(--dim);margin-top:2px">
+                  <span>${a.helpers ? a.helpers + ' · ' : ''}${a.machine}</span>
+                  ${a.settled ? '<span class="pill muted" style="font-size:9.5px;padding:0 5px">settled</span>' : ''}
+                </div>
+              </div>
+              <div class="col" style="align-items:flex-end;gap:4px">
+                ${renderStatusBadge(a)}
+                <div class="row" style="gap:3px" onclick="event.stopPropagation()">
+                  <button class="kbtn" style="padding:2px 5px;font-size:10px" title="右滑：置顶" onclick="aPin('${a.addr}')">📌</button>
+                  <button class="kbtn" style="padding:2px 5px;font-size:10px" title="左滑：发 Esc 中断" onclick="aEsc('${a.addr}')">Esc</button>
+                  ${a.helpers ? `<button class="kbtn" style="padding:2px 5px;font-size:10px" title="Peek Sub-agents" onclick="state.sheet='peek';render()">Peek</button>` : ''}
+                </div>
+              </div>
+            </div>
+          `).join("")}
+        </div>
+      `;
+    }).join("")}
+  `;
+}
+
+function renderSpacesBody() {
+  return `
+    <div class="between" style="margin:4px 0 8px">
+      <span style="font-size:12px;color:var(--muted)">镜像各机 doc("herdr-app") · 单 Pane 列表切换</span>
+      <button class="btn" onclick="state.sheet='newmenu';render()">+ New</button>
+    </div>
+    ${state.machines.map(m => `
+      <div class="sec-title between">
+        <span>💻 ${m.id} ${m.jump ? `· 经 ${m.jump}` : '· 直连'}</span>
+        ${m.certDays !== null ? `<span class="pill needs" style="text-transform:none">CA 剩 ${Math.round(m.certDays*24)}h</span>` : '<span class="pill ok">已连</span>'}
+      </div>
+      ${!m.lingerOk ? `<div class="card-group" style="margin-bottom:8px;padding:8px 10px;border-color:rgba(245,158,11,0.4);font-size:11px;color:var(--amber)">⚠ Linux 未开 linger，断连会停机：<code>sudo loginctl enable-linger</code></div>` : ''}
+      <div class="card-group">
+        ${state.agents.filter(a => a.machine === m.id).map((a, i) => `
+          <div class="card-row" onclick="openTerminal(${i % state.panesInTab.length})">
+            <div class="avatar" style="background:${a.color}">${a.letter}</div>
+            <div class="flex1">
+              <div class="between"><b style="font-size:13px">${a.space}</b>${renderStatusBadge(a)}</div>
+              <div class="row" style="margin-top:4px;gap:5px;flex-wrap:wrap">
+                <span class="pill blue">agents · 3 panes</span>
+                <span class="pill muted">docs</span>
+                ${a.settled ? '<span class="pill muted">settled</span>' : ''}
+              </div>
+            </div>
+          </div>
+        `).join("")}
+      </div>
+    `).join("")}
+  `;
+}
+
+function renderCodeBody() {
+  return `
+    <div class="row" style="margin-bottom:8px">
+      <button class="btn ${state.codeSubTab==='changes'?'primary':''}" onclick="state.codeSubTab='changes';render()">Changes (${state.changes.length})</button>
+      <button class="btn ${state.codeSubTab==='files'?'primary':''}" onclick="state.codeSubTab='files';render()">Files 树</button>
+      <button class="btn" onclick="state.sheet='worktree';render()">⎇ Worktree</button>
+    </div>
+    ${state.codeSubTab === 'changes' ? `
+      <div class="card-group" style="margin-bottom:8px">
+        ${state.changes.map(c => `
+          <div class="card-row" onclick="state.selectedFile='${c.path}';log('Loaded remote diff: ${c.path}');render()">
+            <span class="pill ${c.status==='A'?'ok':'needs'}">${c.status}</span>
+            <span class="flex1 trunc" style="font-size:12px">${c.path}</span>
+            <span style="color:var(--green);font-size:11px">+${c.add}</span>
+            <span style="color:var(--red);font-size:11px">-${c.del}</span>
+          </div>
+        `).join("")}
+      </div>
+      <div class="card-group" style="padding:8px;font-family:ui-monospace,monospace;font-size:11px;margin-bottom:10px">
+        <div style="color:var(--dim);margin-bottom:4px">@@ -38,6 +38,10 @@ ${state.selectedFile}</div>
+        <span class="diff-del">- let delay = base * 2u64.pow(attempt);</span>
+        <span class="diff-add">+ let jitter = rng.gen_range(0..=base / 2);</span>
+        <span class="diff-add">+ let delay = base * 2u64.pow(attempt) + jitter;</span>
+      </div>
+      <div class="row">
+        <input id="commitInput" value="${state.commitMsg}" placeholder="Commit message (git add -A && commit)" style="flex:1;padding:8px 10px;border-radius:10px;border:1px solid var(--border);background:var(--surface);color:var(--fg);font-size:12px" oninput="state.commitMsg=this.value" />
+        <button class="btn primary" onclick="doCommit()">Commit</button>
+      </div>
+    ` : `
+      <div class="card-group">
+        ${["src/retry.rs","src/ssh_pool.rs","tests/retry_test.rs","README.md"].map(f => `
+          <div class="card-row">
+            <span class="flex1 trunc" style="font-size:12.5px">📄 ${f}</span>
+            <button class="btn" onclick="log('Inserted path ${f} into active terminal');openTerminal(state.activePaneIdx)">插入路径</button>
+          </div>
+        `).join("")}
+      </div>
+    `}
+  `;
+}
+
+function renderMachinesBody() {
+  return `
+    <div class="between" style="margin-bottom:8px">
+      <b style="font-size:13px">SSH Profiles · Jump Hosts · 凭据</b>
+      <button class="btn primary" onclick="log('Opened ~/.ssh/config single-hop import wizard')">导入 ssh_config</button>
+    </div>
+    <div class="sec-title">已配置机器 (0 或 1 级跳板)</div>
+    <div class="card-group" style="margin-bottom:10px">
+      ${state.machines.map(m => `
+        <div class="card-row">
+          <div class="flex1">
+            <div class="between"><b>${m.id}</b><span class="pill ok">${m.status}</span></div>
+            <div style="font-size:11.5px;color:var(--muted)">目标：${m.host} ${m.jump ? `· 跳板：${m.jump}` : '· 直连'}</div>
+            <div style="font-size:11px;color:var(--dim)">凭据：${m.cred}</div>
+          </div>
+        </div>
+      `).join("")}
+    </div>
+    <div class="sec-title">OpenSSH CA 证书生命周期</div>
+    <div class="card-group" style="padding:10px 12px">
+      <div class="between"><b style="font-size:12.5px">prod-ed25519-cert.pub</b><span class="pill needs">剩余 14h</span></div>
+      <div style="font-size:11px;color:var(--muted);margin:4px 0 8px">Principals: loki, deploy · Keystore TEE 硬件加密保护</div>
+      <div class="row">
+        <button class="btn amber" onclick="state.machines[1].certDays=7;log('Replaced OpenSSH CA cert -> valid 7d, auto-reconnecting');render()">原地替换新证书</button>
+        <button class="btn" onclick="state.theme=state.theme==='dark'?'light':'dark';render()">切换深/浅主题</button>
+      </div>
+    </div>
+  `;
+}
+
+function renderTerminalScreen() {
+  const pane = state.panesInTab[state.activePaneIdx];
+  const draft = state.drafts[pane.addr] || "";
+  return `
+    <div class="term-header">
+      ${state.variant === "B"
+        ? `<button class="icon-btn" onclick="state.drawerOpen=true;render()" title="Spaces & Inbox Drawer">☰</button>`
+        : `<button class="icon-btn" onclick="state.tab='inbox';render()" title="Back to Inbox">←</button>`}
+      <div class="flex1" style="text-align:center;cursor:pointer" onclick="state.sheet='panes';render()" title="点击打开 Pane 列表 / 左右点箭头切 Pane">
+        <div class="trunc" style="font-size:12.5px;font-weight:700">${pane.name}</div>
+        <div class="trunc" style="font-size:10.5px;color:var(--muted)">lumen-api · studio · ${pane.app}</div>
+        <div class="pane-dots">
+          ${state.panesInTab.map((_, i) => `<span class="${i===state.activePaneIdx?'active':''}"></span>`).join("")}
+        </div>
+      </div>
+      <button class="icon-btn" title="切换 Observer(不改桌面宽) / 适配手机宽" onclick="toggleResizeMode()">${state.resizeMode==='observe'?'👁':'↔'}</button>
+      <button class="icon-btn" title="Files / Changes+Commit / Worktree" onclick="state.sheet='files';render()">📁</button>
+      <button class="icon-btn" title="终端内搜索" onclick="state.searchOpen=!state.searchOpen;render()">🔍</button>
+    </div>
+
+    ${state.variant === "B" ? `
+      <div class="row" style="padding:4px 10px;background:var(--surface-2);border-bottom:1px solid var(--border);font-size:11px">
+        <button class="btn primary" style="padding:3px 8px;font-size:11px">Terminal</button>
+        <button class="btn" style="padding:3px 8px;font-size:11px" onclick="state.codeSubTab='files';state.sheet='files';render()">Files</button>
+        <button class="btn" style="padding:3px 8px;font-size:11px" onclick="state.codeSubTab='changes';state.sheet='files';render()">Changes (${state.changes.length})</button>
+        <span class="flex1"></span>
+        <button class="btn" style="padding:3px 7px;font-size:11px" onclick="prevPane()">‹</button>
+        <button class="btn" style="padding:3px 7px;font-size:11px" onclick="nextPane()">›</button>
+      </div>
+    ` : `
+      <div class="between" style="padding:3px 10px;background:var(--surface-2);border-bottom:1px solid var(--border);font-size:10.5px;color:var(--muted)">
+        <span>${state.resizeMode==='observe' ? '👁 Observer 模式（保留桌面 142 列宽 · 可左右拖动查看）' : '↔ Fit Phone 模式（已接管为手机 46 列）'}</span>
+        <div class="row" style="gap:4px">
+          <button class="kbtn" style="padding:1px 6px;font-size:10px" onclick="prevPane()">‹ Pane</button>
+          <button class="kbtn" style="padding:1px 6px;font-size:10px" onclick="nextPane()">Pane ›</button>
+        </div>
+      </div>
+    `}
+
+    ${state.searchOpen ? `
+      <div class="row" style="padding:6px 10px;background:var(--surface);border-bottom:1px solid var(--border)">
+        <input placeholder="Search screen & scrollback (libghostty-vt)..." value="${state.searchQuery}" oninput="state.searchQuery=this.value" style="flex:1;background:var(--surface-2);border:1px solid var(--border);border-radius:8px;padding:5px 8px;color:var(--fg);font-size:12px" />
+        <span style="font-size:11px;color:var(--muted)">1/3</span>
+        <button class="kbtn" onclick="state.searchOpen=false;render()">×</button>
+      </div>
+    ` : ''}
+
+    <div class="term-canvas-wrap">
+      <div class="term-content ${state.resizeMode==='fit'?'fit':''}">● Ran cargo test -p retry-policy  (12 passed in 0.42s)   [far-right col 138: OK ✓]
+  Read <span class="term-link" onclick="state.codeSubTab='files';state.sheet='files';log('Clicked remote file path src/retry.rs:42 -> Files preview');render()">src/retry.rs:42</span> · helper <span class="term-link" onclick="state.sheet='peek';log('Clicked terminal address studio/t8 -> Sub-agent Peek');render()">studio/t8</span> · <span class="term-link" onclick="log('Clicked URL -> external browser')">https://herdr.dev</span>
+
+<div class="kitty-box">🖼️ <span><b>Kitty Graphics</b> (static + anim tick)<br><span style="font-size:10px;color:var(--muted)">latency_hist.png · 320×120 decoded in Rust</span></span></div>
+<span class="diff-del">- 42 | let delay = base * 2u64.pow(attempt);                          // no jitter</span>
+<span class="diff-add">+ 42 | let jitter = rng.gen_range(0..=base / 2);                      // bounded jitter</span>
+<span class="diff-add">+ 43 | let delay = base * 2u64.pow(attempt) + jitter;</span>
+
+Do you want to make this edit to retry.py?
+  ❯ 1. Yes
+    2. Yes, and switch to accept edits on
+    3. No
+<span style="color:var(--dim)">Esc to cancel · Tab to amend · ▶▶ shift+tab to cycle</span></div>
+    </div>
+
+    ${state.composeOpen ? `
+      <div class="compose-card">
+        ${state.composeAttach.length ? `
+          <div class="row" style="margin-bottom:6px;flex-wrap:wrap">
+            ${state.composeAttach.map((img, i) => `<span class="pill blue">🖼️ ${img} <span style="cursor:pointer" onclick="state.composeAttach.splice(${i},1);render()">×</span></span>`).join("")}
+          </div>
+        ` : ''}
+        <textarea placeholder="多行回复（原生 IME 兼容 · 自动持久化草稿）..." oninput="state.drafts['${pane.addr}']=this.value">${draft}</textarea>
+        <div class="between" style="margin-top:4px">
+          <div class="row">
+            <button class="kbtn" onclick="state.composeAttach.push('photo_'+(state.composeAttach.length+1)+'.png');log('Attached photo for terminal.put');render()">📎 附图</button>
+            <span style="font-size:10.5px;color:var(--dim)">草稿已本地保存</span>
+          </div>
+          <div class="row">
+            <button class="kbtn" onclick="state.composeOpen=false;render()">收起</button>
+            <button class="btn primary" onclick="sendCompose()">发送 ↵</button>
+          </div>
+        </div>
+      </div>
+    ` : ''}
+
+    <div class="keybar-wrap">
+      <div class="keybar-scroll">
+        ${["esc","^C","tab","⇧tab","←","↑","↓","→","1","yes","/new","↵"].map(k =>
+          `<button class="kbtn ${["1","yes","/new","↵"].includes(k)?'macro':''}" onclick="sendKey('${k}')">${k}</button>`
+        ).join("")}
+      </div>
+      <button class="icon-btn" title="直输键盘模式（切为 Fit Phone 活跃 Viewer）" onclick="state.resizeMode='fit';log('Direct keyboard mode -> active viewer (Fit Phone)');render()">⌨</button>
+      <button class="icon-btn" title="Compose 富输入浮层" onclick="state.composeOpen=!state.composeOpen;render()" style="${draft?'border-color:var(--accent);color:var(--accent)':''}">✎</button>
+    </div>
+  `;
+}
+
+function renderSheet() {
+  if (!state.sheet) return "";
+  let title = "", body = "";
+  if (state.sheet === "panes") {
+    title = "当前 Tab 的 Panes（列表切换）";
+    body = `
+      <div class="card-group" style="margin-bottom:10px">
+        ${state.panesInTab.map((p, i) => `
+          <div class="card-row" onclick="openTerminal(${i})">
+            <div class="flex1">
+              <div class="between"><b>${p.name}</b>${p.status==='blocked'?'<span class="pill needs">Needs you</span>':p.status==='working'?'<span class="spinner"></span>':'<span class="pill muted">idle</span>'}</div>
+              <div style="font-size:11px;color:var(--muted)">${p.addr} · ${p.app} ${i===state.activePaneIdx?'· 当前显示':''}</div>
+            </div>
+          </div>
+        `).join("")}
+      </div>
+      <div class="row">
+        <button class="btn primary" onclick="state.sheet='newmenu';render()">+ 追加新 Pane</button>
+        <button class="btn" onclick="log('Toggled Settled archive on current Tab');state.sheet=null;render()">归档 Tab (Settled)</button>
+      </div>
+    `;
+  } else if (state.sheet === "jump") {
+    title = "Jump to a terminal...";
+    body = `
+      <input placeholder="模糊搜索 Space / Tab / Agent / Sub-agent..." style="width:100%;padding:8px 12px;border-radius:10px;border:1px solid var(--border);background:var(--surface-2);color:var(--fg);margin-bottom:10px" />
+      <div class="card-group">
+        <div class="card-row" onclick="openTerminal(0)"><div class="flex1"><b>lumen-api</b> · RetryPolicy optional jitter<div style="font-size:11px;color:var(--dim)">studio · Main Agent</div></div><span class="pill needs">Needs you</span></div>
+        <div class="card-row" style="padding-left:28px" onclick="state.sheet='peek';render()"><div class="flex1">↳ Integration tests on staging<div style="font-size:11px;color:var(--dim)">studio/t8 · Sub-agent</div></div><span class="spinner"></span></div>
+        <div class="card-row" style="padding-left:28px" onclick="state.sheet='peek';render()"><div class="flex1">↳ Clippy lint check<div style="font-size:11px;color:var(--dim)">studio/t9 · Sub-agent</div></div><span class="dot-done"></span></div>
+      </div>
+    `;
+  } else if (state.sheet === "files") {
+    title = "远端 Files & Git Changes";
+    body = renderCodeBody();
+  } else if (state.sheet === "worktree") {
+    title = "Git Worktree (lumen-api)";
+    body = `
+      <div class="card-group" style="margin-bottom:10px">
+        ${state.worktrees.map((w, i) => `
+          <div class="card-row">
+            <div class="flex1">
+              <div class="between"><b>${w.branch}</b>${w.main?'<span class="pill muted">main</span>':'<span class="pill blue">open</span>'}</div>
+              <div style="font-size:11px;color:var(--dim)">${w.path}</div>
+            </div>
+            ${!w.main ? `<button class="btn danger" onclick="log('Checked dirty/submodules/locked -> removed worktree ${w.branch}');state.worktrees.splice(${i},1);render()">删除</button>` : ''}
+          </div>
+        `).join("")}
+      </div>
+      <button class="btn primary" onclick="state.worktrees.push({branch:'fix/ca-renew',path:'~/.herdr/worktrees/lumen-api/fix-ca-renew',main:false,open:true});log('Created worktree + Space fix/ca-renew');render()">+ New worktree & Space</button>
+    `;
+  } else if (state.sheet === "peek") {
+    title = "Sub-agent Peek（无独立 Pane）";
+    body = `
+      <div class="card-group" style="margin-bottom:10px">
+        ${state.subAgents.map(s => `
+          <div class="card-row">
+            <div class="flex1">
+              <b>${s.title}</b>
+              <div style="font-size:11px;color:var(--dim)">${s.addr} · parent ${s.parent} · ${s.kept ? '已 Keep 为正式 Tab' : '后台 Helper'}</div>
+            </div>
+            <button class="btn ${s.kept?'':'primary'}" onclick="sKeep('${s.addr}')">${s.kept?'Park 退回':'Keep 转 Tab'}</button>
+          </div>
+        `).join("")}
+      </div>
+    `;
+  } else if (state.sheet === "machines") {
+    title = "Settings · Machines & Jump Hosts";
+    body = renderMachinesBody() + `<div style="margin-top:10px"><button class="btn" onclick="state.demoMode=true;state.sheet=null;log('Entered offline Try the demo mode');render()">🧪 启动 Try the demo</button></div>`;
+  } else if (state.sheet === "newmenu") {
+    title = "新建 Terminal / Agent（已探测远端）";
+    body = `
+      <div class="card-group">
+        <div class="card-row" onclick="log('Started default Shell terminal');state.sheet=null;openTerminal(2)"><div class="flex1"><b>Shell (Terminal)</b></div><span class="pill muted">默认</span></div>
+        <div class="card-row" onclick="log('Started Claude Code (cached known_agents)');state.sheet=null;openTerminal(0)"><div class="flex1"><b>Claude Code</b><div style="font-size:11px;color:var(--dim)">claude · 已安装</div></div><span class="pill ok">1</span></div>
+        <div class="card-row" onclick="log('Started Codex --no-daemon');state.sheet=null;openTerminal(1)"><div class="flex1"><b>Codex</b><div style="font-size:11px;color:var(--dim)">codex --no-daemon · 已安装</div></div><span class="pill ok">2</span></div>
+        <div class="card-row" onclick="log('Started Template: reviewer.md (templates.list)');state.sheet=null;openTerminal(0)"><div class="flex1"><b>Template · reviewer</b><div style="font-size:11px;color:var(--dim)">~/.config/herdr-core/templates/reviewer.md</div></div><span class="pill blue">模板</span></div>
+      </div>
+      <div class="row" style="margin-top:10px">
+        <button class="btn" onclick="state.sheet='worktree';render()">⎇ New / Open Worktree</button>
+      </div>
+    `;
+  }
+  return `
+    <div class="overlay-bg" onclick="if(event.target===this){state.sheet=null;render()}">
+      <div class="sheet">
+        <div class="sheet-head"><b style="font-size:13.5px">${title}</b><button class="icon-btn" onclick="state.sheet=null;render()">×</button></div>
+        <div class="sheet-body">${body}</div>
+      </div>
+    </div>
+  `;
+}
+
+function renderDrawer() {
+  if (!state.drawerOpen) return "";
+  return `
+    <div class="drawer-bg" onclick="if(event.target===this){state.drawerOpen=false;render()}">
+      <div class="drawer">
+        <div class="sheet-head"><b>anywhere · Spaces & Inbox</b><button class="icon-btn" onclick="state.drawerOpen=false;render()">×</button></div>
+        <div class="sheet-body">
+          <div class="sec-title" style="margin-top:0">Spaces</div>
+          ${renderSpacesBody()}
+          <div class="sec-title">Inbox</div>
+          ${renderInboxBody()}
+          <div style="margin-top:12px"><button class="btn" style="width:100%" onclick="state.drawerOpen=false;state.sheet='machines';render()">⚙ Settings & Jump Hosts</button></div>
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+function render() {
+  document.body.classList.toggle("light", state.theme === "light");
+  const blockedCount = state.agents.filter(a => a.status === "blocked").length;
+  const vMeta = VARIANTS.find(x => x.key === state.variant);
+  document.getElementById("varLabel").textContent = vMeta.name;
+
+  let screenHtml = "";
+  const alertHtml = state.showAlertBanner && blockedCount > 0 ? `
+    <div class="alert-banner" onclick="openTerminal(0)">
+      <span>🔔 <b>lumen-api</b> · Fix CI <b style="color:var(--amber)">needs you</b></span>
+      <span style="font-size:11px;color:var(--muted)">点此直达 →</span>
+    </div>
+  ` : "";
+
+  if (state.variant === "B") {
+    // Variant B: Terminal-first full height with unified drawer
+    screenHtml = `${alertHtml}${renderTerminalScreen()}${renderDrawer()}${renderSheet()}`;
+  } else if (state.variant === "C") {
+    // Variant C: Context ribbon + 4-tab bottom bar
+    const ribbon = `
+      <div class="between" style="padding:6px 12px;background:var(--surface);border-bottom:1px solid var(--border);font-size:11.5px;flex-shrink:0">
+        <span>💻 <b>studio</b> / lumen-api · <span style="color:var(--amber)">1 blocked</span></span>
+        <button class="kbtn" onclick="openTerminal(state.activePaneIdx)">打开终端</button>
+      </div>
+    `;
+    let mainBody = "";
+    if (state.tab === "terminal") mainBody = renderTerminalScreen();
+    else if (state.tab === "inbox") mainBody = `<div class="scroll">${renderInboxBody()}</div>`;
+    else if (state.tab === "spaces") mainBody = `<div class="scroll">${renderSpacesBody()}</div>`;
+    else if (state.tab === "code") mainBody = `<div class="scroll">${renderCodeBody()}</div>`;
+    else mainBody = `<div class="scroll">${renderMachinesBody()}</div>`;
+    screenHtml = `
+      ${alertHtml}
+      ${state.tab === "terminal" ? "" : ribbon}
+      <div class="flex1 col" style="min-height:0;overflow:hidden">${mainBody}</div>
+      <nav class="four-tab-nav">
+        <button class="${state.tab==='inbox'?'active':''}" onclick="state.tab='inbox';render()">📥<span>Inbox ${blockedCount?`(${blockedCount})`:''}</span></button>
+        <button class="${state.tab==='spaces'?'active':''}" onclick="state.tab='spaces';render()">⊞<span>Spaces</span></button>
+        <button class="${state.tab==='code'?'active':''}" onclick="state.tab='code';render()">📁<span>Code & Git</span></button>
+        <button class="${state.tab==='machines'?'active':''}" onclick="state.tab='machines';render()">🔐<span>Machines</span></button>
+      </nav>
+      ${renderSheet()}
+    `;
+  } else {
+    // Variant A: Official Herdr Mobile Twin-Pill Benchmark
+    if (state.tab === "terminal") {
+      screenHtml = `${alertHtml}${renderTerminalScreen()}${renderSheet()}`;
+    } else {
+      const topBar = `
+        <div class="between" style="padding:4px 14px 2px;flex-shrink:0">
+          <h1 style="font-size:24px;font-weight:800">${state.tab === "inbox" ? "Inbox" : "Spaces"}</h1>
+          <div class="row">
+            ${state.tab === "spaces" ? `<button class="icon-btn" title="New Space / Worktree" onclick="state.sheet='newmenu';render()">+</button>` : ''}
+            <button class="icon-btn" title="Settings & Jump Hosts" onclick="state.sheet='machines';render()">⚙</button>
+          </div>
+        </div>
+      `;
+      screenHtml = `
+        ${alertHtml}
+        ${topBar}
+        <div class="scroll">${state.tab === "inbox" ? renderInboxBody() : renderSpacesBody()}</div>
+        <nav class="twin-pill-nav">
+          <button class="${state.tab==='inbox'?'active':''}" onclick="state.tab='inbox';render()">Inbox ${blockedCount?`<span class="badge-red">${blockedCount}</span>`:''}</button>
+          <button class="${state.tab==='spaces'?'active':''}" onclick="state.tab='spaces';render()">Spaces</button>
+        </nav>
+        ${renderSheet()}
+      `;
+    }
+  }
+
+  document.getElementById("phone").innerHTML = `
+    <div class="statusbar">
+      <span>9:41</span>
+      <span>5G · SSH 2/2</span>
+    </div>
+    <div class="screen">${screenHtml}</div>
+  `;
+
+  const activePane = state.panesInTab[state.activePaneIdx];
+  document.getElementById("inspector").innerHTML = `
+    <h2>Live Prototype State & Structural Verdict</h2>
+    <div class="sub">当前变体：<b>${vMeta.name}</b></div>
+    <div class="kv"><b>当前视图</b><span>${state.tab}${state.sheet ? ' + sheet:' + state.sheet : ''}</span></div>
+    <div class="kv"><b>当前终端</b><span>${activePane.addr} (${activePane.app})</span></div>
+    <div class="kv"><b>PTY 尺寸模式</b><span>${state.resizeMode === 'observe' ? 'observe:true (保护桌面 142 列宽)' : 'Active Viewer (Fit Phone)'}</span></div>
+    <div class="kv"><b>Compose 草稿</b><span>${state.drafts[activePane.addr] ? '"' + state.drafts[activePane.addr].slice(0, 32) + '…"' : '(空)'}</span></div>
+    <div class="kv"><b>阻塞未处理数</b><span>${blockedCount} · Done 未读：${state.agents.filter(a=>a.status==='done').length}</span></div>
+    <div class="kv"><b>跳板 & CA 证书</b><span>prod-gpu 经 bastion-hz · CA 剩 ${Math.round(state.machines[1].certDays*24)}h</span></div>
+    <div class="kv"><b>选定结论</b><span style="color:#22c55e"><b>Variant A 胜出</b>（完全对标 herdr.dev 手机端双胶囊与全屏单终端；吸收 C 的跳板/CA 证书卡片入 Settings）</span></div>
+    <div class="log-box">${state.logs.map(l => `<div>${l}</div>`).join("")}</div>
+  `;
+}
+
+window.aPin = (addr) => { const a = state.agents.find(x => x.addr === addr); a.pinned = !a.pinned; log(`herdr.pinned=${a.pinned?1:''} -> ${addr}`); render(); };
+window.aEsc = (addr) => { log(`Swipe-left Esc -> terminal.interrupt(${addr})`); render(); };
+window.sKeep = (addr) => { const s = state.subAgents.find(x => x.addr === addr); s.kept = !s.kept; log(`${s.kept?'Keep':'Park'} sub-agent ${addr}`); render(); };
+window.toggleResizeMode = () => { state.resizeMode = state.resizeMode === "observe" ? "fit" : "observe"; log(`Switched PTY attach mode -> ${state.resizeMode}`); render(); };
+window.prevPane = () => openTerminal((state.activePaneIdx - 1 + state.panesInTab.length) % state.panesInTab.length);
+window.nextPane = () => openTerminal((state.activePaneIdx + 1) % state.panesInTab.length);
+window.doCommit = () => { if (!state.commitMsg.trim()) return; log(`git add -A && git commit -m "${state.commitMsg.trim()}"`); state.commitMsg = ""; state.changes = []; render(); };
+
+document.getElementById("prevVar").onclick = () => cycleVariant(-1);
+document.getElementById("nextVar").onclick = () => cycleVariant(1);
+document.addEventListener("keydown", (e) => {
+  const tag = (e.target && e.target.tagName) || "";
+  if (tag === "INPUT" || tag === "TEXTAREA" || e.target?.isContentEditable) return;
+  if (e.key === "ArrowLeft") cycleVariant(-1);
+  if (e.key === "ArrowRight") cycleVariant(1);
+});
+
+state.variant = getParamVariant();
+render();
+</script>
+</body>
+</html>
