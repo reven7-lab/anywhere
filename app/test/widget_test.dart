@@ -28,18 +28,34 @@ void main() {
           greaterThanOrEqualTo(4.5),
           reason: '$preset fgSecondary contrast',
         );
+        expect(
+          _contrastRatio(tokens.fgMuted, surface),
+          greaterThanOrEqualTo(4.5),
+          reason: '$preset fgMuted contrast on $surface',
+        );
       }
-
-      final mutedPeak = math.max(
-        _contrastRatio(tokens.fgMuted, tokens.bgCanvas),
-        _contrastRatio(tokens.fgMuted, tokens.bgSurface),
-      );
-      expect(
-        mutedPeak,
-        greaterThanOrEqualTo(4.5),
-        reason: '$preset fgMuted contrast on primary surface',
-      );
     }
+  });
+
+  test('parses Ghostty theme config lines over fallback palette', () {
+    final fallback = GhosttyTerminalPalette.forThemeTokens(
+      AnywhereTokens.graphite,
+      AnywhereThemePreset.graphite,
+    );
+    final parsed = GhosttyTerminalPalette.parseGhosttyConfig(
+      '''
+      # sample ghostty theme
+      background = #111216
+      foreground = #e6e8ef
+      cursor-color = #f59e0b
+      palette = 1=#ef4444
+      ''',
+      fallback: fallback,
+    );
+    expect(parsed.background, const Color(0xFF111216));
+    expect(parsed.foreground, const Color(0xFFE6E8EF));
+    expect(parsed.cursor, const Color(0xFFF59E0B));
+    expect(parsed.ansi16[1], const Color(0xFFEF4444));
   });
 
   testWidgets('renders bootstrap shell with default graphite theme tokens', (
