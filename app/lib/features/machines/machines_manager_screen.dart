@@ -3,7 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/anywhere_client.dart';
 import '../../theme/anywhere_theme.dart';
-import '../settings/instrument_chrome.dart';
+import '../../ui/anywhere_ui.dart';
 import 'credentials_manager_section.dart';
 import 'ssh_import_discover_section.dart';
 
@@ -39,13 +39,25 @@ class _MachinesManagerScreenState extends State<MachinesManagerScreen> {
   @override
   void initState() {
     super.initState();
-    widget.controller.addListener(_onControllerUpdated);
+    widget.controller.snapshotListenable.addListener(_onControllerUpdated);
     _reloadAll();
   }
 
   @override
+  void didUpdateWidget(covariant MachinesManagerScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.controller != widget.controller) {
+      oldWidget.controller.snapshotListenable
+          .removeListener(_onControllerUpdated);
+      widget.controller.snapshotListenable.addListener(_onControllerUpdated);
+      _checkedReadiness.clear();
+      _reloadAll();
+    }
+  }
+
+  @override
   void dispose() {
-    widget.controller.removeListener(_onControllerUpdated);
+    widget.controller.snapshotListenable.removeListener(_onControllerUpdated);
     super.dispose();
   }
 
@@ -142,10 +154,9 @@ class _MachinesManagerScreenState extends State<MachinesManagerScreen> {
     final tokens = AnywhereTokens.of(context);
     final gutter = instrumentGutter(context);
 
-    return ListenableBuilder(
-      listenable: widget.controller,
-      builder: (BuildContext context, _) {
-        final snapshot = widget.controller.snapshot;
+    return ValueListenableBuilder<FfiAppSnapshot?>(
+      valueListenable: widget.controller.snapshotListenable,
+      builder: (BuildContext context, FfiAppSnapshot? snapshot, _) {
         final demoEnabled = snapshot?.demoMode ?? false;
 
         return Scaffold(
@@ -159,7 +170,7 @@ class _MachinesManagerScreenState extends State<MachinesManagerScreen> {
                 ? InstrumentIconButton(
                     icon: LucideIcons300.arrowLeft,
                     tooltip: 'Back',
-                    color: tokens.fgPrimary,
+                    iconColor: tokens.fgPrimary,
                     iconSize: 20,
                     onPressed: () => Navigator.of(context).maybePop(),
                   )
@@ -181,91 +192,89 @@ class _MachinesManagerScreenState extends State<MachinesManagerScreen> {
               ),
             ],
           ),
-          body: InstrumentMicaBackdrop(
-            child: SafeArea(
-              top: false,
-              child: Column(
-                children: <Widget>[
-                  Padding(
-                    padding: EdgeInsets.fromLTRB(gutter, 4, gutter, 10),
-                    child: HerdrGroupedListCard(
-                      children: <Widget>[
-                        HerdrSettingsRow(
-                          leading: const SettingsBadgeIcon(
-                            color: Color(0xFF22A96B),
-                            icon: LucideIcons300.sparkles,
-                          ),
-                          label: 'Try the Demo',
-                          subtitle: demoEnabled
-                              ? 'Interactive offline demo Machine active'
-                              : 'Explore Inbox, Spaces, Sub-agents, and Diff offline',
-                          trailing: Switch(
-                            key: const ValueKey<String>('demo-mode-toggle'),
-                            value: demoEnabled,
-                            onChanged: _toggleDemoMode,
-                          ),
+          body: SafeArea(
+            top: false,
+            child: Column(
+              children: <Widget>[
+                Padding(
+                  padding: EdgeInsets.fromLTRB(gutter, 4, gutter, 10),
+                  child: HerdrGroupCard.list(
+                    children: <Widget>[
+                      HerdrSettingsRow(
+                        leading: const SettingsBadgeIcon(
+                          color: Color(0xFF22A96B),
+                          icon: LucideIcons300.sparkles,
                         ),
-                      ],
-                    ),
+                        label: 'Try the Demo',
+                        subtitle: demoEnabled
+                            ? 'Interactive offline demo Machine active'
+                            : 'Explore Inbox, Spaces, Sub-agents, and Diff offline',
+                        trailing: Switch(
+                          key: const ValueKey<String>('demo-mode-toggle'),
+                          value: demoEnabled,
+                          onChanged: _toggleDemoMode,
+                        ),
+                      ),
+                    ],
                   ),
-                  Padding(
-                    padding: EdgeInsets.fromLTRB(gutter, 0, gutter, 10),
-                    child: InstrumentSegmentedControl<_MachinesTab>(
-                      compact: true,
-                      selected: _tab,
-                      onChanged: (_MachinesTab next) =>
-                          setState(() => _tab = next),
-                      segments: const <InstrumentSegment<_MachinesTab>>[
-                        InstrumentSegment<_MachinesTab>(
-                          key: ValueKey<String>('machines-tab-list'),
-                          value: _MachinesTab.machines,
-                          icon: LucideIcons300.server,
-                          label: 'Machines',
-                        ),
-                        InstrumentSegment<_MachinesTab>(
-                          key: ValueKey<String>('machines-tab-jumps'),
-                          value: _MachinesTab.jumpHosts,
-                          icon: LucideIcons300.network,
-                          label: 'Jump',
-                          semanticsLabel: 'Jump Hosts',
-                        ),
-                        InstrumentSegment<_MachinesTab>(
-                          key: ValueKey<String>('machines-tab-creds'),
-                          value: _MachinesTab.credentials,
-                          icon: LucideIcons300.keyRound,
-                          label: 'Keys',
-                          semanticsLabel: 'Credentials',
-                        ),
-                        InstrumentSegment<_MachinesTab>(
-                          key: ValueKey<String>('machines-tab-discover'),
-                          value: _MachinesTab.discover,
-                          icon: LucideIcons300.download,
-                          label: 'Import',
-                          semanticsLabel: 'Import and Discover',
-                        ),
-                      ],
-                    ),
+                ),
+                Padding(
+                  padding: EdgeInsets.fromLTRB(gutter, 0, gutter, 10),
+                  child: InstrumentSegmentedControl<_MachinesTab>(
+                    compact: true,
+                    selected: _tab,
+                    onChanged: (_MachinesTab next) =>
+                        setState(() => _tab = next),
+                    segments: const <InstrumentSegment<_MachinesTab>>[
+                      InstrumentSegment<_MachinesTab>(
+                        key: ValueKey<String>('machines-tab-list'),
+                        value: _MachinesTab.machines,
+                        icon: LucideIcons300.server,
+                        label: 'Machines',
+                      ),
+                      InstrumentSegment<_MachinesTab>(
+                        key: ValueKey<String>('machines-tab-jumps'),
+                        value: _MachinesTab.jumpHosts,
+                        icon: LucideIcons300.network,
+                        label: 'Jump',
+                        semanticsLabel: 'Jump Hosts',
+                      ),
+                      InstrumentSegment<_MachinesTab>(
+                        key: ValueKey<String>('machines-tab-creds'),
+                        value: _MachinesTab.credentials,
+                        icon: LucideIcons300.keyRound,
+                        label: 'Keys',
+                        semanticsLabel: 'Credentials',
+                      ),
+                      InstrumentSegment<_MachinesTab>(
+                        key: ValueKey<String>('machines-tab-discover'),
+                        value: _MachinesTab.discover,
+                        icon: LucideIcons300.download,
+                        label: 'Import',
+                        semanticsLabel: 'Import and Discover',
+                      ),
+                    ],
                   ),
-                  Divider(height: 1, color: tokens.borderHairline),
-                  Expanded(
-                    child: switch (_tab) {
-                      _MachinesTab.machines =>
-                        _buildMachinesTab(snapshot, tokens, gutter),
-                      _MachinesTab.jumpHosts =>
-                        _buildJumpHostsTab(tokens, gutter),
-                      _MachinesTab.credentials => CredentialsManagerSection(
-                          controller: widget.controller,
-                          credentials: _credentials,
-                          onChanged: _reloadAll,
-                        ),
-                      _MachinesTab.discover => SshImportDiscoverSection(
-                          controller: widget.controller,
-                          onImported: _reloadAll,
-                        ),
-                    },
-                  ),
-                ],
-              ),
+                ),
+                Divider(height: 1, color: tokens.borderHairline),
+                Expanded(
+                  child: switch (_tab) {
+                    _MachinesTab.machines =>
+                      _buildMachinesTab(snapshot, tokens, gutter),
+                    _MachinesTab.jumpHosts =>
+                      _buildJumpHostsTab(tokens, gutter),
+                    _MachinesTab.credentials => CredentialsManagerSection(
+                        controller: widget.controller,
+                        credentials: _credentials,
+                        onChanged: _reloadAll,
+                      ),
+                    _MachinesTab.discover => SshImportDiscoverSection(
+                        controller: widget.controller,
+                        onImported: _reloadAll,
+                      ),
+                  },
+                ),
+              ],
             ),
           ),
         );
@@ -321,7 +330,7 @@ class _MachinesManagerScreenState extends State<MachinesManagerScreen> {
             accentColor: tokens.signalPositive,
           ),
         ],
-        InstrumentSectionKicker(
+        InstrumentSectionHeader(
           'Configured & Active Machines',
           trailing: Text(
             '${allIds.length}',
@@ -329,7 +338,7 @@ class _MachinesManagerScreenState extends State<MachinesManagerScreen> {
           ),
         ),
         if (allIds.isEmpty)
-          InstrumentCard(
+          HerdrGroupCard(
             padding: const EdgeInsets.all(14),
             child: Text(
               'No Machines configured yet. Add an SSH Profile, import ~/.ssh/config, or toggle Try the Demo above.',
@@ -355,7 +364,7 @@ class _MachinesManagerScreenState extends State<MachinesManagerScreen> {
 
             return Padding(
               padding: const EdgeInsets.only(bottom: 10),
-              child: InstrumentCard(
+              child: HerdrGroupCard(
                 padding: const EdgeInsets.all(14),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -496,7 +505,7 @@ class _MachinesManagerScreenState extends State<MachinesManagerScreen> {
                             key: ValueKey<String>('machine-delete-$id'),
                             icon: LucideIcons300.trash2,
                             tooltip: 'Delete SSH Profile',
-                            color: tokens.signalDanger,
+                            iconColor: tokens.signalDanger,
                             onPressed: () async {
                               await widget.controller.client
                                   .deleteSshProfile(id: profile.id);
@@ -546,7 +555,7 @@ class _MachinesManagerScreenState extends State<MachinesManagerScreen> {
         key: ValueKey<String>('readiness-copy-${issue.kind.name}'),
         icon: LucideIcons300.copy,
         tooltip: 'Copy fix command',
-        color: tokens.signalNeedsYou,
+        iconColor: tokens.signalNeedsYou,
         onPressed: () async {
           await widget.controller.platform.mediaAndClipboard
               .writeClipboardText(fixCommand);
@@ -573,7 +582,7 @@ class _MachinesManagerScreenState extends State<MachinesManagerScreen> {
             ),
           ],
         ),
-        InstrumentSectionKicker(
+        InstrumentSectionHeader(
           'Reusable Jump Hosts (Max 1 Hop)',
           trailing: Text(
             '${_jumpHosts.length}',
@@ -581,7 +590,7 @@ class _MachinesManagerScreenState extends State<MachinesManagerScreen> {
           ),
         ),
         if (_jumpHosts.isEmpty)
-          InstrumentCard(
+          HerdrGroupCard(
             padding: const EdgeInsets.all(14),
             child: Text(
               'No Jump Hosts configured. Add a reusable Jump Host to attach to 1-hop SSH Profiles.',
@@ -592,7 +601,7 @@ class _MachinesManagerScreenState extends State<MachinesManagerScreen> {
           ..._jumpHosts.map(
             (jh) => Padding(
               padding: const EdgeInsets.only(bottom: 10),
-              child: InstrumentCard(
+              child: HerdrGroupCard(
                 padding: const EdgeInsets.all(14),
                 child: Row(
                   children: <Widget>[
@@ -628,7 +637,7 @@ class _MachinesManagerScreenState extends State<MachinesManagerScreen> {
                     InstrumentIconButton(
                       icon: LucideIcons300.trash2,
                       tooltip: 'Delete Jump Host',
-                      color: tokens.signalDanger,
+                      iconColor: tokens.signalDanger,
                       onPressed: () async {
                         await widget.controller.client
                             .deleteJumpHost(id: jh.id);

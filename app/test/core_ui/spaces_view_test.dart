@@ -1,11 +1,77 @@
 import 'package:anywhere/core/anywhere_client.dart';
-import 'package:anywhere/core/app_routes.dart';
+import 'package:anywhere/core/anywhere_router.dart';
 import 'package:anywhere/core/fake_anywhere_client.dart';
-import 'package:anywhere/features/shell/instrument_widgets.dart';
 import 'package:anywhere/features/spaces/spaces_view.dart';
+import 'package:anywhere/features/worktree/worktree_manager_sheet.dart';
 import 'package:anywhere/theme/anywhere_theme.dart';
+import 'package:anywhere/ui/anywhere_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+
+class _SpacesSpyRouter extends AnywhereRouter {
+  _SpacesSpyRouter({
+    required super.controller,
+    required this.onNewMenu,
+    required this.onSettings,
+    required this.onFiles,
+    required this.onChanges,
+    required this.onWorktrees,
+  }) : super(onOpenTerminal: (_, _, _) {});
+
+  final VoidCallback onNewMenu;
+  final VoidCallback onSettings;
+  final VoidCallback onFiles;
+  final VoidCallback onChanges;
+  final VoidCallback onWorktrees;
+
+  @override
+  Future<void> openNewMenu(
+    BuildContext context, {
+    String? machineId,
+    String? spaceId,
+    String? cwd,
+  }) async {
+    onNewMenu();
+  }
+
+  @override
+  Future<void> openSettings(BuildContext context) async {
+    onSettings();
+  }
+
+  @override
+  Future<void> openFiles(
+    BuildContext context, {
+    required String machineId,
+    required String rootPath,
+    String? highlightFilePath,
+    int? highlightLine,
+    int? highlightEndLine,
+    void Function(String path)? onInsertPath,
+  }) async {
+    onFiles();
+  }
+
+  @override
+  Future<void> openChanges(
+    BuildContext context, {
+    required String machineId,
+    required String repoPath,
+  }) async {
+    onChanges();
+  }
+
+  @override
+  Future<void> openWorktreeManager(
+    BuildContext context, {
+    required String machineId,
+    required String repoPath,
+    String? spaceId,
+    WorktreeInitialAction initialAction = WorktreeInitialAction.none,
+  }) async {
+    onWorktrees();
+  }
+}
 
 class _SpacesTestClient extends FakeAnywhereClient {
   _SpacesTestClient() : super(startWithDemoData: true);
@@ -61,6 +127,15 @@ void main() {
       var changesOpened = false;
       var worktreesOpened = false;
 
+      final router = _SpacesSpyRouter(
+        controller: controller,
+        onNewMenu: () => newMenuOpened = true,
+        onSettings: () => settingsOpened = true,
+        onFiles: () => filesOpened = true,
+        onChanges: () => changesOpened = true,
+        onWorktrees: () => worktreesOpened = true,
+      );
+
       await tester.pumpWidget(
         MaterialApp(
           theme: buildAnywhereTheme(AnywhereThemePreset.graphite),
@@ -68,41 +143,16 @@ void main() {
             data: MediaQuery.of(context).copyWith(disableAnimations: true),
             child: child!,
           ),
-          home: Scaffold(
-            body: SpacesView(
-              controller: controller,
-              delegates: AnywhereExtendedDelegates(
-                openNewMenu: (context, {machineId, spaceId, cwd}) async {
-                  newMenuOpened = true;
-                },
-                openSettings: (_) async => settingsOpened = true,
-                openFiles: (
-                  context, {
-                  required machineId,
-                  required rootPath,
-                  highlightFilePath,
-                  highlightLine,
-                  highlightEndLine,
-                  onInsertPath,
-                }) async {
-                  filesOpened = true;
-                },
-                openChanges: (context, {required machineId, required repoPath}) async {
-                  changesOpened = true;
-                },
-                openWorktreeManager: (
-                  context, {
-                  required machineId,
-                  required repoPath,
-                  spaceId,
-                }) async {
-                  worktreesOpened = true;
+          home: AnywhereRouterScope(
+            router: router,
+            child: Scaffold(
+              body: SpacesView(
+                controller: controller,
+                onOpenTerminal: (_, _, _) {},
+                onOpenSpaceOverview: (space, {tabId}) {
+                  openedOverviewSpace = space.id;
                 },
               ),
-              onOpenTerminal: (_, _, _) {},
-              onOpenSpaceOverview: (space, {tabId}) {
-                openedOverviewSpace = space.id;
-              },
             ),
           ),
         ),
@@ -122,7 +172,7 @@ void main() {
       expect(find.text('lumen-api'), findsOneWidget);
       expect(find.text('jitter'), findsOneWidget);
       expect(find.text('feat/jitter'), findsOneWidget);
-      expect(find.byType(PaneTopologyMiniMap), findsNWidgets(2));
+      expect(find.byType(PaneMapIcon), findsNWidgets(2));
 
       // Verify worktree child row is visually indented relative to parent row.
       final parentX = tester.getTopLeft(find.text('lumen-api')).dx;
@@ -225,7 +275,7 @@ void main() {
           ),
           findsWidgets,
         );
-        expect(find.byType(PaneTopologyMiniMap), findsNWidgets(2));
+        expect(find.byType(PaneMapIcon), findsNWidgets(2));
         expect(find.byType(BackdropFilter), findsNothing);
         expect(tester.takeException(), isNull);
 

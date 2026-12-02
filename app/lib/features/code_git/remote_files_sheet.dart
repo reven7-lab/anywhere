@@ -3,8 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/anywhere_client.dart';
 import '../../theme/anywhere_theme.dart';
-import '../../theme/instrument_spinner.dart';
-import '../settings/instrument_chrome.dart';
+import '../../ui/anywhere_ui.dart';
 
 /// Lazy remote directory explorer and read-only syntax-tinted file preview sheet.
 class RemoteFilesSheet extends StatefulWidget {
@@ -38,8 +37,7 @@ class _RemoteFilesSheetState extends State<RemoteFilesSheet> {
   final Set<String> _loadingDirs = <String>{};
   final ScrollController _previewScrollController = ScrollController();
 
-  int _opCounter = 0;
-  String? _activeOpId;
+  late final RemoteOpScope _opScope = RemoteOpScope(widget.controller);
   bool _anyLimited = false;
   bool _loadingRoot = false;
   bool _loadingPreview = false;
@@ -65,11 +63,10 @@ class _RemoteFilesSheetState extends State<RemoteFilesSheet> {
 
   @override
   void dispose() {
+    _opScope.dispose();
     _previewScrollController.dispose();
     super.dispose();
   }
-
-  String _nextOpId(String prefix) => '$prefix-${++_opCounter}';
 
   int get _loadedEntryCount {
     var total = 0;
@@ -88,12 +85,10 @@ class _RemoteFilesSheetState extends State<RemoteFilesSheet> {
   }
 
   Future<void> _cancelActiveOp() async {
-    final opId = _activeOpId;
-    if (opId == null) return;
-    await widget.controller.client.cancelRemoteOp(opId: opId);
+    if (!_opScope.isBusy) return;
+    await _opScope.cancelActive();
     if (!mounted) return;
     setState(() {
-      _activeOpId = null;
       _loadingRoot = false;
       _loadingPreview = false;
       _loadingDirs.clear();
@@ -101,9 +96,8 @@ class _RemoteFilesSheetState extends State<RemoteFilesSheet> {
   }
 
   Future<void> _loadDirectory(String relPath) async {
-    final opId = _nextOpId('ls');
+    final opId = _opScope.start('ls');
     setState(() {
-      _activeOpId = opId;
       _error = null;
       if (relPath.isEmpty) {
         _loadingRoot = true;
@@ -119,6 +113,7 @@ class _RemoteFilesSheetState extends State<RemoteFilesSheet> {
         relPath: relPath,
         totalSoFar: _loadedEntryCount,
       );
+      _opScope.finish(opId);
       if (!mounted) return;
       final sorted = List<FfiFileEntry>.from(listing.entries)
         ..sort((a, b) {
@@ -133,15 +128,14 @@ class _RemoteFilesSheetState extends State<RemoteFilesSheet> {
         }
         _loadingRoot = false;
         _loadingDirs.remove(relPath);
-        if (_activeOpId == opId) _activeOpId = null;
       });
     } catch (err) {
+      _opScope.finish(opId);
       if (!mounted) return;
       setState(() {
         _error = '$err';
         _loadingRoot = false;
         _loadingDirs.remove(relPath);
-        if (_activeOpId == opId) _activeOpId = null;
       });
     }
   }
@@ -160,9 +154,8 @@ class _RemoteFilesSheetState extends State<RemoteFilesSheet> {
   }
 
   Future<void> _openFilePreview(String fullPath, {String? relPath}) async {
-    final opId = _nextOpId('preview');
+    final opId = _opScope.start('preview');
     setState(() {
-      _activeOpId = opId;
       _loadingPreview = true;
       _error = null;
       _feedbackMessage = null;
@@ -178,11 +171,11 @@ class _RemoteFilesSheetState extends State<RemoteFilesSheet> {
         machineId: widget.machineId,
         path: fullPath,
       );
+      _opScope.finish(opId);
       if (!mounted) return;
       setState(() {
         _preview = preview;
         _loadingPreview = false;
-        if (_activeOpId == opId) _activeOpId = null;
       });
       if (_highlightStart != null && _highlightStart! > 1) {
         WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -196,11 +189,11 @@ class _RemoteFilesSheetState extends State<RemoteFilesSheet> {
         });
       }
     } catch (err) {
+      _opScope.finish(opId);
       if (!mounted) return;
       setState(() {
         _error = '$err';
         _loadingPreview = false;
-        if (_activeOpId == opId) _activeOpId = null;
       });
     }
   }
@@ -251,9 +244,9 @@ class _RemoteFilesSheetState extends State<RemoteFilesSheet> {
   Widget build(BuildContext context) {
     final tokens = AnywhereTokens.of(context);
     final gutter = instrumentGutter(context);
-    final isBusy = _activeOpId != null;
+    final isBusy = _opScope.isBusy;
 
-    return InstrumentSheetFrame(
+    return HerdrSheetFrame(
       title: _preview != null ? 'File Preview' : 'Remote Files',
       subtitle: '${widget.machineId} · ${widget.rootPath}',
       leadingIcon:
@@ -483,7 +476,7 @@ class _RemoteFilesSheetState extends State<RemoteFilesSheet> {
           const SizedBox(height: 10),
         ],
         if (nodes.isEmpty)
-          InstrumentCard(
+          HerdrGroupCard(
             padding: const EdgeInsets.all(16),
             child: Text(
               'Directory is empty.',
@@ -502,10 +495,9 @@ class _RemoteFilesSheetState extends State<RemoteFilesSheet> {
 
             return Padding(
               padding: EdgeInsets.only(left: node.depth * 18.0, bottom: 5),
-              child: InstrumentCard(
+              child: HerdrGroupCard(
                 key: ValueKey<String>('tree-entry-${entry.relPath}'),
-                radius: 12,
-                color: tokens.bgSurface,
+                borderRadius: BorderRadius.circular(12),
                 child: InkWell(
                   onTap: () {
                     if (entry.isDir) {

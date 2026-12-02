@@ -5,9 +5,10 @@ import 'package:lucide_icons_flutter/lucide_icons_300.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/anywhere_client.dart';
-import '../../core/app_routes.dart';
+import '../../core/anywhere_router.dart';
+import '../../core/snapshot_queries.dart';
 import '../../theme/anywhere_theme.dart';
-import '../shell/instrument_widgets.dart';
+import '../../ui/anywhere_ui.dart';
 import 'sub_agent_sheet.dart';
 
 typedef OpenTerminalCallback = void Function(
@@ -23,7 +24,6 @@ class InboxView extends StatelessWidget {
   const InboxView({
     super.key,
     required this.controller,
-    this.delegates = const AnywhereExtendedDelegates(),
     required this.onOpenTerminal,
     this.horizontalGutter = 16.0,
     this.bottomClearance = 24.0,
@@ -31,7 +31,6 @@ class InboxView extends StatelessWidget {
   });
 
   final AnywhereController controller;
-  final AnywhereExtendedDelegates delegates;
   final OpenTerminalCallback onOpenTerminal;
   final double horizontalGutter;
   final double bottomClearance;
@@ -62,42 +61,20 @@ class InboxView extends StatelessWidget {
     final resolved = resolvePaneById(controller.snapshot, item.paneId);
     final isSettled = resolved?.tab.settled ?? false;
 
-    await showModalBottomSheet<void>(
+    await showHerdrSheet<void>(
       context: context,
-      backgroundColor: tokens.bgSidebar,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-      ),
       builder: (sheetCtx) {
-        return SafeArea(
-          top: false,
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(16, 10, 16, 16),
+        return HerdrSheetFrame(
+          title: item.title,
+          showCloseButton: false,
+          showHeaderDivider: false,
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[
-                Center(
-                  child: Container(
-                    width: 36,
-                    height: 4,
-                    margin: const EdgeInsets.only(bottom: 12),
-                    decoration: BoxDecoration(
-                      color: tokens.fgMuted.withValues(alpha: 0.4),
-                      borderRadius: BorderRadius.circular(999),
-                    ),
-                  ),
-                ),
-                Padding(
-                  padding: const EdgeInsets.only(left: 4, bottom: 10),
-                  child: Text(
-                    item.title,
-                    style: AnywhereTypography.cardPrimary(tokens),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ),
-                _ActionSheetTile(
+                HerdrActionTile(
                   icon: item.pinned ? LucideIcons300.pinOff : LucideIcons300.pin,
                   label: item.pinned ? 'Unpin' : 'Pin',
                   onTap: () async {
@@ -108,7 +85,7 @@ class InboxView extends StatelessWidget {
                     );
                   },
                 ),
-                _ActionSheetTile(
+                HerdrActionTile(
                   icon:
                       item.unread ? LucideIcons300.mailOpen : LucideIcons300.mail,
                   label: item.unread ? 'Mark Read' : 'Mark Unread',
@@ -125,7 +102,7 @@ class InboxView extends StatelessWidget {
                     }
                   },
                 ),
-                _ActionSheetTile(
+                HerdrActionTile(
                   icon: isSettled
                       ? LucideIcons300.archiveRestore
                       : LucideIcons300.archive,
@@ -135,7 +112,7 @@ class InboxView extends StatelessWidget {
                     await controller.client.toggleSettled(tabId: item.tabId);
                   },
                 ),
-                _ActionSheetTile(
+                HerdrActionTile(
                   icon: LucideIcons300.octagonX,
                   label: 'Interrupt (Esc)',
                   accentColor: tokens.signalNeedsYou,
@@ -149,7 +126,7 @@ class InboxView extends StatelessWidget {
                   },
                 ),
                 if (item.subAgents.isNotEmpty)
-                  _ActionSheetTile(
+                  HerdrActionTile(
                     icon: LucideIcons300.bot,
                     label: 'Peek Sub-agents (${item.subAgents.length})',
                     accentColor: tokens.signalDone,
@@ -187,11 +164,10 @@ class InboxView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return ListenableBuilder(
-      listenable: controller,
-      builder: (context, _) {
+    return ValueListenableBuilder<FfiAppSnapshot?>(
+      valueListenable: controller.snapshotListenable,
+      builder: (context, snapshot, _) {
         final tokens = AnywhereTokens.of(context);
-        final snapshot = controller.snapshot;
         final inbox = snapshot?.inbox;
         final sortMode = inbox?.sortMode ?? FfiInboxSortMode.priority;
         final idleCollapsed = snapshot?.idleCollapsed ?? false;
@@ -227,7 +203,8 @@ class InboxView extends StatelessWidget {
                             tooltip: 'Settings',
                             iconSize: 21,
                             onPressed: () => unawaited(
-                              delegates.openSettings?.call(context) ??
+                              AnywhereRouter.maybeOf(context)
+                                      ?.openSettings(context) ??
                                   Future<void>.value(),
                             ),
                           ),
@@ -249,8 +226,8 @@ class InboxView extends StatelessWidget {
                                   onTap: () {
                                     HapticFeedback.selectionClick();
                                     unawaited(
-                                      delegates.openJumpAndPalette
-                                              ?.call(context) ??
+                                      AnywhereRouter.maybeOf(context)
+                                              ?.openJumpAndPalette(context) ??
                                           Future<void>.value(),
                                     );
                                   },
@@ -447,49 +424,40 @@ class InboxView extends StatelessWidget {
               child: Text(title, style: headerStyle),
             ),
           if (!collapsed)
-            HerdrGroupCard(
-              child: Column(
-                children: <Widget>[
-                  for (var i = 0; i < items.length; i++) ...<Widget>[
-                    if (i > 0)
-                      Divider(
-                        height: 1,
-                        thickness: 1,
-                        indent: 58,
-                        color: tokens.borderHairline,
-                      ),
-                    _InboxItemRow(
-                      item: items[i],
-                      space: spacesById[items[i].spaceId],
-                      fallbackColor: _fallbackColorFor(items[i].spaceName),
-                      onTap: () => unawaited(_openItem(items[i])),
-                      onLongPress: () =>
-                          unawaited(_showItemActionSheet(context, items[i])),
-                      onSwipePin: () async {
-                        HapticFeedback.selectionClick();
-                        await controller.client.togglePinned(
-                          qualifiedTerminal: items[i].qualifiedTerminal,
-                          pinned: !items[i].pinned,
-                        );
-                      },
-                      onSwipeInterrupt: () async {
-                        HapticFeedback.mediumImpact();
-                        await controller.client.interruptTerminal(
-                          machineId: items[i].machineId,
-                          terminalAddr: items[i].terminalAddr,
-                        );
-                      },
-                      onOpenSubAgents: () => unawaited(
-                        showSubAgentPeekSheet(
-                          context,
-                          controller: controller,
-                          parentItem: items[i],
-                        ),
+            HerdrGroupCard.list(
+              dividerIndent: 58,
+              children: <Widget>[
+                for (final item in items)
+                  _InboxItemRow(
+                    item: item,
+                    space: spacesById[item.spaceId],
+                    fallbackColor: _fallbackColorFor(item.spaceName),
+                    onTap: () => unawaited(_openItem(item)),
+                    onLongPress: () =>
+                        unawaited(_showItemActionSheet(context, item)),
+                    onSwipePin: () async {
+                      HapticFeedback.selectionClick();
+                      await controller.client.togglePinned(
+                        qualifiedTerminal: item.qualifiedTerminal,
+                        pinned: !item.pinned,
+                      );
+                    },
+                    onSwipeInterrupt: () async {
+                      HapticFeedback.mediumImpact();
+                      await controller.client.interruptTerminal(
+                        machineId: item.machineId,
+                        terminalAddr: item.terminalAddr,
+                      );
+                    },
+                    onOpenSubAgents: () => unawaited(
+                      showSubAgentPeekSheet(
+                        context,
+                        controller: controller,
+                        parentItem: item,
                       ),
                     ),
-                  ],
-                ],
-              ),
+                  ),
+              ],
             ),
         ],
       ),
@@ -521,7 +489,7 @@ class _InboxItemRow extends StatelessWidget {
   String _metadataLine() {
     if (item.subAgents.isEmpty) return item.machineId;
     final total = item.subAgents.length;
-    final helperLabel = total == 1 ? '1 helper' : '$total helpers';
+    final subAgentLabel = total == 1 ? '1 sub-agent' : '$total sub-agents';
     final needs = item.subAgents
         .where((s) => s.bucket == FfiInboxBucket.needsYou)
         .length;
@@ -529,12 +497,12 @@ class _InboxItemRow extends StatelessWidget {
         .where((s) => s.bucket == FfiInboxBucket.working)
         .length;
     if (needs > 0) {
-      return '$helperLabel · $needs needs you · ${item.machineId}';
+      return '$subAgentLabel · $needs needs you · ${item.machineId}';
     }
     if (working > 0) {
-      return '$helperLabel · $working working · ${item.machineId}';
+      return '$subAgentLabel · $working working · ${item.machineId}';
     }
-    return '$helperLabel · ${item.machineId}';
+    return '$subAgentLabel · ${item.machineId}';
   }
 
   Widget? _buildStatusTrailing(AnywhereTokens tokens) {
@@ -553,7 +521,7 @@ class _InboxItemRow extends StatelessWidget {
               ),
             )
           : null,
-      FfiInboxBucket.working => WorkingArcSpinner(
+      FfiInboxBucket.working => InstrumentSpinner(
           size: 14,
           color: tokens.signalWorking,
         ),
@@ -678,7 +646,7 @@ class _InboxItemRow extends StatelessWidget {
                       const SizedBox(height: 3),
                       if (item.subAgents.isNotEmpty)
                         GestureDetector(
-                          key: Key('inbox-helpers-${item.qualifiedTerminal}'),
+                          key: Key('inbox-subagents-${item.qualifiedTerminal}'),
                           behavior: HitTestBehavior.opaque,
                           onTap: onOpenSubAgents,
                           child: Row(
@@ -741,52 +709,6 @@ class _InboxItemRow extends StatelessWidget {
                       style: AnywhereTypography.microMeta(tokens),
                     ),
                   ],
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _ActionSheetTile extends StatelessWidget {
-  const _ActionSheetTile({
-    required this.icon,
-    required this.label,
-    required this.onTap,
-    this.accentColor,
-  });
-
-  final IconData icon;
-  final String label;
-  final VoidCallback onTap;
-  final Color? accentColor;
-
-  @override
-  Widget build(BuildContext context) {
-    final tokens = AnywhereTokens.of(context);
-    final color = accentColor ?? tokens.fgPrimary;
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(10),
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: 48),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
-            child: Row(
-              children: <Widget>[
-                Icon(icon, size: 18, color: color),
-                const SizedBox(width: 12),
-                Text(
-                  label,
-                  style: AnywhereTypography.cardPrimary(tokens).copyWith(
-                    color: color,
-                    fontWeight: FontWeight.w500,
-                  ),
                 ),
               ],
             ),

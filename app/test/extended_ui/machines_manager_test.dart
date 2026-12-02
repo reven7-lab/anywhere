@@ -1,7 +1,6 @@
 import 'package:anywhere/core/anywhere_client.dart';
 import 'package:anywhere/features/machines/machines_manager_screen.dart';
-import 'package:anywhere/features/settings/instrument_chrome.dart';
-import 'package:anywhere/features/settings/preferences_ext.dart';
+import 'package:anywhere/ui/anywhere_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -472,7 +471,6 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        expect(find.byType(InstrumentMicaBackdrop), findsOneWidget);
         expect(find.byType(BackdropFilter), findsNothing);
         expect(
           find.byWidgetPredicate((w) => w is InstrumentSegmentedControl),

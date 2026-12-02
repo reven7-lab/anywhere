@@ -1,25 +1,26 @@
 import 'package:anywhere/core/anywhere_client.dart';
-import 'package:anywhere/core/app_routes.dart';
 import 'package:anywhere/core/fake_anywhere_client.dart';
+import 'package:anywhere/features/jump_palette/jump_palette_sheet.dart';
+import 'package:anywhere/features/machines/host_key_prompt_dialog.dart';
+import 'package:anywhere/features/machines/machines_manager_screen.dart';
 import 'package:anywhere/features/overview/pane_overview_view.dart';
+import 'package:anywhere/features/settings/settings_screen.dart';
 import 'package:anywhere/features/shell/anywhere_shell.dart';
-import 'package:anywhere/features/shell/instrument_widgets.dart';
 import 'package:anywhere/terminal/terminal_canvas.dart';
 import 'package:anywhere/terminal/terminal_screen.dart';
 import 'package:anywhere/theme/anywhere_theme.dart';
+import 'package:anywhere/ui/anywhere_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
 void main() {
   testWidgets(
-    'AnywhereShell renders matte welcome onboarding, Try the demo, and Demo mode exit',
+    'AnywhereShell renders matte welcome onboarding, opens Machines screen, and toggles Demo mode',
     (WidgetTester tester) async {
       final client = FakeAnywhereClient(startWithDemoData: false);
       final platform = PlatformServices.fake();
       final controller = AnywhereController(client: client, platform: platform);
       await controller.initialize(dbPath: ':memory:');
-
-      var machinesOpened = false;
 
       tester.view.physicalSize = const Size(390, 844);
       tester.view.devicePixelRatio = 1.0;
@@ -32,12 +33,7 @@ void main() {
             data: MediaQuery.of(context).copyWith(disableAnimations: true),
             child: child!,
           ),
-          home: AnywhereShell(
-            controller: controller,
-            delegates: AnywhereExtendedDelegates(
-              openMachines: (_) async => machinesOpened = true,
-            ),
-          ),
+          home: AnywhereShell(controller: controller),
         ),
       );
       await tester.pumpAndSettle();
@@ -50,9 +46,13 @@ void main() {
       expect(find.text('Try the demo'), findsOneWidget);
       expect(find.byType(BackdropFilter), findsNothing);
 
+      // Real AnywhereRouter opens MachinesManagerScreen and returns cleanly.
       await tester.tap(find.text('Connect a machine'));
-      await tester.pump();
-      expect(machinesOpened, isTrue);
+      await tester.pumpAndSettle();
+      expect(find.byType(MachinesManagerScreen), findsOneWidget);
+      await tester.tap(find.byTooltip('Back'));
+      await tester.pumpAndSettle();
+      expect(find.byType(MachinesManagerScreen), findsNothing);
 
       await tester.tap(find.text('Try the demo'));
       await tester.pumpAndSettle();
@@ -166,15 +166,12 @@ void main() {
   );
 
   testWidgets(
-    'Expanded Foldable/Tablet (>=720dp) renders toggleable 272dp sidebar beside Terminal/Overview and handles HostKey/Auth modals',
+    'Expanded Foldable/Tablet (>=720dp) renders toggleable 272dp sidebar, routes directly to Settings/Machines/Jump, and mounts HostKey/Auth dialogs directly',
     (WidgetTester tester) async {
       final client = FakeAnywhereClient(startWithDemoData: true);
       final platform = PlatformServices.fake();
       final controller = AnywhereController(client: client, platform: platform);
       await controller.initialize(dbPath: ':memory:');
-
-      var settingsOpened = false;
-      var machinesOpened = false;
 
       tester.view.physicalSize = const Size(960, 800);
       tester.view.devicePixelRatio = 1.0;
@@ -187,13 +184,7 @@ void main() {
             data: MediaQuery.of(context).copyWith(disableAnimations: true),
             child: child!,
           ),
-          home: AnywhereShell(
-            controller: controller,
-            delegates: AnywhereExtendedDelegates(
-              openSettings: (_) async => settingsOpened = true,
-              openMachines: (_) async => machinesOpened = true,
-            ),
-          ),
+          home: AnywhereShell(controller: controller),
         ),
       );
       await tester.pumpAndSettle();
@@ -220,14 +211,29 @@ void main() {
       await tester.pumpAndSettle();
       expect(railFinder, findsOneWidget);
 
-      // Flat footer rows open Settings and Machines.
+      // Flat footer rows route directly to SettingsScreen and MachinesManagerScreen.
       await tester.tap(find.text('Settings'));
-      await tester.tap(find.text('Add machine'));
-      await tester.pump();
-      expect(settingsOpened, isTrue);
-      expect(machinesOpened, isTrue);
+      await tester.pumpAndSettle();
+      expect(find.byType(SettingsScreen), findsOneWidget);
+      await tester.tap(find.byTooltip('Back'));
+      await tester.pumpAndSettle();
+      expect(find.byType(SettingsScreen), findsNothing);
 
-      // Emit Host Key prompt -> fallback modal resolves decision.
+      await tester.tap(find.text('Add machine'));
+      await tester.pumpAndSettle();
+      expect(find.byType(MachinesManagerScreen), findsOneWidget);
+      await tester.tap(find.byTooltip('Back'));
+      await tester.pumpAndSettle();
+      expect(find.byType(MachinesManagerScreen), findsNothing);
+
+      // Jump button in sidebar opens JumpPaletteSheet directly.
+      await tester.tap(find.byTooltip('Jump and search'));
+      await tester.pumpAndSettle();
+      expect(find.byType(JumpPaletteSheet), findsOneWidget);
+      Navigator.of(tester.element(find.byType(JumpPaletteSheet))).pop();
+      await tester.pumpAndSettle();
+
+      // Emit unknown Host Key prompt -> full HostKeyPromptDialog resolves decision.
       client.emitHostKeyPrompt(
         const FfiHostKeyPrompt(
           requestId: 'hk-shell-1',
@@ -243,6 +249,7 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
+      expect(find.byType(HostKeyPromptDialog), findsOneWidget);
       expect(find.text('Verify Host Key'), findsOneWidget);
       await tester.tap(find.text('Accept & Trust'));
       await tester.pumpAndSettle();
@@ -251,7 +258,40 @@ void main() {
         FfiHostKeyDecision.acceptAndTrust,
       );
 
-      // Emit Auth prompt -> fallback modal submits answer.
+      // Emit revoked Host Key prompt -> Accept buttons locked out; only Reject active.
+      client.emitHostKeyPrompt(
+        const FfiHostKeyPrompt(
+          requestId: 'hk-shell-revoked',
+          machineId: 'prod-1',
+          hop: FfiHopKind.target,
+          host: 'prod.internal',
+          port: 22,
+          keyType: 'ssh-ed25519',
+          fingerprintSha256: 'SHA256:RevokedKeyFingerprint',
+          publicKeyOpenssh: 'ssh-ed25519 AAAA...',
+          failureReason: FfiHostKeyFailureReason.revoked,
+          expectedFingerprints: <String>[],
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byType(HostKeyPromptDialog), findsOneWidget);
+      expect(find.text('Host key is revoked'), findsOneWidget);
+      final acceptTrustBtn = tester.widget<FilledButton>(
+        find.byKey(const ValueKey<String>('hk-accept-trust')),
+      );
+      final acceptOnceBtn = tester.widget<OutlinedButton>(
+        find.byKey(const ValueKey<String>('hk-accept-once')),
+      );
+      expect(acceptTrustBtn.onPressed, isNull);
+      expect(acceptOnceBtn.onPressed, isNull);
+      await tester.tap(find.byKey(const ValueKey<String>('hk-reject')));
+      await tester.pumpAndSettle();
+      expect(
+        client.resolvedHostKeys['hk-shell-revoked'],
+        FfiHostKeyDecision.reject,
+      );
+
+      // Emit Auth prompt -> full AuthPromptDialog submits answer without popping shell.
       client.emitAuthPrompt(
         const FfiAuthPrompt(
           requestId: 'auth-shell-1',
@@ -276,6 +316,7 @@ void main() {
         client.resolvedAuthPrompts['auth-shell-1']?.answers,
         <String>['654321'],
       );
+      expect(find.byType(AnywhereShell), findsOneWidget);
 
       controller.dispose();
       await platform.dispose();

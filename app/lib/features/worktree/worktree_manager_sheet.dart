@@ -3,8 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/anywhere_client.dart';
 import '../../theme/anywhere_theme.dart';
-import '../../theme/instrument_spinner.dart';
-import '../settings/instrument_chrome.dart';
+import '../../ui/anywhere_ui.dart';
 
 /// Optional initial sub-flow when launching `WorktreeManagerSheet` from another menu.
 enum WorktreeInitialAction { none, create, open }
@@ -176,7 +175,7 @@ class _WorktreeManagerSheetState extends State<WorktreeManagerSheet> {
     final tokens = AnywhereTokens.of(context);
     final gutter = instrumentGutter(context);
 
-    return InstrumentSheetFrame(
+    return HerdrSheetFrame(
       title: 'Git Worktrees',
       subtitle: '${widget.machineId} · ${widget.repoPath}',
       leadingIcon: LucideIcons300.gitBranch,
@@ -227,7 +226,7 @@ class _WorktreeManagerSheetState extends State<WorktreeManagerSheet> {
               accentColor: tokens.signalPositive,
             ),
           ],
-          InstrumentSectionKicker(
+          InstrumentSectionHeader(
             'Worktrees',
             trailing: Text(
               '${_worktrees.length}',
@@ -252,7 +251,7 @@ class _WorktreeManagerSheetState extends State<WorktreeManagerSheet> {
               ),
             )
           else if (_worktrees.isEmpty)
-            InstrumentCard(
+            HerdrGroupCard(
               padding: const EdgeInsets.all(14),
               child: Text(
                 'No git worktrees found for this folder.',
@@ -267,7 +266,7 @@ class _WorktreeManagerSheetState extends State<WorktreeManagerSheet> {
                   : (wt.isMain ? tokens.signalDone : tokens.signalPositive);
               return Padding(
                 padding: const EdgeInsets.only(bottom: 10),
-                child: InstrumentCard(
+                child: HerdrGroupCard(
                   padding: const EdgeInsets.all(14),
                   borderColor: isLocked
                       ? tokens.signalNeedsYou.withValues(alpha: 0.36)
@@ -788,8 +787,8 @@ class _RemoveWorktreeDialogState extends State<_RemoveWorktreeDialog> {
             ],
             if (_hasForceableGuards && !_hasLocked) ...<Widget>[
               const SizedBox(height: 4),
-              InstrumentCard(
-                color: tokens.bgSurfaceRaised,
+              HerdrGroupCard(
+                backgroundColor: tokens.bgSurfaceRaised,
                 borderColor: tokens.signalDanger.withValues(alpha: 0.4),
                 child: CheckboxListTile(
                   key: const ValueKey<String>('wt-force-confirm-toggle'),

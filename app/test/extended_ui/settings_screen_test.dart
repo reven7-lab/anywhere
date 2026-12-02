@@ -1,8 +1,7 @@
 import 'package:anywhere/core/anywhere_client.dart';
-import 'package:anywhere/features/settings/instrument_chrome.dart';
-import 'package:anywhere/features/settings/preferences_ext.dart';
 import 'package:anywhere/features/settings/settings_screen.dart';
 import 'package:anywhere/theme/anywhere_theme.dart';
+import 'package:anywhere/ui/anywhere_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -63,7 +62,7 @@ void main() {
       expect(find.text('JetBrains Mono 13'), findsOneWidget);
       expect(find.byType(SettingsBadgeIcon), findsWidgets);
 
-      // 1. Appearance picker switches to Paper and closes cleanly in 2 taps
+      // 1. Appearance picker switches to Paper, pushes resolved terminal theme, and closes cleanly in 2 taps
       await tester.tap(
         find.byKey(const ValueKey<String>('settings-row-appearance')),
       );
@@ -71,6 +70,7 @@ void main() {
       await tester.tap(find.byKey(const ValueKey<String>('theme-option-paper')));
       await tester.pumpAndSettle();
       expect(controller.snapshot!.preferences.themePreset, FfiThemePreset.paper);
+      expect(client.recordedTerminalThemes, hasLength(1));
       expect(find.text('Paper'), findsOneWidget);
 
       // Switch back to Moss via Appearance picker
@@ -81,6 +81,7 @@ void main() {
       await tester.tap(find.byKey(const ValueKey<String>('theme-option-moss')));
       await tester.pumpAndSettle();
       expect(controller.snapshot!.preferences.themePreset, FfiThemePreset.moss);
+      expect(client.recordedTerminalThemes, hasLength(2));
 
       // 2. Terminal theme sheet selects Tokyo Night and custom Ghostty paste
       await tester.tap(
@@ -365,7 +366,7 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        expect(find.byType(HerdrGroupedListCard), findsNWidgets(4));
+        expect(find.byType(HerdrGroupCard), findsNWidgets(4));
         expect(find.byType(BackdropFilter), findsNothing);
 
         // Open Font sheet and verify single-row 3-segment stepper fits 360dp width

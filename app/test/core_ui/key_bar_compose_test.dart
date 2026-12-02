@@ -259,7 +259,7 @@ void main() {
   );
 
   testWidgets(
-    'TerminalBottomDeck renders matte Compose card and unified pill KeyBar with 48dp touch targets across dark and light themes at 360dp 1.3x scale',
+    'FloatingComposeCard and TactileKeyBar render together with 48dp touch targets across dark and light themes at 360dp 1.3x scale',
     (WidgetTester tester) async {
       tester.view.physicalSize = const Size(360, 740);
       tester.view.devicePixelRatio = 1.0;
@@ -292,15 +292,25 @@ void main() {
             home: Scaffold(
               body: Align(
                 alignment: Alignment.bottomCenter,
-                child: TerminalBottomDeck(
-                  controller: controller,
-                  machineId: FakeAnywhereClient.demoMachineId,
-                  terminalAddr: 't1',
-                  directKeyboardActive: false,
-                  composeOpen: true,
-                  onToggleDirectKeyboard: () {},
-                  onToggleCompose: () {},
-                  onCloseCompose: () {},
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: <Widget>[
+                    FloatingComposeCard(
+                      controller: controller,
+                      machineId: FakeAnywhereClient.demoMachineId,
+                      terminalAddr: 't1',
+                      onClose: () {},
+                    ),
+                    TactileKeyBar(
+                      controller: controller,
+                      machineId: FakeAnywhereClient.demoMachineId,
+                      terminalAddr: 't1',
+                      directKeyboardActive: false,
+                      composeOpen: true,
+                      onToggleDirectKeyboard: () {},
+                      onToggleCompose: () {},
+                    ),
+                  ],
                 ),
               ),
             ),

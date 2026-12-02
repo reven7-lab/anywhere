@@ -3,7 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/anywhere_client.dart';
 import '../../theme/anywhere_theme.dart';
-import '../settings/instrument_chrome.dart';
+import '../../ui/anywhere_ui.dart';
 
 /// Host key verification dialog supporting Jump Host / Target hops, CA certificate
 /// inspection, key-changed warnings, and strict lockout on revoked keys.
@@ -12,10 +12,12 @@ class HostKeyPromptDialog extends StatefulWidget {
     super.key,
     required this.controller,
     required this.prompt,
+    this.popOnResolve = true,
   });
 
   final AnywhereController controller;
   final FfiHostKeyPrompt prompt;
+  final bool popOnResolve;
 
   @override
   State<HostKeyPromptDialog> createState() => _HostKeyPromptDialogState();
@@ -39,7 +41,7 @@ class _HostKeyPromptDialogState extends State<HostKeyPromptDialog> {
     );
     if (!mounted) return;
     final nav = Navigator.of(context);
-    if (nav.canPop()) {
+    if (widget.popOnResolve && nav.canPop()) {
       nav.pop(decision);
     } else {
       setState(() => _submitting = false);
@@ -90,9 +92,9 @@ class _HostKeyPromptDialogState extends State<HostKeyPromptDialog> {
           children: <Widget>[
             _buildBanner(prompt, tokens),
             const SizedBox(height: 12),
-            InstrumentCard(
-              radius: 12,
-              color: tokens.bgSurfaceRaised,
+            HerdrGroupCard(
+              borderRadius: BorderRadius.circular(12),
+              backgroundColor: tokens.bgSurfaceRaised,
               padding: const EdgeInsets.all(12),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -137,9 +139,9 @@ class _HostKeyPromptDialogState extends State<HostKeyPromptDialog> {
             ),
             if (cert != null) ...<Widget>[
               const SizedBox(height: 10),
-              InstrumentCard(
-                radius: 12,
-                color: tokens.bgSurfaceRaised,
+              HerdrGroupCard(
+                borderRadius: BorderRadius.circular(12),
+                backgroundColor: tokens.bgSurfaceRaised,
                 padding: const EdgeInsets.all(12),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,

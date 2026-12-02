@@ -5,7 +5,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/anywhere_client.dart';
 import '../../theme/anywhere_theme.dart';
-import '../settings/instrument_chrome.dart';
+import '../../ui/anywhere_ui.dart';
 
 /// SSH Credentials & OpenSSH CA Certificates manager backed by platform `CredentialVault`.
 class CredentialsManagerSection extends StatefulWidget {
@@ -102,8 +102,8 @@ class _CredentialsManagerSectionState extends State<CredentialsManagerSection> {
                   style: AnywhereTypography.sectionKicker(tokens),
                 ),
                 const SizedBox(height: 4),
-                InstrumentCard(
-                  color: tokens.bgSurfaceRaised,
+                HerdrGroupCard(
+                  backgroundColor: tokens.bgSurfaceRaised,
                   padding: const EdgeInsets.all(10),
                   child: SelectableText(
                     kp.publicKeyOpenssh,
@@ -350,7 +350,7 @@ class _CredentialsManagerSectionState extends State<CredentialsManagerSection> {
             accentColor: tokens.signalPositive,
           ),
         ],
-        InstrumentSectionKicker(
+        InstrumentSectionHeader(
           'Vault Credentials & CA Certificates',
           trailing: Text(
             '${widget.credentials.length}',
@@ -358,7 +358,7 @@ class _CredentialsManagerSectionState extends State<CredentialsManagerSection> {
           ),
         ),
         if (widget.credentials.isEmpty)
-          InstrumentCard(
+          HerdrGroupCard(
             padding: const EdgeInsets.all(14),
             child: Text(
               'No SSH credentials stored yet. Generate an Ed25519 keypair or import an existing key and OpenSSH CA certificate.',
@@ -403,7 +403,7 @@ class _CredentialsManagerSectionState extends State<CredentialsManagerSection> {
         ),
     ];
 
-    return InstrumentCard(
+    return HerdrGroupCard(
       padding: const EdgeInsets.all(14),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -459,9 +459,9 @@ class _CredentialsManagerSectionState extends State<CredentialsManagerSection> {
           ),
           if (certRows.isNotEmpty) ...<Widget>[
             const SizedBox(height: 10),
-            InstrumentCard(
-              radius: 12,
-              color: tokens.bgSurfaceRaised,
+            HerdrGroupCard(
+              borderRadius: BorderRadius.circular(12),
+              backgroundColor: tokens.bgSurfaceRaised,
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -539,7 +539,7 @@ class _CredentialsManagerSectionState extends State<CredentialsManagerSection> {
                 key: ValueKey<String>('cred-delete-${meta.slotId}'),
                 icon: LucideIcons300.trash2,
                 tooltip: 'Delete credential',
-                color: tokens.signalDanger,
+                iconColor: tokens.signalDanger,
                 onPressed: () => _deleteCredential(meta),
               ),
             ],

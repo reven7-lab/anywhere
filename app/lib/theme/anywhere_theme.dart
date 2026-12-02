@@ -51,7 +51,6 @@ class AnywhereTokens extends ThemeExtension<AnywhereTokens> {
     required this.bgSurfaceRaised,
     required this.bgSurfaceHover,
     required this.bgTerminal,
-    required this.bgGlass,
     required this.navIndicator,
     required this.borderHairline,
     required this.borderTopHighlight,
@@ -74,7 +73,6 @@ class AnywhereTokens extends ThemeExtension<AnywhereTokens> {
   final Color bgSurfaceRaised;
   final Color bgSurfaceHover;
   final Color bgTerminal;
-  final Color bgGlass;
   final Color navIndicator;
   final Color borderHairline;
   final Color borderTopHighlight;
@@ -134,7 +132,6 @@ class AnywhereTokens extends ThemeExtension<AnywhereTokens> {
     bgSurfaceRaised: Color(0xFF26282E),
     bgSurfaceHover: Color(0xFF2E3038),
     bgTerminal: Color(0xFF282C34),
-    bgGlass: Color(0xFF16171A),
     navIndicator: Color(0xFF262D3C),
     borderHairline: Color(0xFF2A2B30),
     borderTopHighlight: Color(0xFF353740),
@@ -158,7 +155,6 @@ class AnywhereTokens extends ThemeExtension<AnywhereTokens> {
     bgSurfaceRaised: Color(0xFF1D212D),
     bgSurfaceHover: Color(0xFF252A38),
     bgTerminal: Color(0xFF0E1117),
-    bgGlass: Color(0xFF0E1015),
     navIndicator: Color(0xFF1E293E),
     borderHairline: Color(0xFF232734),
     borderTopHighlight: Color(0xFF2E3446),
@@ -182,7 +178,6 @@ class AnywhereTokens extends ThemeExtension<AnywhereTokens> {
     bgSurfaceRaised: Color(0xFF232E29),
     bgSurfaceHover: Color(0xFF2C3A34),
     bgTerminal: Color(0xFF161D1A),
-    bgGlass: Color(0xFF141B18),
     navIndicator: Color(0xFF213630),
     borderHairline: Color(0xFF293530),
     borderTopHighlight: Color(0xFF34443D),
@@ -206,7 +201,6 @@ class AnywhereTokens extends ThemeExtension<AnywhereTokens> {
     bgSurfaceRaised: Color(0xFFE6E9EF),
     bgSurfaceHover: Color(0xFFDCE0E8),
     bgTerminal: Color(0xFFEFF1F5),
-    bgGlass: Color(0xFFFFFFFF),
     navIndicator: Color(0xFFDDE7FF),
     borderHairline: Color(0xFFDCE0E8),
     borderTopHighlight: Color(0xFFCCD0DA),
@@ -262,7 +256,6 @@ class AnywhereTokens extends ThemeExtension<AnywhereTokens> {
     Color? bgSurfaceRaised,
     Color? bgSurfaceHover,
     Color? bgTerminal,
-    Color? bgGlass,
     Color? navIndicator,
     Color? borderHairline,
     Color? borderTopHighlight,
@@ -285,7 +278,6 @@ class AnywhereTokens extends ThemeExtension<AnywhereTokens> {
       bgSurfaceRaised: bgSurfaceRaised ?? this.bgSurfaceRaised,
       bgSurfaceHover: bgSurfaceHover ?? this.bgSurfaceHover,
       bgTerminal: bgTerminal ?? this.bgTerminal,
-      bgGlass: bgGlass ?? this.bgGlass,
       navIndicator: navIndicator ?? this.navIndicator,
       borderHairline: borderHairline ?? this.borderHairline,
       borderTopHighlight: borderTopHighlight ?? this.borderTopHighlight,
@@ -313,7 +305,6 @@ class AnywhereTokens extends ThemeExtension<AnywhereTokens> {
       bgSurfaceRaised: Color.lerp(bgSurfaceRaised, other.bgSurfaceRaised, t)!,
       bgSurfaceHover: Color.lerp(bgSurfaceHover, other.bgSurfaceHover, t)!,
       bgTerminal: Color.lerp(bgTerminal, other.bgTerminal, t)!,
-      bgGlass: Color.lerp(bgGlass, other.bgGlass, t)!,
       navIndicator: Color.lerp(navIndicator, other.navIndicator, t)!,
       borderHairline: Color.lerp(borderHairline, other.borderHairline, t)!,
       borderTopHighlight: Color.lerp(
@@ -579,6 +570,24 @@ class GhosttyTerminalPalette {
       cursor: cur,
       selectionBackground: sel,
       ansi16: ansi,
+    );
+  }
+
+  static FfiRgb _colorToRgb(Color color) {
+    final argb = color.toARGB32();
+    return FfiRgb(
+      r: (argb >> 16) & 0xFF,
+      g: (argb >> 8) & 0xFF,
+      b: argb & 0xFF,
+    );
+  }
+
+  FfiTerminalTheme toFfiTerminalTheme() {
+    return FfiTerminalTheme(
+      foreground: _colorToRgb(foreground),
+      background: _colorToRgb(background),
+      cursor: _colorToRgb(cursor),
+      palette: ansi16.map(_colorToRgb).toList(growable: false),
     );
   }
 }

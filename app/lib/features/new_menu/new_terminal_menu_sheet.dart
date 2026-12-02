@@ -2,9 +2,9 @@ import 'package:lucide_icons_flutter/lucide_icons_300.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/anywhere_client.dart';
+import '../../core/snapshot_queries.dart';
 import '../../theme/anywhere_theme.dart';
-import '../../theme/instrument_spinner.dart';
-import '../settings/instrument_chrome.dart';
+import '../../ui/anywhere_ui.dart';
 
 /// Modal launcher for installed Agents, Templates, custom commands, new Spaces,
 /// and Git Worktree creation/opening flows.
@@ -48,14 +48,11 @@ class _NewTerminalMenuSheetState extends State<NewTerminalMenuSheet> {
       return widget.machineId;
     }
     final snap = widget.controller.snapshot;
-    if (snap == null) return null;
-    if (snap.activeSpaceId != null) {
-      final active =
-          snap.spaces.where((s) => s.id == snap.activeSpaceId).firstOrNull;
-      if (active != null) return active.machineId;
+    final activeSpace = resolveActiveSpace(snap);
+    if (activeSpace != null) return activeSpace.machineId;
+    if (snap != null && snap.machines.isNotEmpty) {
+      return snap.machines.first.machineId;
     }
-    if (snap.spaces.isNotEmpty) return snap.spaces.first.machineId;
-    if (snap.machines.isNotEmpty) return snap.machines.first.machineId;
     return null;
   }
 
@@ -70,12 +67,8 @@ class _NewTerminalMenuSheetState extends State<NewTerminalMenuSheet> {
     if (widget.cwd != null && widget.cwd!.isNotEmpty) {
       return widget.cwd!;
     }
-    final snap = widget.controller.snapshot;
-    if (snap != null && _effectiveSpaceId != null) {
-      final sp =
-          snap.spaces.where((s) => s.id == _effectiveSpaceId).firstOrNull;
-      if (sp != null) return sp.folder;
-    }
+    final sp = resolveSpaceById(widget.controller.snapshot, _effectiveSpaceId);
+    if (sp != null) return sp.folder;
     return '~';
   }
 
@@ -206,7 +199,7 @@ class _NewTerminalMenuSheetState extends State<NewTerminalMenuSheet> {
         const <FfiKnownAgent>[];
     final templates = bundle?.templates ?? const <FfiTemplateInfo>[];
 
-    return InstrumentSheetFrame(
+    return HerdrSheetFrame(
       title: 'New Terminal / Agent',
       subtitle: machineId == null ? 'No connected Machine' : '$machineId · $_effectiveCwd',
       leadingIcon: LucideIcons300.plus,
@@ -265,8 +258,7 @@ class _NewTerminalMenuSheetState extends State<NewTerminalMenuSheet> {
           if (machineId != null) ...<Widget>[
             Padding(
               padding: const EdgeInsets.only(bottom: 10),
-              child: InstrumentCard(
-                padding: EdgeInsets.zero,
+              child: HerdrGroupCard(
                 child: InkWell(
                   key: const ValueKey<String>('new-menu-default-shell'),
                   borderRadius: BorderRadius.circular(14),
@@ -325,7 +317,7 @@ class _NewTerminalMenuSheetState extends State<NewTerminalMenuSheet> {
 
           // 1. Installed Agents
           if (!_loading) ...<Widget>[
-            InstrumentSectionKicker(
+            InstrumentSectionHeader(
               'Installed Agents',
               trailing: Text(
                 '${installedAgents.length}',
@@ -334,7 +326,7 @@ class _NewTerminalMenuSheetState extends State<NewTerminalMenuSheet> {
               padding: const EdgeInsets.fromLTRB(0, 4, 0, 8),
             ),
             if (installedAgents.isEmpty)
-              InstrumentCard(
+              HerdrGroupCard(
                 padding: const EdgeInsets.all(14),
                 child: Text(
                   'No installed agent CLIs reported on this Machine.',
@@ -361,7 +353,7 @@ class _NewTerminalMenuSheetState extends State<NewTerminalMenuSheet> {
               ),
 
             if (uninstalledAgents.isNotEmpty) ...<Widget>[
-              const InstrumentSectionKicker('Not Detected on Machine'),
+              const InstrumentSectionHeader('Not Detected on Machine'),
               ...uninstalledAgents.map(
                 (agent) => Padding(
                   padding: const EdgeInsets.only(bottom: 6),
@@ -375,7 +367,7 @@ class _NewTerminalMenuSheetState extends State<NewTerminalMenuSheet> {
             ],
 
             // 2. Templates
-            InstrumentSectionKicker(
+            InstrumentSectionHeader(
               'Templates',
               trailing: Text(
                 '${templates.length}',
@@ -383,7 +375,7 @@ class _NewTerminalMenuSheetState extends State<NewTerminalMenuSheet> {
               ),
             ),
             if (templates.isEmpty)
-              InstrumentCard(
+              HerdrGroupCard(
                 padding: const EdgeInsets.all(14),
                 child: Text(
                   'No agent Templates configured on this Machine.',
@@ -394,10 +386,8 @@ class _NewTerminalMenuSheetState extends State<NewTerminalMenuSheet> {
               ...templates.map(
                 (tpl) => Padding(
                   padding: const EdgeInsets.only(bottom: 8),
-                  child: InstrumentCard(
+                  child: HerdrGroupCard(
                     key: ValueKey<String>('template-tile-${tpl.name}'),
-                    radius: 14,
-                    color: tokens.bgSurface,
                     child: InkWell(
                       onTap: (_launching || tpl.error != null)
                           ? null
@@ -483,8 +473,8 @@ class _NewTerminalMenuSheetState extends State<NewTerminalMenuSheet> {
           ],
 
           // 3. Custom Command
-          const InstrumentSectionKicker('Custom Command'),
-          InstrumentCard(
+          const InstrumentSectionHeader('Custom Command'),
+          HerdrGroupCard(
             padding: const EdgeInsets.all(12),
             child: Form(
               key: _customFormKey,
@@ -570,7 +560,7 @@ class _NewTerminalMenuSheetState extends State<NewTerminalMenuSheet> {
           ),
 
           // 4. Workspace Actions
-          const InstrumentSectionKicker('Space & Worktree Actions'),
+          const InstrumentSectionHeader('Space & Worktree Actions'),
           Wrap(
             spacing: 8,
             runSpacing: 8,
@@ -626,9 +616,7 @@ class _AgentLaunchTile extends StatelessWidget {
     final tokens = AnywhereTokens.of(context);
     final cmdPreview =
         agent.run.isEmpty ? agent.key : agent.run.join(' ');
-    return InstrumentCard(
-      radius: 14,
-      color: tokens.bgSurface,
+    return HerdrGroupCard(
       child: InkWell(
         onTap: onTap,
         child: ConstrainedBox(
@@ -960,4 +948,48 @@ class _NewSpaceDialogState extends State<_NewSpaceDialog> {
       ],
     );
   }
+}
+
+/// Splits a simple shell command string into argv tokens respecting quotes.
+List<String> splitCommandArgv(String input) {
+  final result = <String>[];
+  final buffer = StringBuffer();
+  String? quote;
+  var escaping = false;
+  for (final rune in input.runes) {
+    final ch = String.fromCharCode(rune);
+    if (escaping) {
+      buffer.write(ch);
+      escaping = false;
+      continue;
+    }
+    if (ch == r'\' && quote != "'") {
+      escaping = true;
+      continue;
+    }
+    if (quote != null) {
+      if (ch == quote) {
+        quote = null;
+      } else {
+        buffer.write(ch);
+      }
+      continue;
+    }
+    if (ch == '"' || ch == "'") {
+      quote = ch;
+      continue;
+    }
+    if (ch.trim().isEmpty) {
+      if (buffer.isNotEmpty) {
+        result.add(buffer.toString());
+        buffer.clear();
+      }
+      continue;
+    }
+    buffer.write(ch);
+  }
+  if (buffer.isNotEmpty) {
+    result.add(buffer.toString());
+  }
+  return result;
 }

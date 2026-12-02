@@ -13,6 +13,8 @@ class _SlowListingClient extends TestAnywhereClient {
 
   final Completer<FfiDirectoryListing> listingCompleter =
       Completer<FfiDirectoryListing>();
+  final Completer<FfiRepoStatus> repoStatusCompleter =
+      Completer<FfiRepoStatus>();
   String? lastOpId;
 
   @override
@@ -25,6 +27,16 @@ class _SlowListingClient extends TestAnywhereClient {
   }) {
     lastOpId = opId;
     return listingCompleter.future;
+  }
+
+  @override
+  Future<FfiRepoStatus> getRepoStatus({
+    String? opId,
+    required String machineId,
+    required String cwd,
+  }) {
+    lastOpId = opId;
+    return repoStatusCompleter.future;
   }
 }
 
@@ -304,6 +316,57 @@ void main() {
       expect(client.recordedCommits.single.message, 'feat: add jitter to backoff');
       expect(find.text('Committed 9f8e7d6'), findsOneWidget);
       expect(find.text('[main 9f8e7d6] feat: add jitter to backoff'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'RemoteChangesSheet and RemoteFilesSheet auto-cancel in-flight remote operations on dispose',
+    (WidgetTester tester) async {
+      final slowClient = _SlowListingClient();
+      final slowCtrl = AnywhereController(client: slowClient, platform: platform);
+      await slowCtrl.initialize(dbPath: ':memory:');
+      await tester.pump();
+
+      await tester.pumpWidget(
+        buildTestHost(
+          controller: slowCtrl,
+          child: RemoteChangesSheet(
+            controller: slowCtrl,
+            machineId: 'demo-studio',
+            repoPath: '/home/demo/lumen-api',
+          ),
+        ),
+      );
+      await tester.pump();
+      final changesOpId = slowClient.lastOpId;
+      expect(changesOpId, isNotNull);
+
+      // Unmounting RemoteChangesSheet disposes its RemoteOpScope and cancels the active op.
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump();
+      expect(slowClient.cancelledRemoteOps, contains(changesOpId));
+
+      await tester.pumpWidget(
+        buildTestHost(
+          controller: slowCtrl,
+          child: RemoteFilesSheet(
+            controller: slowCtrl,
+            machineId: 'demo-studio',
+            rootPath: '/home/demo/lumen-api',
+          ),
+        ),
+      );
+      await tester.pump();
+      final filesOpId = slowClient.lastOpId;
+      expect(filesOpId, isNotNull);
+
+      // Unmounting RemoteFilesSheet also cancels its active op cleanly.
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump();
+      expect(slowClient.cancelledRemoteOps, contains(filesOpId));
+
+      slowCtrl.dispose();
+      await slowClient.dispose();
     },
   );
 }

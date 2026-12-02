@@ -1,11 +1,35 @@
 import 'package:anywhere/core/anywhere_client.dart';
-import 'package:anywhere/core/app_routes.dart';
+import 'package:anywhere/core/anywhere_router.dart';
 import 'package:anywhere/core/fake_anywhere_client.dart';
 import 'package:anywhere/features/inbox/inbox_view.dart';
-import 'package:anywhere/features/shell/instrument_widgets.dart';
 import 'package:anywhere/theme/anywhere_theme.dart';
+import 'package:anywhere/ui/anywhere_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+
+class _SpyRouter extends AnywhereRouter {
+  _SpyRouter({
+    required super.controller,
+    required this.onJump,
+    required this.onSettings,
+  }) : super(onOpenTerminal: (_, _, _) {});
+
+  final VoidCallback onJump;
+  final VoidCallback onSettings;
+
+  @override
+  Future<void> openJumpAndPalette(
+    BuildContext context, {
+    bool startInPaletteMode = false,
+  }) async {
+    onJump();
+  }
+
+  @override
+  Future<void> openSettings(BuildContext context) async {
+    onSettings();
+  }
+}
 
 class _InboxTestClient extends FakeAnywhereClient {
   _InboxTestClient() : super(startWithDemoData: true);
@@ -148,6 +172,12 @@ void main() {
       var jumpOpened = false;
       var settingsOpened = false;
 
+      final router = _SpyRouter(
+        controller: controller,
+        onJump: () => jumpOpened = true,
+        onSettings: () => settingsOpened = true,
+      );
+
       await tester.pumpWidget(
         MaterialApp(
           theme: buildAnywhereTheme(AnywhereThemePreset.graphite),
@@ -155,18 +185,15 @@ void main() {
             data: MediaQuery.of(context).copyWith(disableAnimations: true),
             child: child!,
           ),
-          home: Scaffold(
-            body: InboxView(
-              controller: controller,
-              delegates: AnywhereExtendedDelegates(
-                openJumpAndPalette: (context, {bool startInPaletteMode = false}) async {
-                  jumpOpened = true;
+          home: AnywhereRouterScope(
+            router: router,
+            child: Scaffold(
+              body: InboxView(
+                controller: controller,
+                onOpenTerminal: (machineId, terminalAddr, paneId) {
+                  openedTerminal = '$machineId/$terminalAddr';
                 },
-                openSettings: (_) async => settingsOpened = true,
               ),
-              onOpenTerminal: (machineId, terminalAddr, paneId) {
-                openedTerminal = '$machineId/$terminalAddr';
-              },
             ),
           ),
         ),
@@ -180,6 +207,8 @@ void main() {
       expect(find.text('Done'), findsOneWidget);
       expect(find.text('Working'), findsOneWidget);
       expect(find.text('NEEDS YOU'), findsNothing);
+      expect(find.textContaining('sub-agent'), findsOneWidget);
+      expect(find.textContaining('helper'), findsNothing);
       expect(find.byType(HerdrGroupCard), findsNWidgets(3));
       expect(find.byType(NeedsYouPill), findsOneWidget);
       expect(
@@ -191,7 +220,7 @@ void main() {
         findsOneWidget,
       );
 
-      // Jump bar & Settings icon open their delegates.
+      // Jump bar & Settings icon route via AnywhereRouter.
       await tester.tap(find.byTooltip('Jump and search'));
       await tester.tap(find.byTooltip('Settings'));
       await tester.pump();
@@ -232,13 +261,14 @@ void main() {
         contains('${FakeAnywhereClient.demoMachineId}/t1'),
       );
 
-      // Tapping inline helpers text opens matte Sub-agent Peek sheet.
+      // Tapping inline sub-agent text opens matte Sub-agent Peek sheet.
       await tester.tap(
         find.byKey(
-          const Key('inbox-helpers-${FakeAnywhereClient.demoMachineId}/t1'),
+          const Key('inbox-subagents-${FakeAnywhereClient.demoMachineId}/t1'),
         ),
       );
       await tester.pumpAndSettle();
+      expect(find.text('1 sub-agent'), findsOneWidget);
       expect(find.text('regression-check'), findsOneWidget);
       expect(find.byType(BackdropFilter), findsNothing);
 

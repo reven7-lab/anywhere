@@ -5,7 +5,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/anywhere_client.dart';
 import '../../theme/anywhere_theme.dart';
-import '../settings/instrument_chrome.dart';
+import '../../ui/anywhere_ui.dart';
 
 /// Single-hop `~/.ssh/config` importer and 3-source cascade machine discovery panel.
 class SshImportDiscoverSection extends StatefulWidget {
@@ -227,11 +227,11 @@ class _SshImportDiscoverSectionState extends State<SshImportDiscoverSection> {
         ],
 
         // 1. ~/.ssh/config Single-Hop Importer
-        const InstrumentSectionKicker(
+        const InstrumentSectionHeader(
           '~/.ssh/config Single-Hop Importer',
           padding: EdgeInsets.fromLTRB(0, 4, 0, 8),
         ),
-        InstrumentCard(
+        HerdrGroupCard(
           padding: const EdgeInsets.all(12),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -281,7 +281,7 @@ class _SshImportDiscoverSectionState extends State<SshImportDiscoverSection> {
         ),
         if (res != null) ...<Widget>[
           const SizedBox(height: 10),
-          InstrumentCard(
+          HerdrGroupCard(
             padding: const EdgeInsets.all(12),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -386,8 +386,8 @@ class _SshImportDiscoverSectionState extends State<SshImportDiscoverSection> {
         ],
 
         // 2. 3-Source Cascade Discovery
-        const InstrumentSectionKicker('3-Source Cascade Discovery'),
-        InstrumentCard(
+        const InstrumentSectionHeader('3-Source Cascade Discovery'),
+        HerdrGroupCard(
           padding: const EdgeInsets.all(12),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -442,7 +442,7 @@ class _SshImportDiscoverSectionState extends State<SshImportDiscoverSection> {
           ..._discovered.map(
             (m) => Padding(
               padding: const EdgeInsets.only(bottom: 10),
-              child: InstrumentCard(
+              child: HerdrGroupCard(
                 padding: const EdgeInsets.all(14),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,

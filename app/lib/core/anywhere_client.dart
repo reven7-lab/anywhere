@@ -4,9 +4,83 @@ import 'package:flutter/foundation.dart';
 
 import '../bridge/types.dart';
 import '../platform/platform_services.dart';
+import '../theme/anywhere_theme.dart';
 
 export '../bridge/types.dart';
 export '../platform/platform_services.dart';
+
+/// Convenience copy & zoom helpers for immutable [FfiUserPreferences].
+extension FfiUserPreferencesX on FfiUserPreferences {
+  static const double minFontSize = 9.0;
+  static const double maxFontSize = 20.0;
+  static const double defaultFontSize = 12.0;
+
+  static const List<FfiKeyBarMacro> defaultKeyBarMacros = <FfiKeyBarMacro>[
+    FfiKeyBarMacro(label: 'esc', keys: <String>['escape']),
+    FfiKeyBarMacro(label: 'tab', keys: <String>['tab']),
+    FfiKeyBarMacro(label: '^C', keys: <String>['ctrl+c']),
+    FfiKeyBarMacro(label: '1', sendText: '1', keys: <String>['enter']),
+    FfiKeyBarMacro(label: 'yes', sendText: 'yes', keys: <String>['enter']),
+    FfiKeyBarMacro(label: '/new', sendText: '/new', keys: <String>['enter']),
+  ];
+
+  FfiUserPreferences copyWith({
+    FfiThemePreset? themePreset,
+    String? ghosttyScheme,
+    String? fontFamily,
+    double? fontSize,
+    bool? ligatures,
+    bool? highContrast,
+    double? scrollSpeed,
+    List<FfiKeyBarMacro>? keyBarMacros,
+    bool? alertSoundEnabled,
+    bool? alertMuted,
+    FfiVoiceEngine? voiceEngine,
+    bool? voiceOfflineWifiOnly,
+    String? defaultWorktreeDir,
+    bool? demoMode,
+  }) {
+    return FfiUserPreferences(
+      themePreset: themePreset ?? this.themePreset,
+      ghosttyScheme: ghosttyScheme ?? this.ghosttyScheme,
+      fontFamily: fontFamily ?? this.fontFamily,
+      fontSize: fontSize ?? this.fontSize,
+      ligatures: ligatures ?? this.ligatures,
+      highContrast: highContrast ?? this.highContrast,
+      scrollSpeed: scrollSpeed ?? this.scrollSpeed,
+      keyBarMacros: keyBarMacros ?? this.keyBarMacros,
+      alertSoundEnabled: alertSoundEnabled ?? this.alertSoundEnabled,
+      alertMuted: alertMuted ?? this.alertMuted,
+      voiceEngine: voiceEngine ?? this.voiceEngine,
+      voiceOfflineWifiOnly: voiceOfflineWifiOnly ?? this.voiceOfflineWifiOnly,
+      defaultWorktreeDir: defaultWorktreeDir ?? this.defaultWorktreeDir,
+      demoMode: demoMode ?? this.demoMode,
+    );
+  }
+
+  FfiUserPreferences withClampedFontSize(double nextSize) {
+    final clamped = nextSize.clamp(minFontSize, maxFontSize).toDouble();
+    return copyWith(fontSize: clamped);
+  }
+}
+
+/// Default fallback preferences when a snapshot has not loaded yet.
+const FfiUserPreferences kDefaultUserPreferences = FfiUserPreferences(
+  themePreset: FfiThemePreset.graphite,
+  ghosttyScheme: 'default',
+  fontFamily: 'JetBrains Mono',
+  fontSize: 12.0,
+  ligatures: true,
+  highContrast: false,
+  scrollSpeed: 1.0,
+  keyBarMacros: FfiUserPreferencesX.defaultKeyBarMacros,
+  alertSoundEnabled: true,
+  alertMuted: false,
+  voiceEngine: FfiVoiceEngine.system,
+  voiceOfflineWifiOnly: true,
+  defaultWorktreeDir: '~/.herdr/worktrees',
+  demoMode: false,
+);
 
 /// Abstract client boundary between Flutter UI and the Rust Core (live FRB or in-memory fake).
 abstract class AnywhereClient {
@@ -452,8 +526,77 @@ abstract class AnywhereClient {
   Future<void> importConfigJson({required String jsonText});
 }
 
-/// Top-level reactive state coordinator binding `AnywhereClient` streams and `PlatformServices`.
-class AnywhereController extends ChangeNotifier {
+class _TerminalFrameNotifier extends ValueNotifier<FfiTerminalFrame?> {
+  _TerminalFrameNotifier(super.value);
+
+  bool get isObserved => hasListeners;
+
+  void emit(FfiTerminalFrame? next) {
+    if (identical(value, next) && next == null) return;
+    if (value == next) {
+      notifyListeners();
+    } else {
+      value = next;
+    }
+  }
+}
+
+/// Tracks a single active remote operation ID for a UI scope, automatically
+/// cancelling superseded operations on start and in-flight operations on dispose.
+class RemoteOpScope {
+  RemoteOpScope(this._controller);
+
+  final AnywhereController _controller;
+  int _counter = 0;
+  String? _activeOpId;
+  bool _disposed = false;
+
+  String? get activeOpId => _activeOpId;
+
+  bool get isBusy => _activeOpId != null;
+
+  /// Generates a monotonic op ID, cancelling any previously active operation.
+  String start(String prefix) {
+    final previous = _activeOpId;
+    if (previous != null) {
+      unawaited(_controller.client.cancelRemoteOp(opId: previous));
+    }
+    final next = '$prefix-${++_counter}';
+    _activeOpId = next;
+    return next;
+  }
+
+  /// Clears [opId] if it is still the active operation.
+  void finish(String opId) {
+    if (_activeOpId == opId) {
+      _activeOpId = null;
+    }
+  }
+
+  /// Cancels the currently active remote operation, if any.
+  Future<void> cancelActive() async {
+    final opId = _activeOpId;
+    if (opId == null) return;
+    _activeOpId = null;
+    await _controller.client.cancelRemoteOp(opId: opId);
+  }
+
+  /// Cancels any in-flight remote operation when the owning widget disposes.
+  void dispose() {
+    if (_disposed) return;
+    _disposed = true;
+    final opId = _activeOpId;
+    _activeOpId = null;
+    if (opId != null) {
+      unawaited(_controller.client.cancelRemoteOp(opId: opId));
+    }
+  }
+}
+
+/// Top-level reactive state coordinator binding [AnywhereClient] streams and
+/// [PlatformServices] into scoped [ValueListenable]s so high-frequency Terminal
+/// frames only repaint their target canvas.
+class AnywhereController {
   AnywhereController({
     required this.client,
     required this.platform,
@@ -466,10 +609,25 @@ class AnywhereController extends ChangeNotifier {
   bool _initialized = false;
   bool _disposed = false;
 
+  final ValueNotifier<FfiAppSnapshot?> _snapshotNotifier =
+      ValueNotifier<FfiAppSnapshot?>(null);
+  final ValueNotifier<AnywhereThemePreset> _themePresetNotifier =
+      ValueNotifier<AnywhereThemePreset>(AnywhereThemePreset.graphite);
+  final ValueNotifier<List<FfiAlertEvent>> _alertsNotifier =
+      ValueNotifier<List<FfiAlertEvent>>(const <FfiAlertEvent>[]);
+  final ValueNotifier<FfiHostKeyPrompt?> _hostKeyPromptNotifier =
+      ValueNotifier<FfiHostKeyPrompt?>(null);
+  final ValueNotifier<FfiAuthPrompt?> _authPromptNotifier =
+      ValueNotifier<FfiAuthPrompt?>(null);
+
   final Map<String, FfiTerminalFrame> _activeFrames =
       <String, FfiTerminalFrame>{};
   final Map<String, FfiTerminalFrame> _thumbnailFrames =
       <String, FfiTerminalFrame>{};
+  final Map<String, _TerminalFrameNotifier> _activeFrameNotifiers =
+      <String, _TerminalFrameNotifier>{};
+  final Map<String, _TerminalFrameNotifier> _thumbnailFrameNotifiers =
+      <String, _TerminalFrameNotifier>{};
   final Map<String, Map<int, FfiKittyImageFrame>> _kittyCache =
       <String, Map<int, FfiKittyImageFrame>>{};
 
@@ -483,6 +641,19 @@ class AnywhereController extends ChangeNotifier {
   bool get isInitialized => _initialized;
 
   FfiAppSnapshot? get snapshot => _snapshot;
+
+  ValueListenable<FfiAppSnapshot?> get snapshotListenable => _snapshotNotifier;
+
+  ValueListenable<AnywhereThemePreset> get themePresetListenable =>
+      _themePresetNotifier;
+
+  ValueListenable<List<FfiAlertEvent>> get alertsListenable => _alertsNotifier;
+
+  ValueListenable<FfiHostKeyPrompt?> get hostKeyPromptListenable =>
+      _hostKeyPromptNotifier;
+
+  ValueListenable<FfiAuthPrompt?> get authPromptListenable =>
+      _authPromptNotifier;
 
   List<FfiAlertEvent> get pendingAlerts =>
       List<FfiAlertEvent>.unmodifiable(_alertQueue);
@@ -508,6 +679,23 @@ class AnywhereController extends ChangeNotifier {
   FfiTerminalFrame? thumbnailFrameFor(String machineId, String terminalAddr) =>
       _thumbnailFrames[_termKey(machineId, terminalAddr)];
 
+  /// Returns a lazily-allocated [ValueListenable] notified exclusively when
+  /// frames arrive for `(machineId, terminalAddr, isThumbnail)`.
+  ValueListenable<FfiTerminalFrame?> frameListenableFor(
+    String machineId,
+    String terminalAddr, {
+    bool isThumbnail = false,
+  }) {
+    final key = _termKey(machineId, terminalAddr);
+    final notifierMap =
+        isThumbnail ? _thumbnailFrameNotifiers : _activeFrameNotifiers;
+    final frameMap = isThumbnail ? _thumbnailFrames : _activeFrames;
+    return notifierMap.putIfAbsent(
+      key,
+      () => _TerminalFrameNotifier(frameMap[key]),
+    );
+  }
+
   Map<int, FfiKittyImageFrame> kittyFramesFor(
     String machineId,
     String terminalAddr,
@@ -520,11 +708,22 @@ class AnywhereController extends ChangeNotifier {
   /// Initializes Rust Core, subscribes to all 5 FFI streams, and binds platform lifecycle & network.
   Future<FfiAppSnapshot> initialize({required String dbPath}) async {
     final initial = await client.initCore(dbPath: dbPath);
-    _snapshot = initial;
     _initialized = true;
+    _applySnapshot(initial);
     _bindStreams();
-    _notify();
     return initial;
+  }
+
+  void _applySnapshot(FfiAppSnapshot snap) {
+    if (_disposed) return;
+    _snapshot = snap;
+    _snapshotNotifier.value = snap;
+    final nextPreset = AnywhereThemePresetMapping.fromFfi(
+      snap.preferences.themePreset,
+    );
+    if (_themePresetNotifier.value != nextPreset) {
+      _themePresetNotifier.value = nextPreset;
+    }
   }
 
   void _bindStreams() {
@@ -534,10 +733,7 @@ class AnywhereController extends ChangeNotifier {
     _subs.clear();
 
     _subs.add(
-      client.subscribeAppSnapshots().listen((snap) {
-        _snapshot = snap;
-        _notify();
-      }),
+      client.subscribeAppSnapshots().listen(_applySnapshot),
     );
 
     _subs.add(
@@ -550,22 +746,24 @@ class AnywhereController extends ChangeNotifier {
 
     _subs.add(
       client.subscribeHostKeyPrompts().listen((prompt) {
+        if (_disposed) return;
         final alreadyQueued =
             _hostKeyPrompts.any((p) => p.requestId == prompt.requestId);
         if (!alreadyQueued) {
           _hostKeyPrompts.add(prompt);
-          _notify();
+          _hostKeyPromptNotifier.value = currentHostKeyPrompt;
         }
       }),
     );
 
     _subs.add(
       client.subscribeAuthPrompts().listen((prompt) {
+        if (_disposed) return;
         final alreadyQueued =
             _authPrompts.any((p) => p.requestId == prompt.requestId);
         if (!alreadyQueued) {
           _authPrompts.add(prompt);
-          _notify();
+          _authPromptNotifier.value = currentAuthPrompt;
         }
       }),
     );
@@ -591,22 +789,16 @@ class AnywhereController extends ChangeNotifier {
   }
 
   void _handleTerminalFrame(FfiTerminalFrame frame) {
+    if (_disposed) return;
     final key = _termKey(frame.machineId, frame.terminalAddr);
     final isEmptyNoOp =
         frame.delta.dirty == FfiDirtyKind.clean && frame.delta.dirtyRows.isEmpty;
-    if (frame.isThumbnail) {
-      if (!isEmptyNoOp || !_thumbnailFrames.containsKey(key)) {
-        _thumbnailFrames[key] = frame;
-      }
-    } else {
-      if (!isEmptyNoOp || !_activeFrames.containsKey(key)) {
-        _activeFrames[key] = frame;
-      }
-    }
 
     // Update Kitty RGBA8888 decoded frame cache and evict removed IDs.
     final delta = frame.delta;
-    if (delta.kittyFrames.isNotEmpty || delta.removedImageIds.isNotEmpty) {
+    final hasKittyChange =
+        delta.kittyFrames.isNotEmpty || delta.removedImageIds.isNotEmpty;
+    if (hasKittyChange) {
       final cache =
           _kittyCache.putIfAbsent(key, () => <int, FfiKittyImageFrame>{});
       for (final removedId in delta.removedImageIds) {
@@ -627,10 +819,20 @@ class AnywhereController extends ChangeNotifier {
       }
     }
 
-    _notify();
+    final frameMap = frame.isThumbnail ? _thumbnailFrames : _activeFrames;
+    final notifierMap =
+        frame.isThumbnail ? _thumbnailFrameNotifiers : _activeFrameNotifiers;
+    final hadFrame = frameMap.containsKey(key);
+    if (!isEmptyNoOp || !hadFrame) {
+      frameMap[key] = frame;
+    }
+    if (!isEmptyNoOp || !hadFrame || hasKittyChange) {
+      notifierMap[key]?.emit(frameMap[key]);
+    }
   }
 
   void _handleAlert(FfiAlertEvent alert) {
+    if (_disposed) return;
     _alertQueue.add(alert);
     if (_alertQueue.length > 32) {
       _alertQueue.removeAt(0);
@@ -642,17 +844,19 @@ class AnywhereController extends ChangeNotifier {
         ? AlertToneKind.blocked
         : AlertToneKind.done;
     unawaited(platform.soundAlertPlayer.playAlert(tone, muted: muted));
-    _notify();
+    _alertsNotifier.value = List<FfiAlertEvent>.unmodifiable(_alertQueue);
   }
 
   void dismissAlert(FfiAlertEvent alert) {
+    if (_disposed) return;
     _alertQueue.remove(alert);
-    _notify();
+    _alertsNotifier.value = List<FfiAlertEvent>.unmodifiable(_alertQueue);
   }
 
   void clearAlerts() {
+    if (_disposed) return;
     _alertQueue.clear();
-    _notify();
+    _alertsNotifier.value = const <FfiAlertEvent>[];
   }
 
   Future<bool> resolveHostKeyPrompt(
@@ -660,7 +864,9 @@ class AnywhereController extends ChangeNotifier {
     FfiHostKeyDecision decision,
   ) async {
     _hostKeyPrompts.removeWhere((p) => p.requestId == requestId);
-    _notify();
+    if (!_disposed) {
+      _hostKeyPromptNotifier.value = currentHostKeyPrompt;
+    }
     return client.resolveHostKeyPrompt(
       requestId: requestId,
       decision: decision,
@@ -672,7 +878,9 @@ class AnywhereController extends ChangeNotifier {
     FfiAuthResponse response,
   ) async {
     _authPrompts.removeWhere((p) => p.requestId == requestId);
-    _notify();
+    if (!_disposed) {
+      _authPromptNotifier.value = currentAuthPrompt;
+    }
     return client.resolveAuthPrompt(requestId: requestId, response: response);
   }
 
@@ -739,19 +947,76 @@ class AnywhereController extends ChangeNotifier {
 
   Future<FfiAppSnapshot> enableDemoMode() async {
     final snap = await client.enableDemoMode();
-    _snapshot = snap;
-    _notify();
+    _applySnapshot(snap);
     return snap;
   }
 
   Future<FfiAppSnapshot> disableDemoMode() async {
     final snap = await client.disableDemoMode();
-    _snapshot = snap;
-    _activeFrames.clear();
-    _thumbnailFrames.clear();
+    _clearFrameMap(_activeFrames, _activeFrameNotifiers);
+    _clearFrameMap(_thumbnailFrames, _thumbnailFrameNotifiers);
     _kittyCache.clear();
-    _notify();
+    _applySnapshot(snap);
     return snap;
+  }
+
+  /// Persists appearance preferences and immediately pushes the resolved
+  /// [FfiTerminalTheme] to the Rust VT engine.
+  Future<void> updateAppearance({
+    AnywhereThemePreset? preset,
+    String? ghosttyScheme,
+  }) async {
+    final current = _snapshot?.preferences ?? kDefaultUserPreferences;
+    final nextPreset = preset ??
+        AnywhereThemePresetMapping.fromFfi(current.themePreset);
+    final nextScheme = ghosttyScheme ?? current.ghosttyScheme;
+    final updated = current.copyWith(
+      themePreset: nextPreset.toFfi(),
+      ghosttyScheme: nextScheme,
+    );
+    await client.updatePreferences(prefs: updated);
+    final tokens = AnywhereTokens.forPreset(nextPreset);
+    final palette = GhosttyTerminalPalette.resolve(
+      schemeIdOrConfig: nextScheme,
+      tokens: tokens,
+      preset: nextPreset,
+    );
+    await client.setTerminalTheme(theme: palette.toFfiTerminalTheme());
+  }
+
+  /// Attaches a live Terminal stream and immediately ingests the returned frame
+  /// into its scoped frame listenable.
+  Future<FfiTerminalFrame> attachTerminal({
+    required String machineId,
+    required String terminalAddr,
+    required FfiAttachMode mode,
+    int? cols,
+    int? rows,
+  }) async {
+    final frame = await client.attachTerminal(
+      machineId: machineId,
+      terminalAddr: terminalAddr,
+      mode: mode,
+      cols: cols ?? 120,
+      rows: rows ?? 36,
+    );
+    _handleTerminalFrame(frame);
+    return frame;
+  }
+
+  /// Detaches a live Terminal stream and clears or prunes its frame state.
+  Future<bool> detachTerminal({
+    required String machineId,
+    required String terminalAddr,
+  }) async {
+    final key = _termKey(machineId, terminalAddr);
+    _activeFrames.remove(key);
+    _kittyCache.remove(key);
+    _resetOrPruneNotifier(_activeFrameNotifiers, key);
+    return client.detachTerminal(
+      machineId: machineId,
+      terminalAddr: terminalAddr,
+    );
   }
 
   Future<FfiTerminalFrame> showTerminal(
@@ -789,6 +1054,36 @@ class AnywhereController extends ChangeNotifier {
     return frames;
   }
 
+  /// Clears live overview thumbnail subscriptions and prunes idle notifiers.
+  Future<void> clearOverviewThumbnails() async {
+    _clearFrameMap(_thumbnailFrames, _thumbnailFrameNotifiers);
+    await client.clearOverviewThumbnails();
+  }
+
+  void _resetOrPruneNotifier(
+    Map<String, _TerminalFrameNotifier> map,
+    String key,
+  ) {
+    final notifier = map[key];
+    if (notifier == null) return;
+    if (notifier.isObserved) {
+      notifier.emit(null);
+    } else {
+      map.remove(key);
+      notifier.dispose();
+    }
+  }
+
+  void _clearFrameMap(
+    Map<String, FfiTerminalFrame> frames,
+    Map<String, _TerminalFrameNotifier> notifiers,
+  ) {
+    frames.clear();
+    for (final key in notifiers.keys.toList(growable: false)) {
+      _resetOrPruneNotifier(notifiers, key);
+    }
+  }
+
   Future<void> shutdown() async {
     if (_initialized) {
       _initialized = false;
@@ -797,23 +1092,34 @@ class AnywhereController extends ChangeNotifier {
     final subs = List<StreamSubscription<dynamic>>.of(_subs);
     _subs.clear();
     await Future.wait(
-      subs.map((sub) => sub.cancel().timeout(const Duration(milliseconds: 500), onTimeout: () {})),
+      subs.map(
+        (sub) => sub.cancel().timeout(
+              const Duration(milliseconds: 500),
+              onTimeout: () {},
+            ),
+      ),
     );
   }
 
-  void _notify() {
-    if (!_disposed) {
-      notifyListeners();
-    }
-  }
-
-  @override
   void dispose() {
+    if (_disposed) return;
     _disposed = true;
     for (final sub in _subs) {
       sub.cancel();
     }
     _subs.clear();
-    super.dispose();
+    _snapshotNotifier.dispose();
+    _themePresetNotifier.dispose();
+    _alertsNotifier.dispose();
+    _hostKeyPromptNotifier.dispose();
+    _authPromptNotifier.dispose();
+    for (final notifier in _activeFrameNotifiers.values) {
+      notifier.dispose();
+    }
+    _activeFrameNotifiers.clear();
+    for (final notifier in _thumbnailFrameNotifiers.values) {
+      notifier.dispose();
+    }
+    _thumbnailFrameNotifiers.clear();
   }
 }

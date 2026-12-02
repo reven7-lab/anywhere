@@ -1,12 +1,29 @@
 import 'package:anywhere/core/anywhere_client.dart';
-import 'package:anywhere/core/app_routes.dart';
+import 'package:anywhere/core/anywhere_router.dart';
 import 'package:anywhere/features/jump_palette/jump_palette_sheet.dart';
-import 'package:anywhere/features/shell/instrument_widgets.dart';
 import 'package:anywhere/theme/anywhere_theme.dart';
+import 'package:anywhere/ui/anywhere_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'test_harness.dart';
+
+class _JumpSpyRouter extends AnywhereRouter {
+  _JumpSpyRouter({
+    required super.controller,
+    required this.onMachines,
+    required this.onSettings,
+  }) : super(onOpenTerminal: (_, _, _) {});
+
+  final VoidCallback onMachines;
+  final VoidCallback onSettings;
+
+  @override
+  Future<void> openMachines(BuildContext context) async => onMachines();
+
+  @override
+  Future<void> openSettings(BuildContext context) async => onSettings();
+}
 
 void main() {
   late TestAnywhereClient client;
@@ -138,26 +155,32 @@ void main() {
   });
 
   testWidgets(
-    'command palette switches via > prefix and runs zoom, theme, demo, and delegate actions',
+    'command palette switches via > prefix and runs zoom, theme, demo, and router actions',
     (WidgetTester tester) async {
       await initController(tester);
       var openedMachines = false;
       var openedSettings = false;
-      final delegates = AnywhereExtendedDelegates(
-        openMachines: (_) async => openedMachines = true,
-        openSettings: (_) async => openedSettings = true,
+      final router = _JumpSpyRouter(
+        controller: controller,
+        onMachines: () => openedMachines = true,
+        onSettings: () => openedSettings = true,
       );
 
-      await tester.pumpWidget(
-        buildTestHost(
+      Widget wrapSheet({bool startInPaletteMode = false}) {
+        return buildTestHost(
           controller: controller,
           disableAnimations: true,
-          child: JumpPaletteSheet(
-            controller: controller,
-            delegates: delegates,
+          child: AnywhereRouterScope(
+            router: router,
+            child: JumpPaletteSheet(
+              controller: controller,
+              startInPaletteMode: startInPaletteMode,
+            ),
           ),
-        ),
-      );
+        );
+      }
+
+      await tester.pumpWidget(wrapSheet());
       await tester.pumpAndSettle();
 
       // Switch to palette via '>' prefix and execute app.zoom_in
@@ -173,16 +196,7 @@ void main() {
       expect(controller.snapshot!.preferences.fontSize, initialSize + 1.0);
 
       // Re-mount in palette mode to verify zoom_out, zoom_reset, and theme switch
-      await tester.pumpWidget(
-        buildTestHost(
-          controller: controller,
-          child: JumpPaletteSheet(
-            controller: controller,
-            startInPaletteMode: true,
-            delegates: delegates,
-          ),
-        ),
-      );
+      await tester.pumpWidget(wrapSheet(startInPaletteMode: true));
       await tester.pumpAndSettle();
 
       await tester.enterText(
@@ -194,16 +208,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(controller.snapshot!.preferences.fontSize, initialSize);
 
-      await tester.pumpWidget(
-        buildTestHost(
-          controller: controller,
-          child: JumpPaletteSheet(
-            controller: controller,
-            startInPaletteMode: true,
-            delegates: delegates,
-          ),
-        ),
-      );
+      await tester.pumpWidget(wrapSheet(startInPaletteMode: true));
       await tester.pumpAndSettle();
       await tester.enterText(
         find.byKey(const ValueKey<String>('jump-search-field')),
@@ -216,16 +221,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(controller.snapshot!.preferences.fontSize, 12.0);
 
-      await tester.pumpWidget(
-        buildTestHost(
-          controller: controller,
-          child: JumpPaletteSheet(
-            controller: controller,
-            startInPaletteMode: true,
-            delegates: delegates,
-          ),
-        ),
-      );
+      await tester.pumpWidget(wrapSheet(startInPaletteMode: true));
       await tester.pumpAndSettle();
       await tester.enterText(
         find.byKey(const ValueKey<String>('jump-search-field')),
@@ -235,17 +231,9 @@ void main() {
       await tester.tap(find.byKey(const ValueKey<String>('cmd-theme.paper')));
       await tester.pumpAndSettle();
       expect(controller.snapshot!.preferences.themePreset, FfiThemePreset.paper);
+      expect(client.recordedTerminalThemes, isNotEmpty);
 
-      await tester.pumpWidget(
-        buildTestHost(
-          controller: controller,
-          child: JumpPaletteSheet(
-            controller: controller,
-            startInPaletteMode: true,
-            delegates: delegates,
-          ),
-        ),
-      );
+      await tester.pumpWidget(wrapSheet(startInPaletteMode: true));
       await tester.pumpAndSettle();
       await tester.enterText(
         find.byKey(const ValueKey<String>('jump-search-field')),
@@ -256,16 +244,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(openedMachines, isTrue);
 
-      await tester.pumpWidget(
-        buildTestHost(
-          controller: controller,
-          child: JumpPaletteSheet(
-            controller: controller,
-            startInPaletteMode: true,
-            delegates: delegates,
-          ),
-        ),
-      );
+      await tester.pumpWidget(wrapSheet(startInPaletteMode: true));
       await tester.pumpAndSettle();
       await tester.enterText(
         find.byKey(const ValueKey<String>('jump-search-field')),

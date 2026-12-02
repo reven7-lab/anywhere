@@ -4,10 +4,10 @@ import 'package:lucide_icons_flutter/lucide_icons_300.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/anywhere_client.dart';
+import '../../core/anywhere_router.dart';
 import '../../theme/anywhere_theme.dart';
+import '../../ui/anywhere_ui.dart';
 import '../machines/machines_manager_screen.dart';
-import 'instrument_chrome.dart';
-import 'preferences_ext.dart';
 
 /// Grouped native Settings screen organizing Machines, Look (Appearance,
 /// Ghostty terminal theme, Font & rendering), Input (Key bar, Dictation),
@@ -88,41 +88,22 @@ class _SettingsScreenState extends State<SettingsScreen> {
       widget.onOpenMachines!();
       return;
     }
-    await Navigator.of(context).push<void>(
-      MaterialPageRoute<void>(
-        builder: (_) => MachinesManagerScreen(controller: widget.controller),
-      ),
-    );
+    final router = AnywhereRouter.maybeOf(context);
+    if (router != null) {
+      await router.openMachines(context);
+    } else {
+      await Navigator.of(context).push<void>(
+        MaterialPageRoute<void>(
+          builder: (_) => MachinesManagerScreen(controller: widget.controller),
+        ),
+      );
+    }
     if (mounted) {
       await _loadProfiles();
     }
   }
 
-  Future<void> _applyGhosttyScheme(
-    String schemeIdOrConfig,
-    AnywhereTokens tokens,
-    AnywhereThemePreset preset,
-  ) async {
-    await _savePrefs(_prefs.copyWith(ghosttyScheme: schemeIdOrConfig));
-    final palette = GhosttyTerminalPalette.resolve(
-      schemeIdOrConfig: schemeIdOrConfig,
-      tokens: tokens,
-      preset: preset,
-    );
-    await widget.controller.client.setTerminalTheme(
-      theme: FfiTerminalTheme(
-        foreground: _colorToRgb(palette.foreground),
-        background: _colorToRgb(palette.background),
-        cursor: _colorToRgb(palette.cursor),
-        palette: palette.ansi16.map(_colorToRgb).toList(growable: false),
-      ),
-    );
-  }
-
-  Future<void> _openPasteGhosttyDialog(
-    AnywhereTokens tokens,
-    AnywhereThemePreset preset,
-  ) async {
+  Future<void> _openPasteGhosttyDialog(AnywhereThemePreset preset) async {
     final applied = await showDialog<String>(
       context: context,
       builder: (BuildContext dialogContext) => _GhosttyConfigDialog(
@@ -133,7 +114,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       ),
     );
     if (applied != null && mounted) {
-      await _applyGhosttyScheme(applied, tokens, preset);
+      await widget.controller.updateAppearance(ghosttyScheme: applied);
       if (mounted) {
         setState(() => _feedback = 'Applied custom Ghostty terminal theme.');
       }
@@ -201,9 +182,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     accentColor: dTokens.signalPositive,
                   ),
                   const SizedBox(height: 10),
-                  InstrumentCard(
-                    radius: 12,
-                    color: dTokens.bgSurfaceRaised,
+                  HerdrGroupCard(
+                    borderRadius: BorderRadius.circular(12),
+                    backgroundColor: dTokens.bgSurfaceRaised,
                     padding: const EdgeInsets.all(10),
                     child: SelectableText(
                       jsonText,
@@ -254,27 +235,24 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }
 
   Future<void> _showAppearancePickerSheet() {
-    return showModalBottomSheet<void>(
+    return showHerdrSheet<void>(
       context: context,
-      isScrollControlled: true,
-      useSafeArea: true,
-      backgroundColor: Colors.transparent,
       builder: (BuildContext sheetContext) {
-        return ListenableBuilder(
-          listenable: widget.controller,
-          builder: (BuildContext ctx, _) {
+        return ValueListenableBuilder<FfiAppSnapshot?>(
+          valueListenable: widget.controller.snapshotListenable,
+          builder: (BuildContext ctx, _, _) {
             final tokens = AnywhereTokens.of(ctx);
             final gutter = instrumentGutter(ctx);
             final prefs = _prefs;
             final activePreset =
                 AnywhereThemePresetMapping.fromFfi(prefs.themePreset);
 
-            return InstrumentSheetFrame(
+            return HerdrSheetFrame(
               title: 'Appearance',
               maxHeightFactor: 0.65,
               child: SingleChildScrollView(
                 padding: EdgeInsets.fromLTRB(gutter, 14, gutter, 20),
-                child: HerdrGroupedListCard(
+                child: HerdrGroupCard.list(
                   dividerIndent: 58,
                   children: AnywhereThemePreset.values.map((preset) {
                     final swatchTokens = AnywhereTokens.forPreset(preset);
@@ -292,9 +270,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                             )
                           : const SizedBox(width: 18),
                       onTap: () async {
-                        await _savePrefs(
-                          prefs.copyWith(themePreset: preset.toFfi()),
-                        );
+                        await widget.controller.updateAppearance(preset: preset);
                         if (ctx.mounted) Navigator.of(ctx).pop();
                       },
                     );
@@ -309,15 +285,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }
 
   Future<void> _showTerminalThemeSheet() {
-    return showModalBottomSheet<void>(
+    return showHerdrSheet<void>(
       context: context,
-      isScrollControlled: true,
-      useSafeArea: true,
-      backgroundColor: Colors.transparent,
       builder: (BuildContext sheetContext) {
-        return ListenableBuilder(
-          listenable: widget.controller,
-          builder: (BuildContext ctx, _) {
+        return ValueListenableBuilder<FfiAppSnapshot?>(
+          valueListenable: widget.controller.snapshotListenable,
+          builder: (BuildContext ctx, _, _) {
             final tokens = AnywhereTokens.of(ctx);
             final gutter = instrumentGutter(ctx);
             final prefs = _prefs;
@@ -329,14 +302,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ];
             final current = prefs.ghosttyScheme.trim().toLowerCase();
 
-            return InstrumentSheetFrame(
+            return HerdrSheetFrame(
               title: 'Terminal theme',
               maxHeightFactor: 0.8,
               child: ListView(
                 shrinkWrap: true,
                 padding: EdgeInsets.fromLTRB(gutter, 14, gutter, 20),
                 children: <Widget>[
-                  HerdrGroupedListCard(
+                  HerdrGroupCard.list(
                     dividerIndent: 58,
                     children: schemes.map((scheme) {
                       final selected = current == scheme.id.toLowerCase() ||
@@ -355,10 +328,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                               )
                             : const SizedBox(width: 18),
                         onTap: () async {
-                          await _applyGhosttyScheme(
-                            scheme.id,
-                            tokens,
-                            activePreset,
+                          await widget.controller.updateAppearance(
+                            ghosttyScheme: scheme.id,
                           );
                           if (ctx.mounted) Navigator.of(ctx).pop();
                         },
@@ -372,8 +343,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       ctx,
                       minimumSize: const Size.fromHeight(48),
                     ),
-                    onPressed: () =>
-                        _openPasteGhosttyDialog(tokens, activePreset),
+                    onPressed: () => _openPasteGhosttyDialog(activePreset),
                     icon: const Icon(LucideIcons300.palette, size: 16),
                     label: const Text('Paste / Import Ghostty Theme Config'),
                   ),
@@ -387,15 +357,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }
 
   Future<void> _showFontSheet() {
-    return showModalBottomSheet<void>(
+    return showHerdrSheet<void>(
       context: context,
-      isScrollControlled: true,
-      useSafeArea: true,
-      backgroundColor: Colors.transparent,
       builder: (BuildContext sheetContext) {
-        return ListenableBuilder(
-          listenable: widget.controller,
-          builder: (BuildContext ctx, _) {
+        return ValueListenableBuilder<FfiAppSnapshot?>(
+          valueListenable: widget.controller.snapshotListenable,
+          builder: (BuildContext ctx, _, _) {
             final tokens = AnywhereTokens.of(ctx);
             final gutter = instrumentGutter(ctx);
             final prefs = _prefs;
@@ -413,7 +380,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
               thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 7),
             );
 
-            return InstrumentSheetFrame(
+            return HerdrSheetFrame(
               title: 'Font',
               maxHeightFactor: 0.85,
               child: SliderTheme(
@@ -422,7 +389,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   shrinkWrap: true,
                   padding: EdgeInsets.fromLTRB(gutter, 14, gutter, 24),
                   children: <Widget>[
-                    InstrumentCard(
+                    HerdrGroupCard(
                       padding: const EdgeInsets.all(14),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -512,7 +479,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       ),
                     ),
                     const SizedBox(height: 12),
-                    HerdrGroupedListCard(
+                    HerdrGroupCard.list(
                       dividerIndent: 14,
                       children: <Widget>[
                         HerdrSettingsRow(
@@ -596,20 +563,17 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }
 
   Future<void> _showKeyBarSheet() {
-    return showModalBottomSheet<void>(
+    return showHerdrSheet<void>(
       context: context,
-      isScrollControlled: true,
-      useSafeArea: true,
-      backgroundColor: Colors.transparent,
       builder: (BuildContext sheetContext) {
-        return ListenableBuilder(
-          listenable: widget.controller,
-          builder: (BuildContext ctx, _) {
+        return ValueListenableBuilder<FfiAppSnapshot?>(
+          valueListenable: widget.controller.snapshotListenable,
+          builder: (BuildContext ctx, _, _) {
             final tokens = AnywhereTokens.of(ctx);
             final gutter = instrumentGutter(ctx);
             final prefs = _prefs;
 
-            return InstrumentSheetFrame(
+            return HerdrSheetFrame(
               title: 'Key bar',
               subtitle: '${prefs.keyBarMacros.length} keys configured',
               maxHeightFactor: 0.85,
@@ -618,7 +582,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 padding: EdgeInsets.fromLTRB(gutter, 14, gutter, 24),
                 children: <Widget>[
                   if (prefs.keyBarMacros.isNotEmpty)
-                    HerdrGroupedListCard(
+                    HerdrGroupCard.list(
                       dividerIndent: 14,
                       children: <Widget>[
                         for (var i = 0; i < prefs.keyBarMacros.length; i++)
@@ -687,7 +651,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                                 InstrumentIconButton(
                                   icon: LucideIcons300.trash2,
                                   tooltip: 'Delete macro',
-                                  color: tokens.signalDanger,
+                                  iconColor: tokens.signalDanger,
                                   onPressed: () => _deleteMacro(i),
                                 ),
                               ],
@@ -731,17 +695,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }
 
   Future<void> _showDictationSheet() {
-    return showModalBottomSheet<void>(
+    return showHerdrSheet<void>(
       context: context,
-      isScrollControlled: true,
-      useSafeArea: true,
-      backgroundColor: Colors.transparent,
       builder: (BuildContext sheetContext) {
         return StatefulBuilder(
           builder: (BuildContext ctx, StateSetter setSheetState) {
-            return ListenableBuilder(
-              listenable: widget.controller,
-              builder: (BuildContext bCtx, _) {
+            return ValueListenableBuilder<FfiAppSnapshot?>(
+              valueListenable: widget.controller.snapshotListenable,
+              builder: (BuildContext bCtx, _, _) {
                 final tokens = AnywhereTokens.of(bCtx);
                 final gutter = instrumentGutter(bCtx);
                 final prefs = _prefs;
@@ -782,14 +743,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   (FfiVoiceEngine.disabled, 'Off', 'Disable voice dictation'),
                 ];
 
-                return InstrumentSheetFrame(
+                return HerdrSheetFrame(
                   title: 'Dictation',
                   maxHeightFactor: 0.8,
                   child: ListView(
                     shrinkWrap: true,
                     padding: EdgeInsets.fromLTRB(gutter, 14, gutter, 24),
                     children: <Widget>[
-                      HerdrGroupedListCard(
+                      HerdrGroupCard.list(
                         dividerIndent: 14,
                         children: options.map((opt) {
                           final (engine, title, subtitle) = opt;
@@ -813,7 +774,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         }).toList(growable: false),
                       ),
                       const SizedBox(height: 14),
-                      HerdrGroupedListCard(
+                      HerdrGroupCard.list(
                         dividerIndent: 14,
                         children: <Widget>[
                           HerdrSettingsRow(
@@ -887,20 +848,17 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   Future<void> _showAlertsAndBackupSheet() {
     final worktreeCtrl = TextEditingController(text: _prefs.defaultWorktreeDir);
-    return showModalBottomSheet<void>(
+    return showHerdrSheet<void>(
       context: context,
-      isScrollControlled: true,
-      useSafeArea: true,
-      backgroundColor: Colors.transparent,
       builder: (BuildContext sheetContext) {
-        return ListenableBuilder(
-          listenable: widget.controller,
-          builder: (BuildContext ctx, _) {
+        return ValueListenableBuilder<FfiAppSnapshot?>(
+          valueListenable: widget.controller.snapshotListenable,
+          builder: (BuildContext ctx, _, _) {
             final tokens = AnywhereTokens.of(ctx);
             final gutter = instrumentGutter(ctx);
             final prefs = _prefs;
 
-            return InstrumentSheetFrame(
+            return HerdrSheetFrame(
               title: 'Alerts & backup',
               maxHeightFactor: 0.85,
               child: ListView(
@@ -911,7 +869,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     'Alerts',
                     padding: EdgeInsets.fromLTRB(4, 8, 4, 8),
                   ),
-                  HerdrGroupedListCard(
+                  HerdrGroupCard.list(
                     dividerIndent: 14,
                     children: <Widget>[
                       HerdrSettingsRow(
@@ -982,7 +940,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     ],
                   ),
                   const InstrumentSectionHeader('Worktree & config backup'),
-                  InstrumentCard(
+                  HerdrGroupCard(
                     padding: const EdgeInsets.all(14),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1182,10 +1140,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
     final tokens = AnywhereTokens.of(context);
     final gutter = instrumentGutter(context);
 
-    return ListenableBuilder(
-      listenable: widget.controller,
-      builder: (BuildContext context, _) {
-        final snapshot = widget.controller.snapshot;
+    return ValueListenableBuilder<FfiAppSnapshot?>(
+      valueListenable: widget.controller.snapshotListenable,
+      builder: (BuildContext context, FfiAppSnapshot? snapshot, _) {
         final prefs = _prefs;
         final activePreset =
             AnywhereThemePresetMapping.fromFfi(prefs.themePreset);
@@ -1207,7 +1164,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             leading: InstrumentIconButton(
               icon: LucideIcons300.arrowLeft,
               tooltip: 'Back',
-              color: tokens.fgPrimary,
+              iconColor: tokens.fgPrimary,
               iconSize: 20,
               onPressed: () => Navigator.of(context).maybePop(),
             ),
@@ -1221,196 +1178,194 @@ class _SettingsScreenState extends State<SettingsScreen> {
               ),
             ),
           ),
-          body: InstrumentMicaBackdrop(
-            child: SafeArea(
-              top: false,
-              child: ListView(
-                padding: EdgeInsets.fromLTRB(gutter, 4, gutter, 36),
-                children: <Widget>[
-                  if (_error != null) ...<Widget>[
-                    InstrumentCallout(
-                      icon: LucideIcons300.triangleAlert,
-                      title: 'Settings error',
-                      body: _error,
-                      accentColor: tokens.signalDanger,
-                    ),
-                    const SizedBox(height: 10),
-                  ],
-                  if (_feedback != null) ...<Widget>[
-                    InstrumentCallout(
-                      icon: LucideIcons300.check,
-                      title: _feedback!,
-                      accentColor: tokens.signalPositive,
-                    ),
-                    const SizedBox(height: 10),
-                  ],
-
-                  // ---- Machines ----
-                  const InstrumentSectionHeader(
-                    'Machines',
-                    padding: EdgeInsets.fromLTRB(4, 8, 4, 8),
+          body: SafeArea(
+            top: false,
+            child: ListView(
+              padding: EdgeInsets.fromLTRB(gutter, 4, gutter, 36),
+              children: <Widget>[
+                if (_error != null) ...<Widget>[
+                  InstrumentCallout(
+                    icon: LucideIcons300.triangleAlert,
+                    title: 'Settings error',
+                    body: _error,
+                    accentColor: tokens.signalDanger,
                   ),
-                  HerdrGroupedListCard(
-                    dividerIndent: 36,
-                    children: <Widget>[
-                      for (final m in machines)
-                        HerdrSettingsRow(
-                          key: ValueKey<String>('settings-machine-${m.id}'),
-                          leading: SizedBox(
-                            width: 16,
-                            child: Center(
-                              child: InstrumentStatusDot(
-                                color: tokens.colorForMachineState(m.state),
-                                size: 8,
-                              ),
-                            ),
-                          ),
-                          label: m.name,
-                          value: m.trailingLabel,
-                          onTap: _openMachines,
-                        ),
+                  const SizedBox(height: 10),
+                ],
+                if (_feedback != null) ...<Widget>[
+                  InstrumentCallout(
+                    icon: LucideIcons300.check,
+                    title: _feedback!,
+                    accentColor: tokens.signalPositive,
+                  ),
+                  const SizedBox(height: 10),
+                ],
+
+                // ---- Machines ----
+                const InstrumentSectionHeader(
+                  'Machines',
+                  padding: EdgeInsets.fromLTRB(4, 8, 4, 8),
+                ),
+                HerdrGroupCard.list(
+                  dividerIndent: 36,
+                  children: <Widget>[
+                    for (final m in machines)
                       HerdrSettingsRow(
-                        key: const ValueKey<String>('settings-add-machine'),
+                        key: ValueKey<String>('settings-machine-${m.id}'),
                         leading: SizedBox(
                           width: 16,
                           child: Center(
-                            child: ExcludeSemantics(
-                              child: Icon(
-                                LucideIcons300.plus,
-                                size: 16,
-                                color: tokens.signalDone,
-                              ),
+                            child: InstrumentStatusDot(
+                              color: tokens.colorForMachineState(m.state),
+                              size: 8,
                             ),
                           ),
                         ),
-                        label: 'Add machine',
-                        labelColor: tokens.signalDone,
-                        showChevron: false,
+                        label: m.name,
+                        value: m.trailingLabel,
                         onTap: _openMachines,
                       ),
-                    ],
-                  ),
-
-                  // ---- Look ----
-                  const InstrumentSectionHeader('Look'),
-                  HerdrGroupedListCard(
-                    children: <Widget>[
-                      HerdrSettingsRow(
-                        key: const ValueKey<String>('settings-row-appearance'),
-                        leading: const SettingsBadgeIcon(
-                          color: Color(0xFF5856D6),
-                          icon: LucideIcons300.contrast,
-                        ),
-                        label: 'Appearance',
-                        value: activePreset.displayName,
-                        onTap: _showAppearancePickerSheet,
-                      ),
-                      HerdrSettingsRow(
-                        key: const ValueKey<String>(
-                          'settings-row-terminal-theme',
-                        ),
-                        leading: const SettingsBadgeIcon(
-                          color: Color(0xFF5E606B),
-                          icon: LucideIcons300.palette,
-                        ),
-                        label: 'Terminal theme',
-                        value: activePalette.name,
-                        onTap: _showTerminalThemeSheet,
-                      ),
-                      HerdrSettingsRow(
-                        key: const ValueKey<String>('settings-row-font'),
-                        leading: const SettingsBadgeIcon(
-                          color: Color(0xFF5E606B),
-                          icon: LucideIcons300.type,
-                        ),
-                        label: 'Font',
-                        value:
-                            '${prefs.fontFamily} ${prefs.fontSize.toStringAsFixed(0)}',
-                        onTap: _showFontSheet,
-                      ),
-                    ],
-                  ),
-
-                  // ---- Input ----
-                  const InstrumentSectionHeader('Input'),
-                  HerdrGroupedListCard(
-                    children: <Widget>[
-                      HerdrSettingsRow(
-                        key: const ValueKey<String>('settings-row-keybar'),
-                        leading: const SettingsBadgeIcon(
-                          color: Color(0xFFF5A623),
-                          icon: LucideIcons300.keyboard,
-                        ),
-                        label: 'Key bar',
-                        value: '${prefs.keyBarMacros.length} keys',
-                        onTap: _showKeyBarSheet,
-                      ),
-                      HerdrSettingsRow(
-                        key: const ValueKey<String>('settings-row-dictation'),
-                        leading: const SettingsBadgeIcon(
-                          color: Color(0xFFE5484D),
-                          icon: LucideIcons300.mic,
-                        ),
-                        label: 'Dictation',
-                        value: _dictationLabel(prefs.voiceEngine),
-                        onTap: _showDictationSheet,
-                      ),
-                    ],
-                  ),
-
-                  // ---- More ----
-                  const InstrumentSectionHeader('More'),
-                  HerdrGroupedListCard(
-                    children: <Widget>[
-                      HerdrSettingsRow(
-                        key: const ValueKey<String>('settings-row-demo-mode'),
-                        leading: const SettingsBadgeIcon(
-                          color: Color(0xFF22A96B),
-                          icon: LucideIcons300.sparkles,
-                        ),
-                        label: 'Demo mode',
-                        trailing: Switch(
-                          key: const ValueKey<String>(
-                            'settings-demo-mode-switch',
+                    HerdrSettingsRow(
+                      key: const ValueKey<String>('settings-add-machine'),
+                      leading: SizedBox(
+                        width: 16,
+                        child: Center(
+                          child: ExcludeSemantics(
+                            child: Icon(
+                              LucideIcons300.plus,
+                              size: 16,
+                              color: tokens.signalDone,
+                            ),
                           ),
-                          value: demoEnabled,
-                          onChanged: _toggleDemoMode,
                         ),
                       ),
-                      HerdrSettingsRow(
-                        key: const ValueKey<String>('settings-row-machines'),
-                        leading: const SettingsBadgeIcon(
-                          color: Color(0xFF3B82F6),
-                          icon: LucideIcons300.server,
-                        ),
-                        label: 'Machines & SSH',
-                        onTap: _openMachines,
+                      label: 'Add machine',
+                      labelColor: tokens.signalDone,
+                      showChevron: false,
+                      onTap: _openMachines,
+                    ),
+                  ],
+                ),
+
+                // ---- Look ----
+                const InstrumentSectionHeader('Look'),
+                HerdrGroupCard.list(
+                  children: <Widget>[
+                    HerdrSettingsRow(
+                      key: const ValueKey<String>('settings-row-appearance'),
+                      leading: const SettingsBadgeIcon(
+                        color: Color(0xFF5856D6),
+                        icon: LucideIcons300.contrast,
                       ),
-                      HerdrSettingsRow(
+                      label: 'Appearance',
+                      value: activePreset.displayName,
+                      onTap: _showAppearancePickerSheet,
+                    ),
+                    HerdrSettingsRow(
+                      key: const ValueKey<String>(
+                        'settings-row-terminal-theme',
+                      ),
+                      leading: const SettingsBadgeIcon(
+                        color: Color(0xFF5E606B),
+                        icon: LucideIcons300.palette,
+                      ),
+                      label: 'Terminal theme',
+                      value: activePalette.name,
+                      onTap: _showTerminalThemeSheet,
+                    ),
+                    HerdrSettingsRow(
+                      key: const ValueKey<String>('settings-row-font'),
+                      leading: const SettingsBadgeIcon(
+                        color: Color(0xFF5E606B),
+                        icon: LucideIcons300.type,
+                      ),
+                      label: 'Font',
+                      value:
+                          '${prefs.fontFamily} ${prefs.fontSize.toStringAsFixed(0)}',
+                      onTap: _showFontSheet,
+                    ),
+                  ],
+                ),
+
+                // ---- Input ----
+                const InstrumentSectionHeader('Input'),
+                HerdrGroupCard.list(
+                  children: <Widget>[
+                    HerdrSettingsRow(
+                      key: const ValueKey<String>('settings-row-keybar'),
+                      leading: const SettingsBadgeIcon(
+                        color: Color(0xFFF5A623),
+                        icon: LucideIcons300.keyboard,
+                      ),
+                      label: 'Key bar',
+                      value: '${prefs.keyBarMacros.length} keys',
+                      onTap: _showKeyBarSheet,
+                    ),
+                    HerdrSettingsRow(
+                      key: const ValueKey<String>('settings-row-dictation'),
+                      leading: const SettingsBadgeIcon(
+                        color: Color(0xFFE5484D),
+                        icon: LucideIcons300.mic,
+                      ),
+                      label: 'Dictation',
+                      value: _dictationLabel(prefs.voiceEngine),
+                      onTap: _showDictationSheet,
+                    ),
+                  ],
+                ),
+
+                // ---- More ----
+                const InstrumentSectionHeader('More'),
+                HerdrGroupCard.list(
+                  children: <Widget>[
+                    HerdrSettingsRow(
+                      key: const ValueKey<String>('settings-row-demo-mode'),
+                      leading: const SettingsBadgeIcon(
+                        color: Color(0xFF22A96B),
+                        icon: LucideIcons300.sparkles,
+                      ),
+                      label: 'Demo mode',
+                      trailing: Switch(
                         key: const ValueKey<String>(
-                          'settings-row-alerts-backup',
+                          'settings-demo-mode-switch',
                         ),
-                        leading: const SettingsBadgeIcon(
-                          color: Color(0xFF22A99A),
-                          icon: LucideIcons300.bell,
-                        ),
-                        label: 'Alerts & backup',
-                        onTap: _showAlertsAndBackupSheet,
+                        value: demoEnabled,
+                        onChanged: _toggleDemoMode,
                       ),
-                      HerdrSettingsRow(
-                        key: const ValueKey<String>('settings-row-about'),
-                        leading: const SettingsBadgeIcon(
-                          color: Color(0xFF6E707A),
-                          icon: LucideIcons300.info,
-                        ),
-                        label: 'About & licenses',
-                        value: 'v1.0',
-                        onTap: _showAboutDialog,
+                    ),
+                    HerdrSettingsRow(
+                      key: const ValueKey<String>('settings-row-machines'),
+                      leading: const SettingsBadgeIcon(
+                        color: Color(0xFF3B82F6),
+                        icon: LucideIcons300.server,
                       ),
-                    ],
-                  ),
-                ],
-              ),
+                      label: 'Machines & SSH',
+                      onTap: _openMachines,
+                    ),
+                    HerdrSettingsRow(
+                      key: const ValueKey<String>(
+                        'settings-row-alerts-backup',
+                      ),
+                      leading: const SettingsBadgeIcon(
+                        color: Color(0xFF22A99A),
+                        icon: LucideIcons300.bell,
+                      ),
+                      label: 'Alerts & backup',
+                      onTap: _showAlertsAndBackupSheet,
+                    ),
+                    HerdrSettingsRow(
+                      key: const ValueKey<String>('settings-row-about'),
+                      leading: const SettingsBadgeIcon(
+                        color: Color(0xFF6E707A),
+                        icon: LucideIcons300.info,
+                      ),
+                      label: 'About & licenses',
+                      value: 'v1.0',
+                      onTap: _showAboutDialog,
+                    ),
+                  ],
+                ),
+              ],
             ),
           ),
         );
@@ -1540,15 +1495,6 @@ class _GhosttySchemeSwatch extends StatelessWidget {
       decoration: BoxDecoration(color: color, shape: BoxShape.circle),
     );
   }
-}
-
-FfiRgb _colorToRgb(Color color) {
-  final argb = color.toARGB32();
-  return FfiRgb(
-    r: (argb >> 16) & 0xFF,
-    g: (argb >> 8) & 0xFF,
-    b: argb & 0xFF,
-  );
 }
 
 class _GhosttyConfigDialog extends StatefulWidget {

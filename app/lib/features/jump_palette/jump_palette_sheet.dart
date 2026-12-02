@@ -2,29 +2,26 @@ import 'package:lucide_icons_flutter/lucide_icons_300.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/anywhere_client.dart';
-import '../../core/app_routes.dart';
+import '../../core/anywhere_router.dart';
+import '../../core/snapshot_queries.dart';
 import '../../theme/anywhere_theme.dart';
-import '../../theme/instrument_spinner.dart';
-import '../settings/instrument_chrome.dart';
-import '../settings/preferences_ext.dart';
+import '../../ui/anywhere_ui.dart';
 
 enum _PaletteMode { jump, commands }
 
 /// Matte modal sheet switching seamlessly between Global Jump (terminals,
-/// tree-indented sub-agent helpers, spaces, machines) and Command Palette (`>`).
+/// tree-indented sub-agents, spaces, machines) and Command Palette (`>`).
 class JumpPaletteSheet extends StatefulWidget {
   const JumpPaletteSheet({
     super.key,
     required this.controller,
     this.startInPaletteMode = false,
     this.onOpenTerminalView,
-    this.delegates,
   });
 
   final AnywhereController controller;
   final bool startInPaletteMode;
   final VoidCallback? onOpenTerminalView;
-  final AnywhereExtendedDelegates? delegates;
 
   @override
   State<JumpPaletteSheet> createState() => _JumpPaletteSheetState();
@@ -90,16 +87,18 @@ class _JumpPaletteSheetState extends State<JumpPaletteSheet> {
     }
   }
 
-  Future<void> _runWithDelegateContext(
-    Future<void> Function(BuildContext navContext) action,
+  Future<void> _runWithRouterContext(
+    Future<void> Function(AnywhereRouter router, BuildContext navContext)
+        action,
   ) async {
+    final router = AnywhereRouter.maybeOf(context);
     final nav = Navigator.of(context);
     final navContext = nav.context;
     if (nav.canPop()) {
       nav.pop();
     }
-    if (!navContext.mounted) return;
-    await action(navContext);
+    if (router == null || !navContext.mounted) return;
+    await action(router, navContext);
   }
 
   @override
@@ -108,15 +107,14 @@ class _JumpPaletteSheetState extends State<JumpPaletteSheet> {
     final isLight = Theme.of(context).brightness == Brightness.light;
     final gutter = instrumentGutter(context);
 
-    return ListenableBuilder(
-      listenable: widget.controller,
-      builder: (BuildContext context, _) {
-        final snapshot = widget.controller.snapshot;
+    return ValueListenableBuilder<FfiAppSnapshot?>(
+      valueListenable: widget.controller.snapshotListenable,
+      builder: (BuildContext context, FfiAppSnapshot? snapshot, _) {
         final mode = _effectiveMode;
         final query = _effectiveQuery;
         final isCommands = mode == _PaletteMode.commands;
 
-        return InstrumentSheetFrame(
+        return HerdrSheetFrame(
           maxHeightFactor: 0.9,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -258,9 +256,8 @@ class _JumpPaletteSheetState extends State<JumpPaletteSheet> {
 
     final entries = <_JumpEntry>[];
 
-    // Panes with tree-indented sub-agent helpers directly underneath
+    // Panes with tree-indented sub-agents directly underneath
     for (final space in snapshot.spaces) {
-      final spaceColor = AnywhereTokens.resolveSpaceColor(space.color);
       for (final tab in space.tabs) {
         for (final pane in tab.panes) {
           final inbox = inboxByPane[pane.id] ??
@@ -279,7 +276,9 @@ class _JumpPaletteSheetState extends State<JumpPaletteSheet> {
             space.machineId,
           ].join(' · ');
           final status = pane.status ?? inbox?.status ?? tab.status ?? 'idle';
-          final age = _formatRelativeAge(inbox?.sinceMs);
+          final age = inbox != null && inbox.sinceMs > BigInt.zero
+              ? formatRelativeAge(inbox.sinceMs)
+              : null;
 
           final paneEntry = _JumpEntry(
             key: ValueKey<String>('jump-pane-${pane.id}'),
@@ -287,7 +286,7 @@ class _JumpPaletteSheetState extends State<JumpPaletteSheet> {
             title: displayTitle,
             subtitle: metaSubtitle,
             spaceName: space.name,
-            spaceColor: spaceColor,
+            spaceColor: space.color,
             spaceEmoji: space.emoji,
             machineId: space.machineId,
             status: status,
@@ -315,7 +314,7 @@ class _JumpPaletteSheetState extends State<JumpPaletteSheet> {
                   title: sub.name,
                   subtitle: sub.program.name,
                   spaceName: space.name,
-                  spaceColor: spaceColor,
+                  spaceColor: space.color,
                   machineId: sub.machineId,
                   status: sub.status,
                   unread: sub.status == 'done',
@@ -323,7 +322,7 @@ class _JumpPaletteSheetState extends State<JumpPaletteSheet> {
                   relativeAge: age,
                   indentLevel: 1,
                   searchText:
-                      '${sub.name} ${sub.program.name} subagent helper $paneName $displayTitle ${space.name} ${sub.machineId}',
+                      '${sub.name} ${sub.program.name} sub-agent subagent $paneName $displayTitle ${space.name} ${sub.machineId}',
                   onTap: () async {
                     await widget.controller.client.subAgentPeek(
                       qualifiedTerminal: sub.qualifiedTerminal,
@@ -383,7 +382,7 @@ class _JumpPaletteSheetState extends State<JumpPaletteSheet> {
           space.machineId,
         ].join(' · '),
         spaceName: space.name,
-        spaceColor: spaceColor,
+        spaceColor: space.color,
         spaceEmoji: space.emoji,
         machineId: space.machineId,
         status: null,
@@ -424,9 +423,9 @@ class _JumpPaletteSheetState extends State<JumpPaletteSheet> {
         indentLevel: 0,
         searchText: '${machine.machineId} ${machine.state.name} machine',
         onTap: () async {
-          if (widget.delegates?.openMachines != null) {
-            await _runWithDelegateContext(
-              (navCtx) => widget.delegates!.openMachines!(navCtx),
+          if (AnywhereRouter.maybeOf(context) != null) {
+            await _runWithRouterContext(
+              (router, navCtx) => router.openMachines(navCtx),
             );
           } else {
             await _closeSheetIfModal();
@@ -443,7 +442,7 @@ class _JumpPaletteSheetState extends State<JumpPaletteSheet> {
         child: Padding(
           padding: const EdgeInsets.all(24),
           child: Text(
-            'No matching terminals, spaces, or helpers.',
+            'No matching terminals, spaces, or sub-agents.',
             style: AnywhereTypography.cardSecondary(tokens),
           ),
         ),
@@ -503,10 +502,13 @@ class _JumpPaletteSheetState extends State<JumpPaletteSheet> {
                   ),
                 )
               else
-                _SpaceLetterTile(
+                SpaceIdentityTile(
                   name: entry.spaceName,
-                  color: entry.spaceColor ?? tokens.signalDone,
+                  color: entry.spaceColor ??
+                      const FfiSpaceColor(preset: FfiSpaceColorPreset.indigo),
                   emoji: entry.spaceEmoji,
+                  size: 32,
+                  radius: 8,
                 ),
               const SizedBox(width: 12),
               Expanded(
@@ -664,23 +666,7 @@ class _JumpPaletteSheetState extends State<JumpPaletteSheet> {
       mainAxisSize: MainAxisSize.min,
       children: <Widget>[
         if (isBlocked)
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
-            decoration: BoxDecoration(
-              color: tokens.signalNeedsYouBg,
-              borderRadius: BorderRadius.circular(6),
-            ),
-            child: Text(
-              'Needs you',
-              style: TextStyle(
-                fontFamily: AnywhereTypography.uiFontFamily,
-                fontFamilyFallback: AnywhereTypography.uiFontFallback,
-                fontSize: 11.5,
-                fontWeight: FontWeight.w600,
-                color: tokens.signalNeedsYou,
-              ),
-            ),
-          )
+          const NeedsYouPill(compact: true)
         else if (isWorking)
           InstrumentSpinner(size: 14, color: tokens.signalWorking)
         else if (isDone)
@@ -708,7 +694,7 @@ class _JumpPaletteSheetState extends State<JumpPaletteSheet> {
 
   List<_PaletteCommand> _buildCommands(FfiAppSnapshot? snapshot) {
     final prefs = snapshot?.preferences ?? kDefaultUserPreferences;
-    final activeSpace = _activeSpace(snapshot);
+    final activeSpace = resolveActiveSpace(snapshot);
     final demoMode = snapshot?.demoMode ?? false;
 
     Future<void> updateFontSize(double next) async {
@@ -718,10 +704,8 @@ class _JumpPaletteSheetState extends State<JumpPaletteSheet> {
       await _closeSheetIfModal();
     }
 
-    Future<void> switchTheme(FfiThemePreset preset) async {
-      await widget.controller.client.updatePreferences(
-        prefs: prefs.copyWith(themePreset: preset),
-      );
+    Future<void> switchTheme(AnywhereThemePreset preset) async {
+      await widget.controller.updateAppearance(preset: preset);
       await _closeSheetIfModal();
     }
 
@@ -760,7 +744,7 @@ class _JumpPaletteSheetState extends State<JumpPaletteSheet> {
           icon: preset == AnywhereThemePreset.paper
               ? LucideIcons300.sun
               : LucideIcons300.moon,
-          onRun: () => switchTheme(preset.toFfi()),
+          onRun: () => switchTheme(preset),
         ),
       _PaletteCommand(
         id: 'agent.next',
@@ -804,9 +788,10 @@ class _JumpPaletteSheetState extends State<JumpPaletteSheet> {
         subtitle: 'SSH profiles, Jump Hosts, credentials & readiness',
         icon: LucideIcons300.server,
         onRun: () async {
-          final fn = widget.delegates?.openMachines;
-          if (fn != null) {
-            await _runWithDelegateContext(fn);
+          if (AnywhereRouter.maybeOf(context) != null) {
+            await _runWithRouterContext(
+              (router, navCtx) => router.openMachines(navCtx),
+            );
           } else {
             await _closeSheetIfModal();
           }
@@ -818,9 +803,10 @@ class _JumpPaletteSheetState extends State<JumpPaletteSheet> {
         subtitle: 'Appearance, Ghostty themes, font, key bar & dictation',
         icon: LucideIcons300.settings,
         onRun: () async {
-          final fn = widget.delegates?.openSettings;
-          if (fn != null) {
-            await _runWithDelegateContext(fn);
+          if (AnywhereRouter.maybeOf(context) != null) {
+            await _runWithRouterContext(
+              (router, navCtx) => router.openSettings(navCtx),
+            );
           } else {
             await _closeSheetIfModal();
           }
@@ -832,10 +818,9 @@ class _JumpPaletteSheetState extends State<JumpPaletteSheet> {
         subtitle: 'Launch installed agent, template, command, or Space',
         icon: LucideIcons300.plus,
         onRun: () async {
-          final fn = widget.delegates?.openNewMenu;
-          if (fn != null) {
-            await _runWithDelegateContext(
-              (navCtx) => fn(
+          if (AnywhereRouter.maybeOf(context) != null) {
+            await _runWithRouterContext(
+              (router, navCtx) => router.openNewMenu(
                 navCtx,
                 machineId: activeSpace?.machineId,
                 spaceId: activeSpace?.id,
@@ -853,10 +838,9 @@ class _JumpPaletteSheetState extends State<JumpPaletteSheet> {
         subtitle: activeSpace?.folder ?? 'Browse active Space directory',
         icon: LucideIcons300.folderTree,
         onRun: () async {
-          final fn = widget.delegates?.openFiles;
-          if (fn != null && activeSpace != null) {
-            await _runWithDelegateContext(
-              (navCtx) => fn(
+          if (AnywhereRouter.maybeOf(context) != null && activeSpace != null) {
+            await _runWithRouterContext(
+              (router, navCtx) => router.openFiles(
                 navCtx,
                 machineId: activeSpace.machineId,
                 rootPath: activeSpace.folder,
@@ -873,10 +857,9 @@ class _JumpPaletteSheetState extends State<JumpPaletteSheet> {
         subtitle: activeSpace?.folder ?? 'Inspect git status, diff & commit',
         icon: LucideIcons300.fileDiff,
         onRun: () async {
-          final fn = widget.delegates?.openChanges;
-          if (fn != null && activeSpace != null) {
-            await _runWithDelegateContext(
-              (navCtx) => fn(
+          if (AnywhereRouter.maybeOf(context) != null && activeSpace != null) {
+            await _runWithRouterContext(
+              (router, navCtx) => router.openChanges(
                 navCtx,
                 machineId: activeSpace.machineId,
                 repoPath: activeSpace.folder,
@@ -893,10 +876,9 @@ class _JumpPaletteSheetState extends State<JumpPaletteSheet> {
         subtitle: activeSpace?.folder ?? 'New, open, or remove linked worktrees',
         icon: LucideIcons300.gitBranch,
         onRun: () async {
-          final fn = widget.delegates?.openWorktreeManager;
-          if (fn != null && activeSpace != null) {
-            await _runWithDelegateContext(
-              (navCtx) => fn(
+          if (AnywhereRouter.maybeOf(context) != null && activeSpace != null) {
+            await _runWithRouterContext(
+              (router, navCtx) => router.openWorktreeManager(
                 navCtx,
                 machineId: activeSpace.machineId,
                 repoPath: activeSpace.folder,
@@ -920,17 +902,6 @@ class _JumpPaletteSheetState extends State<JumpPaletteSheet> {
         },
       ),
     ];
-  }
-
-  FfiSpaceSnapshot? _activeSpace(FfiAppSnapshot? snapshot) {
-    if (snapshot == null || snapshot.spaces.isEmpty) return null;
-    if (snapshot.activeSpaceId != null) {
-      final found = snapshot.spaces
-          .where((s) => s.id == snapshot.activeSpaceId)
-          .firstOrNull;
-      if (found != null) return found;
-    }
-    return snapshot.spaces.first;
   }
 
   Widget _buildCommandList(
@@ -1103,45 +1074,6 @@ class _ModeToggleButton extends StatelessWidget {
   }
 }
 
-class _SpaceLetterTile extends StatelessWidget {
-  const _SpaceLetterTile({
-    required this.name,
-    required this.color,
-    this.emoji,
-  });
-
-  final String name;
-  final Color color;
-  final String? emoji;
-
-  @override
-  Widget build(BuildContext context) {
-    final hasEmoji = emoji != null && emoji!.trim().isNotEmpty;
-    final letter = name.trim().isNotEmpty ? name.trim()[0].toUpperCase() : 'S';
-    return ExcludeSemantics(
-      child: Container(
-        width: 32,
-        height: 32,
-        alignment: Alignment.center,
-        decoration: BoxDecoration(
-          color: color,
-          borderRadius: BorderRadius.circular(8),
-        ),
-        child: Text(
-          hasEmoji ? emoji!.trim() : letter,
-          style: TextStyle(
-            fontFamily: AnywhereTypography.uiFontFamily,
-            fontFamilyFallback: AnywhereTypography.uiFontFallback,
-            fontSize: hasEmoji ? 15 : 15,
-            fontWeight: FontWeight.w700,
-            color: Colors.white,
-          ),
-        ),
-      ),
-    );
-  }
-}
-
 class _TreeBranchPainter extends CustomPainter {
   const _TreeBranchPainter({
     required this.color,
@@ -1202,7 +1134,7 @@ class _JumpEntry {
   final String title;
   final String subtitle;
   final String spaceName;
-  final Color? spaceColor;
+  final FfiSpaceColor? spaceColor;
   final String? spaceEmoji;
   final String machineId;
   final String? status;
@@ -1252,21 +1184,6 @@ class _PaletteCommand {
   final String? shortcutHint;
   final IconData icon;
   final Future<void> Function() onRun;
-}
-
-String? _formatRelativeAge(BigInt? sinceMs) {
-  if (sinceMs == null) return null;
-  final ms = sinceMs.toInt();
-  if (ms <= 0) return null;
-  final diffSec =
-      ((DateTime.now().millisecondsSinceEpoch - ms) / 1000).floor();
-  if (diffSec < 60) return 'now';
-  final mins = diffSec ~/ 60;
-  if (mins < 60) return '${mins}m';
-  final hours = mins ~/ 60;
-  if (hours < 24) return '${hours}h';
-  final days = hours ~/ 24;
-  return '${days}d';
 }
 
 /// Lightweight case-insensitive substring + ordered subsequence fuzzy scorer.

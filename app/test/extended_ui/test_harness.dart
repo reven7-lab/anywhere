@@ -23,7 +23,6 @@ class TestAnywhereClient extends FakeAnywhereClient {
       <({String machineId, String repoFolder, String branch, String? baseRef, String? override})>[];
   final List<bool> recordedAgentsRefreshFlags = <bool>[];
   final List<String> recordedImportedJson = <String>[];
-  final List<FfiTerminalTheme> recordedTerminalThemes = <FfiTerminalTheme>[];
   int reopenRecentCalls = 0;
 
   Map<String, FfiDirectoryListing> directoryListingsByRelPath =
@@ -313,12 +312,6 @@ class TestAnywhereClient extends FakeAnywhereClient {
   }
 
   @override
-  Future<void> setTerminalTheme({required FfiTerminalTheme theme}) async {
-    recordedTerminalThemes.add(theme);
-    return super.setTerminalTheme(theme: theme);
-  }
-
-  @override
   Future<void> importConfigJson({required String jsonText}) async {
     recordedImportedJson.add(jsonText);
     return super.importConfigJson(jsonText: jsonText);
@@ -332,12 +325,9 @@ Widget buildTestHost({
   bool disableAnimations = false,
   Size? mediaSize,
 }) {
-  return ListenableBuilder(
-    listenable: controller,
-    builder: (BuildContext context, _) {
-      final preset = AnywhereThemePresetMapping.fromFfi(
-        controller.snapshot?.preferences.themePreset ?? FfiThemePreset.graphite,
-      );
+  return ValueListenableBuilder<AnywhereThemePreset>(
+    valueListenable: controller.themePresetListenable,
+    builder: (BuildContext context, AnywhereThemePreset preset, _) {
       Widget app = MaterialApp(
         debugShowCheckedModeBanner: false,
         theme: buildAnywhereTheme(preset),
