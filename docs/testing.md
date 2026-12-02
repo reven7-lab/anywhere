@@ -23,6 +23,7 @@ Every test that starts or connects to the local `herdr-core` MUST isolate all ru
 ## Test Layers
 
 - **Unit tests (`cargo test` / `flutter test`)**: 100% offline using in-memory seams (`tokio::io::duplex`, `FakeCoreTransport`, `FakeClock`, in-memory SQLite, mock FRB streams).
+  - Run the Flutter suite with `scripts/flutter-test.sh` (accepts `flutter test` arguments). It keeps the test compiler's temp files under `app/.dart_tool/test-tmp`: a parallel run needs roughly 600 MiB of temp space, and when `/tmp` is full or quota-limited `flutter test` hangs rather than failing.
 - **Local `herdr-core` integration tests**: spawn/connect to the local `herdr-core` binary inside an isolated temp directory to verify real Plain→Framed negotiation, OpenRPC 1.3.2 calls, `doc("herdr-app")` CAS, `events.subscribe`, `terminal.attach` / `observe` / `resumed`, `terminal.put`, and remote `files` / `changes` / `worktree` / `known_agents` flows.
 - **Agent integration tests (strict allowlist)**: whenever a test spawns or tests real AI coding agents inside `herdr-core`, test **ONLY `pi` and `codex`** (never launch other CLI agents).
 - **Single-hop SSH & AVD tests**: run against the local host (via local/containerized `sshd` + single-hop Jump Host + OpenSSH CA certs bridging to an isolated temp-dir `herdr-core`, and Android AVD `x86_64` reaching the host via `10.0.2.2`).
