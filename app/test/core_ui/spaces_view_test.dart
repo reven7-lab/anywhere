@@ -1,5 +1,6 @@
 import 'package:anywhere/core/anywhere_client.dart';
 import 'package:anywhere/core/anywhere_router.dart';
+import 'package:anywhere/core/snapshot_queries.dart';
 import '../support/fake_anywhere_client.dart';
 import 'package:anywhere/features/spaces/spaces_view.dart';
 import 'package:anywhere/features/worktree/worktree_manager_sheet.dart';
@@ -215,27 +216,11 @@ void main() {
       await tester.pumpAndSettle();
       expect(worktreesOpened, isTrue);
 
-      // Tapping a Space drills into Level 2 (Space -> Tabs), showing its Tabs and linked Worktrees.
+      // Tapping a Space opens its Pane Overview on the active tab.
       await tester.tap(find.text('lumen-api'));
-      await tester.pumpAndSettle();
-      expect(find.byTooltip('Back to Spaces'), findsOneWidget);
-      expect(find.text('Tabs'), findsOneWidget);
-      expect(find.text('agents'), findsOneWidget);
-      expect(find.byType(PaneMapIcon), findsOneWidget);
-      expect(find.text('Worktrees'), findsOneWidget);
-      expect(find.text('jitter'), findsOneWidget);
-
-      // Tapping a Tab opens Level 3 (Space Pane Overview) for that exact tab.
-      await tester.tap(find.text('agents'));
       await tester.pumpAndSettle();
       expect(openedOverviewSpace, '${FakeAnywhereClient.demoMachineId}/s-lumen');
       expect(openedOverviewTab, '${FakeAnywhereClient.demoMachineId}/tb-retry');
-
-      // Tapping Back returns cleanly to Level 1 (Spaces).
-      await tester.tap(find.byTooltip('Back to Spaces'));
-      await tester.pumpAndSettle();
-      expect(find.text('Spaces'), findsOneWidget);
-      expect(find.byTooltip('Back to Spaces'), findsNothing);
 
       // Rebuilt machine state shows inline "rebuilt · Connect" pill.
       await client.disconnectMachine(
@@ -286,13 +271,6 @@ void main() {
         expect(find.byType(BackdropFilter), findsNothing);
         expect(tester.takeException(), isNull);
 
-        // Drill into Level 2 (Space Tabs) and verify zero overflow at 360dp 1.3x.
-        await tester.tap(find.text('lumen-api'));
-        await tester.pumpAndSettle();
-        expect(find.byTooltip('Back to Spaces'), findsOneWidget);
-        expect(find.text('agents'), findsOneWidget);
-        expect(find.byType(BackdropFilter), findsNothing);
-        expect(tester.takeException(), isNull);
 
         controller.dispose();
         await platform.dispose();

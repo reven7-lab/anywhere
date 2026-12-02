@@ -10,26 +10,24 @@ English | [简体中文](README.zh-CN.md)
 
 ## Screenshots
 
-| Welcome (Graphite) | Agent Inbox | Spaces (Level 1) | Space Tabs (Level 2) |
+| Welcome (Graphite) | Agent Inbox | Spaces | Space (Pane Overview) |
 | :---: | :---: | :---: | :---: |
-| ![Welcome](https://github.com/the-loki/anywhere/blob/verification/spaces-drilldown-screenshots/screenshots/01_welcome_graphite.png?raw=true) | ![Inbox](https://github.com/the-loki/anywhere/blob/verification/spaces-drilldown-screenshots/screenshots/02_inbox_graphite.png?raw=true) | ![Spaces](https://github.com/the-loki/anywhere/blob/verification/spaces-drilldown-screenshots/screenshots/03_spaces_graphite.png?raw=true) | ![Space Tabs](https://github.com/the-loki/anywhere/blob/verification/spaces-drilldown-screenshots/screenshots/03b_space_tabs_graphite.png?raw=true) |
+| ![Welcome](https://github.com/the-loki/anywhere/blob/verification/ux-review-screenshots/after/a01.png?raw=true) | ![Inbox](https://github.com/the-loki/anywhere/blob/verification/ux-review-screenshots/after/a02.png?raw=true) | ![Spaces](https://github.com/the-loki/anywhere/blob/verification/ux-review-screenshots/after/a03.png?raw=true) | ![Space](https://github.com/the-loki/anywhere/blob/verification/ux-review-screenshots/after/a04.png?raw=true) |
 
-| Terminal & Compose | Multi-Pane Overview | Remote Diff & Commit | Settings (Ceramic Paper) |
+| Answer Strip (Needs you) | Foldable Dual Pane | Remote Diff & Commit | Settings |
 | :---: | :---: | :---: | :---: |
-| ![Terminal & Compose](https://github.com/the-loki/anywhere/blob/verification/spaces-drilldown-screenshots/screenshots/04_terminal_compose_graphite.png?raw=true) | ![Pane Overview](https://github.com/the-loki/anywhere/blob/verification/spaces-drilldown-screenshots/screenshots/05_pane_overview_graphite.png?raw=true) | ![Unified Diff](https://github.com/the-loki/anywhere/blob/verification/spaces-drilldown-screenshots/screenshots/10b_live_remote_diff_commit.png?raw=true) | ![Settings Paper](https://github.com/the-loki/anywhere/blob/verification/spaces-drilldown-screenshots/screenshots/07b_settings_paper.png?raw=true) |
+| ![Answer strip](https://github.com/the-loki/anywhere/blob/verification/ux-review-screenshots/after/a05.png?raw=true) | ![Foldable](https://github.com/the-loki/anywhere/blob/verification/ux-review-screenshots/after/a08.png?raw=true) | ![Unified Diff](https://github.com/the-loki/anywhere/blob/verification/spaces-drilldown-screenshots/screenshots/10b_live_remote_diff_commit.png?raw=true) | ![Settings](https://github.com/the-loki/anywhere/blob/verification/ux-review-screenshots/after/a09.png?raw=true) |
 
-#### Foldable / Tablet Dual-Pane Layout (`>= 720dp`)
-
-![Foldable Dual Pane](https://github.com/the-loki/anywhere/blob/verification/spaces-drilldown-screenshots/screenshots/11_foldable_dual_pane_graphite.png?raw=true)
 
 ---
 
 ## Key Features
 
-- **Unified Agent Inbox**: Aggregates Agents across all connected `Machine`s into **Needs you**, **Done**, **Working**, and **Idle** buckets, with fleet triage counters, priority vs. by-Space sorting, inline `Sub-agent` badges, pinning, and `Settled` archiving.
-- **Layer-by-Layer Spaces Drill-Down**: Clean flat `Space` cards grouped by `Machine` (anodized monogram/emoji tiles, Git branch & dirty indicators, zero tree clutter) that drill cleanly from `Spaces` → `Space Tabs & Worktrees` → `Pane Overview` → `Terminal`, mirrored inside the foldable sidebar (`Spaces` → `Tabs` → `Panes`).
+- **Unified Agent Inbox**: Aggregates Agents across all connected `Machine`s into **Needs you**, **Done**, **Working**, and **Idle** buckets, each status stated once, priority vs. by-Space sorting, inline `Sub-agent` badges, pinning, and `Settled` archiving.
+- **Three-Level Spaces**: Flat `Space` cards grouped by `Machine` (anodized monogram/emoji tiles, Git branch & dirty indicators). `Spaces` → `Space` (live Pane Overview with Tab pills) → `Terminal`; Back returns where you came from. The foldable sidebar keeps an in-sidebar `Spaces` → `Tabs` → `Panes` drill-down beside the live Terminal.
 - **Live Multi-Pane Overview**: Proportional live `Terminal` thumbnails for every `Pane` in a `Tab`, with amber highlight framing on blocked Agents, split/close/rename actions, and single-tap dive into full-bleed Terminal view.
 - **`libghostty-vt` Terminal Engine**: Full truecolor, CJK/wide-glyph, Kitty graphics protocol, Ghostty theme presets + custom Ghostty config paste/import, Observer vs. Fit Phone attach modes, in-terminal search, Copy Mode selection handles, and clickable file/URL/terminal links.
+- **One-Tap Answers**: When an Agent `Needs you`, an amber Answer strip above the Key bar sends `1` / `2` / `3` / `esc` or opens `Compose`, and the Terminal is titled with the Agent's task (`Claude Code · lumen-api`), not a bare pane id.
 - **Mobile-First Input**: Swipeable `Key bar` with sticky `Ctrl`/`Alt` modifiers and custom quick-reply macros, plus a floating `Compose` card with auto-saved drafts, image attachments, and system/on-device voice dictation.
 - **Direct SSH, 1-Hop Jump Host & OpenSSH CA**: Pure-Rust SSH transport supporting 0-hop direct and 1-hop `Jump Host` forwarding, hardware-backed `SSH Credential` vault (Android Keystore), OpenSSH user/host CA certificate inspection & validation, `~/.ssh/config` import, and host readiness diagnostics (`loginctl` linger / macOS Full Disk Access).
 - **Remote Files, Git Diff & Worktrees**: Browse remote files, inspect syntax-aware unified diffs with inline `+additions`/`-deletions` and dual line-number gutters, stage & commit changes, and create/open/remove Git worktrees directly over `Core`.

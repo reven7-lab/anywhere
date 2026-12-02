@@ -454,6 +454,145 @@ class _PillKeyItem extends StatelessWidget {
   }
 }
 
+/// Amber strip above the Key Bar while the agent waits on the user: one tap
+/// answers a numbered menu (`1`-`3`), declines it (`esc`), or opens Compose.
+class AnswerStrip extends StatelessWidget {
+  const AnswerStrip({
+    super.key,
+    required this.controller,
+    required this.machineId,
+    required this.terminalAddr,
+    required this.onReply,
+  });
+
+  final AnywhereController controller;
+  final String machineId;
+  final String terminalAddr;
+  final VoidCallback onReply;
+
+  Future<void> _sendText(String text) async {
+    HapticFeedback.lightImpact();
+    await controller.client.sendTerminalText(
+      machineId: machineId,
+      terminalAddr: terminalAddr,
+      text: text,
+    );
+  }
+
+  Future<void> _sendEscape() async {
+    HapticFeedback.lightImpact();
+    await controller.client.sendTerminalKeys(
+      machineId: machineId,
+      terminalAddr: terminalAddr,
+      keys: const <String>['escape'],
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = AnywhereTokens.of(context);
+    final amber = tokens.signalNeedsYou;
+
+    Widget key(String label, String tooltip, VoidCallback onTap) {
+      return Semantics(
+        button: true,
+        label: tooltip,
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(999),
+          child: ExcludeSemantics(
+            child: SizedBox(
+              width: 42,
+              height: 48,
+              child: Center(
+                child: Text(
+                  label,
+                  style: AnywhereTypography.terminalMono(
+                    color: amber,
+                    fontSize: 14,
+                    fontWeight: FontWeight.w600,
+                    height: 1.0,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(10, 0, 10, 4),
+      child: Container(
+        key: const Key('answer-strip'),
+        height: 48,
+        padding: const EdgeInsets.only(left: 14, right: 4),
+        decoration: BoxDecoration(
+          color: tokens.signalNeedsYouBg,
+          borderRadius: BorderRadius.circular(999),
+          border: Border.all(color: amber.withValues(alpha: 0.38)),
+        ),
+        child: Material(
+          color: Colors.transparent,
+          child: Row(
+            children: <Widget>[
+              InstrumentStatusDot(color: amber, size: 7),
+              const SizedBox(width: 7),
+              Expanded(
+                child: Text(
+                  'Needs you',
+                  style: AnywhereTypography.microMeta(tokens).copyWith(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w600,
+                    color: amber,
+                  ),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+              key('1', 'Answer 1', () => unawaited(_sendText('1'))),
+              key('2', 'Answer 2', () => unawaited(_sendText('2'))),
+              key('3', 'Answer 3', () => unawaited(_sendText('3'))),
+              key('esc', 'Decline with Escape', () => unawaited(_sendEscape())),
+              const SizedBox(width: 4),
+              Semantics(
+                button: true,
+                label: 'Reply',
+                child: InkWell(
+                  onTap: () {
+                    HapticFeedback.selectionClick();
+                    onReply();
+                  },
+                  borderRadius: BorderRadius.circular(999),
+                  child: ExcludeSemantics(
+                    child: Container(
+                      height: 40,
+                      padding: const EdgeInsets.symmetric(horizontal: 14),
+                      decoration: BoxDecoration(
+                        color: tokens.badgeFill,
+                        borderRadius: BorderRadius.circular(999),
+                      ),
+                      alignment: Alignment.center,
+                      child: Text(
+                        'Reply',
+                        style: AnywhereTypography.microMeta(tokens).copyWith(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w700,
+                          color: tokens.badgeForeground,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 /// Matte floating compose card sitting directly above the Key Bar with
 /// attachment thumbnails, borderless editor, clipboard paste, paperclip attach,
 /// amber listening indicator + Mic circle, and periwinkle Send circle.

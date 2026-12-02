@@ -8,7 +8,6 @@ import '../../core/anywhere_client.dart';
 import '../../core/snapshot_queries.dart';
 import '../../theme/anywhere_theme.dart';
 import '../../ui/anywhere_ui.dart';
-import '../spaces/spaces_view.dart';
 
 /// Expanded Foldable / Tablet (>=720dp) left sidebar combining brand header,
 /// quick Jump trigger, layer-by-layer drill-down Spaces zone, live Inbox list,
@@ -27,7 +26,7 @@ class ExpandedSidebar extends StatelessWidget {
     required this.onSelectInboxItem,
     required this.onOpenSettings,
     required this.onOpenMachines,
-    this.demoBanner,
+    this.demoChip,
   });
 
   static const double width = 272.0;
@@ -44,7 +43,7 @@ class ExpandedSidebar extends StatelessWidget {
   final Future<void> Function(FfiInboxItem item) onSelectInboxItem;
   final VoidCallback onOpenSettings;
   final VoidCallback onOpenMachines;
-  final Widget? demoBanner;
+  final Widget? demoChip;
 
   @override
   Widget build(BuildContext context) {
@@ -64,7 +63,6 @@ class ExpandedSidebar extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: <Widget>[
-              ?demoBanner,
               // Brand header
               Padding(
                 padding: const EdgeInsets.fromLTRB(14, 12, 12, 10),
@@ -101,6 +99,7 @@ class ExpandedSidebar extends StatelessWidget {
                         overflow: TextOverflow.ellipsis,
                       ),
                     ),
+                    ?demoChip,
                   ],
                 ),
               ),
@@ -276,27 +275,12 @@ class _ExpandedSpacesZoneState extends State<_ExpandedSpacesZone> {
     }
   }
 
-  Map<String, FfiInboxItem> _inboxByPane(FfiAppSnapshot? snapshot) {
-    final map = <String, FfiInboxItem>{};
-    final inbox = snapshot?.inboxPriority;
-    if (inbox == null) return map;
-    for (final item in inbox.pinned) {
-      map[item.paneId] = item;
-    }
-    for (final section in inbox.sections) {
-      for (final item in section.items) {
-        map[item.paneId] = item;
-      }
-    }
-    return map;
-  }
-
   @override
   Widget build(BuildContext context) {
     final tokens = AnywhereTokens.of(context);
     final snapshot = widget.controller.snapshot;
     final spaces = snapshot?.spaces ?? const <FfiSpaceSnapshot>[];
-    final inboxByPane = _inboxByPane(snapshot);
+    final inboxByPane = inboxItemsByPane(snapshot);
 
     final activeSpace = _drillSpaceId != null
         ? spaces.where((s) => s.id == _drillSpaceId).firstOrNull

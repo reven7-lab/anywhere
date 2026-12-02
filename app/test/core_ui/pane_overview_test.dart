@@ -128,7 +128,8 @@ void main() {
       expect(find.text('Claude Code'), findsOneWidget);
       expect(find.text('Codex'), findsOneWidget);
       expect(find.text('zsh'), findsOneWidget);
-      expect(find.byType(NeedsYouPill), findsOneWidget);
+      expect(find.byType(NeedsYouPill), findsNothing);
+      expect(find.byKey(const Key('overview-needs-dot')), findsOneWidget);
 
       // Proportional layout: p1 on left is taller than p2 stacked above p3 on right.
       final p1Rect = tester.getRect(
@@ -153,8 +154,11 @@ void main() {
       await tester.pump();
       expect(client.splitAxes, <FfiLayoutAxis>[FfiLayoutAxis.column]);
 
-      // Bottom Rename button renames the active tab.
-      await tester.tap(find.byKey(const Key('overview-rename-btn')));
+      // Long-pressing the tab pill renames the tab.
+      expect(find.byKey(const Key('overview-rename-btn')), findsNothing);
+      await tester.longPress(
+        find.byKey(Key('overview-tab-${FakeAnywhereClient.demoMachineId}/tb-retry')),
+      );
       await tester.pumpAndSettle();
       await tester.enterText(find.byType(TextField), 'workers');
       await tester.tap(find.text('Save'));
@@ -287,7 +291,7 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(find.byType(BackdropFilter), findsNothing);
-        expect(find.byType(NeedsYouPill), findsAtLeastNWidgets(1));
+        expect(find.byKey(const Key('overview-needs-dot')), findsAtLeastNWidgets(1));
 
         final frameRect = tester.getRect(
           find.byKey(const Key('pane-thumb-frame-0')),

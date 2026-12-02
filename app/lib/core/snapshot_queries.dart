@@ -13,6 +13,18 @@ class ResolvedPaneContext {
   final FfiPaneSnapshot pane;
 }
 
+/// Inbox items keyed by pane id, for naming panes after their agent.
+Map<String, FfiInboxItem> inboxItemsByPane(FfiAppSnapshot? snapshot) {
+  final inbox = snapshot?.inboxPriority;
+  return <String, FfiInboxItem>{
+    if (inbox != null) ...<String, FfiInboxItem>{
+      for (final item in inbox.pinned) item.paneId: item,
+      for (final section in inbox.sections)
+        for (final item in section.items) item.paneId: item,
+    },
+  };
+}
+
 bool paneNeedsAttention(FfiPaneSnapshot pane) =>
     pane.status == 'blocked' || pane.status == 'error';
 
@@ -135,4 +147,41 @@ String formatRelativeAge(BigInt sinceMs, {int? nowMs}) {
   final days = hours ~/ 24;
   if (days < 30) return '${days}d';
   return '${days ~/ 30}mo';
+}
+
+final RegExp _digitsOnlyRe = RegExp(r'^\d+$');
+final RegExp _autoTerminalNameRe = RegExp(r'^t\d+$', caseSensitive: false);
+
+/// Resolves a readable label for a Tab inside a Space card: preserves named
+/// tabs while surfacing the underlying pane/program label for auto-numbered
+/// single-pane tabs (e.g. `"1"` -> `"pi-agent"`).
+String spaceTabDisplayLabel(
+  FfiTabSnapshot tab, {
+  Map<String, FfiInboxItem> inboxByPane = const <String, FfiInboxItem>{},
+}) {
+  final rawName = tab.name.trim();
+  final isAutoNumeric = !tab.named && _digitsOnlyRe.hasMatch(rawName);
+  if (rawName.isNotEmpty && !isAutoNumeric) {
+    return rawName;
+  }
+  if (tab.panes.length == 1) {
+    final pane = tab.panes.first;
+    final resolved = paneDisplayLabel(pane, inboxByPane[pane.id]);
+    if (resolved.isNotEmpty) return resolved;
+  }
+  return rawName.isNotEmpty ? 'Tab $rawName' : 'Terminal';
+}
+
+String paneDisplayLabel(FfiPaneSnapshot pane, FfiInboxItem? inbox) {
+  final name = pane.name?.trim() ?? '';
+  if (name.isNotEmpty && !_autoTerminalNameRe.hasMatch(name)) {
+    return name;
+  }
+  final program = inbox?.program.name.trim() ?? '';
+  if (program.isNotEmpty) {
+    return program;
+  }
+  if (name.isNotEmpty) return name;
+  final addr = pane.terminalAddr?.trim() ?? '';
+  return addr.isNotEmpty ? addr : 'shell';
 }

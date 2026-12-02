@@ -608,6 +608,70 @@ class InstrumentBadge extends StatelessWidget {
   }
 }
 
+/// Compact `Demo ×` pill shown beside a screen title while demo data is
+/// loaded; tapping it leaves demo mode. Keeps a 48dp hit target.
+class DemoModeChip extends StatelessWidget {
+  const DemoModeChip({super.key, required this.onExit});
+
+  final VoidCallback onExit;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = AnywhereTokens.of(context);
+    return Semantics(
+      button: true,
+      label: 'Exit demo',
+      child: Tooltip(
+        message: 'Exit demo',
+        child: InkWell(
+          key: const Key('demo-mode-chip'),
+          onTap: () {
+            HapticFeedback.selectionClick();
+            onExit();
+          },
+          borderRadius: BorderRadius.circular(999),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 48, minWidth: 48),
+            child: ExcludeSemantics(
+              child: Center(
+                child: Container(
+                  padding: const EdgeInsets.fromLTRB(9, 4, 7, 4),
+                  decoration: BoxDecoration(
+                    color: tokens.signalDone.withValues(alpha: 0.12),
+                    borderRadius: BorderRadius.circular(999),
+                    border: Border.all(
+                      color: tokens.signalDone.withValues(alpha: 0.28),
+                    ),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: <Widget>[
+                      Text(
+                        'Demo',
+                        style: AnywhereTypography.microMeta(tokens).copyWith(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                          color: tokens.signalDone,
+                        ),
+                      ),
+                      const SizedBox(width: 4),
+                      Icon(
+                        LucideIcons300.x,
+                        size: 13,
+                        color: tokens.signalDone,
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 /// Quiet flat matte callout banner for warnings, errors, or confirmations.
 class InstrumentCallout extends StatelessWidget {
   const InstrumentCallout({
