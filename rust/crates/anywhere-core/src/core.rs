@@ -403,14 +403,12 @@ impl AnywhereCore {
             CoreRegistration::Accepted => {}
         }
 
-        // Load remote `doc("herdr-app")` and open event subscription.
+        // Load remote `doc("herdr-app")` and open unfiltered event subscription
+        // so both terminal snapshots/events and document updates arrive.
         let doc_res = transport.doc_get(HERDR_APP_DOC, None).await?;
         let doc = Document::parse_value(&doc_res.value)?;
         let mut events = transport
-            .open_events(EventsSubscribeParams {
-                docs: vec![HERDR_APP_DOC.into()],
-                ..Default::default()
-            })
+            .open_events(EventsSubscribeParams::default())
             .await?;
         let initial_terminals = events
             .take_snapshot()
@@ -642,16 +640,26 @@ impl AnywhereCore {
         {
             let mut guard = self.state.lock().unwrap();
             guard.model.mark_just_born(&qaddr);
-            guard.model.create_space(
-                machine_id,
-                Some(space_id.clone()),
-                name,
-                folder,
-                &tab_id,
-                "",
-                &pane_id,
-                &qaddr,
-            );
+            if let Some(existing) = guard.model.space_mut(&space_id) {
+                if !name.trim().is_empty() {
+                    existing.name = name.trim().to_owned();
+                }
+                if !folder.is_empty() {
+                    existing.folder = folder.to_owned();
+                }
+                guard.model.select_space(&space_id);
+            } else {
+                guard.model.create_space(
+                    machine_id,
+                    Some(space_id.clone()),
+                    name,
+                    folder,
+                    &tab_id,
+                    "",
+                    &pane_id,
+                    &qaddr,
+                );
+            }
             let _ = guard.model.set_space_appearance(&space_id, color, emoji);
             let _ = guard
                 .model
@@ -781,9 +789,16 @@ impl AnywhereCore {
         {
             let mut guard = self.state.lock().unwrap();
             guard.model.mark_just_born(&qaddr);
-            guard
-                .model
-                .create_tab(space_id, Some(tab_id.clone()), name, &pane_id, &qaddr)?;
+            if guard.model.tab(&tab_id).is_some() {
+                if !name.trim().is_empty() {
+                    let _ = guard.model.rename_tab(&tab_id, name);
+                }
+                guard.model.select_tab(&tab_id);
+            } else {
+                guard
+                    .model
+                    .create_tab(space_id, Some(tab_id.clone()), name, &pane_id, &qaddr)?;
+            }
         }
         self.flush_machine_doc(&machine_id).await?;
         let _ = self.persist_client_view();
@@ -950,7 +965,12 @@ impl AnywhereCore {
         let pane_id = {
             let mut guard = self.state.lock().unwrap();
             guard.model.mark_just_born(&qaddr);
-            guard.model.split_pane(target_pane_id, axis, None, &qaddr)?
+            if let Some(existing_id) = guard.model.pane_of(&qaddr) {
+                let _ = guard.model.focus_pane(&existing_id);
+                existing_id
+            } else {
+                guard.model.split_pane(target_pane_id, axis, None, &qaddr)?
+            }
         };
         self.flush_machine_doc(&machine_id).await?;
         let _ = self.persist_client_view();

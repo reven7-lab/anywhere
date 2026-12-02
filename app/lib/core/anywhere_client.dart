@@ -790,14 +790,15 @@ class AnywhereController extends ChangeNotifier {
   }
 
   Future<void> shutdown() async {
-    for (final sub in _subs) {
-      await sub.cancel();
-    }
-    _subs.clear();
     if (_initialized) {
-      await client.shutdownCore();
       _initialized = false;
+      await client.shutdownCore();
     }
+    final subs = List<StreamSubscription<dynamic>>.of(_subs);
+    _subs.clear();
+    await Future.wait(
+      subs.map((sub) => sub.cancel().timeout(const Duration(milliseconds: 500), onTimeout: () {})),
+    );
   }
 
   void _notify() {

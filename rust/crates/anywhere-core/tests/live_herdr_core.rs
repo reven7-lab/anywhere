@@ -437,3 +437,36 @@ async fn live_core_known_agents_probe_and_real_pi_and_codex_lifecycle() {
 
     transport.server_stop().await.unwrap();
 }
+
+#[tokio::test]
+async fn live_herdr_core_events_subscribe_adopts_labeled_terminals_into_spaces() {
+    let mut env = IsolatedHerdrCore::new();
+    let seed = env.connect_stdio().await;
+    let run_res = seed
+        .terminal_run(&TerminalRunParams {
+            argv: vec!["bash".into(), "-c".into(), "sleep 30".into()],
+            cwd: Some(env.root().to_string_lossy().into_owned()),
+            labels: initial_agent_labels(Some("live-adopt"), Some("tb-live")),
+            ..Default::default()
+        })
+        .await
+        .expect("spawn labeled terminal");
+    let addr = run_res.terminal.address.clone();
+
+    let transport = env.connect_stdio().await;
+    let core = AnywhereCore::in_memory().unwrap();
+    core.attach_transport("live-sub", transport.clone(), true)
+        .await
+        .unwrap();
+
+    let snap = core.snapshot();
+    assert!(
+        snap.spaces.iter().any(|s| s.id == "live-sub/live-adopt"),
+        "expected unfiltered events.subscribe snapshot to adopt herdr.space terminal {addr}; got spaces={:?}",
+        snap.spaces.iter().map(|s| &s.id).collect::<Vec<_>>()
+    );
+
+    let _ = transport.terminal_kill(&addr).await;
+    let _ = transport.terminal_remove(&addr).await;
+    transport.server_stop().await.unwrap();
+}
