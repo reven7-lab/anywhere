@@ -1,7 +1,6 @@
 import 'package:anywhere/core/anywhere_client.dart';
 import 'package:anywhere/core/app_routes.dart';
 import 'package:anywhere/features/jump_palette/jump_palette_sheet.dart';
-import 'package:anywhere/features/settings/instrument_chrome.dart';
 import 'package:anywhere/features/shell/instrument_widgets.dart';
 import 'package:anywhere/theme/anywhere_theme.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -32,13 +31,14 @@ void main() {
   }
 
   testWidgets(
-    'global jump displays spaces, panes, and tree-indented sub-agents and fuzzy filters them',
+    'global jump renders matte flat Matches list with tree-indented sub-agents, no BackdropFilter, and fuzzy filters',
     (WidgetTester tester) async {
       await initController(tester);
       var openedTerminal = 0;
       await tester.pumpWidget(
         buildTestHost(
           controller: controller,
+          disableAnimations: true,
           child: JumpPaletteSheet(
             controller: controller,
             onOpenTerminalView: () => openedTerminal++,
@@ -47,25 +47,22 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      // Displays panes and tree-indented sub-agent beneath its parent pane/tab
-      expect(find.text('Claude Code'), findsWidgets);
-      expect(find.text('Codex'), findsWidgets);
+      // Matte sheet uses zero BackdropFilter and displays Matches label
+      expect(find.byType(BackdropFilter), findsNothing);
+      expect(find.text('Matches'), findsOneWidget);
       expect(find.text('regression-check'), findsOneWidget);
 
-      // Uses bespoke Fluent InstrumentSegmentedControl (never clunky Material SegmentedButton).
-      expect(
-        find.byWidgetPredicate((w) => w is InstrumentSegmentedControl),
-        findsOneWidget,
+      // Tapping subtle '>' toggle switches to Commands mode and back cleanly
+      await tester.tap(
+        find.byKey(const ValueKey<String>('palette-mode-toggle')),
       );
-      expect(find.byWidgetPredicate((w) => w is SegmentedButton), findsNothing);
-
-      // Tapping Commands and Jump switches modes cleanly with restrained selection styling.
-      await tester.tap(find.byKey(const ValueKey<String>('palette-mode-commands')));
       await tester.pumpAndSettle();
-      expect(find.text('Command Palette'), findsOneWidget);
-      await tester.tap(find.byKey(const ValueKey<String>('palette-mode-jump')));
+      expect(find.text('Commands'), findsOneWidget);
+      await tester.tap(
+        find.byKey(const ValueKey<String>('palette-mode-toggle')),
+      );
       await tester.pumpAndSettle();
-      expect(find.text('Global Jump'), findsOneWidget);
+      expect(find.text('Matches'), findsOneWidget);
 
       // Machine state color mapping is unified on AnywhereTokens.
       for (final state in FfiMachineConnectionState.values) {
@@ -75,7 +72,7 @@ void main() {
         );
       }
 
-      // Verify tree indentation: sub-agent row sits strictly to the right of its parent pane row
+      // Tree indentation: sub-agent row sits strictly to the right of its parent pane row
       final parentRect = tester.getRect(
         find.byKey(const ValueKey<String>('jump-pane-demo-studio/p1')),
       );
@@ -90,7 +87,10 @@ void main() {
         'cdx',
       );
       await tester.pumpAndSettle();
-      expect(find.byKey(const ValueKey<String>('jump-pane-demo-studio/p2')), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey<String>('jump-pane-demo-studio/p2')),
+        findsOneWidget,
+      );
 
       // Selecting Codex pane activates it and invokes onOpenTerminalView
       await tester.tap(
@@ -110,6 +110,7 @@ void main() {
     await tester.pumpWidget(
       buildTestHost(
         controller: controller,
+        disableAnimations: true,
         child: JumpPaletteSheet(
           controller: controller,
           onOpenTerminalView: () => openedTerminal++,
@@ -150,6 +151,7 @@ void main() {
       await tester.pumpWidget(
         buildTestHost(
           controller: controller,
+          disableAnimations: true,
           child: JumpPaletteSheet(
             controller: controller,
             delegates: delegates,
@@ -165,6 +167,7 @@ void main() {
         '>zoom_in',
       );
       await tester.pumpAndSettle();
+      expect(find.text('Commands'), findsOneWidget);
       await tester.tap(find.byKey(const ValueKey<String>('cmd-app.zoom_in')));
       await tester.pumpAndSettle();
       expect(controller.snapshot!.preferences.fontSize, initialSize + 1.0);
@@ -191,7 +194,6 @@ void main() {
       await tester.pumpAndSettle();
       expect(controller.snapshot!.preferences.fontSize, initialSize);
 
-      // Reset zoom clamps/restores default size
       await tester.pumpWidget(
         buildTestHost(
           controller: controller,
@@ -208,11 +210,12 @@ void main() {
         'zoom_reset',
       );
       await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const ValueKey<String>('cmd-app.zoom_reset')));
+      await tester.tap(
+        find.byKey(const ValueKey<String>('cmd-app.zoom_reset')),
+      );
       await tester.pumpAndSettle();
       expect(controller.snapshot!.preferences.fontSize, 12.0);
 
-      // Switch theme to Paper
       await tester.pumpWidget(
         buildTestHost(
           controller: controller,
@@ -233,7 +236,6 @@ void main() {
       await tester.pumpAndSettle();
       expect(controller.snapshot!.preferences.themePreset, FfiThemePreset.paper);
 
-      // Open Machines delegate
       await tester.pumpWidget(
         buildTestHost(
           controller: controller,
@@ -254,7 +256,6 @@ void main() {
       await tester.pumpAndSettle();
       expect(openedMachines, isTrue);
 
-      // Open Settings delegate
       await tester.pumpWidget(
         buildTestHost(
           controller: controller,
@@ -282,7 +283,7 @@ void main() {
   ) async {
     await initController(tester);
     await client.updatePreferences(
-      prefs: FfiUserPreferences(
+      prefs: const FfiUserPreferences(
         themePreset: FfiThemePreset.graphite,
         ghosttyScheme: 'default',
         fontFamily: 'JetBrains Mono',
@@ -290,7 +291,7 @@ void main() {
         ligatures: true,
         highContrast: false,
         scrollSpeed: 1.0,
-        keyBarMacros: const <FfiKeyBarMacro>[],
+        keyBarMacros: <FfiKeyBarMacro>[],
         alertSoundEnabled: true,
         alertMuted: false,
         voiceEngine: FfiVoiceEngine.system,

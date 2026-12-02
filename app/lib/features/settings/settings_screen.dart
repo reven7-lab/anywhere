@@ -5,19 +5,22 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/anywhere_client.dart';
 import '../../theme/anywhere_theme.dart';
+import '../machines/machines_manager_screen.dart';
 import 'instrument_chrome.dart';
 import 'preferences_ext.dart';
 
-/// Full Settings screen covering Look (4 theme presets, Ghostty terminal schemes,
-/// typography/contrast/scroll), Alerts, Key Bar macros, Voice dictation & offline
-/// Wi-Fi guard, default Worktree directory, and non-secret JSON Config export/import.
+/// Grouped native Settings screen organizing Machines, Look (Appearance,
+/// Ghostty terminal theme, Font & rendering), Input (Key bar, Dictation),
+/// and More (Demo mode, Machines & SSH, Alerts & backup, About).
 class SettingsScreen extends StatefulWidget {
   const SettingsScreen({
     super.key,
     required this.controller,
+    this.onOpenMachines,
   });
 
   final AnywhereController controller;
+  final VoidCallback? onOpenMachines;
 
   @override
   State<SettingsScreen> createState() => _SettingsScreenState();
@@ -31,9 +34,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
     'Roboto Mono',
   ];
 
-  late final TextEditingController _worktreeDirCtrl;
+  List<FfiSshProfileRecord> _profiles = const <FfiSshProfileRecord>[];
   OfflineModelStatus _offlineModelStatus = OfflineModelStatus.notInstalled;
-  double? _contrastValueOverride;
   String? _feedback;
   String? _error;
 
@@ -43,14 +45,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
   @override
   void initState() {
     super.initState();
-    _worktreeDirCtrl = TextEditingController(text: _prefs.defaultWorktreeDir);
+    _loadProfiles();
     _loadOfflineModelStatus();
   }
 
-  @override
-  void dispose() {
-    _worktreeDirCtrl.dispose();
-    super.dispose();
+  Future<void> _loadProfiles() async {
+    try {
+      final list = await widget.controller.client.listSshProfiles();
+      if (mounted) setState(() => _profiles = list);
+    } catch (_) {}
   }
 
   Future<void> _loadOfflineModelStatus() async {
@@ -62,8 +65,37 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }
 
   Future<void> _savePrefs(FfiUserPreferences next) async {
-    setState(() => _error = null);
+    if (mounted) setState(() => _error = null);
     await widget.controller.client.updatePreferences(prefs: next);
+  }
+
+  Future<void> _toggleDemoMode(bool next) async {
+    if (mounted) setState(() => _error = null);
+    try {
+      if (next) {
+        await widget.controller.enableDemoMode();
+      } else {
+        await widget.controller.disableDemoMode();
+      }
+      await _loadProfiles();
+    } catch (err) {
+      if (mounted) setState(() => _error = '$err');
+    }
+  }
+
+  Future<void> _openMachines() async {
+    if (widget.onOpenMachines != null) {
+      widget.onOpenMachines!();
+      return;
+    }
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute<void>(
+        builder: (_) => MachinesManagerScreen(controller: widget.controller),
+      ),
+    );
+    if (mounted) {
+      await _loadProfiles();
+    }
   }
 
   Future<void> _applyGhosttyScheme(
@@ -140,17 +172,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
     await _savePrefs(_prefs.copyWith(keyBarMacros: list));
   }
 
-  Future<void> _prepareOfflineVoiceModel() async {
-    setState(() => _offlineModelStatus = OfflineModelStatus.downloading);
-    final status =
-        await widget.controller.platform.speechDictation.prepareOfflineModel(
-      wifiOnly: _prefs.voiceOfflineWifiOnly,
-      networkMonitor: widget.controller.platform.networkMonitor,
-    );
-    if (!mounted) return;
-    setState(() => _offlineModelStatus = status);
-  }
-
   Future<void> _exportConfigJson() async {
     try {
       final jsonText = await widget.controller.client.exportConfigJson();
@@ -182,7 +203,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   const SizedBox(height: 10),
                   InstrumentCard(
                     radius: 12,
-                    elevated: false,
                     color: dTokens.bgSurfaceRaised,
                     padding: const EdgeInsets.all(10),
                     child: SelectableText(
@@ -233,224 +253,175 @@ class _SettingsScreenState extends State<SettingsScreen> {
     }
   }
 
-  @override
-  Widget build(BuildContext context) {
-    final tokens = AnywhereTokens.of(context);
-    final gutter = instrumentGutter(context);
+  Future<void> _showAppearancePickerSheet() {
+    return showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      backgroundColor: Colors.transparent,
+      builder: (BuildContext sheetContext) {
+        return ListenableBuilder(
+          listenable: widget.controller,
+          builder: (BuildContext ctx, _) {
+            final tokens = AnywhereTokens.of(ctx);
+            final gutter = instrumentGutter(ctx);
+            final prefs = _prefs;
+            final activePreset =
+                AnywhereThemePresetMapping.fromFfi(prefs.themePreset);
 
-    return ListenableBuilder(
-      listenable: widget.controller,
-      builder: (BuildContext context, _) {
-        final prefs = _prefs;
-        final activePreset =
-            AnywhereThemePresetMapping.fromFfi(prefs.themePreset);
-        final contrastValue =
-            _contrastValueOverride ?? (prefs.highContrast ? 4.5 : 1.0);
-        final fontChoices = <String>{
-          ..._fontFamilies,
-          if (prefs.fontFamily.trim().isNotEmpty) prefs.fontFamily.trim(),
-        }.toList(growable: false);
-
-        final isExpanded = MediaQuery.sizeOf(context).width >= 720;
-        final sliderTheme = SliderTheme.of(context).copyWith(
-          activeTrackColor: tokens.signalDone,
-          inactiveTrackColor: tokens.bgSurfaceRaised,
-          thumbColor: tokens.signalDone,
-          overlayColor: tokens.signalDone.withValues(alpha: 0.16),
-          trackHeight: 3.5,
-          thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 7),
+            return InstrumentSheetFrame(
+              title: 'Appearance',
+              maxHeightFactor: 0.65,
+              child: SingleChildScrollView(
+                padding: EdgeInsets.fromLTRB(gutter, 14, gutter, 20),
+                child: HerdrGroupedListCard(
+                  dividerIndent: 58,
+                  children: AnywhereThemePreset.values.map((preset) {
+                    final swatchTokens = AnywhereTokens.forPreset(preset);
+                    final selected = preset == activePreset;
+                    return HerdrSettingsRow(
+                      key: ValueKey<String>('theme-option-${preset.name}'),
+                      leading: _ThemeSwatchSquare(tokens: swatchTokens),
+                      label: preset.displayName,
+                      subtitle: preset.subtitle,
+                      trailing: selected
+                          ? Icon(
+                              LucideIcons300.check,
+                              size: 18,
+                              color: tokens.signalDone,
+                            )
+                          : const SizedBox(width: 18),
+                      onTap: () async {
+                        await _savePrefs(
+                          prefs.copyWith(themePreset: preset.toFfi()),
+                        );
+                        if (ctx.mounted) Navigator.of(ctx).pop();
+                      },
+                    );
+                  }).toList(growable: false),
+                ),
+              ),
+            );
+          },
         );
+      },
+    );
+  }
 
-        return Scaffold(
-          backgroundColor: tokens.bgCanvas,
-          appBar: AppBar(
-            backgroundColor: tokens.bgSurface,
-            surfaceTintColor: Colors.transparent,
-            elevation: 0,
-            title: Text(
-              'Settings',
-              style: AnywhereTypography.cardPrimary(
-                tokens,
-              ).copyWith(fontSize: 17, letterSpacing: -0.2),
-            ),
-            bottom: PreferredSize(
-              preferredSize: const Size.fromHeight(1),
-              child: Divider(height: 1, color: tokens.borderHairline),
-            ),
-          ),
-          body: InstrumentMicaBackdrop(
-            child: SafeArea(
-              top: false,
+  Future<void> _showTerminalThemeSheet() {
+    return showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      backgroundColor: Colors.transparent,
+      builder: (BuildContext sheetContext) {
+        return ListenableBuilder(
+          listenable: widget.controller,
+          builder: (BuildContext ctx, _) {
+            final tokens = AnywhereTokens.of(ctx);
+            final gutter = instrumentGutter(ctx);
+            final prefs = _prefs;
+            final activePreset =
+                AnywhereThemePresetMapping.fromFfi(prefs.themePreset);
+            final schemes = <GhosttyTerminalPalette>[
+              GhosttyTerminalPalette.forThemeTokens(tokens, activePreset),
+              ...GhosttyTerminalPalette.builtInSchemes,
+            ];
+            final current = prefs.ghosttyScheme.trim().toLowerCase();
+
+            return InstrumentSheetFrame(
+              title: 'Terminal theme',
+              maxHeightFactor: 0.8,
+              child: ListView(
+                shrinkWrap: true,
+                padding: EdgeInsets.fromLTRB(gutter, 14, gutter, 20),
+                children: <Widget>[
+                  HerdrGroupedListCard(
+                    dividerIndent: 58,
+                    children: schemes.map((scheme) {
+                      final selected = current == scheme.id.toLowerCase() ||
+                          current == scheme.name.toLowerCase() ||
+                          (scheme.id == 'default' &&
+                              (current.isEmpty || current == 'default'));
+                      return HerdrSettingsRow(
+                        key: ValueKey<String>('ghostty-scheme-${scheme.id}'),
+                        leading: _GhosttySchemeSwatch(scheme: scheme),
+                        label: scheme.name,
+                        trailing: selected
+                            ? Icon(
+                                LucideIcons300.check,
+                                size: 18,
+                                color: tokens.signalDone,
+                              )
+                            : const SizedBox(width: 18),
+                        onTap: () async {
+                          await _applyGhosttyScheme(
+                            scheme.id,
+                            tokens,
+                            activePreset,
+                          );
+                          if (ctx.mounted) Navigator.of(ctx).pop();
+                        },
+                      );
+                    }).toList(growable: false),
+                  ),
+                  const SizedBox(height: 14),
+                  OutlinedButton.icon(
+                    key: const ValueKey<String>('ghostty-paste-config-btn'),
+                    style: instrumentSecondaryButtonStyle(
+                      ctx,
+                      minimumSize: const Size.fromHeight(48),
+                    ),
+                    onPressed: () =>
+                        _openPasteGhosttyDialog(tokens, activePreset),
+                    icon: const Icon(LucideIcons300.palette, size: 16),
+                    label: const Text('Paste / Import Ghostty Theme Config'),
+                  ),
+                ],
+              ),
+            );
+          },
+        );
+      },
+    );
+  }
+
+  Future<void> _showFontSheet() {
+    return showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      backgroundColor: Colors.transparent,
+      builder: (BuildContext sheetContext) {
+        return ListenableBuilder(
+          listenable: widget.controller,
+          builder: (BuildContext ctx, _) {
+            final tokens = AnywhereTokens.of(ctx);
+            final gutter = instrumentGutter(ctx);
+            final prefs = _prefs;
+            final fontChoices = <String>{
+              ..._fontFamilies,
+              if (prefs.fontFamily.trim().isNotEmpty) prefs.fontFamily.trim(),
+            }.toList(growable: false);
+
+            final sliderTheme = SliderTheme.of(ctx).copyWith(
+              activeTrackColor: tokens.signalDone,
+              inactiveTrackColor: tokens.bgSurfaceRaised,
+              thumbColor: tokens.signalDone,
+              overlayColor: tokens.signalDone.withValues(alpha: 0.16),
+              trackHeight: 3.5,
+              thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 7),
+            );
+
+            return InstrumentSheetFrame(
+              title: 'Font',
+              maxHeightFactor: 0.85,
               child: SliderTheme(
                 data: sliderTheme,
                 child: ListView(
-                  padding: EdgeInsets.fromLTRB(gutter, 14, gutter, 48),
+                  shrinkWrap: true,
+                  padding: EdgeInsets.fromLTRB(gutter, 14, gutter, 24),
                   children: <Widget>[
-                    if (_error != null) ...<Widget>[
-                      InstrumentCallout(
-                        icon: LucideIcons300.triangleAlert,
-                        title: 'Settings error',
-                        body: _error,
-                        accentColor: tokens.signalDanger,
-                      ),
-                      const SizedBox(height: 10),
-                    ],
-                    if (_feedback != null) ...<Widget>[
-                      InstrumentCallout(
-                        icon: LucideIcons300.check,
-                        title: _feedback!,
-                        accentColor: tokens.signalPositive,
-                      ),
-                      const SizedBox(height: 10),
-                    ],
-
-                    // ---- LOOK ----
-                    const InstrumentSectionKicker(
-                      'Look · Theme Preset',
-                      padding: EdgeInsets.fromLTRB(0, 2, 0, 8),
-                    ),
-                    GridView.builder(
-                      gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                        crossAxisCount: isExpanded ? 4 : 2,
-                        mainAxisSpacing: 10,
-                        crossAxisSpacing: 10,
-                        mainAxisExtent: 126,
-                      ),
-                      shrinkWrap: true,
-                      physics: const NeverScrollableScrollPhysics(),
-                      itemCount: AnywhereThemePreset.values.length,
-                      itemBuilder: (BuildContext context, int index) {
-                        final preset = AnywhereThemePreset.values[index];
-                        final previewTokens = AnywhereTokens.forPreset(preset);
-                        final selected = preset == activePreset;
-                        final isPreviewLight =
-                            preset == AnywhereThemePreset.paper;
-                        return _ThemePresetMiniCard(
-                          preset: preset,
-                          previewTokens: previewTokens,
-                          hostTokens: tokens,
-                          selected: selected,
-                          isPreviewLight: isPreviewLight,
-                          onTap: () => _savePrefs(
-                            prefs.copyWith(themePreset: preset.toFfi()),
-                          ),
-                        );
-                      },
-                    ),
-
-                    const InstrumentSectionKicker('Ghostty Terminal Theme'),
-                    InstrumentCard(
-                      padding: const EdgeInsets.all(14),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: <Widget>[
-                          Wrap(
-                            spacing: 8,
-                            runSpacing: 8,
-                            children: <GhosttyTerminalPalette>[
-                              GhosttyTerminalPalette.forThemeTokens(
-                                tokens,
-                                activePreset,
-                              ),
-                              ...GhosttyTerminalPalette.builtInSchemes,
-                            ].map((scheme) {
-                              final selected =
-                                  prefs.ghosttyScheme.toLowerCase() ==
-                                      scheme.id.toLowerCase() ||
-                                  prefs.ghosttyScheme.toLowerCase() ==
-                                      scheme.name.toLowerCase();
-                              return Semantics(
-                                button: true,
-                                selected: selected,
-                                label: 'Terminal theme ${scheme.name}',
-                                child: Material(
-                                  key: ValueKey<String>(
-                                    'ghostty-scheme-${scheme.id}',
-                                  ),
-                                  color: scheme.background,
-                                  shape: RoundedRectangleBorder(
-                                    borderRadius: BorderRadius.circular(11),
-                                    side: BorderSide(
-                                      color: selected
-                                          ? tokens.signalDone
-                                          : tokens.borderHairline,
-                                      width: selected ? 1.5 : 1,
-                                    ),
-                                  ),
-                                  clipBehavior: Clip.antiAlias,
-                                  child: InkWell(
-                                    onTap: () => _applyGhosttyScheme(
-                                      scheme.id,
-                                      tokens,
-                                      activePreset,
-                                    ),
-                                    child: ConstrainedBox(
-                                      constraints: const BoxConstraints(
-                                        minHeight: 48,
-                                        minWidth: 48,
-                                      ),
-                                      child: Padding(
-                                        padding: const EdgeInsets.symmetric(
-                                          horizontal: 11,
-                                          vertical: 9,
-                                        ),
-                                        child: Row(
-                                          mainAxisSize: MainAxisSize.min,
-                                          children: <Widget>[
-                                            _GhosttySyntaxDots(scheme: scheme),
-                                            const SizedBox(width: 8),
-                                            Text(
-                                              scheme.name,
-                                              maxLines: 1,
-                                              softWrap: false,
-                                              overflow: TextOverflow.ellipsis,
-                                              style: AnywhereTypography
-                                                  .terminalMono(
-                                                color: scheme.foreground,
-                                                fontSize: 12,
-                                                fontWeight: FontWeight.w600,
-                                              ),
-                                            ),
-                                            if (selected) ...<Widget>[
-                                              const SizedBox(width: 6),
-                                              ExcludeSemantics(
-                                                child: Icon(
-                                                  LucideIcons300.check,
-                                                  size: 13,
-                                                  color: tokens.signalDone,
-                                                ),
-                                              ),
-                                            ],
-                                          ],
-                                        ),
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                              );
-                            }).toList(growable: false),
-                          ),
-                          const SizedBox(height: 12),
-                          OutlinedButton.icon(
-                            key: const ValueKey<String>(
-                              'ghostty-paste-config-btn',
-                            ),
-                            style: instrumentSecondaryButtonStyle(
-                              context,
-                              minimumSize: const Size.fromHeight(48),
-                            ),
-                            onPressed: () =>
-                                _openPasteGhosttyDialog(tokens, activePreset),
-                            icon: const Icon(LucideIcons300.palette, size: 15),
-                            label: const Text(
-                              'Paste / Import Ghostty Theme Config',
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-
-                    const InstrumentSectionKicker('Typography & Rendering'),
                     InstrumentCard(
                       padding: const EdgeInsets.all(14),
                       child: Column(
@@ -464,7 +435,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                             dropdownColor: tokens.bgSurfaceRaised,
                             decoration: instrumentInputDecoration(
                               tokens,
-                              labelText: 'Terminal Font Family',
+                              labelText: 'Terminal font family',
                             ),
                             items: fontChoices
                                 .map(
@@ -486,22 +457,23 @@ class _SettingsScreenState extends State<SettingsScreen> {
                               }
                             },
                           ),
-                          const SizedBox(height: 14),
+                          const SizedBox(height: 16),
                           Row(
                             children: <Widget>[
                               Text(
-                                'Font Size',
-                                style: AnywhereTypography.cardPrimary(
-                                  tokens,
-                                ).copyWith(fontSize: 13.5),
+                                'Font size',
+                                style: AnywhereTypography.cardPrimary(tokens)
+                                    .copyWith(
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.w500,
+                                ),
                               ),
                               const Spacer(),
                               InstrumentBadge(
                                 label: '${prefs.fontSize.toStringAsFixed(0)} sp',
                                 foreground: tokens.signalDone,
-                                background: tokens.signalDone.withValues(
-                                  alpha: 0.12,
-                                ),
+                                background:
+                                    tokens.signalDone.withValues(alpha: 0.14),
                               ),
                             ],
                           ),
@@ -522,7 +494,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                               prefs.withClampedFontSize(v.roundToDouble()),
                             ),
                           ),
-                          const SizedBox(height: 4),
+                          const SizedBox(height: 6),
                           _FontSizeStepperBar(
                             onZoomOut: () => _savePrefs(
                               prefs.withClampedFontSize(prefs.fontSize - 1),
@@ -536,212 +508,126 @@ class _SettingsScreenState extends State<SettingsScreen> {
                               prefs.withClampedFontSize(prefs.fontSize + 1),
                             ),
                           ),
-                          const SizedBox(height: 10),
-                          SwitchListTile(
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    HerdrGroupedListCard(
+                      dividerIndent: 14,
+                      children: <Widget>[
+                        HerdrSettingsRow(
+                          label: 'Programming ligatures',
+                          trailing: Switch(
                             key: const ValueKey<String>(
                               'settings-ligatures-toggle',
                             ),
                             value: prefs.ligatures,
                             onChanged: (bool v) =>
                                 _savePrefs(prefs.copyWith(ligatures: v)),
-                            contentPadding: EdgeInsets.zero,
-                            title: Text(
-                              'Programming Ligatures',
-                              style: AnywhereTypography.cardPrimary(
-                                tokens,
-                              ).copyWith(fontSize: 13.5),
-                            ),
                           ),
-                          Row(
-                            children: <Widget>[
-                              Text(
-                                'Minimum Contrast',
-                                style: AnywhereTypography.cardPrimary(
-                                  tokens,
-                                ).copyWith(fontSize: 13.5),
-                              ),
-                              const Spacer(),
-                              Text(
-                                '${contrastValue.toStringAsFixed(1)}:1',
-                                style: AnywhereTypography.terminalMono(
-                                  color: contrastValue >= 4.5
-                                      ? tokens.signalPositive
-                                      : tokens.fgMuted,
-                                  fontSize: 12.5,
-                                  fontWeight: FontWeight.w600,
-                                ),
-                              ),
-                            ],
-                          ),
-                          Slider(
+                        ),
+                        HerdrSettingsRow(
+                          label: 'Contrast boost',
+                          subtitle: 'Increase minimum text contrast in terminal',
+                          trailing: Switch(
                             key: const ValueKey<String>(
-                              'settings-contrast-slider',
+                              'settings-contrast-toggle',
                             ),
-                            value: contrastValue.clamp(1.0, 7.0),
-                            min: 1.0,
-                            max: 7.0,
-                            divisions: 12,
-                            onChanged: (double v) {
-                              setState(() => _contrastValueOverride = v);
-                              _savePrefs(
-                                prefs.copyWith(highContrast: v >= 4.5),
-                              );
-                            },
-                          ),
-                          Row(
-                            children: <Widget>[
-                              Text(
-                                'Scroll Speed',
-                                style: AnywhereTypography.cardPrimary(
-                                  tokens,
-                                ).copyWith(fontSize: 13.5),
-                              ),
-                              const Spacer(),
-                              Text(
-                                '${prefs.scrollSpeed.toStringAsFixed(1)}×',
-                                style: AnywhereTypography.terminalMono(
-                                  color: tokens.fgPrimary,
-                                  fontSize: 12.5,
-                                  fontWeight: FontWeight.w600,
-                                ),
-                              ),
-                            ],
-                          ),
-                          Slider(
-                            key: const ValueKey<String>(
-                              'settings-scroll-speed-slider',
-                            ),
-                            value: prefs.scrollSpeed.clamp(0.5, 3.0),
-                            min: 0.5,
-                            max: 3.0,
-                            divisions: 10,
-                            onChanged: (double v) => _savePrefs(
-                              prefs.copyWith(
-                                scrollSpeed:
-                                    double.parse(v.toStringAsFixed(1)),
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-
-                    // ---- ALERTS ----
-                    const InstrumentSectionKicker('Alerts'),
-                    InstrumentCard(
-                      padding: const EdgeInsets.all(14),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: <Widget>[
-                          SwitchListTile(
-                            key: const ValueKey<String>('alert-sound-enabled'),
-                            value: prefs.alertSoundEnabled,
-                            onChanged: (bool v) => _savePrefs(
-                              prefs.copyWith(alertSoundEnabled: v),
-                            ),
-                            contentPadding: EdgeInsets.zero,
-                            secondary: ExcludeSemantics(
-                              child: Icon(
-                                LucideIcons300.volume2,
-                                size: 18,
-                                color: tokens.fgSecondary,
-                              ),
-                            ),
-                            title: Text(
-                              'Enable Alert Sounds',
-                              style: AnywhereTypography.cardPrimary(
-                                tokens,
-                              ).copyWith(fontSize: 13.5),
-                            ),
-                          ),
-                          SwitchListTile(
-                            key: const ValueKey<String>('alert-muted-toggle'),
-                            value: prefs.alertMuted,
+                            value: prefs.highContrast,
                             onChanged: (bool v) =>
-                                _savePrefs(prefs.copyWith(alertMuted: v)),
-                            contentPadding: EdgeInsets.zero,
-                            secondary: ExcludeSemantics(
-                              child: Icon(
-                                LucideIcons300.volumeX,
-                                size: 18,
-                                color: tokens.fgSecondary,
-                              ),
-                            ),
-                            title: Text(
-                              'Mute All Alerts',
-                              style: AnywhereTypography.cardPrimary(
-                                tokens,
-                              ).copyWith(fontSize: 13.5),
-                            ),
+                                _savePrefs(prefs.copyWith(highContrast: v)),
                           ),
-                          const SizedBox(height: 8),
-                          Wrap(
-                            spacing: 8,
-                            runSpacing: 8,
+                        ),
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(14, 12, 14, 6),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
                             children: <Widget>[
-                              OutlinedButton.icon(
-                                key: const ValueKey<String>(
-                                  'alert-preview-blocked',
-                                ),
-                                style: instrumentSecondaryButtonStyle(
-                                  context,
-                                  foreground: tokens.signalNeedsYou,
-                                  borderColor: tokens.signalNeedsYou
-                                      .withValues(alpha: 0.42),
-                                ),
-                                onPressed: () => widget
-                                    .controller.platform.soundAlertPlayer
-                                    .playAlert(
-                                  AlertToneKind.blocked,
-                                  muted: prefs.alertMuted,
-                                  preview: true,
-                                ),
-                                icon: const Icon(LucideIcons300.play, size: 15),
-                                label: const Text('Preview Blocked'),
+                              Row(
+                                children: <Widget>[
+                                  Text(
+                                    'Scroll speed',
+                                    style: AnywhereTypography.cardPrimary(
+                                      tokens,
+                                    ).copyWith(
+                                      fontSize: 15,
+                                      fontWeight: FontWeight.w500,
+                                    ),
+                                  ),
+                                  const Spacer(),
+                                  Text(
+                                    '${prefs.scrollSpeed.toStringAsFixed(1)}×',
+                                    style: AnywhereTypography.terminalMono(
+                                      color: tokens.fgSecondary,
+                                      fontSize: 13,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                ],
                               ),
-                              OutlinedButton.icon(
+                              Slider(
                                 key: const ValueKey<String>(
-                                  'alert-preview-done',
+                                  'settings-scroll-speed-slider',
                                 ),
-                                style: instrumentSecondaryButtonStyle(
-                                  context,
-                                  foreground: tokens.signalDone,
-                                  borderColor:
-                                      tokens.signalDone.withValues(alpha: 0.42),
+                                value: prefs.scrollSpeed.clamp(0.5, 3.0),
+                                min: 0.5,
+                                max: 3.0,
+                                divisions: 10,
+                                onChanged: (double v) => _savePrefs(
+                                  prefs.copyWith(
+                                    scrollSpeed:
+                                        double.parse(v.toStringAsFixed(1)),
+                                  ),
                                 ),
-                                onPressed: () => widget
-                                    .controller.platform.soundAlertPlayer
-                                    .playAlert(
-                                  AlertToneKind.done,
-                                  muted: prefs.alertMuted,
-                                  preview: true,
-                                ),
-                                icon: const Icon(LucideIcons300.play, size: 15),
-                                label: const Text('Preview Done'),
                               ),
                             ],
                           ),
-                        ],
-                      ),
+                        ),
+                      ],
                     ),
+                  ],
+                ),
+              ),
+            );
+          },
+        );
+      },
+    );
+  }
 
-                    // ---- KEY BAR ----
-                    InstrumentSectionKicker(
-                      'Key Bar Macros',
-                      trailing: Text(
-                        '${prefs.keyBarMacros.length}',
-                        style: AnywhereTypography.microMeta(tokens),
-                      ),
-                    ),
-                    InstrumentCard(
-                      padding: const EdgeInsets.all(14),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: <Widget>[
-                          for (var i = 0; i < prefs.keyBarMacros.length; i++) ...<Widget>[
-                            if (i > 0)
-                              Divider(height: 1, color: tokens.borderHairline),
-                            Row(
+  Future<void> _showKeyBarSheet() {
+    return showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      backgroundColor: Colors.transparent,
+      builder: (BuildContext sheetContext) {
+        return ListenableBuilder(
+          listenable: widget.controller,
+          builder: (BuildContext ctx, _) {
+            final tokens = AnywhereTokens.of(ctx);
+            final gutter = instrumentGutter(ctx);
+            final prefs = _prefs;
+
+            return InstrumentSheetFrame(
+              title: 'Key bar',
+              subtitle: '${prefs.keyBarMacros.length} keys configured',
+              maxHeightFactor: 0.85,
+              child: ListView(
+                shrinkWrap: true,
+                padding: EdgeInsets.fromLTRB(gutter, 14, gutter, 24),
+                children: <Widget>[
+                  if (prefs.keyBarMacros.isNotEmpty)
+                    HerdrGroupedListCard(
+                      dividerIndent: 14,
+                      children: <Widget>[
+                        for (var i = 0; i < prefs.keyBarMacros.length; i++)
+                          Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 12,
+                              vertical: 6,
+                            ),
+                            child: Row(
                               children: <Widget>[
                                 Container(
                                   padding: const EdgeInsets.symmetric(
@@ -768,7 +654,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                                 Expanded(
                                   child: Text(
                                     <String>[
-                                      if (prefs.keyBarMacros[i].sendText != null)
+                                      if (prefs.keyBarMacros[i].sendText !=
+                                          null)
                                         '"${prefs.keyBarMacros[i].sendText}"',
                                       if (prefs.keyBarMacros[i].keys.isNotEmpty)
                                         prefs.keyBarMacros[i].keys.join(' + '),
@@ -805,213 +692,724 @@ class _SettingsScreenState extends State<SettingsScreen> {
                                 ),
                               ],
                             ),
-                          ],
-                          const SizedBox(height: 10),
-                          Wrap(
-                            spacing: 8,
-                            runSpacing: 8,
-                            children: <Widget>[
-                              FilledButton.icon(
-                                key: const ValueKey<String>('keybar-add-macro'),
-                                style: instrumentPrimaryButtonStyle(context),
-                                onPressed: () => _openMacroEditor(),
-                                icon: const Icon(LucideIcons300.plus, size: 15),
-                                label: const Text('Add Macro'),
+                          ),
+                      ],
+                    ),
+                  const SizedBox(height: 14),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: <Widget>[
+                      FilledButton.icon(
+                        key: const ValueKey<String>('keybar-add-macro'),
+                        style: instrumentPrimaryButtonStyle(ctx),
+                        onPressed: () => _openMacroEditor(),
+                        icon: const Icon(LucideIcons300.plus, size: 15),
+                        label: const Text('Add Macro'),
+                      ),
+                      OutlinedButton.icon(
+                        key: const ValueKey<String>('keybar-reset-defaults'),
+                        style: instrumentSecondaryButtonStyle(ctx),
+                        onPressed: () => _savePrefs(
+                          prefs.copyWith(
+                            keyBarMacros:
+                                FfiUserPreferencesX.defaultKeyBarMacros,
+                          ),
+                        ),
+                        icon: const Icon(LucideIcons300.rotateCcw, size: 15),
+                        label: const Text('Reset Defaults'),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            );
+          },
+        );
+      },
+    );
+  }
+
+  Future<void> _showDictationSheet() {
+    return showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      backgroundColor: Colors.transparent,
+      builder: (BuildContext sheetContext) {
+        return StatefulBuilder(
+          builder: (BuildContext ctx, StateSetter setSheetState) {
+            return ListenableBuilder(
+              listenable: widget.controller,
+              builder: (BuildContext bCtx, _) {
+                final tokens = AnywhereTokens.of(bCtx);
+                final gutter = instrumentGutter(bCtx);
+                final prefs = _prefs;
+
+                Future<void> prepareOffline() async {
+                  setSheetState(
+                    () => _offlineModelStatus = OfflineModelStatus.downloading,
+                  );
+                  if (mounted) {
+                    setState(
+                      () =>
+                          _offlineModelStatus = OfflineModelStatus.downloading,
+                    );
+                  }
+                  final status = await widget
+                      .controller.platform.speechDictation
+                      .prepareOfflineModel(
+                    wifiOnly: _prefs.voiceOfflineWifiOnly,
+                    networkMonitor: widget.controller.platform.networkMonitor,
+                  );
+                  if (mounted) setState(() => _offlineModelStatus = status);
+                  if (bCtx.mounted) {
+                    setSheetState(() => _offlineModelStatus = status);
+                  }
+                }
+
+                const options = <(FfiVoiceEngine, String, String)>[
+                  (
+                    FfiVoiceEngine.system,
+                    'System',
+                    'Platform voice recognition',
+                  ),
+                  (
+                    FfiVoiceEngine.offlineWhisper,
+                    'On-device',
+                    'Local offline speech model',
+                  ),
+                  (FfiVoiceEngine.disabled, 'Off', 'Disable voice dictation'),
+                ];
+
+                return InstrumentSheetFrame(
+                  title: 'Dictation',
+                  maxHeightFactor: 0.8,
+                  child: ListView(
+                    shrinkWrap: true,
+                    padding: EdgeInsets.fromLTRB(gutter, 14, gutter, 24),
+                    children: <Widget>[
+                      HerdrGroupedListCard(
+                        dividerIndent: 14,
+                        children: options.map((opt) {
+                          final (engine, title, subtitle) = opt;
+                          final selected = prefs.voiceEngine == engine;
+                          return HerdrSettingsRow(
+                            key: ValueKey<String>(
+                              'dictation-option-${engine.name}',
+                            ),
+                            label: title,
+                            subtitle: subtitle,
+                            trailing: selected
+                                ? Icon(
+                                    LucideIcons300.check,
+                                    size: 18,
+                                    color: tokens.signalDone,
+                                  )
+                                : const SizedBox(width: 18),
+                            onTap: () =>
+                                _savePrefs(prefs.copyWith(voiceEngine: engine)),
+                          );
+                        }).toList(growable: false),
+                      ),
+                      const SizedBox(height: 14),
+                      HerdrGroupedListCard(
+                        dividerIndent: 14,
+                        children: <Widget>[
+                          HerdrSettingsRow(
+                            label: 'Wi-Fi only model download',
+                            trailing: Switch(
+                              key: const ValueKey<String>(
+                                'voice-wifi-only-toggle',
                               ),
-                              OutlinedButton.icon(
-                                key: const ValueKey<String>(
-                                  'keybar-reset-defaults',
+                              value: prefs.voiceOfflineWifiOnly,
+                              onChanged: (bool v) => _savePrefs(
+                                prefs.copyWith(voiceOfflineWifiOnly: v),
+                              ),
+                            ),
+                          ),
+                          Padding(
+                            padding: const EdgeInsets.all(14),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: <Widget>[
+                                Row(
+                                  children: <Widget>[
+                                    Expanded(
+                                      child: OutlinedButton.icon(
+                                        key: const ValueKey<String>(
+                                          'voice-prepare-offline-btn',
+                                        ),
+                                        style:
+                                            instrumentSecondaryButtonStyle(bCtx),
+                                        onPressed: prepareOffline,
+                                        icon: const Icon(
+                                          LucideIcons300.download,
+                                          size: 15,
+                                        ),
+                                        label: const Text(
+                                          'Prepare Offline Model',
+                                        ),
+                                      ),
+                                    ),
+                                    const SizedBox(width: 8),
+                                    _offlineStatusBadge(tokens),
+                                  ],
                                 ),
-                                style: instrumentSecondaryButtonStyle(context),
-                                onPressed: () => _savePrefs(
-                                  prefs.copyWith(
-                                    keyBarMacros:
-                                        FfiUserPreferencesX.defaultKeyBarMacros,
+                                if (_offlineModelStatus ==
+                                    OfflineModelStatus
+                                        .blockedNeedsWifi) ...<Widget>[
+                                  const SizedBox(height: 10),
+                                  InstrumentCallout(
+                                    icon: LucideIcons300.wifiOff,
+                                    title:
+                                        'Wi-Fi required for offline speech model',
+                                    body:
+                                        'Connect to Wi-Fi or turn off the Wi-Fi-only download guard to download the on-device speech pack.',
+                                    accentColor: tokens.signalNeedsYou,
                                   ),
-                                ),
-                                icon: const Icon(
-                                  LucideIcons300.rotateCcw,
-                                  size: 15,
-                                ),
-                                label: const Text('Reset Defaults'),
-                              ),
-                            ],
+                                ],
+                              ],
+                            ),
                           ),
                         ],
                       ),
-                    ),
+                    ],
+                  ),
+                );
+              },
+            );
+          },
+        );
+      },
+    );
+  }
 
-                    // ---- VOICE ----
-                    const InstrumentSectionKicker('Voice Dictation'),
-                    InstrumentCard(
-                      padding: const EdgeInsets.all(14),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: <Widget>[
-                          InstrumentSegmentedControl<FfiVoiceEngine>(
-                            selected: prefs.voiceEngine,
-                            onChanged: (FfiVoiceEngine next) =>
-                                _savePrefs(prefs.copyWith(voiceEngine: next)),
-                            segments: const <InstrumentSegment<FfiVoiceEngine>>[
-                              InstrumentSegment<FfiVoiceEngine>(
-                                value: FfiVoiceEngine.system,
-                                icon: LucideIcons300.mic,
-                                label: 'System',
+  Future<void> _showAlertsAndBackupSheet() {
+    final worktreeCtrl = TextEditingController(text: _prefs.defaultWorktreeDir);
+    return showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      backgroundColor: Colors.transparent,
+      builder: (BuildContext sheetContext) {
+        return ListenableBuilder(
+          listenable: widget.controller,
+          builder: (BuildContext ctx, _) {
+            final tokens = AnywhereTokens.of(ctx);
+            final gutter = instrumentGutter(ctx);
+            final prefs = _prefs;
+
+            return InstrumentSheetFrame(
+              title: 'Alerts & backup',
+              maxHeightFactor: 0.85,
+              child: ListView(
+                shrinkWrap: true,
+                padding: EdgeInsets.fromLTRB(gutter, 8, gutter, 24),
+                children: <Widget>[
+                  const InstrumentSectionHeader(
+                    'Alerts',
+                    padding: EdgeInsets.fromLTRB(4, 8, 4, 8),
+                  ),
+                  HerdrGroupedListCard(
+                    dividerIndent: 14,
+                    children: <Widget>[
+                      HerdrSettingsRow(
+                        label: 'Alert sounds',
+                        trailing: Switch(
+                          key: const ValueKey<String>('alert-sound-enabled'),
+                          value: prefs.alertSoundEnabled,
+                          onChanged: (bool v) =>
+                              _savePrefs(prefs.copyWith(alertSoundEnabled: v)),
+                        ),
+                      ),
+                      HerdrSettingsRow(
+                        label: 'Mute all alerts',
+                        trailing: Switch(
+                          key: const ValueKey<String>('alert-muted-toggle'),
+                          value: prefs.alertMuted,
+                          onChanged: (bool v) =>
+                              _savePrefs(prefs.copyWith(alertMuted: v)),
+                        ),
+                      ),
+                      Padding(
+                        padding: const EdgeInsets.all(14),
+                        child: Wrap(
+                          spacing: 8,
+                          runSpacing: 8,
+                          children: <Widget>[
+                            OutlinedButton.icon(
+                              key: const ValueKey<String>(
+                                'alert-preview-blocked',
                               ),
-                              InstrumentSegment<FfiVoiceEngine>(
-                                value: FfiVoiceEngine.offlineWhisper,
-                                icon: LucideIcons300.cpu,
-                                label: 'Offline',
+                              style: instrumentSecondaryButtonStyle(
+                                ctx,
+                                foreground: tokens.signalNeedsYou,
+                                borderColor: tokens.signalNeedsYou
+                                    .withValues(alpha: 0.42),
                               ),
-                              InstrumentSegment<FfiVoiceEngine>(
-                                value: FfiVoiceEngine.disabled,
-                                icon: LucideIcons300.ban,
-                                label: 'Off',
+                              onPressed: () => widget
+                                  .controller.platform.soundAlertPlayer
+                                  .playAlert(
+                                AlertToneKind.blocked,
+                                muted: prefs.alertMuted,
+                                preview: true,
                               ),
-                            ],
-                          ),
-                          const SizedBox(height: 10),
-                          SwitchListTile(
-                            key: const ValueKey<String>(
-                              'voice-wifi-only-toggle',
+                              icon: const Icon(LucideIcons300.play, size: 15),
+                              label: const Text('Preview Blocked'),
                             ),
-                            value: prefs.voiceOfflineWifiOnly,
-                            onChanged: (bool v) => _savePrefs(
-                              prefs.copyWith(voiceOfflineWifiOnly: v),
-                            ),
-                            contentPadding: EdgeInsets.zero,
-                            secondary: ExcludeSemantics(
-                              child: Icon(
-                                prefs.voiceOfflineWifiOnly
-                                    ? LucideIcons300.wifi
-                                    : LucideIcons300.wifiOff,
-                                size: 18,
-                                color: tokens.fgSecondary,
+                            OutlinedButton.icon(
+                              key: const ValueKey<String>('alert-preview-done'),
+                              style: instrumentSecondaryButtonStyle(
+                                ctx,
+                                foreground: tokens.signalDone,
+                                borderColor:
+                                    tokens.signalDone.withValues(alpha: 0.42),
                               ),
-                            ),
-                            title: Text(
-                              'Wi-Fi Only Offline Model Download',
-                              style: AnywhereTypography.cardPrimary(
-                                tokens,
-                              ).copyWith(fontSize: 13.5),
-                            ),
-                          ),
-                          const SizedBox(height: 6),
-                          Row(
-                            children: <Widget>[
-                              Expanded(
-                                child: OutlinedButton.icon(
-                                  key: const ValueKey<String>(
-                                    'voice-prepare-offline-btn',
-                                  ),
-                                  style: instrumentSecondaryButtonStyle(context),
-                                  onPressed: _prepareOfflineVoiceModel,
-                                  icon: const Icon(
-                                    LucideIcons300.download,
-                                    size: 15,
-                                  ),
-                                  label: const Text('Prepare Offline Model'),
-                                ),
+                              onPressed: () => widget
+                                  .controller.platform.soundAlertPlayer
+                                  .playAlert(
+                                AlertToneKind.done,
+                                muted: prefs.alertMuted,
+                                preview: true,
                               ),
-                              const SizedBox(width: 8),
-                              _offlineStatusBadge(tokens),
-                            ],
-                          ),
-                          if (_offlineModelStatus ==
-                              OfflineModelStatus.blockedNeedsWifi) ...<Widget>[
-                            const SizedBox(height: 10),
-                            InstrumentCallout(
-                              icon: LucideIcons300.wifiOff,
-                              title: 'Wi-Fi required for offline speech model',
-                              body:
-                                  'Connect to Wi-Fi or turn off the Wi-Fi-only download guard to download the on-device speech pack.',
-                              accentColor: tokens.signalNeedsYou,
+                              icon: const Icon(LucideIcons300.play, size: 15),
+                              label: const Text('Preview Done'),
                             ),
                           ],
-                        ],
+                        ),
                       ),
-                    ),
-
-                    // ---- WORKTREE & CONFIG BACKUP ----
-                    const InstrumentSectionKicker('Worktree & Config Backup'),
-                    InstrumentCard(
-                      padding: const EdgeInsets.all(14),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: <Widget>[
-                          Row(
-                            children: <Widget>[
-                              Expanded(
-                                child: TextField(
-                                  key: const ValueKey<String>(
-                                    'settings-worktree-dir-field',
-                                  ),
-                                  controller: _worktreeDirCtrl,
-                                  style: AnywhereTypography.terminalMono(
-                                    color: tokens.fgPrimary,
-                                    fontSize: 12.5,
-                                  ),
-                                  decoration: instrumentInputDecoration(
-                                    tokens,
-                                    labelText: 'Default Worktree Directory',
-                                  ),
+                    ],
+                  ),
+                  const InstrumentSectionHeader('Worktree & config backup'),
+                  InstrumentCard(
+                    padding: const EdgeInsets.all(14),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: <Widget>[
+                        Row(
+                          children: <Widget>[
+                            Expanded(
+                              child: TextField(
+                                key: const ValueKey<String>(
+                                  'settings-worktree-dir-field',
+                                ),
+                                controller: worktreeCtrl,
+                                style: AnywhereTypography.terminalMono(
+                                  color: tokens.fgPrimary,
+                                  fontSize: 12.5,
+                                ),
+                                decoration: instrumentInputDecoration(
+                                  tokens,
+                                  labelText: 'Default worktree directory',
                                 ),
                               ),
-                              const SizedBox(width: 8),
-                              FilledButton(
-                                key: const ValueKey<String>(
-                                  'settings-worktree-dir-save',
-                                ),
-                                style: instrumentPrimaryButtonStyle(context),
-                                onPressed: () async {
-                                  final dir = _worktreeDirCtrl.text.trim();
-                                  if (dir.isEmpty) return;
-                                  await _savePrefs(
-                                    prefs.copyWith(defaultWorktreeDir: dir),
+                            ),
+                            const SizedBox(width: 8),
+                            FilledButton(
+                              key: const ValueKey<String>(
+                                'settings-worktree-dir-save',
+                              ),
+                              style: instrumentPrimaryButtonStyle(ctx),
+                              onPressed: () async {
+                                final dir = worktreeCtrl.text.trim();
+                                if (dir.isEmpty) return;
+                                await _savePrefs(
+                                  prefs.copyWith(defaultWorktreeDir: dir),
+                                );
+                                if (mounted) {
+                                  setState(
+                                    () => _feedback =
+                                        'Saved default worktree directory.',
                                   );
-                                  if (mounted) {
-                                    setState(
-                                      () => _feedback =
-                                          'Saved default worktree directory.',
-                                    );
-                                  }
-                                },
-                                child: const Text('Save'),
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 12),
-                          Wrap(
-                            spacing: 8,
-                            runSpacing: 8,
-                            children: <Widget>[
-                              OutlinedButton.icon(
-                                key: const ValueKey<String>(
-                                  'config-export-btn',
-                                ),
-                                style: instrumentSecondaryButtonStyle(context),
-                                onPressed: _exportConfigJson,
-                                icon:
-                                    const Icon(LucideIcons300.share, size: 15),
-                                label: const Text('Export Config JSON'),
-                              ),
-                              OutlinedButton.icon(
-                                key: const ValueKey<String>(
-                                  'config-import-btn',
-                                ),
-                                style: instrumentSecondaryButtonStyle(context),
-                                onPressed: _importConfigJson,
-                                icon:
-                                    const Icon(LucideIcons300.upload, size: 15),
-                                label: const Text('Import Config JSON'),
-                              ),
-                            ],
-                          ),
-                        ],
-                      ),
+                                }
+                              },
+                              child: const Text('Save'),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 12),
+                        Wrap(
+                          spacing: 8,
+                          runSpacing: 8,
+                          children: <Widget>[
+                            OutlinedButton.icon(
+                              key: const ValueKey<String>('config-export-btn'),
+                              style: instrumentSecondaryButtonStyle(ctx),
+                              onPressed: _exportConfigJson,
+                              icon: const Icon(LucideIcons300.share, size: 15),
+                              label: const Text('Export Config JSON'),
+                            ),
+                            OutlinedButton.icon(
+                              key: const ValueKey<String>('config-import-btn'),
+                              style: instrumentSecondaryButtonStyle(ctx),
+                              onPressed: _importConfigJson,
+                              icon: const Icon(LucideIcons300.upload, size: 15),
+                              label: const Text('Import Config JSON'),
+                            ),
+                          ],
+                        ),
+                      ],
                     ),
-                  ],
+                  ),
+                ],
+              ),
+            );
+          },
+        );
+      },
+    ).whenComplete(worktreeCtrl.dispose);
+  }
+
+  Future<void> _showAboutDialog() {
+    return showDialog<void>(
+      context: context,
+      builder: (BuildContext dialogContext) {
+        final tokens = AnywhereTokens.of(dialogContext);
+        return AlertDialog(
+          backgroundColor: tokens.bgSurface,
+          surfaceTintColor: Colors.transparent,
+          shape: instrumentDialogShape(tokens),
+          title: Row(
+            children: <Widget>[
+              const SettingsBadgeIcon(
+                color: Color(0xFF6E707A),
+                icon: LucideIcons300.info,
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  'Anywhere',
+                  style: AnywhereTypography.cardPrimary(tokens),
                 ),
+              ),
+            ],
+          ),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              Text(
+                'Mobile terminal & coding-agent client for herdr-core.',
+                style: AnywhereTypography.cardSecondary(tokens),
+              ),
+              const SizedBox(height: 12),
+              Text(
+                'Version 1.0.0\nTerminal engine: libghostty-vt',
+                style: AnywhereTypography.terminalMono(
+                  color: tokens.fgSecondary,
+                  fontSize: 12,
+                ),
+              ),
+            ],
+          ),
+          actions: <Widget>[
+            TextButton(
+              onPressed: () {
+                Navigator.of(dialogContext).pop();
+                showLicensePage(
+                  context: context,
+                  applicationName: 'Anywhere',
+                  applicationVersion: '1.0.0',
+                );
+              },
+              style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
+              child: const Text('Licenses'),
+            ),
+            FilledButton(
+              style: instrumentPrimaryButtonStyle(dialogContext),
+              onPressed: () => Navigator.of(dialogContext).pop(),
+              child: const Text('Close'),
+            ),
+          ],
+        );
+      },
+    );
+  }
+
+  List<_SettingsMachineEntry> _buildMachineEntries(FfiAppSnapshot? snapshot) {
+    final runtimeById = <String, FfiMachineStatus>{
+      for (final m in snapshot?.machines ?? const <FfiMachineStatus>[])
+        m.machineId: m,
+    };
+    final profileById = <String, FfiSshProfileRecord>{
+      for (final p in _profiles) p.id: p,
+    };
+    final orderedIds = <String>{
+      ...runtimeById.keys,
+      ...profileById.keys,
+    };
+
+    return orderedIds.map((id) {
+      final status = runtimeById[id];
+      final profile = profileById[id];
+      final state = status?.state ?? FfiMachineConnectionState.disconnected;
+      final isJump = profile?.jumpHostId != null ||
+          (status != null && !status.isDirect);
+      final trailingLabel = switch (state) {
+        FfiMachineConnectionState.connected => isJump ? 'jump' : 'direct',
+        FfiMachineConnectionState.connectingJump ||
+        FfiMachineConnectionState.connectingTarget ||
+        FfiMachineConnectionState.authenticating ||
+        FfiMachineConnectionState.handshaking =>
+          'connecting',
+        FfiMachineConnectionState.degraded => 'degraded',
+        FfiMachineConnectionState.authPaused => 'auth',
+        FfiMachineConnectionState.verifyingHostKey => 'verify',
+        FfiMachineConnectionState.disconnected ||
+        FfiMachineConnectionState.suspended =>
+          profile != null ? (isJump ? 'jump' : 'direct') : 'offline',
+      };
+      return _SettingsMachineEntry(
+        id: id,
+        name: profile?.name ?? id,
+        state: state,
+        trailingLabel: trailingLabel,
+      );
+    }).toList(growable: false);
+  }
+
+  String _dictationLabel(FfiVoiceEngine engine) {
+    return switch (engine) {
+      FfiVoiceEngine.offlineWhisper => 'On-device',
+      FfiVoiceEngine.system => 'System',
+      FfiVoiceEngine.disabled => 'Off',
+    };
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = AnywhereTokens.of(context);
+    final gutter = instrumentGutter(context);
+
+    return ListenableBuilder(
+      listenable: widget.controller,
+      builder: (BuildContext context, _) {
+        final snapshot = widget.controller.snapshot;
+        final prefs = _prefs;
+        final activePreset =
+            AnywhereThemePresetMapping.fromFfi(prefs.themePreset);
+        final activePalette = GhosttyTerminalPalette.resolve(
+          schemeIdOrConfig: prefs.ghosttyScheme,
+          tokens: tokens,
+          preset: activePreset,
+        );
+        final demoEnabled = snapshot?.demoMode ?? false;
+        final machines = _buildMachineEntries(snapshot);
+
+        return Scaffold(
+          backgroundColor: tokens.bgCanvas,
+          appBar: AppBar(
+            backgroundColor: tokens.bgCanvas,
+            surfaceTintColor: Colors.transparent,
+            elevation: 0,
+            scrolledUnderElevation: 0,
+            leading: InstrumentIconButton(
+              icon: LucideIcons300.arrowLeft,
+              tooltip: 'Back',
+              color: tokens.fgPrimary,
+              iconSize: 20,
+              onPressed: () => Navigator.of(context).maybePop(),
+            ),
+            titleSpacing: 4,
+            title: Text(
+              'Settings',
+              style: AnywhereTypography.cardPrimary(tokens).copyWith(
+                fontSize: 20,
+                fontWeight: FontWeight.w700,
+                letterSpacing: -0.3,
+              ),
+            ),
+          ),
+          body: InstrumentMicaBackdrop(
+            child: SafeArea(
+              top: false,
+              child: ListView(
+                padding: EdgeInsets.fromLTRB(gutter, 4, gutter, 36),
+                children: <Widget>[
+                  if (_error != null) ...<Widget>[
+                    InstrumentCallout(
+                      icon: LucideIcons300.triangleAlert,
+                      title: 'Settings error',
+                      body: _error,
+                      accentColor: tokens.signalDanger,
+                    ),
+                    const SizedBox(height: 10),
+                  ],
+                  if (_feedback != null) ...<Widget>[
+                    InstrumentCallout(
+                      icon: LucideIcons300.check,
+                      title: _feedback!,
+                      accentColor: tokens.signalPositive,
+                    ),
+                    const SizedBox(height: 10),
+                  ],
+
+                  // ---- Machines ----
+                  const InstrumentSectionHeader(
+                    'Machines',
+                    padding: EdgeInsets.fromLTRB(4, 8, 4, 8),
+                  ),
+                  HerdrGroupedListCard(
+                    dividerIndent: 36,
+                    children: <Widget>[
+                      for (final m in machines)
+                        HerdrSettingsRow(
+                          key: ValueKey<String>('settings-machine-${m.id}'),
+                          leading: SizedBox(
+                            width: 16,
+                            child: Center(
+                              child: InstrumentStatusDot(
+                                color: tokens.colorForMachineState(m.state),
+                                size: 8,
+                              ),
+                            ),
+                          ),
+                          label: m.name,
+                          value: m.trailingLabel,
+                          onTap: _openMachines,
+                        ),
+                      HerdrSettingsRow(
+                        key: const ValueKey<String>('settings-add-machine'),
+                        leading: SizedBox(
+                          width: 16,
+                          child: Center(
+                            child: ExcludeSemantics(
+                              child: Icon(
+                                LucideIcons300.plus,
+                                size: 16,
+                                color: tokens.signalDone,
+                              ),
+                            ),
+                          ),
+                        ),
+                        label: 'Add machine',
+                        labelColor: tokens.signalDone,
+                        showChevron: false,
+                        onTap: _openMachines,
+                      ),
+                    ],
+                  ),
+
+                  // ---- Look ----
+                  const InstrumentSectionHeader('Look'),
+                  HerdrGroupedListCard(
+                    children: <Widget>[
+                      HerdrSettingsRow(
+                        key: const ValueKey<String>('settings-row-appearance'),
+                        leading: const SettingsBadgeIcon(
+                          color: Color(0xFF5856D6),
+                          icon: LucideIcons300.contrast,
+                        ),
+                        label: 'Appearance',
+                        value: activePreset.displayName,
+                        onTap: _showAppearancePickerSheet,
+                      ),
+                      HerdrSettingsRow(
+                        key: const ValueKey<String>(
+                          'settings-row-terminal-theme',
+                        ),
+                        leading: const SettingsBadgeIcon(
+                          color: Color(0xFF5E606B),
+                          icon: LucideIcons300.palette,
+                        ),
+                        label: 'Terminal theme',
+                        value: activePalette.name,
+                        onTap: _showTerminalThemeSheet,
+                      ),
+                      HerdrSettingsRow(
+                        key: const ValueKey<String>('settings-row-font'),
+                        leading: const SettingsBadgeIcon(
+                          color: Color(0xFF5E606B),
+                          icon: LucideIcons300.type,
+                        ),
+                        label: 'Font',
+                        value:
+                            '${prefs.fontFamily} ${prefs.fontSize.toStringAsFixed(0)}',
+                        onTap: _showFontSheet,
+                      ),
+                    ],
+                  ),
+
+                  // ---- Input ----
+                  const InstrumentSectionHeader('Input'),
+                  HerdrGroupedListCard(
+                    children: <Widget>[
+                      HerdrSettingsRow(
+                        key: const ValueKey<String>('settings-row-keybar'),
+                        leading: const SettingsBadgeIcon(
+                          color: Color(0xFFF5A623),
+                          icon: LucideIcons300.keyboard,
+                        ),
+                        label: 'Key bar',
+                        value: '${prefs.keyBarMacros.length} keys',
+                        onTap: _showKeyBarSheet,
+                      ),
+                      HerdrSettingsRow(
+                        key: const ValueKey<String>('settings-row-dictation'),
+                        leading: const SettingsBadgeIcon(
+                          color: Color(0xFFE5484D),
+                          icon: LucideIcons300.mic,
+                        ),
+                        label: 'Dictation',
+                        value: _dictationLabel(prefs.voiceEngine),
+                        onTap: _showDictationSheet,
+                      ),
+                    ],
+                  ),
+
+                  // ---- More ----
+                  const InstrumentSectionHeader('More'),
+                  HerdrGroupedListCard(
+                    children: <Widget>[
+                      HerdrSettingsRow(
+                        key: const ValueKey<String>('settings-row-demo-mode'),
+                        leading: const SettingsBadgeIcon(
+                          color: Color(0xFF22A96B),
+                          icon: LucideIcons300.sparkles,
+                        ),
+                        label: 'Demo mode',
+                        trailing: Switch(
+                          key: const ValueKey<String>(
+                            'settings-demo-mode-switch',
+                          ),
+                          value: demoEnabled,
+                          onChanged: _toggleDemoMode,
+                        ),
+                      ),
+                      HerdrSettingsRow(
+                        key: const ValueKey<String>('settings-row-machines'),
+                        leading: const SettingsBadgeIcon(
+                          color: Color(0xFF3B82F6),
+                          icon: LucideIcons300.server,
+                        ),
+                        label: 'Machines & SSH',
+                        onTap: _openMachines,
+                      ),
+                      HerdrSettingsRow(
+                        key: const ValueKey<String>(
+                          'settings-row-alerts-backup',
+                        ),
+                        leading: const SettingsBadgeIcon(
+                          color: Color(0xFF22A99A),
+                          icon: LucideIcons300.bell,
+                        ),
+                        label: 'Alerts & backup',
+                        onTap: _showAlertsAndBackupSheet,
+                      ),
+                      HerdrSettingsRow(
+                        key: const ValueKey<String>('settings-row-about'),
+                        leading: const SettingsBadgeIcon(
+                          color: Color(0xFF6E707A),
+                          icon: LucideIcons300.info,
+                        ),
+                        label: 'About & licenses',
+                        value: 'v1.0',
+                        onTap: _showAboutDialog,
+                      ),
+                    ],
+                  ),
+                ],
               ),
             ),
           ),
@@ -1043,6 +1441,104 @@ class _SettingsScreenState extends State<SettingsScreen> {
           background: tokens.bgSurfaceRaised,
         ),
     };
+  }
+}
+
+class _SettingsMachineEntry {
+  const _SettingsMachineEntry({
+    required this.id,
+    required this.name,
+    required this.state,
+    required this.trailingLabel,
+  });
+
+  final String id;
+  final String name;
+  final FfiMachineConnectionState state;
+  final String trailingLabel;
+}
+
+class _ThemeSwatchSquare extends StatelessWidget {
+  const _ThemeSwatchSquare({required this.tokens});
+
+  final AnywhereTokens tokens;
+
+  @override
+  Widget build(BuildContext context) {
+    return ExcludeSemantics(
+      child: Container(
+        width: 32,
+        height: 32,
+        decoration: BoxDecoration(
+          color: tokens.bgCanvas,
+          borderRadius: BorderRadius.circular(8),
+          border: Border.all(color: tokens.borderHairline, width: 1),
+        ),
+        padding: const EdgeInsets.all(4),
+        child: Container(
+          decoration: BoxDecoration(
+            color: tokens.bgSurface,
+            borderRadius: BorderRadius.circular(4),
+          ),
+          alignment: Alignment.bottomRight,
+          padding: const EdgeInsets.all(3),
+          child: Container(
+            width: 7,
+            height: 7,
+            decoration: BoxDecoration(
+              color: tokens.signalDone,
+              shape: BoxShape.circle,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _GhosttySchemeSwatch extends StatelessWidget {
+  const _GhosttySchemeSwatch({required this.scheme});
+
+  final GhosttyTerminalPalette scheme;
+
+  @override
+  Widget build(BuildContext context) {
+    final hostTokens = AnywhereTokens.of(context);
+    final c1 = scheme.ansi16.length > 1 ? scheme.ansi16[1] : scheme.cursor;
+    final c2 = scheme.ansi16.length > 2 ? scheme.ansi16[2] : scheme.foreground;
+    final c3 = scheme.ansi16.length > 4 ? scheme.ansi16[4] : scheme.cursor;
+
+    return ExcludeSemantics(
+      child: Container(
+        width: 32,
+        height: 32,
+        decoration: BoxDecoration(
+          color: scheme.background,
+          borderRadius: BorderRadius.circular(8),
+          border: Border.all(color: hostTokens.borderHairline, width: 1),
+        ),
+        child: Center(
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              _dot(c1),
+              const SizedBox(width: 2.5),
+              _dot(c2),
+              const SizedBox(width: 2.5),
+              _dot(c3),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _dot(Color color) {
+    return Container(
+      width: 5,
+      height: 5,
+      decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+    );
   }
 }
 
@@ -1143,9 +1639,7 @@ class _GhosttyConfigDialogState extends State<_GhosttyConfigDialog> {
             ),
             const SizedBox(height: 10),
             OutlinedButton.icon(
-              style: OutlinedButton.styleFrom(
-                minimumSize: const Size(48, 48),
-              ),
+              style: instrumentSecondaryButtonStyle(context),
               onPressed: () async {
                 final picked = await widget
                     .controller.platform.mediaAndClipboard
@@ -1367,9 +1861,7 @@ class _ImportConfigJsonDialogState extends State<_ImportConfigJsonDialog> {
               const SizedBox(height: 10),
             ],
             OutlinedButton.icon(
-              style: OutlinedButton.styleFrom(
-                minimumSize: const Size(48, 48),
-              ),
+              style: instrumentSecondaryButtonStyle(context),
               onPressed: () async {
                 final picked = await widget
                     .controller.platform.mediaAndClipboard
@@ -1431,338 +1923,6 @@ class _ImportConfigJsonDialogState extends State<_ImportConfigJsonDialog> {
   }
 }
 
-class _ThemePresetMiniCard extends StatelessWidget {
-  const _ThemePresetMiniCard({
-    required this.preset,
-    required this.previewTokens,
-    required this.hostTokens,
-    required this.selected,
-    required this.isPreviewLight,
-    required this.onTap,
-  });
-
-  final AnywhereThemePreset preset;
-  final AnywhereTokens previewTokens;
-  final AnywhereTokens hostTokens;
-  final bool selected;
-  final bool isPreviewLight;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final checkFg = isPreviewLight
-        ? previewTokens.bgSurface
-        : previewTokens.bgCanvas;
-    final shadowTint = isPreviewLight
-        ? previewTokens.fgPrimary
-        : previewTokens.bgCanvas;
-
-    return Semantics(
-      button: true,
-      selected: selected,
-      label: 'Theme preset ${preset.displayName}',
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(14),
-          boxShadow: <BoxShadow>[
-            if (selected)
-              BoxShadow(
-                color: hostTokens.signalDone.withValues(alpha: 0.20),
-                blurRadius: 12,
-                offset: const Offset(0, 2),
-              )
-            else
-              BoxShadow(
-                color: shadowTint.withValues(alpha: isPreviewLight ? 0.06 : 0.25),
-                blurRadius: 8,
-                offset: const Offset(0, 2),
-              ),
-          ],
-        ),
-        child: Material(
-          key: ValueKey<String>('theme-swatch-${preset.name}'),
-          color: previewTokens.bgSurface,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(14),
-            side: BorderSide(
-              color: selected
-                  ? hostTokens.signalDone
-                  : previewTokens.borderHairline,
-              width: selected ? 1.5 : 1,
-            ),
-          ),
-          clipBehavior: Clip.antiAlias,
-          child: InkWell(
-            onTap: onTap,
-            child: Padding(
-              padding: const EdgeInsets.all(10),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: <Widget>[
-                  // Miniature Fluent Obsidian interface preview
-                  Container(
-                    key: ValueKey<String>('theme-preview-${preset.name}'),
-                    height: 58,
-                    decoration: BoxDecoration(
-                      color: previewTokens.bgCanvas,
-                      borderRadius: BorderRadius.circular(9),
-                      border: Border.all(color: previewTokens.borderHairline),
-                    ),
-                    clipBehavior: Clip.antiAlias,
-                    child: Column(
-                      children: <Widget>[
-                        // Mini terminal topbar with 3 dots + status bar
-                        Container(
-                          height: 14,
-                          padding: const EdgeInsets.symmetric(horizontal: 6),
-                          decoration: BoxDecoration(
-                            color: previewTokens.bgSurface,
-                            border: Border(
-                              bottom: BorderSide(
-                                color: previewTokens.borderHairline,
-                                width: 0.75,
-                              ),
-                            ),
-                          ),
-                          child: Row(
-                            children: <Widget>[
-                              _miniDot(previewTokens.fgMuted),
-                              const SizedBox(width: 3),
-                              _miniDot(previewTokens.signalNeedsYou),
-                              const SizedBox(width: 3),
-                              _miniDot(previewTokens.signalPositive),
-                              const Spacer(),
-                              Container(
-                                width: 16,
-                                height: 3.5,
-                                decoration: BoxDecoration(
-                                  color: previewTokens.signalDone.withValues(
-                                    alpha: 0.75,
-                                  ),
-                                  borderRadius: BorderRadius.circular(999),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        // Mini code & status rows
-                        Expanded(
-                          child: Container(
-                            color: previewTokens.bgTerminal,
-                            padding: const EdgeInsets.fromLTRB(6, 5, 6, 4),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                              children: <Widget>[
-                                Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: <Widget>[
-                                    Row(
-                                      children: <Widget>[
-                                        Container(
-                                          width: 8,
-                                          height: 3.5,
-                                          decoration: BoxDecoration(
-                                            color: previewTokens.signalDone,
-                                            borderRadius: BorderRadius.circular(
-                                              999,
-                                            ),
-                                          ),
-                                        ),
-                                        const SizedBox(width: 4),
-                                        Expanded(
-                                          flex: 3,
-                                          child: Container(
-                                            height: 3.5,
-                                            decoration: BoxDecoration(
-                                              color: previewTokens.fgPrimary
-                                                  .withValues(alpha: 0.78),
-                                              borderRadius:
-                                                  BorderRadius.circular(999),
-                                            ),
-                                          ),
-                                        ),
-                                        const Spacer(flex: 2),
-                                      ],
-                                    ),
-                                    const SizedBox(height: 4),
-                                    Row(
-                                      children: <Widget>[
-                                        Container(
-                                          width: 4.5,
-                                          height: 4.5,
-                                          decoration: BoxDecoration(
-                                            color: previewTokens.signalNeedsYou,
-                                            shape: BoxShape.circle,
-                                          ),
-                                        ),
-                                        const SizedBox(width: 4),
-                                        Expanded(
-                                          flex: 4,
-                                          child: Container(
-                                            height: 3,
-                                            decoration: BoxDecoration(
-                                              color: previewTokens.fgSecondary
-                                                  .withValues(alpha: 0.65),
-                                              borderRadius:
-                                                  BorderRadius.circular(999),
-                                            ),
-                                          ),
-                                        ),
-                                        const Spacer(),
-                                      ],
-                                    ),
-                                  ],
-                                ),
-                                // Mini floating Twin-Pill bar
-                                Align(
-                                  alignment: Alignment.bottomCenter,
-                                  child: Container(
-                                    width: 58,
-                                    height: 9,
-                                    padding: const EdgeInsets.all(1.5),
-                                    decoration: BoxDecoration(
-                                      color: previewTokens.bgGlass,
-                                      borderRadius: BorderRadius.circular(999),
-                                      border: Border.all(
-                                        color: previewTokens.borderTopHighlight,
-                                        width: 0.75,
-                                      ),
-                                    ),
-                                    child: Row(
-                                      children: <Widget>[
-                                        Expanded(
-                                          child: Container(
-                                            decoration: BoxDecoration(
-                                              color: previewTokens.signalDone
-                                                  .withValues(alpha: 0.85),
-                                              borderRadius:
-                                                  BorderRadius.circular(999),
-                                            ),
-                                          ),
-                                        ),
-                                        const SizedBox(width: 2),
-                                        Expanded(
-                                          child: Container(
-                                            decoration: BoxDecoration(
-                                              color: previewTokens.fgMuted
-                                                  .withValues(alpha: 0.35),
-                                              borderRadius:
-                                                  BorderRadius.circular(999),
-                                            ),
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const Spacer(),
-                  Row(
-                    children: <Widget>[
-                      if (selected) ...<Widget>[
-                        InstrumentAccentPill(
-                          color: previewTokens.signalDone,
-                          width: 3,
-                          height: 14,
-                        ),
-                        const SizedBox(width: 6),
-                      ],
-                      Expanded(
-                        child: Text(
-                          preset.displayName,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: AnywhereTypography.cardPrimary(
-                            previewTokens,
-                          ).copyWith(fontSize: 13.5),
-                        ),
-                      ),
-                      if (selected)
-                        Container(
-                          width: 18,
-                          height: 18,
-                          decoration: BoxDecoration(
-                            color: previewTokens.signalDone,
-                            shape: BoxShape.circle,
-                          ),
-                          child: ExcludeSemantics(
-                            child: Icon(
-                              LucideIcons300.check,
-                              size: 11,
-                              color: checkFg,
-                            ),
-                          ),
-                        ),
-                    ],
-                  ),
-                  const SizedBox(height: 1),
-                  Text(
-                    preset.subtitle,
-                    style: AnywhereTypography.microMeta(
-                      previewTokens,
-                    ).copyWith(fontSize: 11),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _miniDot(Color color) {
-    return Container(
-      width: 3.5,
-      height: 3.5,
-      decoration: BoxDecoration(color: color, shape: BoxShape.circle),
-    );
-  }
-}
-
-class _GhosttySyntaxDots extends StatelessWidget {
-  const _GhosttySyntaxDots({required this.scheme});
-
-  final GhosttyTerminalPalette scheme;
-
-  @override
-  Widget build(BuildContext context) {
-    final c1 = scheme.ansi16.length > 1 ? scheme.ansi16[1] : scheme.cursor;
-    final c2 = scheme.ansi16.length > 2 ? scheme.ansi16[2] : scheme.foreground;
-    final c3 = scheme.ansi16.length > 4 ? scheme.ansi16[4] : scheme.cursor;
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: <Widget>[
-        _bar(c1),
-        const SizedBox(width: 2),
-        _bar(c2),
-        const SizedBox(width: 2),
-        _bar(c3),
-      ],
-    );
-  }
-
-  Widget _bar(Color color) {
-    return Container(
-      width: 3.5,
-      height: 13,
-      decoration: BoxDecoration(
-        color: color,
-        borderRadius: BorderRadius.circular(999),
-      ),
-    );
-  }
-}
-
 class _FontSizeStepperBar extends StatelessWidget {
   const _FontSizeStepperBar({
     required this.onZoomOut,
@@ -1780,8 +1940,8 @@ class _FontSizeStepperBar extends StatelessWidget {
     return Container(
       height: 50,
       decoration: BoxDecoration(
-        color: tokens.bgSurfaceRaised.withValues(alpha: 0.78),
-        borderRadius: BorderRadius.circular(12),
+        color: tokens.bgSurfaceRaised,
+        borderRadius: BorderRadius.circular(10),
         border: Border.all(color: tokens.borderHairline),
       ),
       clipBehavior: Clip.antiAlias,

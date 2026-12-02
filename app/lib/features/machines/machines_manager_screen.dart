@@ -151,14 +151,27 @@ class _MachinesManagerScreenState extends State<MachinesManagerScreen> {
         return Scaffold(
           backgroundColor: tokens.bgCanvas,
           appBar: AppBar(
-            backgroundColor: tokens.bgSurface,
+            backgroundColor: tokens.bgCanvas,
             surfaceTintColor: Colors.transparent,
             elevation: 0,
+            scrolledUnderElevation: 0,
+            leading: Navigator.of(context).canPop()
+                ? InstrumentIconButton(
+                    icon: LucideIcons300.arrowLeft,
+                    tooltip: 'Back',
+                    color: tokens.fgPrimary,
+                    iconSize: 20,
+                    onPressed: () => Navigator.of(context).maybePop(),
+                  )
+                : null,
+            titleSpacing: Navigator.of(context).canPop() ? 4 : null,
             title: Text(
               'Machines & SSH',
-              style: AnywhereTypography.cardPrimary(
-                tokens,
-              ).copyWith(fontSize: 17, letterSpacing: -0.2),
+              style: AnywhereTypography.cardPrimary(tokens).copyWith(
+                fontSize: 20,
+                fontWeight: FontWeight.w700,
+                letterSpacing: -0.3,
+              ),
             ),
             actions: <Widget>[
               InstrumentIconButton(
@@ -167,85 +180,34 @@ class _MachinesManagerScreenState extends State<MachinesManagerScreen> {
                 onPressed: _reloadAll,
               ),
             ],
-            bottom: PreferredSize(
-              preferredSize: const Size.fromHeight(1),
-              child: Divider(height: 1, color: tokens.borderHairline),
-            ),
           ),
           body: InstrumentMicaBackdrop(
             child: SafeArea(
               top: false,
               child: Column(
                 children: <Widget>[
-                  // Prominent Fluent Try the Demo banner
                   Padding(
-                    padding: EdgeInsets.fromLTRB(gutter, 10, gutter, 8),
-                    child: InstrumentCard(
-                      color: demoEnabled
-                          ? tokens.signalDone.withValues(alpha: 0.09)
-                          : tokens.bgSurface,
-                      borderColor: demoEnabled
-                          ? tokens.signalDone.withValues(alpha: 0.36)
-                          : tokens.borderHairline,
-                      child: SwitchListTile(
-                        key: const ValueKey<String>('demo-mode-toggle'),
-                        value: demoEnabled,
-                        onChanged: _toggleDemoMode,
-                        dense: true,
-                        contentPadding: const EdgeInsets.symmetric(
-                          horizontal: 12,
-                          vertical: 2,
-                        ),
-                        secondary: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: <Widget>[
-                            if (demoEnabled) ...<Widget>[
-                              InstrumentAccentPill(
-                                color: tokens.signalDone,
-                                height: 22,
-                              ),
-                              const SizedBox(width: 8),
-                            ],
-                            Container(
-                              width: 34,
-                              height: 34,
-                              decoration: BoxDecoration(
-                                color: demoEnabled
-                                    ? tokens.signalDone.withValues(alpha: 0.16)
-                                    : tokens.bgSurfaceRaised,
-                                borderRadius: BorderRadius.circular(10),
-                                border: Border.all(
-                                  color: demoEnabled
-                                      ? tokens.signalDone.withValues(alpha: 0.35)
-                                      : tokens.borderHairline,
-                                ),
-                              ),
-                              child: ExcludeSemantics(
-                                child: Icon(
-                                  LucideIcons300.sparkles,
-                                  size: 16,
-                                  color: demoEnabled
-                                      ? tokens.signalDone
-                                      : tokens.fgSecondary,
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                        title: Text(
-                          'Try the Demo',
-                          style: AnywhereTypography.cardPrimary(tokens),
-                        ),
-                        subtitle: Text(
-                          demoEnabled
+                    padding: EdgeInsets.fromLTRB(gutter, 4, gutter, 10),
+                    child: HerdrGroupedListCard(
+                      children: <Widget>[
+                        HerdrSettingsRow(
+                          leading: const SettingsBadgeIcon(
+                            color: Color(0xFF22A96B),
+                            icon: LucideIcons300.sparkles,
+                          ),
+                          label: 'Try the Demo',
+                          subtitle: demoEnabled
                               ? 'Interactive offline demo Machine active'
                               : 'Explore Inbox, Spaces, Sub-agents, and Diff offline',
-                          style: AnywhereTypography.microMeta(tokens),
+                          trailing: Switch(
+                            key: const ValueKey<String>('demo-mode-toggle'),
+                            value: demoEnabled,
+                            onChanged: _toggleDemoMode,
+                          ),
                         ),
-                      ),
+                      ],
                     ),
                   ),
-                  // Cleanly fitted 4-tab Fluent navigation control
                   Padding(
                     padding: EdgeInsets.fromLTRB(gutter, 0, gutter, 10),
                     child: InstrumentSegmentedControl<_MachinesTab>(
@@ -400,28 +362,7 @@ class _MachinesManagerScreenState extends State<MachinesManagerScreen> {
                   children: <Widget>[
                     Row(
                       children: <Widget>[
-                        InstrumentAccentPill(
-                          color: pill.color,
-                          width: 3,
-                          height: 22,
-                        ),
-                        const SizedBox(width: 10),
-                        Container(
-                          width: 32,
-                          height: 32,
-                          decoration: BoxDecoration(
-                            color: tokens.bgSurfaceRaised,
-                            borderRadius: BorderRadius.circular(9),
-                            border: Border.all(color: tokens.borderHairline),
-                          ),
-                          child: ExcludeSemantics(
-                            child: Icon(
-                              LucideIcons300.server,
-                              size: 15,
-                              color: pill.color,
-                            ),
-                          ),
-                        ),
+                        InstrumentStatusDot(color: pill.color, size: 8),
                         const SizedBox(width: 10),
                         Expanded(
                           child: Text(
@@ -436,7 +377,7 @@ class _MachinesManagerScreenState extends State<MachinesManagerScreen> {
                           dotColor: pill.color,
                           label: pill.label,
                           foreground: pill.color,
-                          background: pill.color.withValues(alpha: 0.12),
+                          background: pill.color.withValues(alpha: 0.14),
                         ),
                       ],
                     ),
@@ -655,21 +596,9 @@ class _MachinesManagerScreenState extends State<MachinesManagerScreen> {
                 padding: const EdgeInsets.all(14),
                 child: Row(
                   children: <Widget>[
-                    Container(
-                      width: 32,
-                      height: 32,
-                      decoration: BoxDecoration(
-                        color: tokens.bgSurfaceRaised,
-                        borderRadius: BorderRadius.circular(9),
-                        border: Border.all(color: tokens.borderHairline),
-                      ),
-                      child: ExcludeSemantics(
-                        child: Icon(
-                          LucideIcons300.network,
-                          size: 15,
-                          color: tokens.signalDone,
-                        ),
-                      ),
+                    SettingsBadgeIcon(
+                      color: tokens.signalDone,
+                      icon: LucideIcons300.network,
                     ),
                     const SizedBox(width: 10),
                     Expanded(

@@ -1,5 +1,6 @@
 import 'package:anywhere/core/anywhere_client.dart';
 import 'package:anywhere/features/settings/instrument_chrome.dart';
+import 'package:anywhere/features/settings/preferences_ext.dart';
 import 'package:anywhere/features/settings/settings_screen.dart';
 import 'package:anywhere/theme/anywhere_theme.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -30,7 +31,7 @@ void main() {
   }
 
   testWidgets(
-    'updates theme presets, Ghostty config paste, typography, ligatures, contrast, and scroll speed',
+    'renders grouped Machines, Look, Input, and More sections and switches Appearance, Terminal theme, and Font via picker sheets',
     (WidgetTester tester) async {
       await initController(tester);
 
@@ -42,84 +43,115 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      // Switch through theme preset swatches (Moss)
-      await tester.tap(find.byKey(const ValueKey<String>('theme-swatch-moss')));
+      // Title-Case grouped section headers
+      expect(find.text('Machines'), findsOneWidget);
+      expect(find.text('Look'), findsOneWidget);
+      expect(find.text('Input'), findsOneWidget);
+      expect(find.text('More'), findsOneWidget);
+
+      // Machines list shows active machine with direct route and + Add machine
+      expect(find.text('demo-studio'), findsOneWidget);
+      expect(find.text('direct'), findsOneWidget);
+      expect(find.text('Add machine'), findsOneWidget);
+
+      // Look rows show current values and rounded icon badges
+      expect(find.text('Appearance'), findsOneWidget);
+      expect(find.text('Graphite'), findsOneWidget);
+      expect(find.text('Terminal theme'), findsOneWidget);
+      expect(find.text('Ghostty Default'), findsOneWidget);
+      expect(find.text('Font'), findsOneWidget);
+      expect(find.text('JetBrains Mono 13'), findsOneWidget);
+      expect(find.byType(SettingsBadgeIcon), findsWidgets);
+
+      // 1. Appearance picker switches to Paper and closes cleanly in 2 taps
+      await tester.tap(
+        find.byKey(const ValueKey<String>('settings-row-appearance')),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey<String>('theme-option-paper')));
+      await tester.pumpAndSettle();
+      expect(controller.snapshot!.preferences.themePreset, FfiThemePreset.paper);
+      expect(find.text('Paper'), findsOneWidget);
+
+      // Switch back to Moss via Appearance picker
+      await tester.tap(
+        find.byKey(const ValueKey<String>('settings-row-appearance')),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey<String>('theme-option-moss')));
       await tester.pumpAndSettle();
       expect(controller.snapshot!.preferences.themePreset, FfiThemePreset.moss);
 
-      // Select a built-in Ghostty terminal theme
-      final listScroll = find.descendant(
-        of: find.byType(ListView),
-        matching: find.byType(Scrollable),
-      ).first;
-      final tokyoBtn = find.byKey(
-        const ValueKey<String>('ghostty-scheme-tokyo-night'),
+      // 2. Terminal theme sheet selects Tokyo Night and custom Ghostty paste
+      await tester.tap(
+        find.byKey(const ValueKey<String>('settings-row-terminal-theme')),
       );
-      await tester.scrollUntilVisible(tokyoBtn, 150, scrollable: listScroll);
-      await tester.tap(tokyoBtn);
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.byKey(const ValueKey<String>('ghostty-scheme-tokyo-night')),
+      );
       await tester.pumpAndSettle();
       expect(controller.snapshot!.preferences.ghosttyScheme, 'tokyo-night');
       expect(client.recordedTerminalThemes, isNotEmpty);
 
-      // Paste custom Ghostty config
-      final pasteBtn = find.byKey(
-        const ValueKey<String>('ghostty-paste-config-btn'),
+      // Re-open Terminal theme sheet to paste custom Ghostty config
+      await tester.tap(
+        find.byKey(const ValueKey<String>('settings-row-terminal-theme')),
       );
-      await tester.scrollUntilVisible(pasteBtn, 150, scrollable: listScroll);
-      await tester.tap(pasteBtn);
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.byKey(const ValueKey<String>('ghostty-paste-config-btn')),
+      );
       await tester.pumpAndSettle();
 
-      const customGhostty = 'background = #101218\nforeground = #e2e8f0\ncursor-color = #f59e0b';
+      const customGhostty =
+          'background = #101218\nforeground = #e2e8f0\ncursor-color = #f59e0b';
       await tester.enterText(
         find.byKey(const ValueKey<String>('ghostty-config-input')),
         customGhostty,
       );
-      await tester.tap(find.byKey(const ValueKey<String>('ghostty-config-apply')));
+      await tester.tap(
+        find.byKey(const ValueKey<String>('ghostty-config-apply')),
+      );
       await tester.pumpAndSettle();
       expect(controller.snapshot!.preferences.ghosttyScheme, customGhostty);
+      // Dismiss Terminal theme sheet if still open
+      if (find.byKey(const ValueKey<String>('ghostty-paste-config-btn'))
+          .evaluate()
+          .isNotEmpty) {
+        Navigator.of(tester.element(find.byType(SettingsScreen))).pop();
+        await tester.pumpAndSettle();
+      }
 
-      // Quick zoom in + ligatures toggle + minimum contrast slider
-      final zoomIn = find.byKey(const ValueKey<String>('settings-zoom-in'));
-      await tester.scrollUntilVisible(zoomIn, 150, scrollable: listScroll);
+      // 3. Font sheet adjusts font size zoom, ligatures, contrast boost, and scroll speed
+      await tester.tap(
+        find.byKey(const ValueKey<String>('settings-row-font')),
+      );
+      await tester.pumpAndSettle();
+
       final beforeSize = controller.snapshot!.preferences.fontSize;
-      await tester.tap(zoomIn);
+      await tester.tap(find.byKey(const ValueKey<String>('settings-zoom-in')));
       await tester.pumpAndSettle();
       expect(controller.snapshot!.preferences.fontSize, beforeSize + 1.0);
 
-      final ligaturesSwitch = find.byKey(
-        const ValueKey<String>('settings-ligatures-toggle'),
+      await tester.tap(
+        find.byKey(const ValueKey<String>('settings-ligatures-toggle')),
       );
-      await tester.scrollUntilVisible(
-        ligaturesSwitch,
-        150,
-        scrollable: listScroll,
-      );
-      await tester.tap(ligaturesSwitch);
       await tester.pumpAndSettle();
       expect(controller.snapshot!.preferences.ligatures, isFalse);
 
-      // Minimum contrast slider -> drag right to enable highContrast
-      final contrastSlider = find.byKey(
-        const ValueKey<String>('settings-contrast-slider'),
+      await tester.tap(
+        find.byKey(const ValueKey<String>('settings-contrast-toggle')),
       );
-      await tester.scrollUntilVisible(
-        contrastSlider,
-        150,
-        scrollable: listScroll,
-      );
-      await tester.drag(contrastSlider, const Offset(200, 0));
       await tester.pumpAndSettle();
       expect(controller.snapshot!.preferences.highContrast, isTrue);
 
-      // Scroll speed slider -> drag right
       final scrollSlider = find.byKey(
         const ValueKey<String>('settings-scroll-speed-slider'),
       );
-      await tester.scrollUntilVisible(
-        scrollSlider,
-        150,
-        scrollable: listScroll,
-      );
+      final sheetScroll = find.byType(Scrollable).last;
+      await tester.scrollUntilVisible(scrollSlider, 120, scrollable: sheetScroll);
+      await tester.pumpAndSettle();
       await tester.drag(scrollSlider, const Offset(150, 0));
       await tester.pumpAndSettle();
       expect(controller.snapshot!.preferences.scrollSpeed, greaterThan(1.0));
@@ -127,54 +159,40 @@ void main() {
   );
 
   testWidgets(
-    'previews alert sounds, edits key bar macros, enforces voice Wi-Fi guard, and exports/imports non-secret JSON',
+    'edits key bar macros, configures dictation with Wi-Fi guard, toggles demo mode, and runs alerts and JSON backup',
     (WidgetTester tester) async {
       await initController(tester);
       final soundPlayer = platform.soundAlertPlayer as FakeSoundAlertPlayer;
       final netMonitor = platform.networkMonitor as FakeNetworkMonitor;
+      var openedMachines = 0;
 
       await tester.pumpWidget(
         buildTestHost(
           controller: controller,
-          child: SettingsScreen(controller: controller),
+          child: SettingsScreen(
+            controller: controller,
+            onOpenMachines: () => openedMachines++,
+          ),
         ),
       );
       await tester.pumpAndSettle();
 
-      final listScroll = find.descendant(
-        of: find.byType(ListView),
-        matching: find.byType(Scrollable),
-      ).first;
+      final mainScroll = find
+          .descendant(
+            of: find.byType(ListView),
+            matching: find.byType(Scrollable),
+          )
+          .first;
 
-      // Preview Blocked & Preview Done tones (bypass mute because preview: true)
-      final previewBlocked = find.byKey(
-        const ValueKey<String>('alert-preview-blocked'),
+      // Key bar sheet: add macro and verify persistence
+      final keyBarRow = find.byKey(
+        const ValueKey<String>('settings-row-keybar'),
       );
-      await tester.scrollUntilVisible(
-        previewBlocked,
-        250,
-        scrollable: listScroll,
-      );
-      await tester.ensureVisible(previewBlocked);
+      await tester.scrollUntilVisible(keyBarRow, 160, scrollable: mainScroll);
+      await tester.tap(keyBarRow);
       await tester.pumpAndSettle();
-      await tester.tap(previewBlocked);
-      await tester.tap(
-        find.byKey(const ValueKey<String>('alert-preview-done')),
-      );
-      await tester.pumpAndSettle();
-      expect(
-        soundPlayer.playedTones,
-        <AlertToneKind>[AlertToneKind.blocked, AlertToneKind.done],
-      );
 
-      // Add a Key Bar macro and verify updatePreferences persisted it
-      final addMacroBtn = find.byKey(const ValueKey<String>('keybar-add-macro'));
-      await tester.scrollUntilVisible(
-        addMacroBtn,
-        250,
-        scrollable: listScroll,
-      );
-      await tester.tap(addMacroBtn);
+      await tester.tap(find.byKey(const ValueKey<String>('keybar-add-macro')));
       await tester.pumpAndSettle();
       await tester.enterText(
         find.byKey(const ValueKey<String>('macro-label-field')),
@@ -196,56 +214,128 @@ void main() {
         ),
         isTrue,
       );
+      Navigator.of(tester.element(find.byType(SettingsScreen))).pop();
+      await tester.pumpAndSettle();
 
-      // Voice offline model download blocked on cellular when Wi-Fi-only is ON
-      final prepareBtn = find.byKey(
-        const ValueKey<String>('voice-prepare-offline-btn'),
+      // Dictation sheet: switch mode and enforce offline Wi-Fi guard
+      final dictationRow = find.byKey(
+        const ValueKey<String>('settings-row-dictation'),
       );
       await tester.scrollUntilVisible(
-        prepareBtn,
-        250,
-        scrollable: listScroll,
+        dictationRow,
+        160,
+        scrollable: mainScroll,
+      );
+      await tester.tap(dictationRow);
+      await tester.pumpAndSettle();
+
+      final prepareBtn = find.byKey(
+        const ValueKey<String>('voice-prepare-offline-btn'),
       );
       await tester.tap(prepareBtn);
       await tester.pumpAndSettle();
       expect(find.textContaining('Wi-Fi'), findsWidgets);
 
-      // Switch network to Wi-Fi and prepare succeeds
       netMonitor.emit(NetworkStatus.wifi);
       await tester.tap(prepareBtn);
       await tester.pumpAndSettle();
       expect(find.text('Ready'), findsOneWidget);
 
-      // Export non-secret JSON config
+      await tester.tap(
+        find.byKey(const ValueKey<String>('dictation-option-offlineWhisper')),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        controller.snapshot!.preferences.voiceEngine,
+        FfiVoiceEngine.offlineWhisper,
+      );
+      Navigator.of(tester.element(find.byType(SettingsScreen))).pop();
+      await tester.pumpAndSettle();
+      expect(find.text('On-device'), findsOneWidget);
+
+      // More section: Demo mode inline switch
+      final demoSwitch = find.byKey(
+        const ValueKey<String>('settings-demo-mode-switch'),
+      );
+      await tester.scrollUntilVisible(demoSwitch, 160, scrollable: mainScroll);
+      expect(controller.snapshot!.demoMode, isTrue);
+      await tester.tap(demoSwitch);
+      await tester.pumpAndSettle();
+      expect(controller.snapshot!.demoMode, isFalse);
+      await tester.tap(demoSwitch);
+      await tester.pumpAndSettle();
+      expect(controller.snapshot!.demoMode, isTrue);
+
+      // Machines & SSH row invokes callback
+      final machinesRow = find.byKey(
+        const ValueKey<String>('settings-row-machines'),
+      );
+      await tester.scrollUntilVisible(machinesRow, 160, scrollable: mainScroll);
+      await tester.tap(machinesRow);
+      await tester.pumpAndSettle();
+      expect(openedMachines, 1);
+
+      // Alerts & backup sheet: sound previews and JSON export/import
+      final alertsRow = find.byKey(
+        const ValueKey<String>('settings-row-alerts-backup'),
+      );
+      await tester.scrollUntilVisible(alertsRow, 160, scrollable: mainScroll);
+      await tester.tap(alertsRow);
+      await tester.pumpAndSettle();
+
+      await tester.tap(
+        find.byKey(const ValueKey<String>('alert-preview-blocked')),
+      );
+      await tester.tap(
+        find.byKey(const ValueKey<String>('alert-preview-done')),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        soundPlayer.playedTones,
+        <AlertToneKind>[AlertToneKind.blocked, AlertToneKind.done],
+      );
+
       final exportBtn = find.byKey(const ValueKey<String>('config-export-btn'));
-      await tester.scrollUntilVisible(exportBtn, 250, scrollable: listScroll);
+      await tester.ensureVisible(exportBtn);
       await tester.tap(exportBtn);
       await tester.pumpAndSettle();
       expect(find.textContaining('Private keys'), findsOneWidget);
       await tester.tap(find.byKey(const ValueKey<String>('config-export-copy')));
       await tester.pumpAndSettle();
       expect(
-        (platform.mediaAndClipboard as FakeMediaAndClipboardBridge).clipboardText,
+        (platform.mediaAndClipboard as FakeMediaAndClipboardBridge)
+            .clipboardText,
         contains('"format_version":1'),
       );
 
-      // Import config JSON
       final importBtn = find.byKey(const ValueKey<String>('config-import-btn'));
-      await tester.scrollUntilVisible(importBtn, 250, scrollable: listScroll);
+      await tester.ensureVisible(importBtn);
       await tester.tap(importBtn);
       await tester.pumpAndSettle();
       await tester.enterText(
         find.byKey(const ValueKey<String>('config-import-input')),
         '{"format_version":1,"jump_hosts":[],"ssh_profiles":[]}',
       );
-      await tester.tap(find.byKey(const ValueKey<String>('config-import-submit')));
+      await tester.tap(
+        find.byKey(const ValueKey<String>('config-import-submit')),
+      );
       await tester.pumpAndSettle();
       expect(client.recordedImportedJson, hasLength(1));
+
+      Navigator.of(tester.element(find.byType(SettingsScreen))).pop();
+      await tester.pumpAndSettle();
+
+      // About & licenses dialog displays libghostty-vt version
+      final aboutRow = find.byKey(const ValueKey<String>('settings-row-about'));
+      await tester.scrollUntilVisible(aboutRow, 160, scrollable: mainScroll);
+      await tester.tap(aboutRow);
+      await tester.pumpAndSettle();
+      expect(find.textContaining('libghostty-vt'), findsOneWidget);
     },
   );
 
   testWidgets(
-    'renders Fluent Mica backdrop, mini-UI theme previews, single-row 3-segment font stepper, and Fluent voice selector on 360dp phone',
+    'fits grouped Settings layout cleanly on 360dp phone across dark Graphite and light Paper themes',
     (WidgetTester tester) async {
       tester.view.physicalSize = const Size(360, 800);
       tester.view.devicePixelRatio = 1.0;
@@ -254,50 +344,51 @@ void main() {
 
       await initController(tester);
 
-      await tester.pumpWidget(
-        buildTestHost(
-          controller: controller,
-          mediaSize: const Size(360, 800),
-          child: SettingsScreen(controller: controller),
-        ),
-      );
-      await tester.pumpAndSettle();
-
-      expect(find.byType(InstrumentMicaBackdrop), findsOneWidget);
-      for (final preset in AnywhereThemePreset.values) {
-        expect(
-          find.byKey(ValueKey<String>('theme-preview-${preset.name}')),
-          findsOneWidget,
+      for (final preset in const <AnywhereThemePreset>[
+        AnywhereThemePreset.graphite,
+        AnywhereThemePreset.paper,
+      ]) {
+        await client.updatePreferences(
+          prefs: controller.snapshot!.preferences.copyWith(
+            themePreset: preset.toFfi(),
+          ),
         );
+        await tester.pumpWidget(
+          buildTestHost(
+            controller: controller,
+            mediaSize: const Size(360, 800),
+            child: SettingsScreen(
+              key: ValueKey<String>('settings-${preset.name}'),
+              controller: controller,
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.byType(HerdrGroupedListCard), findsNWidgets(4));
+        expect(find.byType(BackdropFilter), findsNothing);
+
+        // Open Font sheet and verify single-row 3-segment stepper fits 360dp width
+        await tester.tap(
+          find.byKey(const ValueKey<String>('settings-row-font')),
+        );
+        await tester.pumpAndSettle();
+        final outRect = tester.getRect(
+          find.byKey(const ValueKey<String>('settings-zoom-out')),
+        );
+        final resetRect = tester.getRect(
+          find.byKey(const ValueKey<String>('settings-zoom-reset')),
+        );
+        final inRect = tester.getRect(
+          find.byKey(const ValueKey<String>('settings-zoom-in')),
+        );
+        expect(outRect.top, closeTo(resetRect.top, 0.5));
+        expect(resetRect.top, closeTo(inRect.top, 0.5));
+        expect(outRect.height, greaterThanOrEqualTo(48));
+        expect(inRect.right, lessThanOrEqualTo(360));
+        Navigator.of(tester.element(find.byType(SettingsScreen))).pop();
+        await tester.pumpAndSettle();
       }
-
-      // Single-row precision stepper on 360dp phone: all 3 segments share the same row.
-      final listScroll = find.descendant(
-        of: find.byType(ListView),
-        matching: find.byType(Scrollable),
-      ).first;
-      final zoomOut = find.byKey(const ValueKey<String>('settings-zoom-out'));
-      final zoomReset = find.byKey(const ValueKey<String>('settings-zoom-reset'));
-      final zoomIn = find.byKey(const ValueKey<String>('settings-zoom-in'));
-      await tester.scrollUntilVisible(zoomIn, 180, scrollable: listScroll);
-      await tester.pumpAndSettle();
-
-      final outRect = tester.getRect(zoomOut);
-      final resetRect = tester.getRect(zoomReset);
-      final inRect = tester.getRect(zoomIn);
-      expect(outRect.top, closeTo(resetRect.top, 0.5));
-      expect(resetRect.top, closeTo(inRect.top, 0.5));
-      expect(outRect.right, lessThanOrEqualTo(resetRect.left + 2));
-      expect(resetRect.right, lessThanOrEqualTo(inRect.left + 2));
-      expect(outRect.height, greaterThanOrEqualTo(48));
-      expect(inRect.right, lessThanOrEqualTo(360));
-
-      // Voice dictation uses InstrumentSegmentedControl instead of Material SegmentedButton.
-      final voiceSeg = find.byType(InstrumentSegmentedControl<FfiVoiceEngine>);
-      await tester.scrollUntilVisible(voiceSeg, 220, scrollable: listScroll);
-      await tester.pumpAndSettle();
-      expect(voiceSeg, findsOneWidget);
-      expect(find.byType(SegmentedButton<FfiVoiceEngine>), findsNothing);
     },
   );
 }

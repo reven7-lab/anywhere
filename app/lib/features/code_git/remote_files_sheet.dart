@@ -331,7 +331,7 @@ class _RemoteFilesSheetState extends State<RemoteFilesSheet> {
     return Container(
       padding: EdgeInsets.symmetric(horizontal: gutter, vertical: 4),
       decoration: BoxDecoration(
-        color: tokens.bgSurfaceRaised.withValues(alpha: 0.45),
+        color: tokens.bgSurface,
         border: Border(bottom: BorderSide(color: tokens.borderHairline)),
       ),
       child: SingleChildScrollView(
@@ -505,7 +505,6 @@ class _RemoteFilesSheetState extends State<RemoteFilesSheet> {
               child: InstrumentCard(
                 key: ValueKey<String>('tree-entry-${entry.relPath}'),
                 radius: 12,
-                elevated: false,
                 color: tokens.bgSurface,
                 child: InkWell(
                   onTap: () {
