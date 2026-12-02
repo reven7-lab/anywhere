@@ -296,142 +296,268 @@ class _AnywhereShellState extends State<AnywhereShell> {
   }
 
   Widget _buildOnboardingWelcome(BuildContext context, AnywhereTokens tokens) {
-    final onPrimary = Theme.of(context).colorScheme.onPrimary;
+    final isLight = tokens.isLight;
 
-    return SafeArea(
-      child: Stack(
-        children: <Widget>[
-          Positioned(
-            top: 6,
-            right: 8,
-            child: InstrumentIconButton(
-              icon: LucideIcons300.settings,
-              tooltip: 'Settings',
-              iconSize: 21,
-              onPressed: () => unawaited(_router.openSettings(context)),
-            ),
-          ),
-          Center(
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 32),
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 360),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: <Widget>[
-                    Container(
-                      key: const Key('welcome-emblem'),
-                      width: 56,
-                      height: 56,
-                      decoration: BoxDecoration(
-                        color: tokens.bgSurface,
-                        borderRadius: BorderRadius.circular(14),
-                        border: Border.all(
-                          color: tokens.borderHairline,
-                          width: 1,
-                        ),
-                      ),
-                      alignment: Alignment.center,
-                      child: Icon(
-                        LucideIcons300.terminal,
-                        size: 26,
-                        color: tokens.signalDone,
-                      ),
-                    ),
-                    const SizedBox(height: 20),
-                    Text(
-                      'anywhere',
-                      style: AnywhereTypography.screenTitle(tokens),
-                    ),
-                    const SizedBox(height: 8),
-                    Text(
-                      'See which agents need you, read what they did and answer them, over direct SSH.',
-                      style: AnywhereTypography.cardSecondary(tokens).copyWith(
-                        fontSize: 14.5,
-                      ),
-                      textAlign: TextAlign.center,
-                    ),
-                    const SizedBox(height: 28),
-                    Semantics(
-                      button: true,
-                      label: 'Connect a machine',
-                      child: SizedBox(
-                        width: double.infinity,
-                        height: 48,
-                        child: Material(
-                          color: tokens.signalDone,
-                          borderRadius: BorderRadius.circular(12),
-                          child: InkWell(
-                            borderRadius: BorderRadius.circular(12),
-                            onTap: () {
-                              HapticFeedback.selectionClick();
-                              unawaited(_router.openMachines(context));
-                            },
-                            child: Center(
-                              child: Padding(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 16,
-                                ),
-                                child: Text(
-                                  'Connect a machine',
-                                  style: AnywhereTypography.cardPrimary(tokens)
-                                      .copyWith(color: onPrimary),
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 12),
-                    Semantics(
-                      button: true,
-                      label: 'Try the demo',
-                      child: SizedBox(
-                        width: double.infinity,
-                        height: 48,
-                        child: Material(
-                          color: tokens.bgSurface,
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(12),
-                            side: BorderSide(
-                              color: tokens.borderHairline,
-                              width: 1,
-                            ),
-                          ),
-                          child: InkWell(
-                            borderRadius: BorderRadius.circular(12),
-                            hoverColor: tokens.bgSurfaceHover,
-                            onTap: () {
-                              HapticFeedback.selectionClick();
-                              unawaited(widget.controller.enableDemoMode());
-                            },
-                            child: Center(
-                              child: Padding(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 16,
-                                ),
-                                child: Text(
-                                  'Try the demo',
-                                  style: AnywhereTypography.cardPrimary(tokens),
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
+    return Stack(
+      children: <Widget>[
+        // Subtle zenith atmospheric sheen (pure RadialGradient, zero BackdropFilter).
+        Positioned.fill(
+          child: IgnorePointer(
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: RadialGradient(
+                  center: const Alignment(0, -0.58),
+                  radius: 0.95,
+                  colors: <Color>[
+                    tokens.accentButton.withValues(alpha: isLight ? 0.10 : 0.18),
+                    tokens.bgCanvas.withValues(alpha: 0.0),
                   ],
                 ),
               ),
             ),
           ),
-        ],
-      ),
+        ),
+        SafeArea(
+          child: Stack(
+            children: <Widget>[
+              Positioned(
+                top: 6,
+                right: 8,
+                child: InstrumentIconButton(
+                  icon: LucideIcons300.settings,
+                  tooltip: 'Settings',
+                  iconSize: 20,
+                  filled: true,
+                  visualSize: 40,
+                  onPressed: () => unawaited(_router.openSettings(context)),
+                ),
+              ),
+              Center(
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 24,
+                    vertical: 32,
+                  ),
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 368),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: <Widget>[
+                        // Double-ringed precision obsidian emblem (inner 56x56 key preserved).
+                        Container(
+                          padding: const EdgeInsets.all(8),
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(22),
+                            color: tokens.accentButton.withValues(
+                              alpha: isLight ? 0.08 : 0.12,
+                            ),
+                            border: Border.all(
+                              color: tokens.signalDone.withValues(
+                                alpha: isLight ? 0.18 : 0.24,
+                              ),
+                              width: 1,
+                            ),
+                          ),
+                          child: Container(
+                            key: const Key('welcome-emblem'),
+                            width: 56,
+                            height: 56,
+                            decoration: BoxDecoration(
+                              gradient: tokens.primaryButtonGradient(),
+                              borderRadius: BorderRadius.circular(15),
+                              border: Border.all(
+                                color: Colors.white.withValues(alpha: 0.24),
+                                width: 0.9,
+                              ),
+                              boxShadow: <BoxShadow>[
+                                BoxShadow(
+                                  color: tokens.accentButton.withValues(
+                                    alpha: isLight ? 0.30 : 0.42,
+                                  ),
+                                  blurRadius: 20,
+                                  offset: const Offset(0, 8),
+                                ),
+                              ],
+                            ),
+                            alignment: Alignment.center,
+                            child: const Icon(
+                              LucideIcons300.terminal,
+                              size: 26,
+                              color: Colors.white,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 22),
+                        Text(
+                          'anywhere',
+                          style: AnywhereTypography.screenTitle(tokens)
+                              .copyWith(fontSize: 30, letterSpacing: -0.9),
+                        ),
+                        const SizedBox(height: 10),
+                        Text(
+                          'See which agents need you, read what they did and answer them, over direct SSH.',
+                          style: AnywhereTypography.cardSecondary(tokens)
+                              .copyWith(fontSize: 14.5, height: 1.48),
+                          textAlign: TextAlign.center,
+                        ),
+                        const SizedBox(height: 20),
+                        Wrap(
+                          alignment: WrapAlignment.center,
+                          spacing: 8,
+                          runSpacing: 8,
+                          children: <Widget>[
+                            InstrumentBadge(
+                              icon: LucideIcons300.shieldCheck,
+                              label: 'Direct SSH · CA',
+                              foreground: tokens.fgSecondary,
+                              background: tokens.bgSurface,
+                              borderColor: tokens.borderHairline,
+                            ),
+                            InstrumentBadge(
+                              icon: LucideIcons300.cpu,
+                              label: 'libghostty-vt',
+                              foreground: tokens.fgSecondary,
+                              background: tokens.bgSurface,
+                              borderColor: tokens.borderHairline,
+                            ),
+                            InstrumentBadge(
+                              icon: LucideIcons300.inbox,
+                              label: 'Agent Inbox',
+                              foreground: tokens.fgSecondary,
+                              background: tokens.bgSurface,
+                              borderColor: tokens.borderHairline,
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 30),
+                        Semantics(
+                          button: true,
+                          label: 'Connect a machine',
+                          child: Container(
+                            width: double.infinity,
+                            height: 50,
+                            decoration: BoxDecoration(
+                              gradient: tokens.primaryButtonGradient(),
+                              borderRadius: BorderRadius.circular(14),
+                              border: Border.all(
+                                color: Colors.white.withValues(alpha: 0.20),
+                                width: 0.8,
+                              ),
+                              boxShadow: <BoxShadow>[
+                                BoxShadow(
+                                  color: tokens.accentButton.withValues(
+                                    alpha: isLight ? 0.24 : 0.34,
+                                  ),
+                                  blurRadius: 18,
+                                  offset: const Offset(0, 7),
+                                ),
+                              ],
+                            ),
+                            child: Material(
+                              color: Colors.transparent,
+                              child: InkWell(
+                                borderRadius: BorderRadius.circular(14),
+                                onTap: () {
+                                  HapticFeedback.selectionClick();
+                                  unawaited(_router.openMachines(context));
+                                },
+                                child: Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 16,
+                                  ),
+                                  child: Row(
+                                    mainAxisAlignment: MainAxisAlignment.center,
+                                    children: <Widget>[
+                                      const ExcludeSemantics(
+                                        child: Icon(
+                                          LucideIcons300.plugZap,
+                                          size: 17,
+                                          color: Colors.white,
+                                        ),
+                                      ),
+                                      const SizedBox(width: 8),
+                                      Flexible(
+                                        child: Text(
+                                          'Connect a machine',
+                                          style: AnywhereTypography.cardPrimary(
+                                            tokens,
+                                          ).copyWith(color: Colors.white),
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 12),
+                        Semantics(
+                          button: true,
+                          label: 'Try the demo',
+                          child: Container(
+                            width: double.infinity,
+                            height: 50,
+                            decoration: BoxDecoration(
+                              gradient: tokens.surfaceGradient(),
+                              borderRadius: BorderRadius.circular(14),
+                              border: Border.all(
+                                color: tokens.borderTopHighlight,
+                                width: 1,
+                              ),
+                            ),
+                            child: Material(
+                              color: Colors.transparent,
+                              child: InkWell(
+                                borderRadius: BorderRadius.circular(14),
+                                hoverColor: tokens.bgSurfaceHover,
+                                onTap: () {
+                                  HapticFeedback.selectionClick();
+                                  unawaited(widget.controller.enableDemoMode());
+                                },
+                                child: Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 16,
+                                  ),
+                                  child: Row(
+                                    mainAxisAlignment: MainAxisAlignment.center,
+                                    children: <Widget>[
+                                      ExcludeSemantics(
+                                        child: Icon(
+                                          LucideIcons300.sparkles,
+                                          size: 16,
+                                          color: tokens.signalDone,
+                                        ),
+                                      ),
+                                      const SizedBox(width: 8),
+                                      Flexible(
+                                        child: Text(
+                                          'Try the demo',
+                                          style: AnywhereTypography.cardPrimary(
+                                            tokens,
+                                          ),
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
     );
   }
 
@@ -448,11 +574,14 @@ class _AnywhereShellState extends State<AnywhereShell> {
       ),
       child: Row(
         children: <Widget>[
+          InstrumentStatusDot(color: tokens.signalPositive, size: 6.5),
+          const SizedBox(width: 8),
           Expanded(
             child: Text(
               'Demo mode',
               style: AnywhereTypography.microMeta(tokens).copyWith(
-                fontWeight: FontWeight.w500,
+                fontWeight: FontWeight.w600,
+                color: tokens.fgSecondary,
               ),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
@@ -466,16 +595,26 @@ class _AnywhereShellState extends State<AnywhereShell> {
                 _closeTerminal();
                 await widget.controller.disableDemoMode();
               },
-              borderRadius: BorderRadius.circular(8),
+              borderRadius: BorderRadius.circular(999),
               child: ConstrainedBox(
                 constraints: const BoxConstraints(minHeight: 48),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 10),
-                  child: Center(
-                    widthFactor: 1,
+                child: Center(
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 5,
+                    ),
+                    decoration: BoxDecoration(
+                      color: tokens.signalDone.withValues(alpha: 0.12),
+                      borderRadius: BorderRadius.circular(999),
+                      border: Border.all(
+                        color: tokens.signalDone.withValues(alpha: 0.25),
+                      ),
+                    ),
                     child: Text(
                       'Exit demo',
                       style: AnywhereTypography.microMeta(tokens).copyWith(
+                        fontSize: 12,
                         color: tokens.signalDone,
                         fontWeight: FontWeight.w600,
                       ),
@@ -687,13 +826,10 @@ class _DockedBottomNavBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tokens = AnywhereTokens.of(context);
-    final isLight = Theme.of(context).brightness == Brightness.light;
     return DecoratedBox(
       decoration: BoxDecoration(
         color: tokens.bgSidebar,
-        border: isLight
-            ? Border(top: BorderSide(color: tokens.borderHairline, width: 1))
-            : null,
+        border: Border(top: BorderSide(color: tokens.borderHairline, width: 1)),
       ),
       child: SafeArea(
         top: false,
@@ -767,6 +903,12 @@ class _DockedBottomNavBar extends StatelessWidget {
                 decoration: BoxDecoration(
                   color: selected ? tokens.navIndicator : Colors.transparent,
                   borderRadius: BorderRadius.circular(999),
+                  border: selected
+                      ? Border.all(
+                          color: tokens.signalDone.withValues(alpha: 0.28),
+                          width: 1,
+                        )
+                      : null,
                 ),
                 child: Center(
                   child: Stack(

@@ -192,8 +192,8 @@ class _JumpPaletteSheetState extends State<JumpPaletteSheet> {
                     focusedBorder: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(12),
                       borderSide: BorderSide(
-                        color: tokens.borderTopHighlight,
-                        width: 1,
+                        color: tokens.signalDone,
+                        width: 1.25,
                       ),
                     ),
                   ),
@@ -516,26 +516,31 @@ class _JumpPaletteSheetState extends State<JumpPaletteSheet> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   mainAxisSize: MainAxisSize.min,
                   children: <Widget>[
+                    Text(
+                      entry.title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: AnywhereTypography.cardPrimary(tokens).copyWith(
+                        fontSize: 14.5,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
                     if (isPane)
                       Text.rich(
                         TextSpan(
                           children: <InlineSpan>[
                             TextSpan(
                               text: entry.spaceName,
-                              style: AnywhereTypography.cardPrimary(tokens)
+                              style: AnywhereTypography.microMeta(tokens)
                                   .copyWith(
-                                fontSize: 14.5,
-                                fontWeight: FontWeight.w600,
+                                color: tokens.fgSecondary,
+                                fontWeight: FontWeight.w500,
                               ),
                             ),
-                            const TextSpan(text: '  '),
                             TextSpan(
-                              text: entry.title,
-                              style: AnywhereTypography.cardPrimary(tokens)
-                                  .copyWith(
-                                fontSize: 14.5,
-                                fontWeight: FontWeight.w400,
-                              ),
+                              text: ' · ${entry.subtitle}',
+                              style: AnywhereTypography.microMeta(tokens),
                             ),
                           ],
                         ),
@@ -544,21 +549,11 @@ class _JumpPaletteSheetState extends State<JumpPaletteSheet> {
                       )
                     else
                       Text(
-                        entry.title,
+                        entry.subtitle,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: AnywhereTypography.cardPrimary(tokens).copyWith(
-                          fontSize: 14.5,
-                          fontWeight: FontWeight.w600,
-                        ),
+                        style: AnywhereTypography.microMeta(tokens),
                       ),
-                    const SizedBox(height: 2),
-                    Text(
-                      entry.subtitle,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: AnywhereTypography.microMeta(tokens),
-                    ),
                   ],
                 ),
               ),
@@ -594,7 +589,7 @@ class _JumpPaletteSheetState extends State<JumpPaletteSheet> {
                 width: 22,
                 child: CustomPaint(
                   painter: _TreeBranchPainter(
-                    color: tokens.borderHairline,
+                    color: tokens.borderTopHighlight,
                     isLastSibling: entry.isLastSibling,
                   ),
                 ),
@@ -958,8 +953,8 @@ class _JumpPaletteSheetState extends State<JumpPaletteSheet> {
                     width: 32,
                     height: 32,
                     decoration: BoxDecoration(
-                      color: tokens.bgSurface,
-                      borderRadius: BorderRadius.circular(8),
+                      color: tokens.bgSurfaceRaised,
+                      borderRadius: BorderRadius.circular(9),
                       border: Border.all(color: tokens.borderHairline),
                     ),
                     child: Center(
@@ -1000,11 +995,23 @@ class _JumpPaletteSheetState extends State<JumpPaletteSheet> {
                   ),
                   const SizedBox(width: 8),
                   if (cmd.shortcutHint != null)
-                    Text(
-                      cmd.shortcutHint!,
-                      style: AnywhereTypography.terminalMono(
-                        color: tokens.fgMuted,
-                        fontSize: 11.5,
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 7,
+                        vertical: 3,
+                      ),
+                      decoration: BoxDecoration(
+                        color: tokens.bgSurfaceRaised,
+                        borderRadius: BorderRadius.circular(6),
+                        border: Border.all(color: tokens.borderHairline),
+                      ),
+                      child: Text(
+                        cmd.shortcutHint!,
+                        style: AnywhereTypography.terminalMono(
+                          color: tokens.fgSecondary,
+                          fontSize: 11,
+                          fontWeight: FontWeight.w500,
+                        ),
                       ),
                     )
                   else
@@ -1056,7 +1063,9 @@ class _ModeToggleButton extends StatelessWidget {
                     : tokens.bgSurfaceRaised,
                 borderRadius: BorderRadius.circular(6),
                 border: Border.all(
-                  color: isCommands ? tokens.signalDone : tokens.borderHairline,
+                  color: isCommands
+                      ? tokens.signalDone
+                      : tokens.borderTopHighlight,
                 ),
               ),
               child: Text(

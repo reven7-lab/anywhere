@@ -2,8 +2,9 @@ import 'package:material_ui/material_ui.dart';
 
 import '../theme/anywhere_theme.dart';
 
-/// Flat matte container with a foreground 1px hairline (or accent) border so
-/// child surfaces and ink ripples never overpaint card outlines.
+/// Tactile layered card container with top-lit surface depth, foreground 1px
+/// hairline (or semantic) border, optional warm urgent tint, and crisp elevation
+/// shadow (zero `BackdropFilter` overhead).
 ///
 /// Pass either [child] for a single-body card or [children] (via default or
 /// [HerdrGroupCard.list]) for a grouped list separated by inset hairlines.
@@ -13,11 +14,13 @@ class HerdrGroupCard extends StatelessWidget {
     this.child,
     this.children,
     this.padding,
-    this.dividerIndent = 54,
-    this.borderRadius = const BorderRadius.all(Radius.circular(14)),
+    this.dividerIndent = 56,
+    this.borderRadius = const BorderRadius.all(Radius.circular(16)),
     this.borderColor,
     this.borderWidth = 1.0,
     this.backgroundColor,
+    this.urgent = false,
+    this.elevated = true,
   }) : assert(
          (child != null) ^ (children != null),
          'Provide exactly one of child or children',
@@ -26,11 +29,13 @@ class HerdrGroupCard extends StatelessWidget {
   const HerdrGroupCard.list({
     super.key,
     required List<Widget> this.children,
-    this.dividerIndent = 54,
-    this.borderRadius = const BorderRadius.all(Radius.circular(14)),
+    this.dividerIndent = 56,
+    this.borderRadius = const BorderRadius.all(Radius.circular(16)),
     this.borderColor,
     this.borderWidth = 1.0,
     this.backgroundColor,
+    this.urgent = false,
+    this.elevated = true,
   })  : child = null,
         padding = null;
 
@@ -42,10 +47,13 @@ class HerdrGroupCard extends StatelessWidget {
   final Color? borderColor;
   final double borderWidth;
   final Color? backgroundColor;
+  final bool urgent;
+  final bool elevated;
 
   @override
   Widget build(BuildContext context) {
     final tokens = AnywhereTokens.of(context);
+    final isLight = tokens.isLight;
     final Widget content;
     if (children != null) {
       final items = children!;
@@ -59,7 +67,11 @@ class HerdrGroupCard extends StatelessWidget {
                 height: 1,
                 thickness: 1,
                 indent: dividerIndent,
-                color: tokens.borderHairline,
+                color: urgent
+                    ? tokens.signalNeedsYou.withValues(alpha: 0.16)
+                    : tokens.borderHairline.withValues(
+                        alpha: isLight ? 0.85 : 0.72,
+                      ),
               ),
             items[i],
           ],
@@ -70,27 +82,73 @@ class HerdrGroupCard extends StatelessWidget {
           padding != null ? Padding(padding: padding!, child: child!) : child!;
     }
 
-    return DecoratedBox(
-      position: DecorationPosition.foreground,
-      decoration: BoxDecoration(
-        borderRadius: borderRadius,
-        border: Border.all(
-          color: borderColor ?? tokens.borderHairline,
-          width: borderWidth,
+    final resolvedBorder = borderColor ??
+        (urgent
+            ? tokens.signalNeedsYou.withValues(alpha: isLight ? 0.36 : 0.42)
+            : tokens.borderHairline);
+
+    final fillDecoration = backgroundColor != null
+        ? BoxDecoration(color: backgroundColor, borderRadius: borderRadius)
+        : BoxDecoration(
+            gradient: urgent
+                ? tokens.urgentSurfaceGradient()
+                : tokens.surfaceGradient(),
+            borderRadius: borderRadius,
+          );
+
+    // PhysicalModel (via Material elevation) adds crisp ceramic/obsidian depth
+    // without introducing a background DecoratedBox ahead of the foreground border.
+    final shadowColor = urgent
+        ? tokens.signalNeedsYou.withValues(alpha: isLight ? 0.22 : 0.18)
+        : (isLight
+            ? const Color(0xFF0F172A).withValues(alpha: 0.16)
+            : Colors.black.withValues(alpha: 0.48));
+
+    return Material(
+      color: Colors.transparent,
+      elevation: elevated ? (isLight ? 1.5 : 2.5) : 0,
+      shadowColor: shadowColor,
+      borderRadius: borderRadius,
+      child: DecoratedBox(
+        position: DecorationPosition.foreground,
+        decoration: BoxDecoration(
+          borderRadius: borderRadius,
+          border: Border.all(color: resolvedBorder, width: borderWidth),
         ),
-      ),
-      child: ClipRRect(
-        borderRadius: borderRadius,
-        child: Material(
-          color: backgroundColor ?? tokens.bgSurface,
-          child: content,
+        child: ClipRRect(
+          borderRadius: borderRadius,
+          child: Material(
+            color: Colors.transparent,
+            child: Ink(
+              decoration: fillDecoration,
+              child: Stack(
+                children: <Widget>[
+                  content,
+                  if (!isLight && backgroundColor == null)
+                    Positioned(
+                      top: 0,
+                      left: 12,
+                      right: 12,
+                      height: 1,
+                      child: IgnorePointer(
+                        child: ColoredBox(
+                          color: urgent
+                              ? tokens.signalNeedsYou.withValues(alpha: 0.22)
+                              : Colors.white.withValues(alpha: 0.065),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ),
         ),
       ),
     );
   }
 }
 
-/// Flat matte rounded pill container with a 1px hairline border and no blur filter.
+/// Tactile rounded pill container with subtle top-lit depth and zero blur filter.
 class HerdrMattePill extends StatelessWidget {
   const HerdrMattePill({
     super.key,
@@ -112,25 +170,27 @@ class HerdrMattePill extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tokens = AnywhereTokens.of(context);
-    final isLight = Theme.of(context).brightness == Brightness.light;
+    final isLight = tokens.isLight;
     final body =
         padding != null ? Padding(padding: padding!, child: child) : child;
 
     return DecoratedBox(
       decoration: BoxDecoration(
-        color: backgroundColor ?? tokens.bgSurface,
+        color: backgroundColor,
+        gradient: backgroundColor == null ? tokens.surfaceGradient() : null,
         borderRadius: borderRadius,
         border: Border.all(
-          color: borderColor ?? tokens.borderHairline,
+          color: borderColor ??
+              (isLight ? tokens.borderHairline : tokens.borderTopHighlight),
           width: 1,
         ),
         boxShadow: elevated
             ? <BoxShadow>[
                 BoxShadow(
-                  color: (isLight ? tokens.fgPrimary : Colors.black)
-                      .withValues(alpha: isLight ? 0.08 : 0.28),
-                  blurRadius: 14,
-                  offset: const Offset(0, 5),
+                  color: (isLight ? const Color(0xFF0F172A) : Colors.black)
+                      .withValues(alpha: isLight ? 0.10 : 0.38),
+                  blurRadius: 18,
+                  offset: const Offset(0, 6),
                 ),
               ]
             : null,

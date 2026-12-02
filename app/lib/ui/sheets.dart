@@ -56,7 +56,7 @@ class HerdrSheetFrame extends StatelessWidget {
     final padding = MediaQuery.paddingOf(context);
     final screenHeight = MediaQuery.sizeOf(context).height;
     final gutter = instrumentGutter(context);
-    const sheetRadius = BorderRadius.vertical(top: Radius.circular(20));
+    const sheetRadius = BorderRadius.vertical(top: Radius.circular(24));
     final hasHeader =
         (title != null && title!.isNotEmpty) || leading != null;
 
@@ -73,7 +73,7 @@ class HerdrSheetFrame extends StatelessWidget {
             color: tokens.bgSidebar,
             borderRadius: sheetRadius,
             border: Border(
-              top: BorderSide(color: tokens.borderHairline, width: 1),
+              top: BorderSide(color: tokens.borderTopHighlight, width: 1),
             ),
           ),
           child: Column(
@@ -81,10 +81,10 @@ class HerdrSheetFrame extends StatelessWidget {
             children: <Widget>[
               const SizedBox(height: 10),
               Container(
-                width: 36,
+                width: 40,
                 height: 4,
                 decoration: BoxDecoration(
-                  color: tokens.fgMuted.withValues(alpha: 0.45),
+                  color: tokens.fgMuted.withValues(alpha: 0.42),
                   borderRadius: BorderRadius.circular(999),
                 ),
               ),
@@ -92,9 +92,9 @@ class HerdrSheetFrame extends StatelessWidget {
                 Padding(
                   padding: EdgeInsets.fromLTRB(
                     gutter,
-                    8,
+                    10,
                     showCloseButton ? gutter - 8 : gutter,
-                    8,
+                    10,
                   ),
                   child: Row(
                     children: <Widget>[
@@ -103,10 +103,24 @@ class HerdrSheetFrame extends StatelessWidget {
                         const SizedBox(width: 10),
                       ] else if (leadingIcon != null) ...<Widget>[
                         ExcludeSemantics(
-                          child: Icon(
-                            leadingIcon,
-                            size: 18,
-                            color: tokens.signalDone,
+                          child: Container(
+                            width: 30,
+                            height: 30,
+                            decoration: BoxDecoration(
+                              color: tokens.signalDone.withValues(alpha: 0.14),
+                              borderRadius: BorderRadius.circular(9),
+                              border: Border.all(
+                                color: tokens.signalDone.withValues(
+                                  alpha: 0.24,
+                                ),
+                              ),
+                            ),
+                            alignment: Alignment.center,
+                            child: Icon(
+                              leadingIcon,
+                              size: 16,
+                              color: tokens.signalDone,
+                            ),
                           ),
                         ),
                         const SizedBox(width: 10),

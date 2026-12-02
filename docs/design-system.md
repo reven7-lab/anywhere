@@ -1,66 +1,74 @@
-# Anywhere Design System — Official Herdr Matte Native
+# Anywhere Design System — Obsidian Precision & Ceramic Paper
 
 ## 1. Aesthetic Direction
 
-`anywhere` adopts the official **Herdr Mobile (`dev.herdr.app`) Matte Native** aesthetic: calm, flat, zero-glare matte dark charcoal surfaces (`#111214` / `#16171A` / `#1D1E22`) paired with an edge-to-edge **Atom One Dark / Ghostty Default (`#282C34`)** live terminal canvas, native Android Material 3 docked navigation, and disciplined periwinkle (`#7EA6FF`) and warm amber (`#FFB23F` on `#3D3226`) agent signals.
+`anywhere` embodies **Obsidian Precision** (dark presets: **Graphite**, **Ink**, **Moss**) paired with **Ceramic Paper** (light preset: **Paper**): a precision-crafted mobile & foldable coding-agent instrument where layered optical depth, disciplined jewel-toned signals, and effortless scannability come together with **zero `BackdropFilter` overhead** (60/120fps across Impeller OpenGLES, Vulkan, and SwiftShader).
 
 ### Core Visual Principles
 
-1. **Zero Gloss, Zero Noise**: No ambient Mica glows, no bright white top-specular bevel bars, no gradient washes inside cards, no multi-layer drop shadows, and no decorative neon bars. Hierarchy comes strictly from surface step (`#111214` → `#16171A` → `#1D1E22` → `#26282E`), crisp `1px` hairlines (`#2A2B30`), spacing, and typography.
-2. **Terminal Is Seamless**: In Terminal view, the header, viewport, and bottom chrome area share the active terminal background (`#282C34` default dark; `#EFF1F5` Paper light) with no harsh horizontal header divider. Chrome recedes into a single centered header (`title` + `space · machine` + pane page dots) and a unified floating pill Key Bar at the bottom.
-3. **Instant Agent Triage (`< 200ms`)**:
-   - **Needs you**: warm muted amber pill (`#3D3226` fill, `#FFB23F` text) on list rows, and a clean `1.5px` amber outline border on Pane Overview cards.
-   - **Done (unread)**: crisp `7dp` periwinkle dot (`#7EA6FF`).
-   - **Working**: thin `14dp` periwinkle rotating arc (`#7EA6FF`), frozen when reduced motion is enabled.
-   - **Idle**: quiet relative timestamp only.
-4. **Single-Letter Flat Space Tiles**: Each Space is identified by a flat `34×34dp` (`radius: 8dp`) rounded square with a single uppercase bold letter (`L`, `T`, `F`) in calibrated solid muted hues (Teal `#22A99A`, Terracotta `#E07A47`, Periwinkle `#5B8DEF`, Violet `#8B74E8`, Emerald `#34B37E`, Rose `#D95F87`), unless the user chose a custom emoji.
-5. **Native Android Platform Ergonomics**:
-   - Compact phone (`< 720dp`): docked full-width Material 3 bottom navigation bar (`#16171A`) with `Inbox` (soft coral badge) and `Spaces` (4-square grid icon), active pill `#262D3C`.
-   - Expanded foldable/tablet (`>= 720dp`): persistent `272dp` left sidebar (`#16171A`) with brand header, recessed search box, expandable `Spaces` tree, `Inbox` list, and flat `Settings` / `+ Add machine` footer beside the live Terminal or Space Pane Overview.
-   - Minimum `48×48dp` interactive touch targets, WCAG AA `>= 4.5:1` text contrast across all 4 theme presets, and zero emojis used as structural icons (`LucideIcons300` vector icons throughout).
+1. **Tactile Layered Depth Without Blur**:
+   - Dark surfaces step deliberately from deep cool obsidian (`#0C0E14`) → navigation chrome (`#11141C`) → top-lit smoked cards (`#181C26 → #141720`) → raised controls (`#1E2433`) → hover/active (`#262E41`).
+   - Every dark card and floating pill carries a crisp `1px` hairline border (`#242A3A`) plus a whisper-subtle top-edge specular sheen (`rgba(255,255,255,0.065)`) so surfaces read like precision bead-blasted aluminum rather than flat gray boxes.
+   - Paper Light uses a cool porcelain canvas (`#F2F4F8`) under crisp `#FFFFFF` ceramic cards with soft elevation shadows (`0 2px 10px rgba(15,23,42,0.05)`) and `#DCE2EE` hairlines.
+2. **Triangular Semantic Accent Discipline (Zero Hue Collisions)**:
+   - **Sapphire Cobalt** (`#3B6BE8` primary CTA with pure white text; `#82ACFF` luminous dark-surface foreground accent; `#2D5FD9` on Paper): primary actions, active navigation, unread `Done` dots, working arcs, and focus rings.
+   - **Burnished Amber** (`#FFB547` on `#322414` dark; `#9A4D00` on `#FEF0D8` Paper): `Needs you` agent triage pills, subtle warm card wash + amber-tinted border on urgent cards, and unread attention counters.
+   - **Emerald** (`#3DD68C` dark; `#15804B` Paper): connected machines, `Draft saved` indicator, Git `+additions`, and positive confirmations.
+3. **Harmonized Seamless Terminal**:
+   - The default Graphite terminal canvas is deep **Obsidian Slate (`#121620`)**, harmonized with `#0C0E14` chrome while keeping crisp, vivid Ghostty ANSI syntax colors.
+   - Terminal headers float cleanly with a subtle vertical gradient scrim, centered agent/pane title capsule, pane dots, and a double-ringed floating Key Bar pill with balanced page indicators and Compose card focus styling.
+4. **Anodized Enamel Space Tiles**:
+   - Each Space tile (`36×36dp`, `radius: 10dp`) renders a calibrated diagonal micro-gradient (`+10%` top-left → `-10%` bottom-right) with an inner `0.5px` light ring (`rgba(255,255,255,0.22)`) and bold single-letter monogram (or user-chosen custom emoji).
+5. **Ergonomics & Accessibility (WCAG AA >= 4.5:1)**:
+   - Every text/background pair, button fill, and badge clears `4.5:1` across all 4 presets.
+   - Minimum `48×48dp` touch targets on Android; zero emojis as structural icons (`LucideIcons300` only); `tabular-nums` for counts, ages, and line numbers; full `MediaQuery.disableAnimations` respect.
 
 ---
 
 ## 2. Color Tokens
 
-### Theme Presets
-
-| Token | **Graphite** (Default) | **Ink** (OLED Dark) | **Moss** (Calm Slate-Green) | **Paper** (Light) |
+| Token | **Graphite** (Default) | **Ink** (OLED Dark) | **Moss** (Calm Slate-Green) | **Paper** (Ceramic Light) |
 | --- | --- | --- | --- | --- |
-| `bg.canvas` | `#111214` | `#08090C` | `#0F1412` | `#EFF1F5` |
-| `bg.sidebar` / `bg.glass` | `#16171A` | `#0E1015` | `#141B18` | `#FFFFFF` |
-| `bg.surface` | `#1D1E22` | `#14171F` | `#1B2320` | `#FFFFFF` |
-| `bg.surfaceRaised` | `#26282E` | `#1D212D` | `#232E29` | `#E6E9EF` |
-| `bg.surfaceHover` | `#2E3038` | `#252A38` | `#2C3A34` | `#DCE0E8` |
-| `bg.terminal` | `#282C34` | `#0E1117` | `#161D1A` | `#EFF1F5` |
-| `border.hairline` | `#2A2B30` | `#232734` | `#293530` | `#DCE0E8` |
-| `fg.primary` | `#F4F4F6` | `#F6F8FC` | `#EFF5F1` | `#18191D` |
-| `fg.secondary` | `#A0A2AC` | `#9CA5B8` | `#9BB0A5` | `#525663` |
-| `fg.muted` | `#868994` | `#808BA0` | `#82988D` | `#5E6270` |
-| `signal.needsYou` | `#FFB23F` | `#FFC15E` | `#FFB23F` | `#B4690E` |
-| `signal.needsYouBg` | `#3D3226` | `#3D311E` | `#3A3122` | `#FBEAD2` |
-| `signal.done` / accent | `#7EA6FF` | `#7AA8FF` | `#6CC4E8` | `#3B6EE8` |
-| `signal.working` | `#7EA6FF` | `#7AA8FF` | `#6CC4E8` | `#3B6EE8` |
-| `signal.positive` | `#3DD68C` | `#3DD68C` | `#3DD68C` | `#168A52` |
-| `signal.danger` | `#F26D6D` | `#F26D6D` | `#F26D6D` | `#DC2626` |
+| `bg.canvas` | `#0C0E14` | `#06080D` | `#0B110F` | `#F2F4F8` |
+| `bg.sidebar` | `#11141C` | `#0B0E16` | `#101815` | `#FFFFFF` |
+| `bg.surface` | `#151923` | `#111520` | `#15201C` | `#FFFFFF` |
+| `bg.surfaceRaised` | `#1E2433` | `#1A2030` | `#1F2E28` | `#E9EEF6` |
+| `bg.surfaceHover` | `#262E41` | `#232B40` | `#283B33` | `#DDE4F0` |
+| `bg.terminal` | `#121620` | `#0B0E15` | `#101714` | `#F6F8FC` |
+| `border.hairline` | `#242A3A` | `#1F2536` | `#25362F` | `#DCE2EE` |
+| `border.topHighlight` | `#323B52` | `#2C354D` | `#334A40` | `#CBD4E4` |
+| `fg.primary` | `#F3F5FA` | `#F5F7FC` | `#EEF6F2` | `#12151D` |
+| `fg.secondary` | `#A6B0C3` | `#A2AEC4` | `#9EB5AA` | `#4B5366` |
+| `fg.muted` | `#8792A8` | `#8390A8` | `#829B8F` | `#5B6478` |
+| `signal.needsYou` | `#FFB547` | `#FFC05C` | `#FFB547` | `#9A4D00` |
+| `signal.needsYouBg` | `#322414` | `#332412` | `#322616` | `#FEF0D8` |
+| `signal.done` / accent fg | `#82ACFF` | `#82B0FF` | `#6ECBF0` | `#2D5FD9` |
+| `accent.button` (white fg) | `#3B6BE8` | `#3866E3` | `#247BA0` | `#2D5FD9` |
+| `signal.working` | `#82ACFF` | `#82B0FF` | `#6ECBF0` | `#2D5FD9` |
+| `signal.positive` | `#3DD68C` | `#3DD68C` | `#42DC93` | `#15804B` |
+| `signal.danger` | `#F87171` | `#F87171` | `#F87171` | `#DC2626` |
+| `badge.fill` / `badge.fg` | `#FFB547` / `#191106` | `#FFC05C` / `#181005` | `#FFB547` / `#191206` | `#B45309` / `#FFFFFF` |
 
 ---
 
-## 3. Screen Architecture
+## 3. Screen Architecture & Visual Craft
 
-1. **Inbox**: Title `Inbox` + right Settings gear → full-width recessed `Jump to a terminal...` pill (plus quiet sort toggle) → Title-Case section headers (`Needs you`, `Done`, `Working`, `Idle`) → flat grouped `#1D1E22` cards (`radius: 14dp`, inset hairline dividers). Each row displays single-letter tile, inline `space  task` line 1, quiet metadata line 2 (`machine` or `N helpers · M working · machine`), and right-aligned status + relative age. Swipe right to pin/read, swipe left to interrupt (`Esc`), long-press for full row actions.
-2. **Spaces**: Title `Spaces` + `+` / Settings gear → machine group headers (`monitor icon + machine name`) → grouped `#1D1E22` cards containing each Space's single-letter tile, name, trailing amber attention count / working arc, and a horizontal row of miniature tab-layout wireframe maps.
-3. **Space Pane Overview**: Header `← space-name ⋮` → capsule tab pills (`agents ●`, `docs`, `+`) → proportional live split-pane terminal previews (`#282C34` viewport + compact header strip; `1.5px` amber outline on `Needs you`) → bottom `+ Terminal` and `Rename` buttons.
-4. **Terminal & Compose**: Seamless `#282C34` (or active Ghostty palette) canvas → centered header (`←`, `title` + `space · machine` + pane page dots, right Pane Map icon) → floating capsule alert banner (`lumen-api · Flaky test needs you`) → bottom unified rounded pill Key Bar (`#1D1E22`, swipeable pages with dots) + circular Keyboard and Compose buttons. Floating Compose card sits directly above the key bar with attachments, borderless editor, clipboard/paperclip icons, amber Mic circle (`#F2A33C` when listening), and periwinkle Send `↵` circle (`#7EA6FF`).
-5. **Global Jump**: Matte `#16171A` bottom sheet with drag handle, clean search input, `Matches` flat result list with `1px` L-branch helper tree lines, and seamless `>` command mode.
-6. **Settings**: Native grouped settings cards (`Machines` list + `+ Add machine`, `Look`, `Input`, `More`) with `28×28dp` rounded-square solid colored icon badges and right-aligned value + chevron disclosures opening clean pickers/sub-sheets.
-7. **Welcome**: Clean matte `#111214` screen with minimal `56×56dp` `>_` emblem, concise title/subtitle, periwinkle primary `Connect a machine` button, and flat `#1D1E22` `Try the demo` button.
+1. **Welcome**: Subtle zenith radial atmospheric sheen behind a precision double-ringed `56×56dp` cobalt-accent emblem, crisp editorial typography, 3-chip capability anchor (`Direct SSH · CA`, `libghostty-vt`, `Agent Inbox`), jewel-toned sapphire primary CTA (`Connect a machine`), and smoked top-lit secondary CTA (`Try the demo`).
+2. **Inbox**: Title `Inbox` + Settings gear → compact live fleet triage summary strip (`N needs you` · `M done` · `K working`) → top-lit Jump bar with subtle `>` command hint + sort toggle → Title-Case section headers with item counts → tactile grouped cards (`Needs you` cards carry a delicate warm amber wash & amber-tinted hairline). Rows use clean non-truncating 2-line hierarchy: Line 1 = full task title + right-aligned status pill/dot/arc; Line 2 = compact Space tag (in Priority mode) + machine + interactive sub-agent pill + right-aligned relative age.
+3. **Spaces**: Machine headers with live green/amber/muted connection dot + machine name + space count → grouped cards with anodized Space enamel tiles, Git branch + dirty indicator right beside/under the Space name, clear curved Worktree connector rail, and named Tab layout capsules pairing miniature `PaneMapIcon` wireframes with tab names.
+4. **Space Pane Overview**: Crisp space header with Space enamel tile + machine/branch subtitle → refined capsule tab pills with subtle border & amber attention indicator → proportional live terminal previews with tinted pane headers, refined `1.5px` amber frame + subtle outer glow on `Needs you` panes, and a cohesive docked bottom `+ Terminal` / `Rename` action pair.
+5. **Terminal & Compose**: Harmonized `#121620` Obsidian Slate canvas → subtle top fade header with centered agent/pane title & `space · machine` subtitle + crisp pane dots + right Pane Map icon → floating capsule alert banner → double-ringed pill Key Bar with clearly separated page dots and refined circular Keyboard / Compose triggers → focused Floating Compose Card with emerald `Draft saved` dot, balanced spacing, and sapphire Send circle.
+6. **Global Jump & Command Palette**: Elevated bottom sheet with sapphire-focused search bar, sleek `>` mode badge, grouped `Terminals` / `Spaces` / `Machines` visual rhythm with clean tree-indented sub-agent branches, and crisp shortcut pills in `Commands` mode.
+7. **Machines & SSH / Unified Diff / Settings**:
+   - **Machines**: Full-width tactile `+ Add SSH Profile` action, clean segmented tab bar, crisp endpoint/route pills, balanced full-width `Connect` / `Edit` action bar with quiet danger icon.
+   - **Unified Diff**: Crisp file header with inline `+N -M` stat pills, clean code canvas in harmonized `bg.terminal`, and focused commit bar.
+   - **Settings**: Tonal micro-gradient `28×28dp` squircle icon badges with inner highlight rings inside crisp floating grouped cards across Dark and Ceramic Paper themes.
 
 ---
 
 ## 4. Performance & Accessibility Rules
 
-- Wrap live terminal `RenderBox`, animated Kitty frames, and spinning working arcs in `RepaintBoundary`.
-- Avoid `BackdropFilter` on docked chrome or list views so Impeller OpenGLES/Vulkan maintains smooth `60/120fps` even on modest mobile GPUs.
+- Wrap live terminal `RenderBox`, animated Kitty frames, worktree connectors, and spinning working arcs in `RepaintBoundary`.
+- Zero `BackdropFilter` anywhere so Impeller OpenGLES/Vulkan and SwiftShader maintain smooth `60/120fps`.
 - Use `tabular-nums` for relative ages, counts, line numbers, and diff summaries.
 - Respect `MediaQuery.disableAnimations` across all transitions and spinners.

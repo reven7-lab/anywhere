@@ -502,7 +502,10 @@ class _SpacesViewState extends State<SpacesView> {
                     InstrumentIconButton(
                       icon: LucideIcons300.plus,
                       tooltip: 'New',
-                      iconSize: 21,
+                      iconSize: 20,
+                      filled: true,
+                      visualSize: 38,
+                      iconColor: tokens.signalDone,
                       onPressed: () => unawaited(
                         AnywhereRouter.maybeOf(context)?.openNewMenu(context) ??
                             Future<void>.value(),
@@ -511,7 +514,9 @@ class _SpacesViewState extends State<SpacesView> {
                     InstrumentIconButton(
                       icon: LucideIcons300.settings,
                       tooltip: 'Settings',
-                      iconSize: 21,
+                      iconSize: 20,
+                      filled: true,
+                      visualSize: 38,
                       onPressed: () => unawaited(
                         AnywhereRouter.maybeOf(context)
                                 ?.openSettings(context) ??
@@ -628,16 +633,31 @@ class _SpacesViewState extends State<SpacesView> {
                 Row(
                   mainAxisSize: MainAxisSize.min,
                   children: <Widget>[
+                    InstrumentStatusDot(
+                      color: tokens.colorForMachineState(
+                        status?.state ?? FfiMachineConnectionState.disconnected,
+                      ),
+                      size: 7.5,
+                    ),
+                    const SizedBox(width: 7),
                     Icon(
                       LucideIcons300.monitor,
                       size: 13,
                       color: tokens.fgMuted,
                     ),
-                    const SizedBox(width: 6),
+                    const SizedBox(width: 5),
                     Text(
                       machineId,
-                      style: AnywhereTypography.sectionKicker(tokens),
+                      style: AnywhereTypography.sectionKicker(tokens)
+                          .copyWith(color: tokens.fgSecondary),
                     ),
+                    if (spaces.isNotEmpty) ...<Widget>[
+                      const SizedBox(width: 6),
+                      Text(
+                        '· ${spaces.length}',
+                        style: AnywhereTypography.microMeta(tokens),
+                      ),
+                    ],
                   ],
                 ),
                 if (isRebuilt)
@@ -776,10 +796,10 @@ class _SpaceRow extends StatelessWidget {
                     child: SizedBox(
                       key: const Key('worktree-connector'),
                       width: 18,
-                      height: 34,
+                      height: 36,
                       child: CustomPaint(
                         painter: _WorktreeLinePainter(
-                          color: tokens.borderHairline,
+                          color: tokens.borderTopHighlight,
                         ),
                       ),
                     ),
@@ -791,8 +811,8 @@ class _SpaceRow extends StatelessWidget {
                 name: space.name,
                 color: space.color,
                 emoji: space.emoji,
-                size: 34,
-                radius: 8,
+                size: 36,
+                radius: 10,
               ),
               const SizedBox(width: 12),
               Expanded(
@@ -809,23 +829,65 @@ class _SpaceRow extends StatelessWidget {
                             overflow: TextOverflow.ellipsis,
                           ),
                         ),
-                        if (isWorktreeChild &&
-                            space.gitBranch != null &&
+                        if (space.gitBranch != null &&
                             space.gitBranch!.isNotEmpty) ...<Widget>[
                           const SizedBox(width: 8),
                           Flexible(
-                            child: Text(
-                              space.gitBranch!,
-                              style: AnywhereTypography.microMeta(tokens),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 7,
+                                vertical: 2,
+                              ),
+                              decoration: BoxDecoration(
+                                color: tokens.bgSurfaceRaised,
+                                borderRadius: BorderRadius.circular(6),
+                                border: Border.all(
+                                  color: tokens.borderHairline,
+                                ),
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: <Widget>[
+                                  ExcludeSemantics(
+                                    child: Icon(
+                                      LucideIcons300.gitBranch,
+                                      size: 11,
+                                      color: tokens.fgMuted,
+                                    ),
+                                  ),
+                                  const SizedBox(width: 4),
+                                  Flexible(
+                                    child: Text(
+                                      space.gitBranch!,
+                                      style: AnywhereTypography.terminalMono(
+                                        color: tokens.fgSecondary,
+                                        fontSize: 11,
+                                        height: 1.2,
+                                      ),
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                  ),
+                                  if (space.gitDirtyCount > 0) ...<Widget>[
+                                    const SizedBox(width: 5),
+                                    Container(
+                                      width: 5.5,
+                                      height: 5.5,
+                                      decoration: BoxDecoration(
+                                        color: tokens.signalNeedsYou,
+                                        shape: BoxShape.circle,
+                                      ),
+                                    ),
+                                  ],
+                                ],
+                              ),
                             ),
                           ),
                         ],
                       ],
                     ),
                     if (space.tabs.isNotEmpty) ...<Widget>[
-                      const SizedBox(height: 8),
+                      const SizedBox(height: 9),
                       Wrap(
                         spacing: 8,
                         runSpacing: 6,
@@ -834,12 +896,47 @@ class _SpaceRow extends StatelessWidget {
                             GestureDetector(
                               behavior: HitTestBehavior.opaque,
                               onTap: () => onTapTab(tab.id),
-                              child: PaneMapIcon(
-                                tab: tab,
-                                width: 34,
-                                height: 24,
-                                filledFocused: false,
-                                activeTab: tab.id == activeTabId,
+                              child: Container(
+                                padding: const EdgeInsets.fromLTRB(6, 5, 9, 5),
+                                decoration: BoxDecoration(
+                                  color: tab.id == activeTabId
+                                      ? tokens.bgSurfaceRaised
+                                      : tokens.bgCanvas.withValues(alpha: 0.45),
+                                  borderRadius: BorderRadius.circular(9),
+                                  border: Border.all(
+                                    color: tab.id == activeTabId
+                                        ? tokens.signalDone
+                                            .withValues(alpha: 0.36)
+                                        : tokens.borderHairline,
+                                  ),
+                                ),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: <Widget>[
+                                    PaneMapIcon(
+                                      tab: tab,
+                                      width: 28,
+                                      height: 20,
+                                      filledFocused: false,
+                                      activeTab: tab.id == activeTabId,
+                                    ),
+                                    const SizedBox(width: 7),
+                                    Text(
+                                      tab.name,
+                                      style: AnywhereTypography.microMeta(
+                                        tokens,
+                                      ).copyWith(
+                                        fontSize: 12,
+                                        fontWeight: tab.id == activeTabId
+                                            ? FontWeight.w600
+                                            : FontWeight.w500,
+                                        color: tab.id == activeTabId
+                                            ? tokens.fgPrimary
+                                            : tokens.fgSecondary,
+                                      ),
+                                    ),
+                                  ],
+                                ),
                               ),
                             ),
                         ],

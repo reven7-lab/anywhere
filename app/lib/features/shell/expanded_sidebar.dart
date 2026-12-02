@@ -71,17 +71,21 @@ class ExpandedSidebar extends StatelessWidget {
                 child: Row(
                   children: <Widget>[
                     Container(
-                      width: 24,
-                      height: 24,
+                      width: 26,
+                      height: 26,
                       decoration: BoxDecoration(
-                        color: tokens.bgSurfaceRaised,
-                        borderRadius: BorderRadius.circular(6),
+                        gradient: tokens.primaryButtonGradient(),
+                        borderRadius: BorderRadius.circular(7.5),
+                        border: Border.all(
+                          color: Colors.white.withValues(alpha: 0.22),
+                          width: 0.75,
+                        ),
                       ),
                       alignment: Alignment.center,
-                      child: Icon(
+                      child: const Icon(
                         LucideIcons300.terminal,
                         size: 14,
-                        color: tokens.signalDone,
+                        color: Colors.white,
                       ),
                     ),
                     const SizedBox(width: 10),
@@ -122,8 +126,8 @@ class ExpandedSidebar extends StatelessWidget {
                                 horizontal: 12,
                               ),
                               decoration: BoxDecoration(
-                                color: tokens.bgSurface,
-                                borderRadius: BorderRadius.circular(10),
+                                gradient: tokens.surfaceGradient(),
+                                borderRadius: BorderRadius.circular(11),
                                 border: Border.all(
                                   color: tokens.borderHairline,
                                 ),
@@ -144,6 +148,28 @@ class ExpandedSidebar extends StatelessWidget {
                                       ).copyWith(fontSize: 13),
                                       maxLines: 1,
                                       overflow: TextOverflow.ellipsis,
+                                    ),
+                                  ),
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 5,
+                                      vertical: 1.5,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: tokens.bgSurfaceRaised,
+                                      borderRadius: BorderRadius.circular(5),
+                                      border: Border.all(
+                                        color: tokens.borderHairline,
+                                      ),
+                                    ),
+                                    child: Text(
+                                      '>',
+                                      style: AnywhereTypography.terminalMono(
+                                        color: tokens.fgMuted,
+                                        fontSize: 10.5,
+                                        fontWeight: FontWeight.w600,
+                                        height: 1.1,
+                                      ),
                                     ),
                                   ),
                                 ],
@@ -507,89 +533,127 @@ class _ExpandedInboxZone extends StatelessWidget {
               final item = items[index];
               final space = spacesById[item.spaceId];
               final selected = item.qualifiedTerminal == activeQualified;
+              final isUrgent =
+                  item.effectiveBucket == FfiInboxBucket.needsYou;
               return Padding(
-                padding: const EdgeInsets.only(bottom: 2),
-                child: Material(
-                  color: selected ? tokens.bgSurfaceRaised : Colors.transparent,
-                  borderRadius: BorderRadius.circular(10),
-                  child: InkWell(
-                    onTap: () => unawaited(onSelectItem(item)),
+                padding: const EdgeInsets.only(bottom: 3),
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: selected
+                        ? tokens.bgSurfaceRaised
+                        : Colors.transparent,
                     borderRadius: BorderRadius.circular(10),
-                    hoverColor: tokens.bgSurfaceHover.withValues(alpha: 0.6),
-                    child: ConstrainedBox(
-                      constraints: const BoxConstraints(minHeight: 48),
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 8,
-                          vertical: 7,
-                        ),
-                        child: Row(
-                          children: <Widget>[
-                            SpaceIdentityTile(
-                              name: space?.name ?? item.spaceName,
-                              color: space?.color ??
-                                  const FfiSpaceColor(
-                                    preset: FfiSpaceColorPreset.indigo,
-                                  ),
-                              emoji: space?.emoji,
-                              size: 28,
-                              radius: 7,
-                            ),
-                            const SizedBox(width: 10),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                mainAxisAlignment: MainAxisAlignment.center,
-                                children: <Widget>[
-                                  Text(
-                                    item.title,
-                                    style: AnywhereTypography.cardPrimary(
-                                      tokens,
-                                    ).copyWith(
-                                      fontSize: 13.5,
-                                      fontWeight: FontWeight.w500,
+                    border: selected
+                        ? Border.all(
+                            color: isUrgent
+                                ? tokens.signalNeedsYou.withValues(alpha: 0.45)
+                                : tokens.borderTopHighlight,
+                            width: 1,
+                          )
+                        : null,
+                  ),
+                  child: Material(
+                    color: Colors.transparent,
+                    borderRadius: BorderRadius.circular(10),
+                    child: InkWell(
+                      onTap: () => unawaited(onSelectItem(item)),
+                      borderRadius: BorderRadius.circular(10),
+                      hoverColor: tokens.bgSurfaceHover.withValues(alpha: 0.6),
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(minHeight: 48),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 7,
+                          ),
+                          child: Row(
+                            children: <Widget>[
+                              SpaceIdentityTile(
+                                name: space?.name ?? item.spaceName,
+                                color: space?.color ??
+                                    const FfiSpaceColor(
+                                      preset: FfiSpaceColorPreset.indigo,
                                     ),
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                  ),
-                                  Text(
-                                    item.spaceName,
-                                    style: AnywhereTypography.microMeta(tokens)
-                                        .copyWith(fontSize: 11.5),
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                  ),
-                                ],
+                                emoji: space?.emoji,
+                                size: 28,
+                                radius: 7,
                               ),
-                            ),
-                            const SizedBox(width: 8),
-                            if (item.effectiveBucket ==
-                                FfiInboxBucket.needsYou)
-                              const NeedsYouPill(compact: true)
-                            else if (item.effectiveBucket ==
-                                    FfiInboxBucket.done &&
-                                item.unread)
-                              Container(
-                                width: 7,
-                                height: 7,
-                                decoration: BoxDecoration(
-                                  color: tokens.signalDone,
-                                  shape: BoxShape.circle,
+                              const SizedBox(width: 9),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  mainAxisAlignment: MainAxisAlignment.center,
+                                  children: <Widget>[
+                                    Row(
+                                      children: <Widget>[
+                                        Expanded(
+                                          child: Text(
+                                            item.title,
+                                            style:
+                                                AnywhereTypography.cardPrimary(
+                                              tokens,
+                                            ).copyWith(
+                                              fontSize: 13.5,
+                                              fontWeight: FontWeight.w500,
+                                            ),
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                          ),
+                                        ),
+                                        if (!isUrgent) ...<Widget>[
+                                          const SizedBox(width: 6),
+                                          if (item.effectiveBucket ==
+                                                  FfiInboxBucket.done &&
+                                              item.unread)
+                                            Container(
+                                              width: 7,
+                                              height: 7,
+                                              decoration: BoxDecoration(
+                                                color: tokens.signalDone,
+                                                shape: BoxShape.circle,
+                                              ),
+                                            )
+                                          else if (item.effectiveBucket ==
+                                              FfiInboxBucket.working)
+                                            InstrumentSpinner(
+                                              size: 13,
+                                              color: tokens.signalWorking,
+                                            )
+                                          else
+                                            Text(
+                                              formatRelativeAge(item.sinceMs),
+                                              style:
+                                                  AnywhereTypography.microMeta(
+                                                tokens,
+                                              ).copyWith(fontSize: 11.5),
+                                            ),
+                                        ],
+                                      ],
+                                    ),
+                                    const SizedBox(height: 2),
+                                    Row(
+                                      children: <Widget>[
+                                        Expanded(
+                                          child: Text(
+                                            item.spaceName,
+                                            style: AnywhereTypography.microMeta(
+                                              tokens,
+                                            ).copyWith(fontSize: 11.5),
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                          ),
+                                        ),
+                                        if (isUrgent) ...<Widget>[
+                                          const SizedBox(width: 6),
+                                          const NeedsYouPill(compact: true),
+                                        ],
+                                      ],
+                                    ),
+                                  ],
                                 ),
-                              )
-                            else if (item.effectiveBucket ==
-                                FfiInboxBucket.working)
-                              InstrumentSpinner(
-                                size: 13,
-                                color: tokens.signalWorking,
-                              )
-                            else
-                              Text(
-                                formatRelativeAge(item.sinceMs),
-                                style: AnywhereTypography.microMeta(tokens)
-                                    .copyWith(fontSize: 11.5),
                               ),
-                          ],
+                            ],
+                          ),
                         ),
                       ),
                     ),

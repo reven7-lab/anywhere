@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:anywhere/core/anywhere_client.dart';
 import 'package:anywhere/core/snapshot_queries.dart';
 import 'package:anywhere/theme/anywhere_theme.dart';
@@ -22,7 +24,39 @@ Widget _wrapWithTheme(
   );
 }
 
+double _contrastRatio(Color a, Color b) {
+  final la = a.computeLuminance();
+  final lb = b.computeLuminance();
+  return (math.max(la, lb) + 0.05) / (math.min(la, lb) + 0.05);
+}
+
 void main() {
+  test('all four theme presets satisfy WCAG AA (>= 4.5:1) contrast across primary tokens', () {
+    for (final preset in AnywhereThemePreset.values) {
+      final t = AnywhereTokens.forPreset(preset);
+      final pairs = <(String, Color, Color)>[
+        ('fgPrimary/bgCanvas', t.fgPrimary, t.bgCanvas),
+        ('fgPrimary/bgSurface', t.fgPrimary, t.bgSurface),
+        ('fgSecondary/bgSurface', t.fgSecondary, t.bgSurface),
+        ('fgMuted/bgSurface', t.fgMuted, t.bgSurface),
+        ('fgMuted/bgCanvas', t.fgMuted, t.bgCanvas),
+        ('signalNeedsYou/bg', t.signalNeedsYou, t.signalNeedsYouBg),
+        ('signalDone/bgSurface', t.signalDone, t.bgSurface),
+        ('white/accentButton', Colors.white, t.accentButton),
+        ('badgeFg/badgeFill', t.badgeForeground, t.badgeFill),
+        ('signalPositive/bgSurface', t.signalPositive, t.bgSurface),
+        ('signalDanger/bgSurface', t.signalDanger, t.bgSurface),
+      ];
+      for (final (label, fg, bg) in pairs) {
+        expect(
+          _contrastRatio(fg, bg),
+          greaterThanOrEqualTo(4.5),
+          reason: '${preset.name} $label must meet WCAG AA 4.5:1',
+        );
+      }
+    }
+  });
+
   test('formatRelativeAge formats seconds, minutes, hours, and days', () {
     final now = DateTime.now().millisecondsSinceEpoch;
     expect(formatRelativeAge(BigInt.from(now - 5_000)), 'now');

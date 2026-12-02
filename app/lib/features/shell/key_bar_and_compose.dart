@@ -164,10 +164,23 @@ class _TactileKeyBarState extends State<TactileKeyBar> {
                     height: 44,
                     decoration: BoxDecoration(
                       color: tokens.bgSurface,
+                      gradient: tokens.surfaceGradient(),
                       borderRadius: BorderRadius.circular(999),
-                      border: isLight
-                          ? Border.all(color: tokens.borderHairline, width: 1)
-                          : null,
+                      border: Border.all(
+                        color: isLight
+                            ? tokens.borderHairline
+                            : tokens.borderTopHighlight,
+                        width: 1,
+                      ),
+                      boxShadow: <BoxShadow>[
+                        BoxShadow(
+                          color: isLight
+                              ? const Color(0x1014171F)
+                              : const Color(0x38000000),
+                          blurRadius: 10,
+                          offset: const Offset(0, 3),
+                        ),
+                      ],
                     ),
                     clipBehavior: Clip.antiAlias,
                     child: Stack(
@@ -197,16 +210,16 @@ class _TactileKeyBarState extends State<TactileKeyBar> {
                               children: List<Widget>.generate(2, (i) {
                                 final active = i == _pageIndex;
                                 return Container(
-                                  width: 3.5,
-                                  height: 3.5,
+                                  width: active ? 10 : 3.5,
+                                  height: 3,
                                   margin: const EdgeInsets.symmetric(
                                     horizontal: 2,
                                   ),
                                   decoration: BoxDecoration(
                                     color: active
-                                        ? tokens.fgPrimary
-                                        : tokens.fgMuted.withValues(alpha: 0.4),
-                                    shape: BoxShape.circle,
+                                        ? tokens.signalDone
+                                        : tokens.fgMuted.withValues(alpha: 0.45),
+                                    borderRadius: BorderRadius.circular(999),
                                   ),
                                 );
                               }),
@@ -395,33 +408,40 @@ class _PillKeyItem extends StatelessWidget {
               splashColor: tokens.bgSurfaceHover,
               child: SizedBox(
                 height: 44,
-                child: Center(
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 4,
-                      vertical: 4,
-                    ),
-                    decoration: active
-                        ? BoxDecoration(
-                            color: tokens.signalDone.withValues(alpha: 0.16),
-                            borderRadius: BorderRadius.circular(8),
-                          )
-                        : null,
-                    child: FittedBox(
-                      fit: BoxFit.scaleDown,
-                      child: icon != null
-                          ? Icon(icon, size: 15, color: fg, semanticLabel: '')
-                          : Text(
-                              label,
-                              style: AnywhereTypography.terminalMono(
-                                color: fg,
-                                fontSize: 13,
-                                fontWeight: FontWeight.w500,
-                                height: 1.0,
+                child: Padding(
+                  padding: const EdgeInsets.only(bottom: 4),
+                  child: Center(
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 5,
+                        vertical: 3.5,
+                      ),
+                      decoration: active
+                          ? BoxDecoration(
+                              color: tokens.signalDone.withValues(alpha: 0.16),
+                              borderRadius: BorderRadius.circular(8),
+                              border: Border.all(
+                                color: tokens.signalDone.withValues(alpha: 0.4),
+                                width: 1,
                               ),
-                              maxLines: 1,
-                              softWrap: false,
-                            ),
+                            )
+                          : null,
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: icon != null
+                            ? Icon(icon, size: 15, color: fg, semanticLabel: '')
+                            : Text(
+                                label,
+                                style: AnywhereTypography.terminalMono(
+                                  color: fg,
+                                  fontSize: 12.5,
+                                  fontWeight: FontWeight.w500,
+                                  height: 1.0,
+                                ),
+                                maxLines: 1,
+                                softWrap: false,
+                              ),
+                      ),
                     ),
                   ),
                 ),
@@ -671,8 +691,21 @@ class _FloatingComposeCardState extends State<FloatingComposeCard> {
           key: const Key('floating-compose-card'),
           decoration: BoxDecoration(
             color: tokens.bgSurface,
+            gradient: tokens.surfaceGradient(),
             borderRadius: BorderRadius.circular(20),
-            border: Border.all(color: tokens.borderHairline, width: 1),
+            border: Border.all(
+              color: isLight ? tokens.borderHairline : tokens.borderTopHighlight,
+              width: 1,
+            ),
+            boxShadow: <BoxShadow>[
+              BoxShadow(
+                color: isLight
+                    ? const Color(0x1814171F)
+                    : const Color(0x52000000),
+                blurRadius: 18,
+                offset: const Offset(0, 8),
+              ),
+            ],
           ),
           clipBehavior: Clip.antiAlias,
           child: SingleChildScrollView(
@@ -812,14 +845,18 @@ class _FloatingComposeCardState extends State<FloatingComposeCard> {
                       foregroundColor: isListening
                           ? const Color(0xFF111214)
                           : tokens.fgPrimary,
+                      borderColor: isListening
+                          ? _listeningAmber
+                          : tokens.borderTopHighlight,
                       onTap: () => unawaited(_toggleVoiceDictation()),
                     ),
                     _CircleActionButton(
                       key: const Key('compose-send-btn'),
                       icon: LucideIcons300.cornerDownLeft,
                       tooltip: 'Send prompt',
-                      backgroundColor: tokens.signalDone,
+                      backgroundColor: tokens.accentButton,
                       foregroundColor: onPrimary,
+                      elevated: true,
                       onTap: _sending ? null : () => unawaited(_submit()),
                     ),
                   ],
@@ -860,12 +897,21 @@ class _FloatingComposeCardState extends State<FloatingComposeCard> {
       );
     }
     if (_draftSaved) {
-      return Text(
-        'Draft saved',
-        key: const Key('draft-saved-label'),
-        style: AnywhereTypography.microMeta(tokens),
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
+      return Row(
+        mainAxisSize: MainAxisSize.min,
+        children: <Widget>[
+          InstrumentStatusDot(color: tokens.signalPositive, size: 6),
+          const SizedBox(width: 6),
+          Flexible(
+            child: Text(
+              'Draft saved',
+              key: const Key('draft-saved-label'),
+              style: AnywhereTypography.microMeta(tokens),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
+        ],
       );
     }
     return const SizedBox.shrink();
@@ -880,6 +926,8 @@ class _CircleActionButton extends StatelessWidget {
     required this.backgroundColor,
     required this.foregroundColor,
     required this.onTap,
+    this.borderColor,
+    this.elevated = false,
   });
 
   final IconData icon;
@@ -887,6 +935,8 @@ class _CircleActionButton extends StatelessWidget {
   final Color backgroundColor;
   final Color foregroundColor;
   final VoidCallback? onTap;
+  final Color? borderColor;
+  final bool elevated;
 
   @override
   Widget build(BuildContext context) {
@@ -915,6 +965,18 @@ class _CircleActionButton extends StatelessWidget {
                   decoration: BoxDecoration(
                     color: backgroundColor,
                     shape: BoxShape.circle,
+                    border: borderColor != null
+                        ? Border.all(color: borderColor!, width: 1)
+                        : null,
+                    boxShadow: elevated
+                        ? <BoxShadow>[
+                            BoxShadow(
+                              color: backgroundColor.withValues(alpha: 0.35),
+                              blurRadius: 10,
+                              offset: const Offset(0, 3),
+                            ),
+                          ]
+                        : null,
                   ),
                   alignment: Alignment.center,
                   child: Icon(
