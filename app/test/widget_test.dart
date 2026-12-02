@@ -96,6 +96,9 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 350));
       expect(find.text('Settings'), findsWidgets);
+      await tester.tap(find.text('Appearance'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
       await tester.tap(find.text('Paper'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 300));

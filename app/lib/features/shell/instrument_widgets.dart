@@ -43,8 +43,8 @@ class HerdrGroupCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final tokens = AnywhereTokens.of(context);
     return DecoratedBox(
+      position: DecorationPosition.foreground,
       decoration: BoxDecoration(
-        color: backgroundColor ?? tokens.bgSurface,
         borderRadius: borderRadius,
         border: Border.all(
           color: borderColor ?? tokens.borderHairline,
@@ -53,7 +53,10 @@ class HerdrGroupCard extends StatelessWidget {
       ),
       child: ClipRRect(
         borderRadius: borderRadius,
-        child: child,
+        child: ColoredBox(
+          color: backgroundColor ?? tokens.bgSurface,
+          child: child,
+        ),
       ),
     );
   }

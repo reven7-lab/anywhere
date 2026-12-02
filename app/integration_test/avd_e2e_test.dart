@@ -97,7 +97,9 @@ void main() {
         .expand((s) => s.items)
         .firstOrNull ??
         demoSnap.inboxPriority.pinned.first;
-    await tester.tap(find.text(firstItem.title).first);
+    await tester.tap(
+      find.textContaining(firstItem.title, findRichText: true).first,
+    );
     await _settleFrames(tester, count: 10);
     expect(find.byType(TerminalCanvasView), findsOneWidget);
 
@@ -134,14 +136,20 @@ void main() {
     await _captureShot(tester, '06_jump_palette_graphite');
     await _popTopRoute(tester);
 
-    // 7. Open Settings and switch to Paper daylight theme.
+    // 7. Open Settings (Graphite dark), then switch via Appearance picker to Paper light.
     await tester.tap(find.byTooltip('Settings').first);
+    await _settleFrames(tester, count: 6);
+    await _captureShot(tester, '07_settings_graphite');
+
+    await tester.tap(find.text('Appearance'));
     await _settleFrames(tester, count: 6);
     await tester.tap(find.text('Paper'));
     await _settleFrames(tester, count: 8);
-    await _captureShot(tester, '07_settings_paper');
+    await _captureShot(tester, '07b_settings_paper');
 
     // Switch back to Graphite for live SSH / herdr-core verification.
+    await tester.tap(find.text('Appearance'));
+    await _settleFrames(tester, count: 6);
     await tester.tap(find.text('Graphite'));
     await _settleFrames(tester, count: 6);
     await _popTopRoute(tester);
@@ -257,7 +265,7 @@ void main() {
       await _settleFrames(tester, count: 8);
       await _captureShot(tester, '09_live_herdr_core_pi_codex');
 
-      // Tap into the live Space to open real libghostty-vt terminal attached over SSH CA!
+      // Tap into the live Space -> Pane Overview -> real libghostty-vt terminal attached over SSH CA!
       final liveSnap = controller.snapshot!;
       final firstSpace = liveSnap.spaces.first;
       final firstPane = firstSpace.tabs.first.panes.first;
@@ -268,7 +276,14 @@ void main() {
       } else if (find.textContaining(firstSpace.folder).evaluate().isNotEmpty) {
         await tester.tap(find.textContaining(firstSpace.folder).first);
       }
-      await _settleFrames(tester, count: 14);
+      await _settleFrames(tester, count: 10);
+      // If tapping Space opened Space Pane Overview, tap the first live pane card to enter Terminal.
+      if (find.byType(TerminalScreen).evaluate().isEmpty &&
+          find.byType(TerminalCanvasView).evaluate().isNotEmpty) {
+        await tester.tap(find.byType(TerminalCanvasView).first);
+        await _settleFrames(tester, count: 12);
+      }
+      expect(find.byType(TerminalScreen), findsOneWidget);
 
       // Send real text via terminal.send (echo + pi/codex version check) and screenshot real live VT!
       await client.sendTerminalText(
