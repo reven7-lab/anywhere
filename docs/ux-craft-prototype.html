@@ -1,0 +1,340 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Anywhere — UX Craft Visual Direction Prototype (Throwaway)</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    background: #07080b;
+    color: #f3f5f9;
+    min-height: 100vh;
+    padding: 28px 20px 96px;
+  }
+  header { max-width: 1120px; margin: 0 auto 24px; display: flex; justify-content: space-between; align-items: end; flex-wrap: wrap; gap: 12px; }
+  h1 { font-size: 22px; letter-spacing: -0.4px; }
+  .subtitle { color: #8c95a6; font-size: 13px; margin-top: 4px; }
+  .verdict-pill { padding: 6px 12px; border-radius: 999px; font-size: 12px; font-weight: 600; background: rgba(91,137,255,0.16); color: #8ab0ff; border: 1px solid rgba(91,137,255,0.34); }
+  .stage { max-width: 1120px; margin: 0 auto; display: grid; grid-template-columns: repeat(auto-fit, minmax(310px, 1fr)); gap: 22px; }
+  .phone {
+    border-radius: 30px; overflow: hidden; border: 1px solid var(--border);
+    background: var(--canvas); color: var(--fg);
+    box-shadow: 0 24px 60px rgba(0,0,0,0.45);
+    display: flex; flex-direction: column; min-height: 620px;
+  }
+  .statusbar { padding: 12px 20px 6px; display: flex; justify-content: space-between; font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .content { padding: 8px 16px 16px; flex: 1; display: flex; flex-direction: column; gap: 12px; }
+  .row-between { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+  .title { font-size: 24px; font-weight: 700; letter-spacing: -0.5px; }
+  .summary-strip { display: flex; gap: 6px; flex-wrap: wrap; }
+  .chip { font-size: 11.5px; font-weight: 600; padding: 4px 9px; border-radius: 999px; display: inline-flex; align-items: center; gap: 5px; font-variant-numeric: tabular-nums; }
+  .chip-amber { background: var(--amber-bg); color: var(--amber); border: 1px solid var(--amber-border); }
+  .chip-accent { background: var(--accent-soft); color: var(--accent-fg); border: 1px solid var(--accent-border); }
+  .chip-muted { background: var(--raised); color: var(--sec); border: 1px solid var(--border); }
+  .search-pill {
+    height: 44px; border-radius: 13px; background: var(--surface-grad);
+    border: 1px solid var(--border); box-shadow: inset 0 1px 0 var(--top-spec);
+    padding: 0 14px; display: flex; align-items: center; justify-content: space-between; color: var(--muted); font-size: 13.5px;
+  }
+  .kicker { font-size: 11.5px; font-weight: 600; letter-spacing: 0.3px; color: var(--muted); text-transform: uppercase; margin-top: 4px; }
+  .card {
+    border-radius: 16px; background: var(--surface-grad);
+    border: 1px solid var(--border); box-shadow: var(--card-shadow), inset 0 1px 0 var(--top-spec);
+    overflow: hidden;
+  }
+  .card-urgent {
+    background: var(--urgent-grad);
+    border: 1px solid var(--amber-border);
+    box-shadow: var(--urgent-shadow), inset 0 1px 0 rgba(255,178,63,0.16);
+  }
+  .inbox-row { padding: 13px 14px; display: flex; gap: 12px; align-items: flex-start; }
+  .tile {
+    width: 36px; height: 36px; border-radius: 10px; flex-shrink: 0;
+    display: grid; place-items: center; font-weight: 700; font-size: 15px; color: #fff;
+    box-shadow: inset 0 1px 0 rgba(255,255,255,0.28), 0 4px 10px rgba(0,0,0,0.22);
+  }
+  .tile-blue { background: linear-gradient(145deg, #6A97FF, #466FE0); }
+  .tile-teal { background: linear-gradient(145deg, #2EC4B6, #188F84); }
+  .tile-green { background: linear-gradient(145deg, #3FC98D, #239562); }
+  .row-main { flex: 1; min-width: 0; }
+  .row-title { font-size: 14.5px; font-weight: 600; color: var(--fg); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .row-meta { font-size: 12px; color: var(--sec); margin-top: 4px; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+  .space-tag { font-size: 11px; font-weight: 600; color: var(--fg); background: var(--raised); padding: 1.5px 6px; border-radius: 5px; }
+  .dot { width: 7px; height: 7px; border-radius: 999px; display: inline-block; }
+  .terminal-box {
+    flex: 1; background: var(--term-bg); border-radius: 16px; border: 1px solid var(--border);
+    padding: 12px; font-family: 'JetBrains Mono', monospace; font-size: 11.5px; line-height: 1.55;
+    display: flex; flex-direction: column; justify-content: space-between;
+  }
+  .keybar {
+    display: flex; gap: 6px; align-items: center; margin-top: 12px;
+  }
+  .key-pill {
+    flex: 1; height: 42px; border-radius: 999px; background: var(--surface-grad);
+    border: 1px solid var(--border-strong); box-shadow: inset 0 1px 0 var(--top-spec), 0 8px 20px rgba(0,0,0,0.3);
+    display: flex; align-items: center; justify-content: space-around; padding: 0 10px;
+    font-family: 'JetBrains Mono', monospace; font-size: 11.5px; color: var(--fg);
+  }
+  .circle-btn {
+    width: 42px; height: 42px; border-radius: 999px; display: grid; place-items: center;
+    background: var(--surface-grad); border: 1px solid var(--border-strong); color: var(--fg); font-size: 14px;
+  }
+  .primary-btn {
+    height: 46px; border-radius: 13px; border: none; font-weight: 600; font-size: 14px; cursor: pointer;
+    background: var(--btn-grad); color: var(--btn-fg);
+    box-shadow: inset 0 1px 0 rgba(255,255,255,0.22), 0 8px 20px var(--btn-glow);
+    display: flex; align-items: center; justify-content: center; width: 100%;
+  }
+  .nav {
+    height: 66px; background: var(--sidebar); border-top: 1px solid var(--border);
+    display: grid; grid-template-columns: 1fr 1fr; align-items: center; padding: 0 16px;
+  }
+  .nav-item { display: flex; flex-direction: column; align-items: center; gap: 3px; font-size: 11.5px; font-weight: 600; color: var(--muted); }
+  .nav-item.active { color: var(--accent-fg); }
+  .nav-pill { padding: 5px 20px; border-radius: 999px; position: relative; }
+  .nav-item.active .nav-pill { background: var(--nav-pill); border: 1px solid var(--accent-border); }
+  .badge { position: absolute; top: -4px; right: 6px; background: var(--badge-bg); color: var(--badge-fg); font-size: 9.5px; font-weight: 700; padding: 1px 5px; border-radius: 999px; }
+
+  .dock {
+    position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%);
+    background: rgba(18, 21, 28, 0.94); border: 1px solid rgba(255,255,255,0.12);
+    border-radius: 999px; padding: 6px; display: flex; gap: 6px; z-index: 50;
+    box-shadow: 0 16px 40px rgba(0,0,0,0.6);
+  }
+  .dock button {
+    border: none; background: transparent; color: #9aa4b6; padding: 8px 14px; border-radius: 999px;
+    font-size: 12.5px; font-weight: 600; cursor: pointer; transition: 150ms;
+  }
+  .dock button.active { background: #5B89FF; color: #fff; }
+  .state-banner { max-width: 1120px; margin: 0 auto 16px; font-size: 12.5px; color: #9aa4b6; background: #12151d; border: 1px solid #242a38; padding: 10px 14px; border-radius: 12px; }
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>Anywhere — UX Craft Visual Prototype</h1>
+    <div class="subtitle">Throwaway prototype comparing 3 zero-BackdropFilter craft directions + Paper Light parity</div>
+  </div>
+  <div class="verdict-pill" id="verdictBadge">Recommended: A · Obsidian Precision</div>
+</header>
+<div class="state-banner" id="stateBanner"></div>
+<main class="stage" id="stage"></main>
+<nav class="dock" id="dock">
+  <button data-v="a">A · Obsidian Precision (Recommended)</button>
+  <button data-v="b">B · Warm Charcoal Amber</button>
+  <button data-v="c">C · Midnight Emerald</button>
+  <button data-v="paper">Paper · Ceramic Light</button>
+</nav>
+<script>
+const VARIANTS = {
+  a: {
+    name: 'A · Smoked Obsidian & Sapphire Precision (Selected)',
+    note: 'Cool obsidian canvas (#0C0E14), top-lit smoked cards (#161A23 → #13161E), true cobalt-sapphire primary (#5282FF with crisp white text), harmonized #12161F terminal, zero semantic clash with amber Needs-You or emerald Connected.',
+    vars: {
+      '--canvas': '#0C0E14', '--sidebar': '#11141C', '--raised': '#202634',
+      '--surface-grad': 'linear-gradient(180deg, #181C26 0%, #141720 100%)',
+      '--urgent-grad': 'linear-gradient(135deg, rgba(255,176,56,0.10) 0%, #151822 55%)',
+      '--border': '#252B3B', '--border-strong': '#30384C', '--top-spec': 'rgba(255,255,255,0.065)',
+      '--card-shadow': '0 4px 16px rgba(0,0,0,0.26)', '--urgent-shadow': '0 6px 22px rgba(255,176,56,0.08)',
+      '--fg': '#F3F5FA', '--sec': '#A3AEC2', '--muted': '#7D879C',
+      '--amber': '#FFB547', '--amber-bg': '#342717', '--amber-border': 'rgba(255,181,71,0.34)',
+      '--accent-fg': '#85AEFF', '--accent-soft': 'rgba(82,130,255,0.15)', '--accent-border': 'rgba(133,174,255,0.30)',
+      '--nav-pill': 'rgba(82,130,255,0.16)', '--badge-bg': '#FFB547', '--badge-fg': '#1B1307',
+      '--btn-grad': 'linear-gradient(180deg, #6290FF 0%, #4472E8 100%)', '--btn-fg': '#FFFFFF', '--btn-glow': 'rgba(68,114,232,0.32)',
+      '--term-bg': '#12161F'
+    }
+  },
+  b: {
+    name: 'B · Warm Espresso & Burnished Amber',
+    note: 'Warm charcoal (#11100F) with amber primary. Rejected: primary action hue clashes directly with urgent Needs-You amber alerts.',
+    vars: {
+      '--canvas': '#11100F', '--sidebar': '#161513', '--raised': '#262320',
+      '--surface-grad': 'linear-gradient(180deg, #1E1C1A 0%, #191715 100%)',
+      '--urgent-grad': 'linear-gradient(135deg, rgba(232,141,79,0.12) 0%, #1B1917 55%)',
+      '--border': '#2F2B27', '--border-strong': '#3D3833', '--top-spec': 'rgba(255,245,230,0.06)',
+      '--card-shadow': '0 4px 16px rgba(0,0,0,0.28)', '--urgent-shadow': '0 6px 20px rgba(232,141,79,0.1)',
+      '--fg': '#F5F2EC', '--sec': '#ABA398', '--muted': '#877F75',
+      '--amber': '#F4A259', '--amber-bg': '#352619', '--amber-border': 'rgba(244,162,89,0.35)',
+      '--accent-fg': '#F4A259', '--accent-soft': 'rgba(244,162,89,0.15)', '--accent-border': 'rgba(244,162,89,0.32)',
+      '--nav-pill': 'rgba(244,162,89,0.16)', '--badge-bg': '#F4A259', '--badge-fg': '#1D1208',
+      '--btn-grad': 'linear-gradient(180deg, #EC9B56 0%, #D47E3A 100%)', '--btn-fg': '#1B1108', '--btn-glow': 'rgba(212,126,58,0.3)',
+      '--term-bg': '#161412'
+    }
+  },
+  c: {
+    name: 'C · Midnight OLED & Emerald Neon',
+    note: 'Pure black (#080A0C) with emerald CTA. Rejected: emerald primary clashes semantically with Connected green dot and Git +additions.',
+    vars: {
+      '--canvas': '#080A0C', '--sidebar': '#0D1014', '--raised': '#1A2029',
+      '--surface-grad': 'linear-gradient(180deg, #131820 0%, #0F131A 100%)',
+      '--urgent-grad': 'linear-gradient(135deg, rgba(255,178,63,0.1) 0%, #11161E 55%)',
+      '--border': '#202834', '--border-strong': '#2C3646', '--top-spec': 'rgba(255,255,255,0.06)',
+      '--card-shadow': '0 4px 16px rgba(0,0,0,0.35)', '--urgent-shadow': '0 6px 20px rgba(255,178,63,0.08)',
+      '--fg': '#F2F7F5', '--sec': '#98A8A2', '--muted': '#72827C',
+      '--amber': '#FFB23F', '--amber-bg': '#332717', '--amber-border': 'rgba(255,178,63,0.34)',
+      '--accent-fg': '#3DD68C', '--accent-soft': 'rgba(61,214,140,0.14)', '--accent-border': 'rgba(61,214,140,0.3)',
+      '--nav-pill': 'rgba(61,214,140,0.15)', '--badge-bg': '#FFB23F', '--badge-fg': '#181106',
+      '--btn-grad': 'linear-gradient(180deg, #3DD68C 0%, #24B470 100%)', '--btn-fg': '#061A10', '--btn-glow': 'rgba(36,180,112,0.3)',
+      '--term-bg': '#0C1015'
+    }
+  },
+  paper: {
+    name: 'Paper · Ceramic Daylight (Paired with Direction A)',
+    note: 'Soft porcelain canvas (#F2F4F8), pure white floating ceramic cards (#FFFFFF) with whisper elevation shadow and crisp #DDE2EC hairlines, royal cobalt accent (#2F63E6).',
+    vars: {
+      '--canvas': '#F2F4F8', '--sidebar': '#FFFFFF', '--raised': '#EAEFF6',
+      '--surface-grad': 'linear-gradient(180deg, #FFFFFF 0%, #FCFDFE 100%)',
+      '--urgent-grad': 'linear-gradient(135deg, #FFF7EB 0%, #FFFFFF 60%)',
+      '--border': '#DCE2EE', '--border-strong': '#CBD4E4', '--top-spec': 'rgba(255,255,255,0.9)',
+      '--card-shadow': '0 2px 10px rgba(15,23,42,0.05)', '--urgent-shadow': '0 4px 14px rgba(180,105,14,0.08)',
+      '--fg': '#14171F', '--sec': '#4E5668', '--muted': '#646D80',
+      '--amber': '#B46209', '--amber-bg': '#FDECD3', '--amber-border': 'rgba(180,98,9,0.28)',
+      '--accent-fg': '#2F63E6', '--accent-soft': 'rgba(47,99,230,0.10)', '--accent-border': 'rgba(47,99,230,0.22)',
+      '--nav-pill': 'rgba(47,99,230,0.12)', '--badge-bg': '#D97706', '--badge-fg': '#FFFFFF',
+      '--btn-grad': 'linear-gradient(180deg, #3B70F2 0%, #2758D4 100%)', '--btn-fg': '#FFFFFF', '--btn-glow': 'rgba(47,99,230,0.26)',
+      '--term-bg': '#F6F8FB'
+    }
+  }
+};
+
+function render(key) {
+  const v = VARIANTS[key] || VARIANTS.a;
+  const styleStr = Object.entries(v.vars).map(([k, val]) => `${k}:${val}`).join(';');
+  document.getElementById('stateBanner').innerHTML = `<strong>Active Variant:</strong> ${v.name} — ${v.note}`;
+  document.querySelectorAll('#dock button').forEach(b => b.classList.toggle('active', b.dataset.v === key));
+  document.getElementById('stage').innerHTML = `
+    <section class="phone" style="${styleStr}">
+      <div class="statusbar"><span>11:02</span><span>5G · 100%</span></div>
+      <div class="content">
+        <div class="row-between"><div class="title">Inbox</div><span style="color:var(--sec)">⚙</span></div>
+        <div class="summary-strip">
+          <span class="chip chip-amber">● 1 needs you</span>
+          <span class="chip chip-accent">● 1 done</span>
+          <span class="chip chip-muted">◌ 1 working</span>
+        </div>
+        <div class="search-pill"><span>⌕ Jump to a terminal...</span><span style="font-size:11px;opacity:.7">⌘K</span></div>
+        <div class="kicker">Needs you</div>
+        <div class="card card-urgent">
+          <div class="inbox-row">
+            <div class="tile tile-blue">L</div>
+            <div class="row-main">
+              <div class="row-between">
+                <div class="row-title">Approve edit to src/retry.py</div>
+                <span class="chip chip-amber" style="padding:2px 7px;font-size:10.5px">Needs you</span>
+              </div>
+              <div class="row-meta">
+                <span class="space-tag">lumen-api</span>
+                <span>demo-studio · 1 sub-agent</span>
+                <span style="margin-left:auto;color:var(--muted)">2m</span>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="kicker">Done</div>
+        <div class="card">
+          <div class="inbox-row">
+            <div class="tile tile-blue">L</div>
+            <div class="row-main">
+              <div class="row-between">
+                <div class="row-title">Flaky billing retry test</div>
+                <span class="dot" style="background:var(--accent-fg)"></span>
+              </div>
+              <div class="row-meta"><span class="space-tag">lumen-api</span><span>demo-studio</span><span style="margin-left:auto;color:var(--muted)">6m</span></div>
+            </div>
+          </div>
+        </div>
+        <div class="kicker">Working</div>
+        <div class="card">
+          <div class="inbox-row">
+            <div class="tile tile-teal">J</div>
+            <div class="row-main">
+              <div class="row-between">
+                <div class="row-title">Jitter backoff experiment</div>
+                <span style="color:var(--accent-fg);font-size:12px">◌</span>
+              </div>
+              <div class="row-meta"><span class="space-tag">jitter</span><span>feat/jitter · demo-studio</span><span style="margin-left:auto;color:var(--muted)">4m</span></div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="nav">
+        <div class="nav-item active"><div class="nav-pill">📥<span class="badge">2</span></div><span>Inbox</span></div>
+        <div class="nav-item"><div class="nav-pill">⊞</div><span>Spaces</span></div>
+      </div>
+    </section>
+
+    <section class="phone" style="${styleStr}">
+      <div class="statusbar"><span>11:02</span><span>5G · 100%</span></div>
+      <div class="content">
+        <div class="row-between" style="padding:4px 0">
+          <span>←</span>
+          <div style="text-align:center">
+            <div style="font-size:14.5px;font-weight:600">Claude Code</div>
+            <div style="font-size:11.5px;color:var(--muted)">lumen-api · demo-studio</div>
+          </div>
+          <span style="color:var(--accent-fg)">⊞</span>
+        </div>
+        <div class="terminal-box">
+          <div>
+            <div style="color:var(--fg);font-weight:600">Claude Code · lumen-api (main)</div>
+            <div style="color:#E06C75;margin-top:6px">- delay = self.base_delay * (2 ** attempt)</div>
+            <div style="color:#3DD68C">+ delay = self.base_delay * (2 ** attempt)</div>
+            <div style="color:#3DD68C">+ if self.jitter: delay += rand()</div>
+            <div style="color:#FFB547;margin-top:10px">Do you want to make this edit to src/retry.py?</div>
+            <div style="color:var(--fg);margin-top:4px">&gt; 1. Yes<br/>  2. Yes, allow during session</div>
+          </div>
+          <div>
+            <div class="card" style="padding:12px;border-radius:16px;margin-bottom:8px">
+              <div style="font-family:Inter,sans-serif;font-size:13.5px;color:var(--fg)">Proceed with jitter &amp; run pytest</div>
+              <div class="row-between" style="margin-top:10px">
+                <span style="font-family:Inter,sans-serif;font-size:11px;color:#3DD68C">● Draft saved</span>
+                <span class="primary-btn" style="width:36px;height:36px;border-radius:999px">↵</span>
+              </div>
+            </div>
+            <div class="keybar">
+              <div class="key-pill"><span>esc</span><span>ctrl</span><span>alt</span><span>tab</span><span>^C</span></div>
+              <div class="circle-btn">⌨</div>
+              <div class="circle-btn" style="border-color:var(--amber-border);color:var(--amber)">✎</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="phone" style="${styleStr}">
+      <div class="statusbar"><span>11:02</span><span>5G · 100%</span></div>
+      <div class="content" style="justify-content:center;align-items:center;text-align:center;gap:16px">
+        <div class="tile tile-blue" style="width:64px;height:64px;border-radius:18px;font-size:24px;font-family:'JetBrains Mono',monospace">&gt;_</div>
+        <div>
+          <div class="title" style="font-size:28px">anywhere</div>
+          <div style="color:var(--sec);font-size:13.5px;max-width:250px;margin-top:6px;line-height:1.45">Triage every coding agent and jump straight into live Ghostty terminals over direct SSH.</div>
+        </div>
+        <div class="summary-strip" style="justify-content:center">
+          <span class="chip chip-muted">SSH &amp; CA Certs</span>
+          <span class="chip chip-muted">libghostty-vt</span>
+          <span class="chip chip-muted">Agent Inbox</span>
+        </div>
+        <div style="width:100%;display:flex;flex-direction:column;gap:10px;margin-top:8px">
+          <button class="primary-btn">Connect a machine</button>
+          <div class="card" style="height:46px;display:grid;place-items:center;font-weight:600;font-size:14px">Try the demo</div>
+        </div>
+      </div>
+    </section>
+  `;
+}
+
+document.getElementById('dock').addEventListener('click', e => {
+  if (e.target.dataset.v) {
+    const u = new URL(location.href);
+    u.searchParams.set('v', e.target.dataset.v);
+    history.replaceState(null, '', u);
+    render(e.target.dataset.v);
+  }
+});
+const initV = new URLSearchParams(location.search).get('v') || 'a';
+render(initV);
+</script>
+</body>
+</html>
