@@ -16,6 +16,43 @@ typedef OpenSpaceOverviewCallback = void Function(
   String? tabId,
 });
 
+final RegExp _digitsOnlyRe = RegExp(r'^\d+$');
+final RegExp _autoTerminalNameRe = RegExp(r'^t\d+$', caseSensitive: false);
+
+/// Resolves a readable label for a Tab inside a Space card: preserves named
+/// tabs while surfacing the underlying pane/program label for auto-numbered
+/// single-pane tabs (e.g. `"1"` -> `"pi-agent"`).
+String spaceTabDisplayLabel(
+  FfiTabSnapshot tab, {
+  Map<String, FfiInboxItem> inboxByPane = const <String, FfiInboxItem>{},
+}) {
+  final rawName = tab.name.trim();
+  final isAutoNumeric = !tab.named && _digitsOnlyRe.hasMatch(rawName);
+  if (rawName.isNotEmpty && !isAutoNumeric) {
+    return rawName;
+  }
+  if (tab.panes.length == 1) {
+    final pane = tab.panes.first;
+    final resolved = _paneDisplayLabel(pane, inboxByPane[pane.id]);
+    if (resolved.isNotEmpty) return resolved;
+  }
+  return rawName.isNotEmpty ? 'Tab $rawName' : 'Terminal';
+}
+
+String _paneDisplayLabel(FfiPaneSnapshot pane, FfiInboxItem? inbox) {
+  final name = pane.name?.trim() ?? '';
+  if (name.isNotEmpty && !_autoTerminalNameRe.hasMatch(name)) {
+    return name;
+  }
+  final program = inbox?.program.name.trim() ?? '';
+  if (program.isNotEmpty) {
+    return program;
+  }
+  if (name.isNotEmpty) return name;
+  final addr = pane.terminalAddr?.trim() ?? '';
+  return addr.isNotEmpty ? addr : 'shell';
+}
+
 /// Matte machine-grouped Spaces screen with flat grouped cards, single-letter
 /// tiles, miniature per-tab wireframe layout maps, worktree indentation, and
 /// long-press Space CRUD actions.
@@ -480,6 +517,18 @@ class _SpacesViewState extends State<SpacesView> {
           for (final m in machines) m.machineId,
           ...spacesByMachine.keys,
         }.toList(growable: false);
+        final inboxByPane = <String, FfiInboxItem>{};
+        final inbox = snapshot?.inboxPriority;
+        if (inbox != null) {
+          for (final item in inbox.pinned) {
+            inboxByPane[item.paneId] = item;
+          }
+          for (final section in inbox.sections) {
+            for (final item in section.items) {
+              inboxByPane[item.paneId] = item;
+            }
+          }
+        }
 
         return CustomScrollView(
           slivers: <Widget>[
@@ -539,6 +588,7 @@ class _SpacesViewState extends State<SpacesView> {
                   spaces: _orderWithWorktrees(
                     spacesByMachine[machineId] ?? const <FfiSpaceSnapshot>[],
                   ),
+                  inboxByPane: inboxByPane,
                 ),
               ),
             if (recent.isNotEmpty)
@@ -608,6 +658,7 @@ class _SpacesViewState extends State<SpacesView> {
     required String machineId,
     required FfiMachineStatus? status,
     required List<FfiSpaceSnapshot> spaces,
+    required Map<String, FfiInboxItem> inboxByPane,
   }) {
     final isRebuilt = status?.hintKind == FfiDisconnectHintKind.rebuiltConnect;
     final readiness =
@@ -728,6 +779,7 @@ class _SpacesViewState extends State<SpacesView> {
                   _SpaceRow(
                     space: spaces[i],
                     isWorktreeChild: spaces[i].worktreeParentId != null,
+                    inboxByPane: inboxByPane,
                     onTapSpace: () => unawaited(_openSpace(spaces[i])),
                     onTapTab: (tabId) =>
                         unawaited(_openSpace(spaces[i], tabId: tabId)),
@@ -747,6 +799,7 @@ class _SpaceRow extends StatelessWidget {
   const _SpaceRow({
     required this.space,
     required this.isWorktreeChild,
+    required this.inboxByPane,
     required this.onTapSpace,
     required this.onTapTab,
     required this.onLongPress,
@@ -754,6 +807,7 @@ class _SpaceRow extends StatelessWidget {
 
   final FfiSpaceSnapshot space;
   final bool isWorktreeChild;
+  final Map<String, FfiInboxItem> inboxByPane;
   final VoidCallback onTapSpace;
   final ValueChanged<String> onTapTab;
   final VoidCallback onLongPress;
@@ -820,152 +874,476 @@ class _SpaceRow extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: <Widget>[
                     Row(
+                      crossAxisAlignment: CrossAxisAlignment.center,
                       children: <Widget>[
-                        Flexible(
-                          child: Text(
-                            space.name,
-                            style: AnywhereTypography.cardPrimary(tokens),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ),
-                        if (space.gitBranch != null &&
-                            space.gitBranch!.isNotEmpty) ...<Widget>[
-                          const SizedBox(width: 8),
-                          Flexible(
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 7,
-                                vertical: 2,
-                              ),
-                              decoration: BoxDecoration(
-                                color: tokens.bgSurfaceRaised,
-                                borderRadius: BorderRadius.circular(6),
-                                border: Border.all(
-                                  color: tokens.borderHairline,
+                        Expanded(
+                          child: Row(
+                            children: <Widget>[
+                              Flexible(
+                                child: Text(
+                                  space.name,
+                                  style: AnywhereTypography.cardPrimary(tokens),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
                                 ),
                               ),
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: <Widget>[
-                                  ExcludeSemantics(
-                                    child: Icon(
-                                      LucideIcons300.gitBranch,
-                                      size: 11,
-                                      color: tokens.fgMuted,
+                              if (space.gitBranch != null &&
+                                  space.gitBranch!.isNotEmpty) ...<Widget>[
+                                const SizedBox(width: 8),
+                                Flexible(
+                                  child: Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 7,
+                                      vertical: 2,
                                     ),
-                                  ),
-                                  const SizedBox(width: 4),
-                                  Flexible(
-                                    child: Text(
-                                      space.gitBranch!,
-                                      style: AnywhereTypography.terminalMono(
-                                        color: tokens.fgSecondary,
-                                        fontSize: 11,
-                                        height: 1.2,
-                                      ),
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                    ),
-                                  ),
-                                  if (space.gitDirtyCount > 0) ...<Widget>[
-                                    const SizedBox(width: 5),
-                                    Container(
-                                      width: 5.5,
-                                      height: 5.5,
-                                      decoration: BoxDecoration(
-                                        color: tokens.signalNeedsYou,
-                                        shape: BoxShape.circle,
+                                    decoration: BoxDecoration(
+                                      color: tokens.bgSurfaceRaised,
+                                      borderRadius: BorderRadius.circular(6),
+                                      border: Border.all(
+                                        color: tokens.borderHairline,
                                       ),
                                     ),
-                                  ],
-                                ],
-                              ),
+                                    child: Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: <Widget>[
+                                        ExcludeSemantics(
+                                          child: Icon(
+                                            LucideIcons300.gitBranch,
+                                            size: 11,
+                                            color: tokens.fgMuted,
+                                          ),
+                                        ),
+                                        const SizedBox(width: 4),
+                                        Flexible(
+                                          child: Text(
+                                            space.gitBranch!,
+                                            style:
+                                                AnywhereTypography.terminalMono(
+                                              color: tokens.fgSecondary,
+                                              fontSize: 11,
+                                              height: 1.2,
+                                            ),
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                          ),
+                                        ),
+                                        if (space.gitDirtyCount > 0) ...<Widget>[
+                                          const SizedBox(width: 5),
+                                          Container(
+                                            width: 5.5,
+                                            height: 5.5,
+                                            decoration: BoxDecoration(
+                                              color: tokens.signalNeedsYou,
+                                              shape: BoxShape.circle,
+                                            ),
+                                          ),
+                                        ],
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ],
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        if (attentionCount > 0)
+                          AttentionCountPill(count: attentionCount)
+                        else if (working)
+                          InstrumentSpinner(
+                            size: 14,
+                            color: tokens.signalWorking,
+                          )
+                        else if (done)
+                          Container(
+                            width: 7.5,
+                            height: 7.5,
+                            decoration: BoxDecoration(
+                              color: tokens.signalDone,
+                              shape: BoxShape.circle,
+                            ),
+                          )
+                        else
+                          ExcludeSemantics(
+                            child: Icon(
+                              LucideIcons300.chevronRight,
+                              size: 15,
+                              color: tokens.fgMuted.withValues(alpha: 0.65),
                             ),
                           ),
-                        ],
                       ],
                     ),
                     if (space.tabs.isNotEmpty) ...<Widget>[
-                      const SizedBox(height: 9),
-                      Wrap(
-                        spacing: 8,
-                        runSpacing: 6,
-                        children: <Widget>[
-                          for (final tab in space.tabs)
-                            GestureDetector(
-                              behavior: HitTestBehavior.opaque,
-                              onTap: () => onTapTab(tab.id),
-                              child: Container(
-                                padding: const EdgeInsets.fromLTRB(6, 5, 9, 5),
-                                decoration: BoxDecoration(
-                                  color: tab.id == activeTabId
-                                      ? tokens.bgSurfaceRaised
-                                      : tokens.bgCanvas.withValues(alpha: 0.45),
-                                  borderRadius: BorderRadius.circular(9),
-                                  border: Border.all(
-                                    color: tab.id == activeTabId
-                                        ? tokens.signalDone
-                                            .withValues(alpha: 0.36)
-                                        : tokens.borderHairline,
-                                  ),
-                                ),
-                                child: Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: <Widget>[
-                                    PaneMapIcon(
-                                      tab: tab,
-                                      width: 28,
-                                      height: 20,
-                                      filledFocused: false,
-                                      activeTab: tab.id == activeTabId,
-                                    ),
-                                    const SizedBox(width: 7),
-                                    Text(
-                                      tab.name,
-                                      style: AnywhereTypography.microMeta(
-                                        tokens,
-                                      ).copyWith(
-                                        fontSize: 12,
-                                        fontWeight: tab.id == activeTabId
-                                            ? FontWeight.w600
-                                            : FontWeight.w500,
-                                        color: tab.id == activeTabId
-                                            ? tokens.fgPrimary
-                                            : tokens.fgSecondary,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ),
-                        ],
+                      const SizedBox(height: 10),
+                      _SpacePartitionStrip(
+                        tabs: space.tabs,
+                        activeTabId: activeTabId,
+                        inboxByPane: inboxByPane,
+                        onTapTab: onTapTab,
                       ),
                     ],
                   ],
                 ),
               ),
-              const SizedBox(width: 10),
-              Padding(
-                padding: const EdgeInsets.only(top: 4),
-                child: attentionCount > 0
-                    ? AttentionCountPill(count: attentionCount)
-                    : working
-                        ? InstrumentSpinner(
-                            size: 14,
-                            color: tokens.signalWorking,
-                          )
-                        : done
-                            ? Container(
-                                width: 7,
-                                height: 7,
-                                decoration: BoxDecoration(
-                                  color: tokens.signalDone,
-                                  shape: BoxShape.circle,
-                                ),
-                              )
-                            : const SizedBox.shrink(),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _SpacePartitionStrip extends StatelessWidget {
+  const _SpacePartitionStrip({
+    required this.tabs,
+    required this.activeTabId,
+    required this.inboxByPane,
+    required this.onTapTab,
+  });
+
+  final List<FfiTabSnapshot> tabs;
+  final String? activeTabId;
+  final Map<String, FfiInboxItem> inboxByPane;
+  final ValueChanged<String> onTapTab;
+
+  @override
+  Widget build(BuildContext context) {
+    final multiPaneTabs =
+        tabs.where((t) => t.panes.length > 1).toList(growable: false);
+    final singlePaneTabs =
+        tabs.where((t) => t.panes.length <= 1).toList(growable: false);
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[
+        for (var i = 0; i < multiPaneTabs.length; i++) ...<Widget>[
+          if (i > 0) const SizedBox(height: 8),
+          _MultiPanePartitionCard(
+            tab: multiPaneTabs[i],
+            active: multiPaneTabs[i].id == activeTabId,
+            inboxByPane: inboxByPane,
+            onTap: () => onTapTab(multiPaneTabs[i].id),
+          ),
+        ],
+        if (singlePaneTabs.isNotEmpty) ...<Widget>[
+          if (multiPaneTabs.isNotEmpty) const SizedBox(height: 8),
+          Wrap(
+            spacing: 7,
+            runSpacing: 7,
+            children: <Widget>[
+              for (final tab in singlePaneTabs)
+                _SinglePaneTabChip(
+                  tab: tab,
+                  active: tab.id == activeTabId,
+                  inboxByPane: inboxByPane,
+                  onTap: () => onTapTab(tab.id),
+                ),
+            ],
+          ),
+        ],
+      ],
+    );
+  }
+}
+
+class _MultiPanePartitionCard extends StatelessWidget {
+  const _MultiPanePartitionCard({
+    required this.tab,
+    required this.active,
+    required this.inboxByPane,
+    required this.onTap,
+  });
+
+  final FfiTabSnapshot tab;
+  final bool active;
+  final Map<String, FfiInboxItem> inboxByPane;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = AnywhereTokens.of(context);
+    final hasAttention = tab.panes.any(paneNeedsAttention);
+    final label = spaceTabDisplayLabel(tab, inboxByPane: inboxByPane);
+    final trayBg = tokens.isLight
+        ? const Color(0xFFF3F5FA)
+        : const Color(0xFF10141F);
+    final borderColor = hasAttention
+        ? tokens.signalNeedsYou.withValues(alpha: 0.36)
+        : active
+            ? tokens.signalDone.withValues(alpha: 0.30)
+            : tokens.borderHairline;
+    final visiblePanes = tab.panes.take(4).toList(growable: false);
+    final hiddenCount = tab.panes.length - visiblePanes.length;
+
+    return Material(
+      color: trayBg,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(11),
+        side: BorderSide(color: borderColor, width: 1),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        hoverColor: tokens.bgSurfaceHover,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: <Widget>[
+            Padding(
+              padding: const EdgeInsets.fromLTRB(10, 7.5, 10, 7),
+              child: Row(
+                children: <Widget>[
+                  PaneMapIcon(
+                    tab: tab,
+                    width: 19,
+                    height: 14,
+                    filledFocused: true,
+                    activeTab: active,
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      label,
+                      style: AnywhereTypography.microMeta(tokens).copyWith(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w600,
+                        color: tokens.fgPrimary,
+                      ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                  const SizedBox(width: 6),
+                  Text(
+                    '${tab.panes.length} panes',
+                    style: AnywhereTypography.microMeta(tokens).copyWith(
+                      fontSize: 11.5,
+                      color: tokens.fgMuted,
+                    ),
+                  ),
+                ],
               ),
+            ),
+            Container(
+              height: 1,
+              color: tokens.borderHairline.withValues(alpha: 0.7),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(9, 7, 9, 8),
+              child: Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                children: <Widget>[
+                  for (final pane in visiblePanes)
+                    _PaneMicroPill(
+                      label: _paneDisplayLabel(pane, inboxByPane[pane.id]),
+                      status: pane.status,
+                      focused: pane.id == tab.focusedPane || pane.focused,
+                    ),
+                  if (hiddenCount > 0)
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 7,
+                        vertical: 3,
+                      ),
+                      decoration: BoxDecoration(
+                        color: tokens.bgSurfaceRaised,
+                        borderRadius: BorderRadius.circular(7),
+                      ),
+                      child: Text(
+                        '+$hiddenCount',
+                        style: AnywhereTypography.microMeta(tokens).copyWith(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _PaneMicroPill extends StatelessWidget {
+  const _PaneMicroPill({
+    required this.label,
+    required this.status,
+    required this.focused,
+  });
+
+  final String label;
+  final String? status;
+  final bool focused;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = AnywhereTokens.of(context);
+    final isBlocked = status == 'blocked' || status == 'error';
+    final isWorking = status == 'working';
+    final isDone = status == 'done';
+
+    final Color dotColor = isBlocked
+        ? tokens.signalNeedsYou
+        : isWorking
+            ? tokens.signalWorking
+            : isDone
+                ? tokens.signalDone
+                : tokens.fgMuted;
+
+    final Color bg = isBlocked
+        ? tokens.signalNeedsYouBg
+        : isWorking
+            ? tokens.signalWorking.withValues(alpha: tokens.isLight ? 0.12 : 0.14)
+            : isDone
+                ? tokens.signalDone.withValues(alpha: tokens.isLight ? 0.11 : 0.14)
+                : tokens.bgSurfaceRaised;
+
+    final Color fg = isBlocked
+        ? tokens.signalNeedsYou
+        : (isWorking || isDone || focused)
+            ? tokens.fgPrimary
+            : tokens.fgSecondary;
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 7.5, vertical: 3.5),
+      decoration: BoxDecoration(
+        color: bg,
+        borderRadius: BorderRadius.circular(7),
+        border: Border.all(
+          color: isBlocked
+              ? tokens.signalNeedsYou.withValues(alpha: 0.28)
+              : tokens.borderHairline.withValues(alpha: 0.65),
+          width: 0.75,
+        ),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: <Widget>[
+          Container(
+            width: 5.5,
+            height: 5.5,
+            decoration: BoxDecoration(
+              color: (isBlocked || isWorking || isDone)
+                  ? dotColor
+                  : Colors.transparent,
+              shape: BoxShape.circle,
+              border: (isBlocked || isWorking || isDone)
+                  ? null
+                  : Border.all(color: tokens.fgMuted, width: 1.1),
+            ),
+          ),
+          const SizedBox(width: 5),
+          Flexible(
+            child: Text(
+              label,
+              style: AnywhereTypography.microMeta(tokens).copyWith(
+                fontSize: 11.5,
+                fontWeight: isBlocked ? FontWeight.w600 : FontWeight.w500,
+                color: fg,
+                height: 1.15,
+              ),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _SinglePaneTabChip extends StatelessWidget {
+  const _SinglePaneTabChip({
+    required this.tab,
+    required this.active,
+    required this.inboxByPane,
+    required this.onTap,
+  });
+
+  final FfiTabSnapshot tab;
+  final bool active;
+  final Map<String, FfiInboxItem> inboxByPane;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = AnywhereTokens.of(context);
+    final label = spaceTabDisplayLabel(tab, inboxByPane: inboxByPane);
+    final onlyPane = tab.panes.length == 1 ? tab.panes.first : null;
+    final paneHint = onlyPane != null
+        ? _paneDisplayLabel(onlyPane, inboxByPane[onlyPane.id])
+        : null;
+    final showHint = paneHint != null &&
+        paneHint.isNotEmpty &&
+        paneHint.toLowerCase() != label.toLowerCase();
+    final hasAttention = tab.panes.any(paneNeedsAttention);
+
+    final bg = active
+        ? (tokens.isLight
+            ? const Color(0xFFEEF3FD)
+            : const Color(0xFF1A2233))
+        : (tokens.isLight
+            ? const Color(0xFFF3F5FA)
+            : const Color(0xFF10141F));
+
+    final border = hasAttention
+        ? tokens.signalNeedsYou.withValues(alpha: 0.36)
+        : active
+            ? tokens.signalDone.withValues(alpha: 0.32)
+            : tokens.borderHairline;
+
+    return Material(
+      color: bg,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(9),
+        side: BorderSide(color: border, width: 0.9),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        hoverColor: tokens.bgSurfaceHover,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(8, 6, 10, 6),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              PaneMapIcon(
+                tab: tab,
+                width: 17,
+                height: 12.5,
+                filledFocused: true,
+                activeTab: active,
+              ),
+              const SizedBox(width: 7),
+              Flexible(
+                child: Text(
+                  label,
+                  style: AnywhereTypography.microMeta(tokens).copyWith(
+                    fontSize: 12.5,
+                    fontWeight: active ? FontWeight.w600 : FontWeight.w500,
+                    color: active ? tokens.fgPrimary : tokens.fgSecondary,
+                  ),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+              if (showHint) ...<Widget>[
+                const SizedBox(width: 5),
+                Flexible(
+                  child: Text(
+                    '· $paneHint',
+                    style: AnywhereTypography.microMeta(tokens).copyWith(
+                      fontSize: 11.5,
+                      color: tokens.fgMuted,
+                    ),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+              ],
             ],
           ),
         ),

@@ -285,4 +285,97 @@ void main() {
       }
     },
   );
+
+  testWidgets(
+    'SpacesView renders multi-pane partition breakdown and smart pane labels for auto-numbered tabs',
+    (WidgetTester tester) async {
+      final client = _SpacesTestClient();
+      final platform = PlatformServices.fake();
+      final controller = AnywhereController(client: client, platform: platform);
+      await controller.initialize(dbPath: ':memory:');
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: buildAnywhereTheme(AnywhereThemePreset.graphite),
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context).copyWith(disableAnimations: true),
+            child: child!,
+          ),
+          home: Scaffold(
+            body: SpacesView(
+              controller: controller,
+              onOpenTerminal: (_, _, _) {},
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Multi-pane tab ('agents') reveals its pane count and live pane chips.
+      expect(find.text('agents'), findsOneWidget);
+      expect(find.text('3 panes'), findsOneWidget);
+      expect(find.text('Claude Code'), findsOneWidget);
+      expect(find.text('Codex'), findsOneWidget);
+      expect(find.text('zsh'), findsOneWidget);
+
+      // Single-pane named tab ('bench') shows its label without redundant pane count.
+      expect(find.text('bench'), findsOneWidget);
+
+      // Auto-numbered unnamed single-pane tabs surface the underlying pane name.
+      expect(
+        spaceTabDisplayLabel(
+          const FfiTabSnapshot(
+            id: 'm/t1',
+            name: '1',
+            named: false,
+            active: true,
+            settled: false,
+            panes: <FfiPaneSnapshot>[
+              FfiPaneSnapshot(
+                id: 'm/p1',
+                name: 'pi-agent',
+                status: 'working',
+                focused: true,
+              ),
+            ],
+            root: FfiLayoutNode(
+              id: 'm/p1',
+              kind: FfiLayoutNodeKind.block,
+              children: <FfiLayoutNode>[],
+            ),
+          ),
+        ),
+        'pi-agent',
+      );
+      expect(
+        spaceTabDisplayLabel(
+          const FfiTabSnapshot(
+            id: 'm/t2',
+            name: 'agents',
+            named: true,
+            active: true,
+            settled: false,
+            panes: <FfiPaneSnapshot>[
+              FfiPaneSnapshot(
+                id: 'm/p2',
+                name: 'Claude Code',
+                status: 'blocked',
+                focused: true,
+              ),
+            ],
+            root: FfiLayoutNode(
+              id: 'm/p2',
+              kind: FfiLayoutNodeKind.block,
+              children: <FfiLayoutNode>[],
+            ),
+          ),
+        ),
+        'agents',
+      );
+
+      controller.dispose();
+      await platform.dispose();
+      await client.dispose();
+    },
+  );
 }
