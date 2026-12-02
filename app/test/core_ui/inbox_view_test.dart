@@ -307,4 +307,53 @@ void main() {
       await client.dispose();
     },
   );
+
+  testWidgets(
+    'InboxView uses compact 36dp segmented track inside 48dp touch targets and Fluent amber accent pills on NEEDS YOU items across all themes',
+    (WidgetTester tester) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
+      for (final preset in AnywhereThemePreset.values) {
+        final client = _InboxTestClient();
+        final platform = PlatformServices.fake();
+        final controller = AnywhereController(client: client, platform: platform);
+        await controller.initialize(dbPath: ':memory:');
+
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: buildAnywhereTheme(preset),
+            builder: (context, child) => MediaQuery(
+              data: MediaQuery.of(context).copyWith(disableAnimations: true),
+              child: child!,
+            ),
+            home: Scaffold(
+              body: InboxView(
+                controller: controller,
+                onOpenTerminal: (_, _, _) {},
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        final trackFinder = find.byKey(const Key('inbox-sort-track'));
+        expect(trackFinder, findsOneWidget);
+        expect(tester.getSize(trackFinder).height, lessThanOrEqualTo(38.0));
+
+        final priorityTouch = find.byKey(const Key('inbox-sort-priority'));
+        final spaceTouch = find.byKey(const Key('inbox-sort-space'));
+        expect(tester.getSize(priorityTouch).height, greaterThanOrEqualTo(48.0));
+        expect(tester.getSize(spaceTouch).height, greaterThanOrEqualTo(48.0));
+
+        expect(find.byKey(const Key('needs-you-accent-pill')), findsAtLeastNWidgets(1));
+        expect(tester.takeException(), isNull);
+
+        controller.dispose();
+        await platform.dispose();
+        await client.dispose();
+      }
+    },
+  );
 }

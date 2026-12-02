@@ -180,6 +180,7 @@ void main() {
       final railFinder = find.byKey(const Key('expanded-left-rail'));
       expect(railFinder, findsOneWidget);
       expect(tester.getSize(railFinder).width, 304.0);
+      expect(find.byKey(const Key('rail-active-accent')), findsAtLeastNWidgets(1));
       expect(find.byType(TerminalScreen), findsOneWidget);
       expect(find.byKey(const Key('twin-pill-nav')), findsNothing);
 
@@ -322,6 +323,74 @@ void main() {
       controller.dispose();
       await platform.dispose();
       await client.dispose();
+    },
+  );
+
+  testWidgets(
+    'Welcome onboarding shows capability strip and Mica backdrop across dark and light themes at 360dp 1.3x scale, and Twin-Pill nav uses Acrylic blur',
+    (WidgetTester tester) async {
+      tester.view.physicalSize = const Size(360, 740);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
+      for (final preset in const <AnywhereThemePreset>[
+        AnywhereThemePreset.graphite,
+        AnywhereThemePreset.paper,
+      ]) {
+        final client = FakeAnywhereClient(startWithDemoData: false);
+        final platform = PlatformServices.fake();
+        final controller = AnywhereController(client: client, platform: platform);
+        await controller.initialize(dbPath: ':memory:');
+
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: buildAnywhereTheme(preset),
+            builder: (context, child) => MediaQuery(
+              data: MediaQuery.of(context).copyWith(
+                disableAnimations: true,
+                textScaler: const TextScaler.linear(1.3),
+              ),
+              child: child!,
+            ),
+            home: AnywhereShell(controller: controller),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.text('Direct & 1-Hop SSH'), findsOneWidget);
+        expect(find.text('OpenSSH CA'), findsOneWidget);
+        expect(find.text('libghostty-vt'), findsOneWidget);
+        expect(find.byKey(const Key('mica-ambient-backdrop')), findsOneWidget);
+        expect(
+          find.descendant(
+            of: find.byKey(const Key('mica-ambient-backdrop')),
+            matching: find.byType(RepaintBoundary),
+          ),
+          findsWidgets,
+        );
+        expect(tester.takeException(), isNull);
+
+        await tester.tap(find.text('Try the demo'));
+        await tester.pumpAndSettle();
+
+        expect(find.byKey(const Key('demo-mode-banner')), findsOneWidget);
+        expect(
+          tester.getSize(find.byKey(const Key('demo-mode-banner'))).height,
+          lessThanOrEqualTo(48.0),
+        );
+        expect(
+          find.descendant(
+            of: find.byKey(const Key('twin-pill-nav')),
+            matching: find.byType(BackdropFilter),
+          ),
+          findsOneWidget,
+        );
+        expect(tester.takeException(), isNull);
+
+        controller.dispose();
+        await platform.dispose();
+        await client.dispose();
+      }
     },
   );
 }

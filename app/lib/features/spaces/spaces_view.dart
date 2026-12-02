@@ -16,8 +16,8 @@ class PaneTopologyMiniMap extends StatelessWidget {
   const PaneTopologyMiniMap({
     super.key,
     required this.tab,
-    this.width = 44,
-    this.height = 30,
+    this.width = 46,
+    this.height = 32,
   });
 
   final FfiTabSnapshot? tab;
@@ -27,6 +27,7 @@ class PaneTopologyMiniMap extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tokens = AnywhereTokens.of(context);
+    final isLight = FluentElevation.isLight(context);
     final t = tab;
     if (t == null) {
       return SizedBox(width: width, height: height);
@@ -36,13 +37,24 @@ class PaneTopologyMiniMap extends StatelessWidget {
     };
     return RepaintBoundary(
       child: ExcludeSemantics(
-        child: CustomPaint(
-          size: Size(width, height),
-          painter: _PaneTopologyPainter(
-            root: t.root,
-            paneById: paneById,
-            focusedPaneId: t.focusedPane,
-            tokens: tokens,
+        child: Container(
+          width: width,
+          height: height,
+          padding: const EdgeInsets.all(2),
+          decoration: BoxDecoration(
+            color: tokens.bgCanvas.withValues(alpha: isLight ? 0.55 : 0.45),
+            borderRadius: BorderRadius.circular(6),
+            border: Border.all(color: tokens.borderHairline, width: 0.9),
+          ),
+          child: CustomPaint(
+            size: Size(width - 4, height - 4),
+            painter: _PaneTopologyPainter(
+              root: t.root,
+              paneById: paneById,
+              focusedPaneId: t.focusedPane,
+              tokens: tokens,
+              isLight: isLight,
+            ),
           ),
         ),
       ),
@@ -56,12 +68,14 @@ class _PaneTopologyPainter extends CustomPainter {
     required this.paneById,
     required this.focusedPaneId,
     required this.tokens,
+    required this.isLight,
   });
 
   final FfiLayoutNode root;
   final Map<String, FfiPaneSnapshot> paneById;
   final String? focusedPaneId;
   final AnywhereTokens tokens;
+  final bool isLight;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -74,26 +88,55 @@ class _PaneTopologyPainter extends CustomPainter {
       final pane = paneById[node.id];
       final needs = pane?.status == 'blocked' || pane?.status == 'error';
       final focused = pane?.id == focusedPaneId || (pane?.focused ?? false);
-      final inset = rect.deflate(1.2);
+      final inset = rect.deflate(1.1);
       if (inset.width <= 0 || inset.height <= 0) return;
-      final rrect = RRect.fromRectAndRadius(inset, const Radius.circular(3));
+      final rrect = RRect.fromRectAndRadius(inset, const Radius.circular(3.2));
+
+      if (needs) {
+        canvas.drawRRect(
+          rrect,
+          Paint()
+            ..color = tokens.signalNeedsYou.withValues(
+              alpha: isLight ? 0.25 : 0.38,
+            )
+            ..maskFilter = const MaskFilter.blur(BlurStyle.outer, 2.5),
+        );
+      }
 
       final fillColor = needs
           ? tokens.signalNeedsYouBg
           : (focused
-              ? tokens.signalDone.withValues(alpha: 0.16)
+              ? tokens.signalDone.withValues(alpha: isLight ? 0.16 : 0.22)
               : tokens.bgSurfaceRaised);
       final strokeColor = needs
           ? tokens.signalNeedsYou
           : (focused ? tokens.signalDone : tokens.borderHairline);
 
       canvas.drawRRect(rrect, Paint()..color = fillColor);
+
+      // Subtle Fluent top inner glass sheen on each miniature pane.
+      canvas.drawRRect(
+        rrect,
+        Paint()
+          ..shader = LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            stops: const <double>[0.0, 0.45],
+            colors: <Color>[
+              tokens.borderTopHighlight.withValues(
+                alpha: isLight ? 0.55 : 0.22,
+              ),
+              Colors.transparent,
+            ],
+          ).createShader(inset),
+      );
+
       canvas.drawRRect(
         rrect,
         Paint()
           ..color = strokeColor
           ..style = PaintingStyle.stroke
-          ..strokeWidth = needs || focused ? 1.2 : 0.9,
+          ..strokeWidth = needs || focused ? 1.25 : 0.9,
       );
       return;
     }
@@ -133,7 +176,8 @@ class _PaneTopologyPainter extends CustomPainter {
   bool shouldRepaint(_PaneTopologyPainter oldDelegate) {
     return oldDelegate.root != root ||
         oldDelegate.focusedPaneId != focusedPaneId ||
-        oldDelegate.tokens != tokens;
+        oldDelegate.tokens != tokens ||
+        oldDelegate.isLight != isLight;
   }
 }
 
@@ -713,7 +757,7 @@ class _SpacesViewState extends State<SpacesView> {
                         ),
                       ],
                     ),
-                    const SizedBox(height: 10),
+                    const SizedBox(height: 8),
                     Row(
                       children: <Widget>[
                         Expanded(
@@ -729,40 +773,43 @@ class _SpacesViewState extends State<SpacesView> {
                               borderRadius: BorderRadius.circular(999),
                               child: ConstrainedBox(
                                 constraints: const BoxConstraints(minHeight: 48),
-                                child: Container(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 12,
-                                    vertical: 8,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    color: tokens.bgSurfaceRaised,
-                                    borderRadius: BorderRadius.circular(999),
-                                    border: Border.all(
-                                      color: tokens.borderHairline,
+                                child: Center(
+                                  child: Container(
+                                    height: 38,
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 12,
                                     ),
-                                  ),
-                                  child: Row(
-                                    children: <Widget>[
-                                      Icon(
-                                        LucideIcons300.search,
-                                        size: 15,
-                                        color: tokens.fgMuted,
+                                    decoration: BoxDecoration(
+                                      color: tokens.bgSurface,
+                                      borderRadius: BorderRadius.circular(999),
+                                      border: Border.all(
+                                        color: tokens.borderHairline,
                                       ),
-                                      const SizedBox(width: 8),
-                                      Expanded(
-                                        child: Text(
-                                          'Jump or search…',
-                                          style: AnywhereTypography.cardSecondary(
-                                            tokens,
-                                          ).copyWith(
-                                            fontSize: 13,
-                                            color: tokens.fgMuted,
-                                          ),
-                                          maxLines: 1,
-                                          overflow: TextOverflow.ellipsis,
+                                    ),
+                                    child: Row(
+                                      children: <Widget>[
+                                        Icon(
+                                          LucideIcons300.search,
+                                          size: 15,
+                                          color: tokens.fgMuted,
                                         ),
-                                      ),
-                                    ],
+                                        const SizedBox(width: 8),
+                                        Expanded(
+                                          child: Text(
+                                            'Jump or search…',
+                                            style:
+                                                AnywhereTypography.cardSecondary(
+                                              tokens,
+                                            ).copyWith(
+                                              fontSize: 13,
+                                              color: tokens.fgMuted,
+                                            ),
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
                                   ),
                                 ),
                               ),
@@ -781,37 +828,50 @@ class _SpacesViewState extends State<SpacesView> {
                             borderRadius: BorderRadius.circular(999),
                             child: ConstrainedBox(
                               constraints: const BoxConstraints(minHeight: 48),
-                              child: Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 12,
-                                  vertical: 8,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: tokens.bgSurfaceRaised,
-                                  borderRadius: BorderRadius.circular(999),
-                                  border: Border.all(
-                                    color: statusColor.withValues(alpha: 0.4),
+                              child: Center(
+                                child: Container(
+                                  height: 38,
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 12,
                                   ),
-                                ),
-                                child: Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: <Widget>[
-                                    Container(
-                                      width: 7,
-                                      height: 7,
-                                      decoration: BoxDecoration(
-                                        color: statusColor,
-                                        shape: BoxShape.circle,
+                                  decoration: BoxDecoration(
+                                    color: tokens.bgSurface,
+                                    borderRadius: BorderRadius.circular(999),
+                                    border: Border.all(
+                                      color: statusColor.withValues(alpha: 0.4),
+                                    ),
+                                  ),
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: <Widget>[
+                                      Container(
+                                        width: 7,
+                                        height: 7,
+                                        decoration: BoxDecoration(
+                                          color: statusColor,
+                                          shape: BoxShape.circle,
+                                          boxShadow: <BoxShadow>[
+                                            BoxShadow(
+                                              color: statusColor.withValues(
+                                                alpha: 0.45,
+                                              ),
+                                              blurRadius: 5,
+                                            ),
+                                          ],
+                                        ),
                                       ),
-                                    ),
-                                    const SizedBox(width: 6),
-                                    Text(
-                                      _machinesStatusLabel(machines),
-                                      style: AnywhereTypography.microMeta(
-                                        tokens,
-                                      ).copyWith(color: tokens.fgPrimary),
-                                    ),
-                                  ],
+                                      const SizedBox(width: 6),
+                                      Text(
+                                        _machinesStatusLabel(machines),
+                                        style: AnywhereTypography.microMeta(
+                                          tokens,
+                                        ).copyWith(
+                                          color: tokens.fgPrimary,
+                                          fontWeight: FontWeight.w600,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
                                 ),
                               ),
                             ),
@@ -1001,6 +1061,7 @@ class _SpaceCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tokens = AnywhereTokens.of(context);
+    final isLight = FluentElevation.isLight(context);
     final activeTab =
         space.tabs.where((t) => t.id == space.activeTab).firstOrNull ??
             space.tabs.firstOrNull;
@@ -1008,96 +1069,138 @@ class _SpaceCard extends StatelessWidget {
       (t) => t.status == 'blocked' || t.status == 'error',
     );
 
-    final card = Material(
-      color: tokens.bgSurface,
+    final card = FluentSurfaceCard(
       borderRadius: BorderRadius.circular(16),
-      child: InkWell(
-        onTap: onTap,
-        onLongPress: onMenu,
-        borderRadius: BorderRadius.circular(16),
-        hoverColor: tokens.bgSurfaceHover,
-        splashColor: tokens.bgSurfaceHover,
-        child: Container(
-          padding: const EdgeInsets.fromLTRB(12, 11, 4, 11),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(
-              color: needsAttention
-                  ? tokens.signalNeedsYou.withValues(alpha: 0.45)
-                  : tokens.borderHairline,
-            ),
-          ),
-          child: Row(
-            children: <Widget>[
-              SpaceIdentityTile(
-                name: space.name,
-                color: space.color,
-                emoji: space.emoji,
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: <Widget>[
-                    Text(
-                      space.name,
-                      style: AnywhereTypography.cardPrimary(tokens),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                    const SizedBox(height: 3),
-                    if (space.gitBranch != null && space.gitBranch!.isNotEmpty)
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 7,
-                          vertical: 2,
-                        ),
-                        decoration: BoxDecoration(
-                          color: tokens.bgSurfaceRaised,
-                          borderRadius: BorderRadius.circular(999),
-                          border: Border.all(color: tokens.borderHairline),
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: <Widget>[
-                            Icon(
-                              LucideIcons300.gitBranch,
-                              size: 11,
-                              color: tokens.fgMuted,
-                            ),
-                            const SizedBox(width: 4),
-                            Flexible(
-                              child: Text(
-                                _gitSummary(),
-                                style: AnywhereTypography.microMeta(tokens)
-                                    .copyWith(fontSize: 11.5),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                            ),
-                          ],
-                        ),
-                      )
-                    else
-                      Text(
-                        space.folder,
-                        style: AnywhereTypography.microMeta(tokens),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                  ],
+      borderColor: needsAttention
+          ? tokens.signalNeedsYou.withValues(alpha: 0.36)
+          : tokens.borderHairline,
+      extraShadows: needsAttention
+          ? <BoxShadow>[
+              BoxShadow(
+                color: tokens.signalNeedsYou.withValues(
+                  alpha: isLight ? 0.07 : 0.11,
                 ),
+                blurRadius: 14,
+                offset: const Offset(0, 3),
               ),
-              const SizedBox(width: 8),
-              PaneTopologyMiniMap(tab: activeTab),
-              InstrumentIconButton(
-                icon: LucideIcons300.ellipsisVertical,
-                tooltip: 'Actions for ${space.name}',
-                onPressed: onMenu,
-                visualSize: 32,
-                iconSize: 16,
+            ]
+          : null,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          gradient: needsAttention
+              ? LinearGradient(
+                  begin: Alignment.centerLeft,
+                  end: Alignment.centerRight,
+                  stops: const <double>[0.0, 0.45, 1.0],
+                  colors: <Color>[
+                    tokens.signalNeedsYouBg.withValues(
+                      alpha: isLight ? 0.45 : 0.55,
+                    ),
+                    tokens.signalNeedsYouBg.withValues(alpha: 0.08),
+                    Colors.transparent,
+                  ],
+                )
+              : null,
+        ),
+        child: Material(
+          color: Colors.transparent,
+          child: InkWell(
+            onTap: onTap,
+            onLongPress: onMenu,
+            borderRadius: BorderRadius.circular(16),
+            hoverColor: tokens.bgSurfaceHover,
+            splashColor: tokens.bgSurfaceHover,
+            child: Padding(
+              padding: EdgeInsets.fromLTRB(needsAttention ? 8 : 12, 11, 4, 11),
+              child: Row(
+                children: <Widget>[
+                  if (needsAttention) ...<Widget>[
+                    FluentAccentPill(
+                      color: tokens.signalNeedsYou,
+                      width: 3,
+                      height: 20,
+                    ),
+                    const SizedBox(width: 8),
+                  ],
+                  SpaceIdentityTile(
+                    name: space.name,
+                    color: space.color,
+                    emoji: space.emoji,
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: <Widget>[
+                        Text(
+                          space.name,
+                          style: AnywhereTypography.cardPrimary(tokens),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                        const SizedBox(height: 4),
+                        if (space.gitBranch != null &&
+                            space.gitBranch!.isNotEmpty)
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 7,
+                              vertical: 2.5,
+                            ),
+                            decoration: BoxDecoration(
+                              color: tokens.bgSurfaceRaised.withValues(
+                                alpha: isLight ? 0.9 : 0.85,
+                              ),
+                              borderRadius: BorderRadius.circular(999),
+                              border: Border.all(color: tokens.borderHairline),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: <Widget>[
+                                Icon(
+                                  LucideIcons300.gitBranch,
+                                  size: 11,
+                                  color: tokens.fgMuted,
+                                ),
+                                const SizedBox(width: 4),
+                                Flexible(
+                                  child: Text(
+                                    _gitSummary(),
+                                    style: AnywhereTypography.terminalMono(
+                                      color: tokens.fgSecondary,
+                                      fontSize: 11,
+                                      fontWeight: FontWeight.w500,
+                                      height: 1.2,
+                                    ),
+                                    maxLines: 1,
+                                    softWrap: false,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          )
+                        else
+                          Text(
+                            space.folder,
+                            style: AnywhereTypography.microMeta(tokens),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  PaneTopologyMiniMap(tab: activeTab),
+                  InstrumentIconButton(
+                    icon: LucideIcons300.ellipsisVertical,
+                    tooltip: 'Actions for ${space.name}',
+                    onPressed: onMenu,
+                    visualSize: 32,
+                    iconSize: 16,
+                  ),
+                ],
               ),
-            ],
+            ),
           ),
         ),
       ),
@@ -1106,15 +1209,28 @@ class _SpaceCard extends StatelessWidget {
     if (!isWorktreeChild) return card;
 
     return Padding(
-      padding: const EdgeInsets.only(left: 16),
+      padding: const EdgeInsets.only(left: 12),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.center,
         children: <Widget>[
-          SizedBox(
-            width: 16,
-            height: 40,
-            child: CustomPaint(
-              painter: _WorktreeConnectorPainter(color: tokens.borderHairline),
+          RepaintBoundary(
+            child: ExcludeSemantics(
+              child: SizedBox(
+                key: const Key('worktree-connector'),
+                width: 20,
+                height: 48,
+                child: CustomPaint(
+                  painter: _WorktreeConnectorPainter(
+                    strokeColor: tokens.fgMuted.withValues(
+                      alpha: isLight ? 0.42 : 0.36,
+                    ),
+                    nodeColor: tokens.signalDone.withValues(
+                      alpha: isLight ? 0.72 : 0.78,
+                    ),
+                    haloColor: tokens.bgCanvas,
+                  ),
+                ),
+              ),
             ),
           ),
           Expanded(child: card),
@@ -1125,27 +1241,56 @@ class _SpaceCard extends StatelessWidget {
 }
 
 class _WorktreeConnectorPainter extends CustomPainter {
-  const _WorktreeConnectorPainter({required this.color});
+  const _WorktreeConnectorPainter({
+    required this.strokeColor,
+    required this.nodeColor,
+    required this.haloColor,
+  });
 
-  final Color color;
+  final Color strokeColor;
+  final Color nodeColor;
+  final Color haloColor;
 
   @override
   void paint(Canvas canvas, Size size) {
+    final double stemX = 6.0;
+    final double midY = size.height * 0.5;
+    final double cornerR = 6.0;
+    final double endX = size.width - 4.5;
+
     final paint = Paint()
-      ..color = color
+      ..color = strokeColor
       ..style = PaintingStyle.stroke
       ..strokeWidth = 1.4
-      ..strokeCap = StrokeCap.round;
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round;
+
     final path = Path()
-      ..moveTo(4, 0)
-      ..lineTo(4, size.height * 0.5)
-      ..lineTo(size.width - 2, size.height * 0.5);
+      ..moveTo(stemX, 0)
+      ..lineTo(stemX, midY - cornerR)
+      ..quadraticBezierTo(stemX, midY, stemX + cornerR, midY)
+      ..lineTo(endX, midY);
     canvas.drawPath(path, paint);
+
+    // Circular anchor node terminating cleanly beside the child worktree card.
+    final nodeCenter = Offset(endX, midY);
+    canvas.drawCircle(
+      nodeCenter,
+      3.6,
+      Paint()..color = haloColor,
+    );
+    canvas.drawCircle(
+      nodeCenter,
+      2.4,
+      Paint()..color = nodeColor,
+    );
   }
 
   @override
   bool shouldRepaint(_WorktreeConnectorPainter oldDelegate) =>
-      oldDelegate.color != color;
+      oldDelegate.strokeColor != strokeColor ||
+      oldDelegate.nodeColor != nodeColor ||
+      oldDelegate.haloColor != haloColor;
 }
 
 class _SpaceActionTile extends StatelessWidget {

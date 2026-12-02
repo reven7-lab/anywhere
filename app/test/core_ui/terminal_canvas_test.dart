@@ -433,4 +433,55 @@ void main() {
       await client.dispose();
     },
   );
+
+  testWidgets(
+    'TerminalScreen frames canvas with 8dp horizontal and 6dp top breathing inset, Acrylic header, and live connection indicator',
+    (WidgetTester tester) async {
+      final client = _LinkFakeClient();
+      final platform = PlatformServices.fake();
+      final controller = AnywhereController(client: client, platform: platform);
+      await controller.initialize(dbPath: ':memory:');
+
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: buildAnywhereTheme(AnywhereThemePreset.graphite),
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context).copyWith(disableAnimations: true),
+            child: child!,
+          ),
+          home: TerminalScreen(
+            controller: controller,
+            machineId: FakeAnywhereClient.demoMachineId,
+            terminalAddr: 't1',
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final header = find.byKey(const Key('terminal-acrylic-header'));
+      expect(header, findsOneWidget);
+      expect(
+        find.descendant(of: header, matching: find.byType(BackdropFilter)),
+        findsOneWidget,
+      );
+      expect(find.byKey(const Key('terminal-connection-dot')), findsOneWidget);
+
+      final frameRect = tester.getRect(
+        find.byKey(const Key('terminal-viewport-frame')),
+      );
+      final canvasRect = tester.getRect(find.byType(TerminalCanvasLeaf));
+      expect(canvasRect.left - frameRect.left, closeTo(8.0, 0.5));
+      expect(frameRect.right - canvasRect.right, closeTo(8.0, 0.5));
+      expect(canvasRect.top - frameRect.top, closeTo(6.0, 0.5));
+      expect(canvasRect.height / 844.0, greaterThanOrEqualTo(0.78));
+
+      controller.dispose();
+      await platform.dispose();
+      await client.dispose();
+    },
+  );
 }
