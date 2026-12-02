@@ -181,19 +181,33 @@ class _MicaAtmospherePainter extends CustomPainter {
     const double step = 24.0;
     final double maxDist = size.longestSide * 0.52;
     final double baseAlpha = isLight ? 0.14 : 0.11;
-    final dotPaint = Paint()..style = PaintingStyle.fill;
+    final nearPath = Path();
+    final midPath = Path();
+    final farPath = Path();
 
     for (double y = step * 0.5; y < size.height; y += step) {
       for (double x = step * 0.5; x < size.width; x += step) {
         final dist = (Offset(x, y) - focusCenter).distance;
         final falloff = (1.0 - (dist / maxDist)).clamp(0.0, 1.0);
-        if (falloff <= 0.04) continue;
-        dotPaint.color = tokens.fgMuted.withValues(
-          alpha: baseAlpha * falloff * falloff,
-        );
-        canvas.drawCircle(Offset(x, y), 1.0, dotPaint);
+        if (falloff <= 0.12) continue;
+        final dot = Rect.fromCircle(center: Offset(x, y), radius: 1.0);
+        if (falloff >= 0.68) {
+          nearPath.addOval(dot);
+        } else if (falloff >= 0.36) {
+          midPath.addOval(dot);
+        } else {
+          farPath.addOval(dot);
+        }
       }
     }
+
+    final dotPaint = Paint()..style = PaintingStyle.fill;
+    dotPaint.color = tokens.fgMuted.withValues(alpha: baseAlpha * 0.25);
+    canvas.drawPath(farPath, dotPaint);
+    dotPaint.color = tokens.fgMuted.withValues(alpha: baseAlpha * 0.55);
+    canvas.drawPath(midPath, dotPaint);
+    dotPaint.color = tokens.fgMuted.withValues(alpha: baseAlpha);
+    canvas.drawPath(nearPath, dotPaint);
   }
 
   @override
@@ -475,7 +489,7 @@ class GlassPillContainer extends StatelessWidget {
     this.borderRadius = const BorderRadius.all(Radius.circular(999)),
     this.borderColor,
     this.padding,
-    this.blurSigma = 24.0,
+    this.blurSigma = 16.0,
     this.elevated = true,
   });
 
@@ -490,40 +504,42 @@ class GlassPillContainer extends StatelessWidget {
   Widget build(BuildContext context) {
     final tokens = AnywhereTokens.of(context);
     final isLight = FluentElevation.isLight(context);
-    final Widget surface = ClipRRect(
-      borderRadius: borderRadius,
-      child: BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: blurSigma, sigmaY: blurSigma),
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-            color: tokens.bgGlass,
-            borderRadius: borderRadius,
-            border: Border.all(
-              color: borderColor ?? tokens.borderHairline,
-              width: 1,
-            ),
-          ),
+    final Widget surface = RepaintBoundary(
+      child: ClipRRect(
+        borderRadius: borderRadius,
+        child: BackdropFilter(
+          filter: ImageFilter.blur(sigmaX: blurSigma, sigmaY: blurSigma),
           child: DecoratedBox(
             decoration: BoxDecoration(
+              color: tokens.bgGlass,
               borderRadius: borderRadius,
-              gradient: LinearGradient(
-                begin: Alignment.topCenter,
-                end: Alignment.bottomCenter,
-                stops: const <double>[0.0, 0.14, 1.0],
-                colors: <Color>[
-                  tokens.borderTopHighlight.withValues(
-                    alpha: isLight ? 0.92 : 0.72,
-                  ),
-                  tokens.borderTopHighlight.withValues(
-                    alpha: isLight ? 0.18 : 0.08,
-                  ),
-                  Colors.transparent,
-                ],
+              border: Border.all(
+                color: borderColor ?? tokens.borderHairline,
+                width: 1,
               ),
             ),
-            child: padding != null
-                ? Padding(padding: padding!, child: child)
-                : child,
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                borderRadius: borderRadius,
+                gradient: LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  stops: const <double>[0.0, 0.14, 1.0],
+                  colors: <Color>[
+                    tokens.borderTopHighlight.withValues(
+                      alpha: isLight ? 0.92 : 0.72,
+                    ),
+                    tokens.borderTopHighlight.withValues(
+                      alpha: isLight ? 0.18 : 0.08,
+                    ),
+                    Colors.transparent,
+                  ],
+                ),
+              ),
+              child: padding != null
+                  ? Padding(padding: padding!, child: child)
+                  : child,
+            ),
           ),
         ),
       ),

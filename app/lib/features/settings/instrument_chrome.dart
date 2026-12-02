@@ -21,37 +21,44 @@ class InstrumentMicaBackdrop extends StatelessWidget {
     final tokens = AnywhereTokens.of(context);
     final isLight = Theme.of(context).brightness == Brightness.light;
 
-    return RepaintBoundary(
-      child: Stack(
-        fit: StackFit.expand,
-        children: <Widget>[
-          ColoredBox(color: tokens.bgCanvas),
-          Positioned(
-            top: 0,
-            left: 0,
-            right: 0,
-            height: 240,
-            child: IgnorePointer(
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                    stops: const <double>[0.0, 0.45, 1.0],
-                    colors: <Color>[
-                      tokens.signalDone.withValues(alpha: isLight ? 0.06 : 0.09),
-                      (isLight ? tokens.bgSurface : tokens.bgSurfaceRaised)
-                          .withValues(alpha: isLight ? 0.45 : 0.24),
-                      tokens.bgCanvas.withValues(alpha: 0.0),
-                    ],
+    return Stack(
+      fit: StackFit.expand,
+      children: <Widget>[
+        RepaintBoundary(
+          child: IgnorePointer(
+            child: Stack(
+              fit: StackFit.expand,
+              children: <Widget>[
+                ColoredBox(color: tokens.bgCanvas),
+                Positioned(
+                  top: 0,
+                  left: 0,
+                  right: 0,
+                  height: 240,
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: Alignment.topLeft,
+                        end: Alignment.bottomRight,
+                        stops: const <double>[0.0, 0.45, 1.0],
+                        colors: <Color>[
+                          tokens.signalDone.withValues(
+                            alpha: isLight ? 0.06 : 0.09,
+                          ),
+                          (isLight ? tokens.bgSurface : tokens.bgSurfaceRaised)
+                              .withValues(alpha: isLight ? 0.45 : 0.24),
+                          tokens.bgCanvas.withValues(alpha: 0.0),
+                        ],
+                      ),
+                    ),
                   ),
                 ),
-              ),
+              ],
             ),
           ),
-          child,
-        ],
-      ),
+        ),
+        child,
+      ],
     );
   }
 }
@@ -123,6 +130,10 @@ class InstrumentSheetFrame extends StatelessWidget {
     final handleColor = tokens.fgMuted.withValues(alpha: isLight ? 0.34 : 0.44);
     final shadowTint = isLight ? tokens.fgPrimary : tokens.bgCanvas;
 
+    final sheetBorderColor = isLight
+        ? tokens.borderHairline
+        : (useAcrylic ? tokens.borderTopHighlight : tokens.borderHairline);
+
     final sheetBody = Container(
       constraints: BoxConstraints(
         maxHeight: (screenHeight * maxHeightFactor).clamp(320.0, screenHeight),
@@ -130,22 +141,23 @@ class InstrumentSheetFrame extends StatelessWidget {
       decoration: BoxDecoration(
         color: surfaceColor,
         borderRadius: sheetRadius,
-        border: Border.all(
-          color: useAcrylic ? tokens.borderTopHighlight : tokens.borderHairline,
-          width: 1,
-        ),
-        gradient: LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          stops: const <double>[0.0, 0.16, 1.0],
-          colors: <Color>[
-            tokens.borderTopHighlight.withValues(alpha: isLight ? 0.28 : 0.08),
-            surfaceColor,
-            surfaceColor,
-          ],
-        ),
+        border: Border.all(color: sheetBorderColor, width: 1),
       ),
-      child: Column(
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          borderRadius: sheetRadius,
+          gradient: LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            stops: const <double>[0.0, 0.14, 1.0],
+            colors: <Color>[
+              tokens.borderTopHighlight.withValues(alpha: isLight ? 0.45 : 0.12),
+              Colors.transparent,
+              Colors.transparent,
+            ],
+          ),
+        ),
+        child: Column(
         mainAxisSize: MainAxisSize.min,
         children: <Widget>[
           const SizedBox(height: 10),
@@ -222,9 +234,14 @@ class InstrumentSheetFrame extends StatelessWidget {
             DecoratedBox(
               decoration: BoxDecoration(
                 color: (useAcrylic ? tokens.bgGlass : tokens.bgSurfaceRaised)
-                    .withValues(alpha: isLight ? 0.92 : 0.88),
+                    .withValues(alpha: isLight ? 0.94 : 0.90),
                 border: Border(
-                  top: BorderSide(color: tokens.borderTopHighlight, width: 1),
+                  top: BorderSide(
+                    color: isLight
+                        ? tokens.borderHairline
+                        : tokens.borderTopHighlight,
+                    width: 1,
+                  ),
                 ),
               ),
               child: bottomBar!,
@@ -233,15 +250,18 @@ class InstrumentSheetFrame extends StatelessWidget {
             height: viewInsets.bottom > 0 ? viewInsets.bottom : padding.bottom,
           ),
         ],
+        ),
       ),
     );
 
     final content = useAcrylic
-        ? ClipRRect(
-            borderRadius: sheetRadius,
-            child: BackdropFilter(
-              filter: ImageFilter.blur(sigmaX: 24, sigmaY: 24),
-              child: sheetBody,
+        ? RepaintBoundary(
+            child: ClipRRect(
+              borderRadius: sheetRadius,
+              child: BackdropFilter(
+                filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
+                child: sheetBody,
+              ),
             ),
           )
         : ClipRRect(borderRadius: sheetRadius, child: sheetBody);
@@ -321,7 +341,7 @@ class InstrumentSegmentedControl<T> extends StatelessWidget {
     final shadowTint = isLight ? tokens.fgPrimary : tokens.bgCanvas;
 
     return Container(
-      constraints: BoxConstraints(minHeight: compact ? 52 : 48),
+      constraints: const BoxConstraints(minHeight: 54),
       decoration: BoxDecoration(
         color: trackColor,
         borderRadius: BorderRadius.circular(12),
@@ -350,7 +370,7 @@ class InstrumentSegmentedControl<T> extends StatelessWidget {
                   child: AnimatedContainer(
                     duration: animDuration,
                     curve: Curves.easeOutCubic,
-                    constraints: BoxConstraints(minHeight: compact ? 48 : 42),
+                    constraints: const BoxConstraints(minHeight: 48),
                     decoration: BoxDecoration(
                       color: isSelected ? thumbColor : Colors.transparent,
                       borderRadius: BorderRadius.circular(9),

@@ -150,11 +150,12 @@ class _PaneOverviewViewState extends State<PaneOverviewView> {
               SafeArea(
                 child: Column(
                   children: <Widget>[
-                    ClipRect(
-                      key: const Key('overview-acrylic-header'),
-                      child: BackdropFilter(
-                        filter: ImageFilter.blur(sigmaX: 24, sigmaY: 24),
-                        child: DecoratedBox(
+                    RepaintBoundary(
+                      child: ClipRect(
+                        key: const Key('overview-acrylic-header'),
+                        child: BackdropFilter(
+                          filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
+                          child: DecoratedBox(
                           decoration: BoxDecoration(
                             color: tokens.bgGlass,
                             border: Border(
@@ -244,6 +245,7 @@ class _PaneOverviewViewState extends State<PaneOverviewView> {
                           ),
                         ),
                       ),
+                    ),
                     ),
                     Expanded(
                       child: active == null || panes.isEmpty
@@ -409,7 +411,17 @@ class _PaneOverviewViewState extends State<PaneOverviewView> {
                   Expanded(
                     child: ColoredBox(
                       key: Key('pane-thumb-frame-$index'),
-                      color: tokens.bgTerminal,
+                      color: GhosttyTerminalPalette.resolve(
+                        schemeIdOrConfig:
+                            widget.controller.snapshot?.preferences.ghosttyScheme,
+                        tokens: tokens,
+                        preset: widget.controller.snapshot?.preferences != null
+                            ? AnywhereThemePresetMapping.fromFfi(
+                                widget.controller.snapshot!.preferences
+                                    .themePreset,
+                              )
+                            : AnywhereThemePreset.graphite,
+                      ).background,
                       child: Padding(
                         padding: const EdgeInsets.all(8),
                         child: pane.terminalAddr != null

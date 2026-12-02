@@ -376,7 +376,7 @@ void main() {
         expect(find.byKey(const Key('demo-mode-banner')), findsOneWidget);
         expect(
           tester.getSize(find.byKey(const Key('demo-mode-banner'))).height,
-          lessThanOrEqualTo(48.0),
+          inInclusiveRange(48.0, 52.0),
         );
         expect(
           find.descendant(

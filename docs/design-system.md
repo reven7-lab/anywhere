@@ -2,12 +2,12 @@
 
 ## 1. Aesthetic Direction
 
-`anywhere` blends **Fluent Design 2 (流利设计)** material depth—atmospheric **Mica** ambient layering, **24px Acrylic** translucent floating surfaces, `1px` top specular bevel strokes, and `3×18dp` rounded vertical accent pills—with the calm, low-glare editorial restraint of **Linear** and **Ghostty** and the spatial clarity of **Herdr Mobile** (`herdr.dev/mobile/`).
+`anywhere` blends **Fluent Design 2 (流利设计)** material depth—atmospheric **Mica** ambient layering, **16px Acrylic** translucent floating surfaces, `1px` top specular bevel strokes, and `3×18dp` rounded vertical accent pills—with the calm, low-glare editorial restraint of **Linear** and **Ghostty** and the spatial clarity of **Herdr Mobile** (`herdr.dev/mobile/`).
 
 ### Core Visual Principles
 
-1. **Terminal Is the Hero**: In active terminal view, the real PTY canvas occupies `>= 78%` of vertical space with a clean `8dp` horizontal breathing inset so glyphs never kiss the bezel. Chrome recedes into quiet `24px` Acrylic glass surfaces and specular bevel rims.
-2. **Mica & Acrylic Material Depth**: Root screens (`Welcome`, `Inbox`, `Spaces`, `Overview`, `Settings`, `Machines`, and the `304dp` Foldable rail) rest on a subtle `RepaintBoundary`-isolated **Mica** ambient backdrop. Floating overlays (`Twin-Pill` nav, Terminal header, Alert Banner, Floating Compose card, Commit dock, and modal sheets) use `24px` **Acrylic** blur with `1px` `border.topHighlight` specular rims and soft dual-layer elevation shadows.
+1. **Terminal Is the Hero**: In active terminal view, the real PTY canvas occupies `>= 78%` of vertical space with a clean `8dp` horizontal breathing inset so glyphs never kiss the bezel. Chrome recedes into quiet `16px` Acrylic glass surfaces and specular bevel rims.
+2. **Mica & Acrylic Material Depth**: Root screens (`Welcome`, `Inbox`, `Spaces`, `Overview`, `Settings`, `Machines`, and the `304dp` Foldable rail) rest on a subtle `RepaintBoundary`-isolated **Mica** ambient backdrop. Floating overlays (`Twin-Pill` nav, Terminal header, Alert Banner, Floating Compose card, Commit dock, and modal sheets) use `16px` **Acrylic** blur with `1px` `border.topHighlight` specular rims and soft dual-layer elevation shadows.
 3. **Signal-Only Saturation & Fluent Accent Pills**: ~92% of the interface uses calibrated neutral surfaces and crisp typographic contrast. Color saturation is strictly rationed to **four agent states** (`3×18dp` rounded vertical accent pills + subtle status washes) and **anodized Space monogram tiles**, so an agent needing approval is recognized in `< 200ms` at a glance.
 4. **Zero Emoji as Structural Icons**: Never use system emojis for navigation, buttons, status markers, or settings. All UI icons use **Lucide** vector icons with unified **`1.5px` stroke width** (`LucideIcons300`, outline style for navigation/actions; solid fill only for tiny `6–8dp` semantic status dots). User-chosen Leading Emojis are permitted *only* inside Space identity avatars when explicitly named by the user.
 5. **Swiss Typographic Precision**: All timestamps, line numbers, diff counts (`+18 / -4`), badge counters, and certificate TTLs use `tabular-nums` so vertically stacked rows lock cleanly to a grid.
@@ -26,7 +26,7 @@ All colors are consumed exclusively through semantic tokens (never hardcoded hex
 | `bg.surfaceRaised` | `#1C1F26` | `#161F33` | `#1C2521` | `#ECEAE3` | Keycaps, search pills, secondary buttons |
 | `bg.surfaceHover` | `#242832` | `#1F2B44` | `#24302B` | `#E3E0D7` | Pressed/selected states (no layout shift) |
 | `bg.terminal` | `#0E1014` | `#050811` | `#0D1310` | `#FAF9F5` | Default PTY canvas (overridable by Ghostty theme) |
-| `bg.glass` | `rgba(22,25,31,0.82)` | `rgba(13,19,33,0.84)` | `rgba(19,26,23,0.84)` | `rgba(255,255,255,0.86)` | Floating Twin-Pill nav, alert banner, Compose card (`blur 18px`) |
+| `bg.glass` | `rgba(22,25,31,0.82)` | `rgba(13,19,33,0.84)` | `rgba(19,26,23,0.84)` | `rgba(255,255,255,0.86)` | Floating Twin-Pill nav, alert banner, Compose card (`blur 16px`) |
 | `border.hairline` | `rgba(255,255,255,0.08)` | `rgba(148,163,184,0.14)` | `rgba(212,240,225,0.09)` | `rgba(24,24,27,0.09)` | Card outlines, list dividers, keycap rims |
 | `border.topHighlight` | `rgba(255,255,255,0.12)` | `rgba(255,255,255,0.10)` | `rgba(255,255,255,0.10)` | `rgba(255,255,255,0.85)` | Subtle top-edge specular highlight on floating glass pills |
 | `fg.primary` | `#F2F4F7` | `#F8FAFC` | `#ECF3EE` | `#16171A` | Titles, Space names, primary labels (`>13:1`) |

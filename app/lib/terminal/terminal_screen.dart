@@ -683,9 +683,18 @@ class _TerminalScreenState extends State<TerminalScreen> {
         machineStatus?.state ?? FfiMachineConnectionState.connected;
 
     final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
+    final prefs = snapshot?.preferences;
+    final preset = prefs != null
+        ? AnywhereThemePresetMapping.fromFfi(prefs.themePreset)
+        : AnywhereThemePreset.graphite;
+    final terminalPalette = GhosttyTerminalPalette.resolve(
+      schemeIdOrConfig: prefs?.ghosttyScheme,
+      tokens: tokens,
+      preset: preset,
+    );
 
     return Material(
-      color: tokens.bgTerminal,
+      color: terminalPalette.background,
       child: SafeArea(
         bottom: true,
         child: Padding(
@@ -830,17 +839,24 @@ class _TerminalScreenState extends State<TerminalScreen> {
     final connColor = machineStateColor(connectionState, tokens);
     final isFitPhone = _attachMode == FfiAttachMode.fitPhone;
 
-    return ClipRect(
-      key: const Key('terminal-acrylic-header'),
-      child: BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: 24, sigmaY: 24),
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-            color: tokens.bgGlass,
-            border: Border(
-              bottom: BorderSide(color: tokens.borderHairline, width: 1),
+    return RepaintBoundary(
+      child: ClipRect(
+        key: const Key('terminal-acrylic-header'),
+        child: BackdropFilter(
+          filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              color: tokens.bgGlass,
+              border: Border(
+                top: BorderSide(
+                  color: isLight
+                      ? tokens.borderHairline
+                      : tokens.borderTopHighlight.withValues(alpha: 0.65),
+                  width: 1,
+                ),
+                bottom: BorderSide(color: tokens.borderHairline, width: 1),
+              ),
             ),
-          ),
           child: SizedBox(
             height: 48,
             child: Padding(
@@ -1097,6 +1113,7 @@ class _TerminalScreenState extends State<TerminalScreen> {
             ),
           ),
         ),
+      ),
       ),
     );
   }

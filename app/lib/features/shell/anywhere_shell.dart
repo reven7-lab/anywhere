@@ -551,121 +551,131 @@ class AnywhereShellState extends State<AnywhereShell> {
     bool compact = false,
   }) {
     final isLight = FluentElevation.isLight(context);
-    return ClipRect(
-      key: const Key('demo-mode-banner'),
-      child: BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
-        child: Container(
-          constraints: const BoxConstraints(minHeight: 38),
-          padding: EdgeInsets.symmetric(
-            horizontal: compact ? 10 : 12,
-            vertical: 4,
-          ),
-          decoration: BoxDecoration(
-            color: tokens.bgSurface.withValues(alpha: isLight ? 0.90 : 0.86),
-            border: Border(
-              bottom: BorderSide(color: tokens.borderHairline, width: 1),
+    return RepaintBoundary(
+      child: ClipRect(
+        key: const Key('demo-mode-banner'),
+        child: BackdropFilter(
+          filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
+          child: Container(
+            constraints: const BoxConstraints(minHeight: 48),
+            padding: EdgeInsets.symmetric(horizontal: compact ? 10 : 12),
+            decoration: BoxDecoration(
+              color: tokens.bgSurface.withValues(alpha: isLight ? 0.90 : 0.86),
+              border: Border(
+                bottom: BorderSide(color: tokens.borderHairline, width: 1),
+              ),
             ),
-          ),
-          child: LayoutBuilder(
-            builder: (context, constraints) {
-              final showCaption = !compact && constraints.maxWidth >= 390;
-              return Row(
-                children: <Widget>[
-                  Flexible(
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 7,
-                        vertical: 3,
-                      ),
-                      decoration: BoxDecoration(
-                        color: tokens.signalDone.withValues(alpha: 0.14),
-                        borderRadius: BorderRadius.circular(999),
-                        border: Border.all(
-                          color: tokens.signalDone.withValues(alpha: 0.34),
-                        ),
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: <Widget>[
-                          Icon(
-                            LucideIcons300.sparkles,
-                            size: 12,
-                            color: tokens.signalDone,
-                          ),
-                          const SizedBox(width: 4),
-                          Flexible(
-                            child: Text(
-                              'Demo Mode',
-                              style: AnywhereTypography.microMeta(tokens)
-                                  .copyWith(
-                                fontSize: 11,
-                                color: tokens.signalDone,
-                                fontWeight: FontWeight.w600,
-                              ),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                  if (showCaption) ...<Widget>[
-                    const SizedBox(width: 8),
-                    Container(
-                      width: 1,
-                      height: 14,
-                      color: tokens.borderHairline,
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        'Sample workspace',
-                        style: AnywhereTypography.microMeta(tokens).copyWith(
-                          fontSize: 11.5,
-                        ),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
-                  ] else
-                    const Spacer(),
-                  const SizedBox(width: 6),
-                  Material(
-                    color: Colors.transparent,
-                    child: InkWell(
-                      onTap: () async {
-                        HapticFeedback.selectionClick();
-                        _closeTerminal();
-                        await widget.controller.disableDemoMode();
-                      },
-                      borderRadius: BorderRadius.circular(999),
-                      hoverColor: tokens.bgSurfaceHover,
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                final showCaption = !compact && constraints.maxWidth >= 390;
+                return Row(
+                  children: <Widget>[
+                    Flexible(
                       child: Container(
                         padding: const EdgeInsets.symmetric(
-                          horizontal: 9,
-                          vertical: 4,
+                          horizontal: 7,
+                          vertical: 3,
                         ),
                         decoration: BoxDecoration(
-                          color: tokens.bgSurfaceRaised.withValues(alpha: 0.85),
+                          color: tokens.signalDone.withValues(alpha: 0.14),
                           borderRadius: BorderRadius.circular(999),
-                          border: Border.all(color: tokens.borderHairline),
+                          border: Border.all(
+                            color: tokens.signalDone.withValues(alpha: 0.34),
+                          ),
                         ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: <Widget>[
+                            Icon(
+                              LucideIcons300.sparkles,
+                              size: 12,
+                              color: tokens.signalDone,
+                            ),
+                            const SizedBox(width: 4),
+                            Flexible(
+                              child: Text(
+                                'Demo Mode',
+                                style: AnywhereTypography.microMeta(tokens)
+                                    .copyWith(
+                                  fontSize: 11,
+                                  color: tokens.signalDone,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                    if (showCaption) ...<Widget>[
+                      const SizedBox(width: 8),
+                      Container(
+                        width: 1,
+                        height: 14,
+                        color: tokens.borderHairline,
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
                         child: Text(
-                          'Exit demo',
+                          'Sample spaces',
                           style: AnywhereTypography.microMeta(tokens).copyWith(
-                            fontSize: 11,
-                            color: tokens.fgPrimary,
-                            fontWeight: FontWeight.w600,
+                            fontSize: 11.5,
+                          ),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                    ] else
+                      const Spacer(),
+                    const SizedBox(width: 6),
+                    Material(
+                      color: Colors.transparent,
+                      child: InkWell(
+                        onTap: () async {
+                          HapticFeedback.selectionClick();
+                          _closeTerminal();
+                          await widget.controller.disableDemoMode();
+                        },
+                        borderRadius: BorderRadius.circular(999),
+                        hoverColor: tokens.bgSurfaceHover,
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(minHeight: 48),
+                          child: Center(
+                            widthFactor: 1,
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: 5,
+                              ),
+                              decoration: BoxDecoration(
+                                color: tokens.bgSurfaceRaised.withValues(
+                                  alpha: 0.85,
+                                ),
+                                borderRadius: BorderRadius.circular(999),
+                                border: Border.all(
+                                  color: tokens.borderHairline,
+                                ),
+                              ),
+                              child: Text(
+                                'Exit demo',
+                                style: AnywhereTypography.microMeta(tokens)
+                                    .copyWith(
+                                  fontSize: 11,
+                                  color: tokens.fgPrimary,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ),
                           ),
                         ),
                       ),
                     ),
-                  ),
-                ],
-              );
-            },
+                  ],
+                );
+              },
+            ),
           ),
         ),
       ),
