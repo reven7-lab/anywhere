@@ -1,0 +1,570 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:math' as math;
+import 'dart:ui' show Offset, Size;
+
+import 'package:flutter/foundation.dart';
+
+import '../core/anywhere_client.dart';
+import '../core/snapshot_queries.dart';
+
+/// Headless controller for a single live Terminal view session.
+///
+/// Owns attach/mode lifecycle, grid sizing, direct IME input dispatch,
+/// Observer-mode horizontal pan & pinch zoom, fractional vertical scroll
+/// accumulation, Copy Mode cell selection & clipboard copy, scrollback search,
+/// and sibling-Pane cycling so [TerminalScreen] stays a lean view/gesture adapter.
+class TerminalSessionController extends ChangeNotifier {
+  TerminalSessionController({
+    required this.controller,
+    required this._machineId,
+    required this._terminalAddr,
+  }) {
+    _inputSub = controller.platform.terminalInputDelegate.events.listen(
+      handleDirectInput,
+    );
+  }
+
+  static const double minZoomScale = 0.65;
+  static const double maxZoomScale = 2.2;
+
+  final AnywhereController controller;
+
+  String _machineId;
+  String _terminalAddr;
+  FfiAttachMode _attachMode = FfiAttachMode.observer;
+  double _panOffsetX = 0.0;
+  double _zoomScale = 1.0;
+  double _scaleStartZoom = 1.0;
+  Offset? _lastFocalPoint;
+  double _cellWidth = 7.8;
+  double _cellHeight = 18.0;
+  Size _viewportSize = Size.zero;
+
+  bool _searchOpen = false;
+  FfiSearchState? _searchState;
+  bool _copyMode = false;
+  int _selStartCol = 0;
+  int _selStartRow = 0;
+  int _selEndCol = 8;
+  int _selEndRow = 0;
+
+  bool _directKeyboardActive = false;
+  bool _composeOpen = false;
+  StreamSubscription<TerminalInputEvent>? _inputSub;
+  double _verticalScrollRemainder = 0.0;
+  bool _disposed = false;
+
+  String get machineId => _machineId;
+  String get terminalAddr => _terminalAddr;
+  FfiAttachMode get attachMode => _attachMode;
+  double get panOffsetX => _panOffsetX;
+  double get zoomScale => _zoomScale;
+  double get cellWidth => _cellWidth;
+  double get cellHeight => _cellHeight;
+  Size get viewportSize => _viewportSize;
+
+  bool get searchOpen => _searchOpen;
+  FfiSearchState? get searchState => _searchState;
+  bool get copyMode => _copyMode;
+  int get selStartCol => _selStartCol;
+  int get selStartRow => _selStartRow;
+  int get selEndCol => _selEndCol;
+  int get selEndRow => _selEndRow;
+
+  bool get directKeyboardActive => _directKeyboardActive;
+  bool get composeOpen => _composeOpen;
+
+  void _notify() {
+    if (!_disposed) {
+      notifyListeners();
+    }
+  }
+
+  /// Computes the terminal grid size for the current viewport and cell metrics.
+  ({int cols, int rows}) measuredGridSize() {
+    final w = _viewportSize.width > 0 ? _viewportSize.width : 390.0;
+    final h = _viewportSize.height > 0 ? _viewportSize.height : 620.0;
+    final cols = math.max(20, (w / _cellWidth).floor());
+    final rows = math.max(8, (h / _cellHeight).floor());
+    return (cols: cols, rows: rows);
+  }
+
+  Future<void> attach() async {
+    final dims = measuredGridSize();
+    try {
+      await controller.attachTerminal(
+        machineId: _machineId,
+        terminalAddr: _terminalAddr,
+        mode: _attachMode,
+        cols: dims.cols,
+        rows: dims.rows,
+      );
+    } catch (_) {
+      // Frame stream updates remain authoritative if attach fails transiently.
+    }
+  }
+
+  Future<void> switchTarget(String machineId, String terminalAddr) async {
+    if (_machineId == machineId && _terminalAddr == terminalAddr) return;
+    _machineId = machineId;
+    _terminalAddr = terminalAddr;
+    _panOffsetX = 0.0;
+    _copyMode = false;
+    _searchOpen = false;
+    _searchState = null;
+    _verticalScrollRemainder = 0.0;
+    _notify();
+    await attach();
+  }
+
+  void updateViewportSize(Size nextSize) {
+    if ((nextSize.width - _viewportSize.width).abs() <= 1 &&
+        (nextSize.height - _viewportSize.height).abs() <= 1) {
+      return;
+    }
+    _viewportSize = nextSize;
+    if (_attachMode == FfiAttachMode.fitPhone) {
+      scheduleMicrotask(sendFitPhoneResize);
+    }
+  }
+
+  void updateCellMetrics(double cellWidth, double cellHeight) {
+    _cellWidth = cellWidth;
+    _cellHeight = cellHeight;
+    if (_attachMode == FfiAttachMode.fitPhone) {
+      unawaited(sendFitPhoneResize());
+    }
+  }
+
+  Future<void> toggleAttachMode() async {
+    final next = _attachMode == FfiAttachMode.observer
+        ? FfiAttachMode.fitPhone
+        : FfiAttachMode.observer;
+    final dims = measuredGridSize();
+    _attachMode = next;
+    if (next == FfiAttachMode.fitPhone) {
+      _panOffsetX = 0.0;
+    }
+    _notify();
+    await controller.client.setTerminalMode(
+      machineId: _machineId,
+      terminalAddr: _terminalAddr,
+      mode: next,
+      cols: dims.cols,
+      rows: dims.rows,
+    );
+    if (next == FfiAttachMode.fitPhone) {
+      await sendFitPhoneResize();
+    }
+  }
+
+  Future<void> sendFitPhoneResize() async {
+    if (_disposed || _attachMode != FfiAttachMode.fitPhone) return;
+    final dims = measuredGridSize();
+    await controller.client.resizeTerminal(
+      machineId: _machineId,
+      terminalAddr: _terminalAddr,
+      cols: dims.cols,
+      rows: dims.rows,
+      cellWidthPx: _cellWidth.round(),
+      cellHeightPx: _cellHeight.round(),
+    );
+  }
+
+  void handleDirectInput(TerminalInputEvent event) {
+    if (!_directKeyboardActive) return;
+    switch (event.kind) {
+      case TerminalInputEventKind.commitText:
+        if (event.text.isNotEmpty) {
+          unawaited(
+            controller.client.sendTerminalBytes(
+              machineId: _machineId,
+              terminalAddr: _terminalAddr,
+              bytes: utf8.encode(event.text),
+            ),
+          );
+        }
+      case TerminalInputEventKind.deleteBackward:
+        for (var i = 0; i < event.deleteCount; i++) {
+          unawaited(
+            controller.client.sendTerminalKeyEvent(
+              machineId: _machineId,
+              terminalAddr: _terminalAddr,
+              input: const FfiKeyInput(
+                action: FfiKeyAction.press,
+                key: 'backspace',
+                modsBits: 0,
+                consumedModsBits: 0,
+                composing: false,
+                unshiftedCodepoint: 0,
+              ),
+            ),
+          );
+        }
+      case TerminalInputEventKind.keyEvent:
+        unawaited(
+          controller.client.sendTerminalKeyEvent(
+            machineId: _machineId,
+            terminalAddr: _terminalAddr,
+            input: FfiKeyInput(
+              action: event.isDown ? FfiKeyAction.press : FfiKeyAction.release,
+              key: event.key,
+              modsBits: event.modsBits,
+              consumedModsBits: 0,
+              composing: false,
+              unshiftedCodepoint: 0,
+            ),
+          ),
+        );
+      case TerminalInputEventKind.composingText:
+        break;
+    }
+  }
+
+  Future<void> toggleDirectKeyboard() async {
+    final next = !_directKeyboardActive;
+    _directKeyboardActive = next;
+    if (next) _composeOpen = false;
+    _notify();
+    if (next) {
+      await controller.platform.terminalInputDelegate.focus();
+    } else {
+      await controller.platform.terminalInputDelegate.unfocus();
+    }
+  }
+
+  Future<void> toggleCompose() async {
+    if (_directKeyboardActive) {
+      await controller.platform.terminalInputDelegate.unfocus();
+    }
+    _directKeyboardActive = false;
+    _composeOpen = !_composeOpen;
+    _notify();
+  }
+
+  void closeCompose() {
+    if (!_composeOpen) return;
+    _composeOpen = false;
+    _notify();
+  }
+
+  void beginGesture(Offset localFocalPoint) {
+    _scaleStartZoom = _zoomScale;
+    _lastFocalPoint = localFocalPoint;
+  }
+
+  void updateGesture({
+    required Offset localFocalPoint,
+    required int pointerCount,
+    required double scale,
+    required double contentWidth,
+  }) {
+    final prev = _lastFocalPoint ?? localFocalPoint;
+    final delta = localFocalPoint - prev;
+    _lastFocalPoint = localFocalPoint;
+
+    if (pointerCount >= 2 && (scale - 1.0).abs() > 0.02) {
+      final nextZoom =
+          (_scaleStartZoom * scale).clamp(minZoomScale, maxZoomScale);
+      if (nextZoom != _zoomScale) {
+        _zoomScale = nextZoom;
+        _notify();
+      }
+      return;
+    }
+
+    if (_attachMode == FfiAttachMode.observer && delta.dx.abs() > 0.5) {
+      final maxPan = math.max(0.0, contentWidth - _viewportSize.width);
+      if (maxPan > 0) {
+        final nextPan = (_panOffsetX - delta.dx).clamp(0.0, maxPan);
+        if (nextPan != _panOffsetX) {
+          _panOffsetX = nextPan;
+          _notify();
+        }
+      }
+    }
+
+    if (delta.dy.abs() > 0.5) {
+      final speed = controller.snapshot?.preferences.scrollSpeed ?? 1.0;
+      _verticalScrollRemainder += delta.dy * speed;
+      final stepPx = math.max(10.0, _cellHeight);
+      final lines = (_verticalScrollRemainder / stepPx).truncate();
+      if (lines != 0) {
+        _verticalScrollRemainder -= lines * stepPx;
+        unawaited(
+          controller.client.scrollTerminal(
+            machineId: _machineId,
+            terminalAddr: _terminalAddr,
+            command: FfiScrollCommand(
+              kind: FfiScrollKind.delta,
+              value: -lines,
+            ),
+          ),
+        );
+      }
+    }
+  }
+
+  Future<void> enterCopyMode({
+    required int col,
+    required int row,
+    int gridCols = 80,
+  }) async {
+    _copyMode = true;
+    _selStartCol = col;
+    _selStartRow = row;
+    _selEndCol = math.min(math.max(0, gridCols - 1), col + 8);
+    _selEndRow = row;
+    _notify();
+    await controller.client.selectTerminal(
+      machineId: _machineId,
+      terminalAddr: _terminalAddr,
+      command: FfiSelectionCommand(
+        kind: FfiSelectionKind.word,
+        startCol: col,
+        startRow: row,
+        endCol: col,
+        endRow: row,
+        rectangle: false,
+      ),
+    );
+  }
+
+  Future<void> updateSelectionStart({required int col, required int row}) {
+    _selStartCol = col;
+    _selStartRow = row;
+    _notify();
+    return _syncCellSelection();
+  }
+
+  Future<void> updateSelectionEnd({required int col, required int row}) {
+    _selEndCol = col;
+    _selEndRow = row;
+    _notify();
+    return _syncCellSelection();
+  }
+
+  Future<void> _syncCellSelection() async {
+    await controller.client.selectTerminal(
+      machineId: _machineId,
+      terminalAddr: _terminalAddr,
+      command: FfiSelectionCommand(
+        kind: FfiSelectionKind.cells,
+        startCol: _selStartCol,
+        startRow: _selStartRow,
+        endCol: _selEndCol,
+        endRow: _selEndRow,
+        rectangle: false,
+      ),
+    );
+  }
+
+  Future<void> selectLine() async {
+    await controller.client.selectTerminal(
+      machineId: _machineId,
+      terminalAddr: _terminalAddr,
+      command: FfiSelectionCommand(
+        kind: FfiSelectionKind.line,
+        startCol: _selStartCol,
+        startRow: _selStartRow,
+        endCol: _selEndCol,
+        endRow: _selEndRow,
+        rectangle: false,
+      ),
+    );
+  }
+
+  Future<void> selectAll() async {
+    await controller.client.selectTerminal(
+      machineId: _machineId,
+      terminalAddr: _terminalAddr,
+      command: const FfiSelectionCommand(
+        kind: FfiSelectionKind.all,
+        startCol: 0,
+        startRow: 0,
+        endCol: 0,
+        endRow: 0,
+        rectangle: false,
+      ),
+    );
+  }
+
+  Future<void> expandSelectionToEndOfLine() async {
+    await controller.client.selectTerminal(
+      machineId: _machineId,
+      terminalAddr: _terminalAddr,
+      command: const FfiSelectionCommand(
+        kind: FfiSelectionKind.adjust,
+        startCol: 0,
+        startRow: 0,
+        endCol: 0,
+        endRow: 0,
+        rectangle: false,
+        adjust: FfiSelectionAdjust.endOfLine,
+      ),
+    );
+  }
+
+  Future<void> copySelectedText() async {
+    final copied = await controller.client.selectTerminal(
+      machineId: _machineId,
+      terminalAddr: _terminalAddr,
+      command: const FfiSelectionCommand(
+        kind: FfiSelectionKind.copy,
+        startCol: 0,
+        startRow: 0,
+        endCol: 0,
+        endRow: 0,
+        rectangle: false,
+      ),
+    );
+    if (copied != null && copied.isNotEmpty) {
+      await controller.platform.mediaAndClipboard.writeClipboardText(copied);
+    }
+    await clearCopyMode();
+  }
+
+  Future<void> clearCopyMode() async {
+    await controller.client.selectTerminal(
+      machineId: _machineId,
+      terminalAddr: _terminalAddr,
+      command: const FfiSelectionCommand(
+        kind: FfiSelectionKind.clear,
+        startCol: 0,
+        startRow: 0,
+        endCol: 0,
+        endRow: 0,
+        rectangle: false,
+      ),
+    );
+    _copyMode = false;
+    _notify();
+  }
+
+  void openSearch() {
+    if (_searchOpen) return;
+    _searchOpen = true;
+    _notify();
+  }
+
+  Future<void> closeSearch() async {
+    _searchOpen = false;
+    _searchState = null;
+    _notify();
+    await runSearch('');
+  }
+
+  Future<void> runSearch(String query) async {
+    final trimmed = query.trim();
+    final state = await controller.client.searchTerminal(
+      machineId: _machineId,
+      terminalAddr: _terminalAddr,
+      query: trimmed.isEmpty ? null : trimmed,
+    );
+    if (_disposed) return;
+    _searchState = state;
+    _notify();
+  }
+
+  Future<void> stepSearch({required bool forward}) async {
+    final res = forward
+        ? await controller.client.searchNext(
+            machineId: _machineId,
+            terminalAddr: _terminalAddr,
+          )
+        : await controller.client.searchPrev(
+            machineId: _machineId,
+            terminalAddr: _terminalAddr,
+          );
+    if (_disposed) return;
+    _searchState = res.state;
+    _notify();
+  }
+
+  Future<FfiLinkHit?> hitTestLink({required int col, required int row}) {
+    return controller.client.hitTestTerminalLink(
+      machineId: _machineId,
+      terminalAddr: _terminalAddr,
+      col: col,
+      row: row,
+    );
+  }
+
+  Future<({String machineId, String terminalAddr, String? paneId})>
+      openTerminalAddressLink(FfiLinkHit hit) async {
+    final targetMachine = hit.terminalMachine ?? _machineId;
+    final targetAddr = hit.terminalId ?? hit.rawText;
+    final dims = measuredGridSize();
+    await controller.showTerminal(
+      targetMachine,
+      targetAddr,
+      cols: dims.cols,
+      rows: dims.rows,
+    );
+    final targetCtx = resolvePaneByTerminal(
+      controller.snapshot,
+      targetMachine,
+      targetAddr,
+    );
+    if (targetCtx != null) {
+      await controller.client.setActivePane(paneId: targetCtx.pane.id);
+    }
+    return (
+      machineId: targetMachine,
+      terminalAddr: targetAddr,
+      paneId: targetCtx?.pane.id,
+    );
+  }
+
+  Future<({String machineId, String terminalAddr, String paneId})?>
+      switchSiblingPane(List<FfiPaneSnapshot> panes, int delta) async {
+    if (panes.length <= 1) return null;
+    final idx = panes.indexWhere((p) => p.terminalAddr == _terminalAddr);
+    if (idx < 0) return null;
+    final nextIdx = (idx + delta) % panes.length;
+    final target = panes[nextIdx < 0 ? panes.length - 1 : nextIdx];
+    await controller.client.setActivePane(paneId: target.id);
+    if (target.terminalAddr == null) return null;
+    return (
+      machineId: _machineId,
+      terminalAddr: target.terminalAddr!,
+      paneId: target.id,
+    );
+  }
+
+  Future<void> pastePickedImage() async {
+    final picked = await controller.platform.mediaAndClipboard
+        .pickImage(source: ImagePickSource.gallery);
+    if (picked != null) {
+      await controller.client.pasteTerminalImage(
+        machineId: _machineId,
+        terminalAddr: _terminalAddr,
+        filename: picked.filename,
+        bytes: picked.bytes,
+        pastePath: true,
+      );
+    }
+  }
+
+  Future<void> scrollToBottom() {
+    return controller.client.scrollTerminal(
+      machineId: _machineId,
+      terminalAddr: _terminalAddr,
+      command: const FfiScrollCommand(
+        kind: FfiScrollKind.bottom,
+        value: 0,
+      ),
+    );
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    _inputSub?.cancel();
+    if (_directKeyboardActive) {
+      unawaited(controller.platform.terminalInputDelegate.unfocus());
+    }
+    super.dispose();
+  }
+}

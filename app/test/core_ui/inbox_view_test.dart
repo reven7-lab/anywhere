@@ -1,6 +1,6 @@
 import 'package:anywhere/core/anywhere_client.dart';
 import 'package:anywhere/core/anywhere_router.dart';
-import 'package:anywhere/core/fake_anywhere_client.dart';
+import '../support/fake_anywhere_client.dart';
 import 'package:anywhere/features/inbox/inbox_view.dart';
 import 'package:anywhere/theme/anywhere_theme.dart';
 import 'package:anywhere/ui/anywhere_ui.dart';

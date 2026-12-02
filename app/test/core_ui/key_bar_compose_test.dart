@@ -1,7 +1,7 @@
 import 'dart:typed_data';
 
 import 'package:anywhere/core/anywhere_client.dart';
-import 'package:anywhere/core/fake_anywhere_client.dart';
+import '../support/fake_anywhere_client.dart';
 import 'package:anywhere/features/shell/key_bar_and_compose.dart';
 import 'package:anywhere/theme/anywhere_theme.dart';
 import 'package:flutter_test/flutter_test.dart';

@@ -693,7 +693,7 @@ class _JumpPaletteSheetState extends State<JumpPaletteSheet> {
   }
 
   List<_PaletteCommand> _buildCommands(FfiAppSnapshot? snapshot) {
-    final prefs = snapshot?.preferences ?? kDefaultUserPreferences;
+    final prefs = snapshot?.preferences ?? defaultUserPreferences();
     final activeSpace = resolveActiveSpace(snapshot);
     final demoMode = snapshot?.demoMode ?? false;
 
@@ -714,7 +714,7 @@ class _JumpPaletteSheetState extends State<JumpPaletteSheet> {
         id: 'app.zoom_in',
         title: 'Zoom In Terminal',
         subtitle:
-            '${prefs.fontSize.toStringAsFixed(0)} → ${(prefs.fontSize + 1).clamp(9, 20).toStringAsFixed(0)} sp',
+            '${prefs.fontSize.toStringAsFixed(0)} → ${(prefs.fontSize + 1).clamp(kMinTerminalFontSize, kMaxTerminalFontSize).toStringAsFixed(0)} sp',
         shortcutHint: 'Ctrl +',
         icon: LucideIcons300.zoomIn,
         onRun: () => updateFontSize(prefs.fontSize + 1.0),
@@ -723,7 +723,7 @@ class _JumpPaletteSheetState extends State<JumpPaletteSheet> {
         id: 'app.zoom_out',
         title: 'Zoom Out Terminal',
         subtitle:
-            '${prefs.fontSize.toStringAsFixed(0)} → ${(prefs.fontSize - 1).clamp(9, 20).toStringAsFixed(0)} sp',
+            '${prefs.fontSize.toStringAsFixed(0)} → ${(prefs.fontSize - 1).clamp(kMinTerminalFontSize, kMaxTerminalFontSize).toStringAsFixed(0)} sp',
         shortcutHint: 'Ctrl -',
         icon: LucideIcons300.zoomOut,
         onRun: () => updateFontSize(prefs.fontSize - 1.0),
@@ -731,10 +731,11 @@ class _JumpPaletteSheetState extends State<JumpPaletteSheet> {
       _PaletteCommand(
         id: 'app.zoom_reset',
         title: 'Reset Terminal Zoom',
-        subtitle: 'Reset font size to 12 sp',
+        subtitle:
+            'Reset font size to ${kDefaultTerminalFontSize.toStringAsFixed(0)} sp',
         shortcutHint: 'Ctrl 0',
         icon: LucideIcons300.rotateCcw,
-        onRun: () => updateFontSize(FfiUserPreferencesX.defaultFontSize),
+        onRun: () => updateFontSize(kDefaultTerminalFontSize),
       ),
       for (final preset in AnywhereThemePreset.values)
         _PaletteCommand(

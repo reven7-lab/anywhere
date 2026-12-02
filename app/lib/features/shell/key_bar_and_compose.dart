@@ -22,12 +22,6 @@ const Set<String> _controlLabels = <String>{
   '→',
 };
 
-const List<FfiKeyBarMacro> _defaultMacros = <FfiKeyBarMacro>[
-  FfiKeyBarMacro(label: '1', sendText: '1', keys: <String>[]),
-  FfiKeyBarMacro(label: 'yes', sendText: 'yes', keys: <String>[]),
-  FfiKeyBarMacro(label: '/clear', sendText: '/clear', keys: <String>[]),
-];
-
 /// Unified matte pill Key Bar sitting seamlessly on the terminal background,
 /// with swipeable pages, sticky Ctrl/Alt modifiers, and circular Direct
 /// Keyboard + Compose buttons.
@@ -74,7 +68,7 @@ class _TactileKeyBarState extends State<TactileKeyBar> {
         .where((m) => !_controlLabels.contains(m.label.trim().toLowerCase()))
         .toList(growable: false);
     if (custom.isNotEmpty) return custom.take(3).toList(growable: false);
-    return _defaultMacros;
+    return kDefaultQuickReplyMacros;
   }
 
   String _applyStickyMods(String key) {

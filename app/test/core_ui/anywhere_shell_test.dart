@@ -1,5 +1,5 @@
 import 'package:anywhere/core/anywhere_client.dart';
-import 'package:anywhere/core/fake_anywhere_client.dart';
+import '../support/fake_anywhere_client.dart';
 import 'package:anywhere/features/jump_palette/jump_palette_sheet.dart';
 import 'package:anywhere/features/machines/host_key_prompt_dialog.dart';
 import 'package:anywhere/features/machines/machines_manager_screen.dart';

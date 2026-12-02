@@ -2,7 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
-import 'anywhere_client.dart';
+import 'package:anywhere/core/anywhere_client.dart';
 
 /// Deterministic in-memory `AnywhereClient` for fast Flutter widget and controller tests
 /// (requires zero native `.so` libraries).
@@ -33,7 +33,7 @@ class FakeAnywhereClient implements AnywhereClient {
   FfiAppLifecycleState _lifecycle = const FfiAppLifecycleState(
     kind: FfiLifecycleKind.foregroundActive,
   );
-  FfiUserPreferences _preferences = _defaultPreferences();
+  FfiUserPreferences _preferences = defaultUserPreferences();
 
   final List<FfiJumpHostRecord> _jumpHosts = <FfiJumpHostRecord>[];
   final List<FfiSshProfileRecord> _sshProfiles = <FfiSshProfileRecord>[];
@@ -71,28 +71,64 @@ class FakeAnywhereClient implements AnywhereClient {
       <String, FfiAuthResponse>{};
   final List<String> cancelledRemoteOps = <String>[];
   final List<FfiTerminalTheme> recordedTerminalThemes = <FfiTerminalTheme>[];
-  int _nextId = 100;
+  final List<
+      ({
+        String machineId,
+        String cwd,
+        List<String> argv,
+        String? name,
+        String? spaceId,
+      })> recordedLaunchedRuns = <({
+    String machineId,
+    String cwd,
+    List<String> argv,
+    String? name,
+    String? spaceId,
+  })>[];
+  final List<({String machineId, String root, String message})>
+      recordedCommits = <({String machineId, String root, String message})>[];
+  final List<({String machineId, String worktreePath, bool force})>
+      recordedWorktreeRemovals =
+      <({String machineId, String worktreePath, bool force})>[];
+  final List<({String machineId, String worktreePath, String? mainRepoPath})>
+      recordedWorktreeOpens =
+      <({String machineId, String worktreePath, String? mainRepoPath})>[];
+  final List<
+      ({
+        String machineId,
+        String repoFolder,
+        String branch,
+        String? baseRef,
+        String? override,
+      })> recordedWorktreeCreates = <({
+    String machineId,
+    String repoFolder,
+    String branch,
+    String? baseRef,
+    String? override,
+  })>[];
+  final List<bool> recordedAgentsRefreshFlags = <bool>[];
+  final List<String> recordedImportedJson = <String>[];
+  int reopenRecentCalls = 0;
 
-  static FfiUserPreferences _defaultPreferences() => const FfiUserPreferences(
-        themePreset: FfiThemePreset.graphite,
-        ghosttyScheme: 'Default',
-        fontFamily: 'JetBrains Mono',
-        fontSize: 13.0,
-        ligatures: true,
-        highContrast: false,
-        scrollSpeed: 1.0,
-        keyBarMacros: <FfiKeyBarMacro>[
-          FfiKeyBarMacro(label: 'esc', keys: <String>['escape']),
-          FfiKeyBarMacro(label: 'tab', keys: <String>['tab']),
-          FfiKeyBarMacro(label: '^C', keys: <String>['ctrl+c']),
-        ],
-        alertSoundEnabled: true,
-        alertMuted: false,
-        voiceEngine: FfiVoiceEngine.system,
-        voiceOfflineWifiOnly: true,
-        defaultWorktreeDir: '~/.herdr/worktrees',
-        demoMode: false,
-      );
+  Map<String, FfiDirectoryListing> directoryListingsByRelPath =
+      <String, FfiDirectoryListing>{};
+  Map<String, FfiFilePreview> filePreviewsByPath = <String, FfiFilePreview>{};
+  FfiRepoStatus? repoStatusOverride;
+  FfiFileDiff? fileDiffOverride;
+  List<FfiWorktreeInfo>? worktreesOverride;
+  Map<String, FfiWorktreeRemovalCheck> removalChecksByPath =
+      <String, FfiWorktreeRemovalCheck>{};
+  FfiKnownAgentsBundle? agentsBundleOverride;
+  FfiSshConfigImportResult? sshConfigImportOverride;
+  List<FfiDiscoveredMachine> discoveredMachinesOverride =
+      const <FfiDiscoveredMachine>[];
+  List<FfiHostReadinessIssue> readinessIssuesOverride =
+      const <FfiHostReadinessIssue>[];
+  FfiCertificateInfo Function(String certOpenssh)? certInspectorOverride;
+  bool verifyCertShouldFail = false;
+
+  int _nextId = 100;
 
   // ---- Test Event Injection Helpers ----
 
@@ -270,25 +306,8 @@ class FakeAnywhereClient implements AnywhereClient {
     _activeTabId = '$demoMachineId/tb-retry';
     _focusedPaneId = '$demoMachineId/p1';
     _focusedTerminal = '$demoMachineId/t1';
-    _preferences = _copyPreferences(demoMode: true);
+    _preferences = _preferences.copyWith(demoMode: true);
   }
-
-  FfiUserPreferences _copyPreferences({bool? demoMode}) => FfiUserPreferences(
-        themePreset: _preferences.themePreset,
-        ghosttyScheme: _preferences.ghosttyScheme,
-        fontFamily: _preferences.fontFamily,
-        fontSize: _preferences.fontSize,
-        ligatures: _preferences.ligatures,
-        highContrast: _preferences.highContrast,
-        scrollSpeed: _preferences.scrollSpeed,
-        keyBarMacros: _preferences.keyBarMacros,
-        alertSoundEnabled: _preferences.alertSoundEnabled,
-        alertMuted: _preferences.alertMuted,
-        voiceEngine: _preferences.voiceEngine,
-        voiceOfflineWifiOnly: _preferences.voiceOfflineWifiOnly,
-        defaultWorktreeDir: _preferences.defaultWorktreeDir,
-        demoMode: demoMode ?? _preferences.demoMode,
-      );
 
   FfiInboxProjection _buildInbox(FfiInboxSortMode mode) {
     if (_spaces.isEmpty) {
@@ -593,7 +612,7 @@ class FakeAnywhereClient implements AnywhereClient {
     _demoMode = false;
     _machines.removeWhere((m) => m.machineId == demoMachineId);
     _spaces.removeWhere((s) => s.machineId == demoMachineId);
-    _preferences = _copyPreferences(demoMode: false);
+    _preferences = _preferences.copyWith(demoMode: false);
     final snap = _buildSnapshot();
     _emitSnapshot();
     return snap;
@@ -838,6 +857,9 @@ class FakeAnywhereClient implements AnywhereClient {
     required String certOpenssh,
     BigInt? nowUnix,
   }) async {
+    if (certInspectorOverride != null) {
+      return certInspectorOverride!(certOpenssh);
+    }
     return FfiCertificateInfo(
       keyId: 'demo-user',
       serial: BigInt.from(1),
@@ -859,13 +881,21 @@ class FakeAnywhereClient implements AnywhereClient {
     required String privateKeyPem,
     String? passphrase,
     BigInt? nowUnix,
-  }) =>
-      inspectSshCertificate(certOpenssh: certOpenssh, nowUnix: nowUnix);
+  }) async {
+    if (verifyCertShouldFail) {
+      throw const FfiError(
+        code: 'cert_key_mismatch',
+        message: 'Certificate public key does not match private key',
+      );
+    }
+    return inspectSshCertificate(certOpenssh: certOpenssh, nowUnix: nowUnix);
+  }
 
   @override
   Future<FfiSshConfigImportResult> parseSshConfigText({
     required String text,
   }) async {
+    if (sshConfigImportOverride != null) return sshConfigImportOverride!;
     return const FfiSshConfigImportResult(
       jumpHosts: <FfiImportedJumpHost>[],
       profiles: <FfiImportedSshProfile>[],
@@ -877,13 +907,13 @@ class FakeAnywhereClient implements AnywhereClient {
   Future<List<FfiDiscoveredMachine>> discoverMachines({
     required String machineId,
   }) async =>
-      const <FfiDiscoveredMachine>[];
+      discoveredMachinesOverride;
 
   @override
   Future<List<FfiHostReadinessIssue>> checkHostReadiness({
     required String machineId,
   }) async =>
-      const <FfiHostReadinessIssue>[];
+      readinessIssuesOverride;
 
   @override
   Future<bool> setActivePane({required String paneId}) async {
@@ -1158,6 +1188,7 @@ class FakeAnywhereClient implements AnywhereClient {
 
   @override
   Future<FfiReopenedTab> reopenRecent() async {
+    reopenRecentCalls++;
     final entry = _recent.isNotEmpty
         ? _recent.removeAt(0)
         : FfiRecentEntry(
@@ -1430,11 +1461,7 @@ class FakeAnywhereClient implements AnywhereClient {
     );
   }
 
-  @override
-  Future<FfiSearchStepResult> searchNext({
-    required String machineId,
-    required String terminalAddr,
-  }) async =>
+  FfiSearchStepResult _searchStepResult(String machineId, String terminalAddr) =>
       FfiSearchStepResult(
         state: FfiSearchState(
           query: _searchQueries['$machineId/$terminalAddr'],
@@ -1447,11 +1474,18 @@ class FakeAnywhereClient implements AnywhereClient {
       );
 
   @override
+  Future<FfiSearchStepResult> searchNext({
+    required String machineId,
+    required String terminalAddr,
+  }) async =>
+      _searchStepResult(machineId, terminalAddr);
+
+  @override
   Future<FfiSearchStepResult> searchPrev({
     required String machineId,
     required String terminalAddr,
-  }) =>
-      searchNext(machineId: machineId, terminalAddr: terminalAddr);
+  }) async =>
+      _searchStepResult(machineId, terminalAddr);
 
   @override
   Future<String?> selectTerminal({
@@ -1501,62 +1535,70 @@ class FakeAnywhereClient implements AnywhereClient {
     required String root,
     required String relPath,
     required int totalSoFar,
-  }) async =>
-      FfiDirectoryListing(
-        root: root,
-        relPath: relPath,
-        entries: const <FfiFileEntry>[
-          FfiFileEntry(name: 'src', relPath: 'src', isDir: true),
-          FfiFileEntry(name: 'README.md', relPath: 'README.md', isDir: false),
-        ],
-        limited: false,
-      );
+  }) async {
+    final override = directoryListingsByRelPath[relPath];
+    if (override != null) return override;
+    return FfiDirectoryListing(
+      root: root,
+      relPath: relPath,
+      entries: const <FfiFileEntry>[
+        FfiFileEntry(name: 'src', relPath: 'src', isDir: true),
+        FfiFileEntry(name: 'README.md', relPath: 'README.md', isDir: false),
+      ],
+      limited: false,
+    );
+  }
 
   @override
   Future<FfiFilePreview> previewRemoteFile({
     String? opId,
     required String machineId,
     required String path,
-  }) async =>
-      FfiFilePreview(
-        path: path,
-        language: 'py',
-        isBinary: false,
-        truncated: false,
-        totalLines: 3,
-        content: 'class RetryPolicy:\n    pass\n',
-      );
+  }) async {
+    final override = filePreviewsByPath[path];
+    if (override != null) return override;
+    return FfiFilePreview(
+      path: path,
+      language: 'py',
+      isBinary: false,
+      truncated: false,
+      totalLines: 3,
+      content: 'class RetryPolicy:\n    pass\n',
+    );
+  }
 
   @override
   Future<FfiRepoStatus> getRepoStatus({
     String? opId,
     required String machineId,
     required String cwd,
-  }) async =>
-      FfiRepoStatus(
-        root: cwd,
-        branch: 'main',
-        ahead: 2,
-        behind: 0,
-        dirtyCount: 1,
-        stagedCount: 0,
-        unstagedCount: 1,
-        untrackedCount: 0,
-        hasHead: true,
-        files: const <FfiChangedFile>[
-          FfiChangedFile(
-            path: 'src/retry.py',
-            status: 'M',
-            staged: false,
-            unstaged: true,
-            untracked: false,
-            additions: 4,
-            deletions: 1,
-            binary: false,
-          ),
-        ],
-        limited: false,
-      );
+  }) async {
+    if (repoStatusOverride != null) return repoStatusOverride!;
+    return FfiRepoStatus(
+      root: cwd,
+      branch: 'main',
+      ahead: 2,
+      behind: 0,
+      dirtyCount: 1,
+      stagedCount: 0,
+      unstagedCount: 1,
+      untrackedCount: 0,
+      hasHead: true,
+      files: const <FfiChangedFile>[
+        FfiChangedFile(
+          path: 'src/retry.py',
+          status: 'M',
+          staged: false,
+          unstaged: true,
+          untracked: false,
+          additions: 4,
+          deletions: 1,
+          binary: false,
+        ),
+      ],
+      limited: false,
+    );
+  }
 
   @override
   Future<FfiFileDiff> getFileDiff({
@@ -1566,16 +1608,18 @@ class FakeAnywhereClient implements AnywhereClient {
     required String path,
     required bool isUntracked,
     required bool hasHead,
-  }) async =>
-      FfiFileDiff(
-        path: path,
-        lines: const <FfiDiffLine>[
-          FfiDiffLine(kind: '@', text: '@@ -1,1 +1,2 @@'),
-          FfiDiffLine(kind: '+', lineNumber: 2, text: '    jitter = True'),
-        ],
-        truncated: false,
-        isBinary: false,
-      );
+  }) async {
+    if (fileDiffOverride != null) return fileDiffOverride!;
+    return FfiFileDiff(
+      path: path,
+      lines: const <FfiDiffLine>[
+        FfiDiffLine(kind: '@', text: '@@ -1,1 +1,2 @@'),
+        FfiDiffLine(kind: '+', lineNumber: 2, text: '    jitter = True'),
+      ],
+      truncated: false,
+      isBinary: false,
+    );
+  }
 
   @override
   Future<FfiCommitResult> gitCommitAll({
@@ -1583,23 +1627,27 @@ class FakeAnywhereClient implements AnywhereClient {
     required String machineId,
     required String root,
     required String message,
-  }) async =>
-      FfiCommitResult(hash: '9f8e7d6', summary: '[main 9f8e7d6] $message');
+  }) async {
+    recordedCommits.add((machineId: machineId, root: root, message: message));
+    return FfiCommitResult(hash: '9f8e7d6', summary: '[main 9f8e7d6] $message');
+  }
 
   @override
   Future<List<FfiWorktreeInfo>> listWorktrees({
     String? opId,
     required String machineId,
     required String folder,
-  }) async =>
-      <FfiWorktreeInfo>[
-        FfiWorktreeInfo(
-          path: folder,
-          branch: 'main',
-          isMain: true,
-          committedAtUnix: BigInt.from(1_760_000_000),
-        ),
-      ];
+  }) async {
+    if (worktreesOverride != null) return worktreesOverride!;
+    return <FfiWorktreeInfo>[
+      FfiWorktreeInfo(
+        path: folder,
+        branch: 'main',
+        isMain: true,
+        committedAtUnix: BigInt.from(1_760_000_000),
+      ),
+    ];
+  }
 
   @override
   Future<FfiWorktreeInfo> createWorktree({
@@ -1609,36 +1657,53 @@ class FakeAnywhereClient implements AnywhereClient {
     required String branch,
     String? baseRef,
     String? worktreeRootOverride,
-  }) async =>
-      FfiWorktreeInfo(
-        path: '$repoFolder-$branch',
-        branch: branch,
-        isMain: false,
-        committedAtUnix: BigInt.zero,
-      );
+  }) async {
+    recordedWorktreeCreates.add((
+      machineId: machineId,
+      repoFolder: repoFolder,
+      branch: branch,
+      baseRef: baseRef,
+      override: worktreeRootOverride,
+    ));
+    return FfiWorktreeInfo(
+      path: '$repoFolder-$branch',
+      branch: branch,
+      isMain: false,
+      committedAtUnix: BigInt.zero,
+    );
+  }
 
   @override
   Future<String> openWorktree({
     required String machineId,
     required String worktreePath,
     String? mainRepoPath,
-  }) async =>
-      '$machineId/s-wt-${_nextId++}';
+  }) async {
+    recordedWorktreeOpens.add((
+      machineId: machineId,
+      worktreePath: worktreePath,
+      mainRepoPath: mainRepoPath,
+    ));
+    return '$machineId/s-wt-${_nextId++}';
+  }
 
   @override
   Future<FfiWorktreeRemovalCheck> inspectWorktreeRemoval({
     String? opId,
     required String machineId,
     required String worktreePath,
-  }) async =>
-      FfiWorktreeRemovalCheck(
-        repoMain: '/home/demo/lumen-api',
-        worktreeTop: worktreePath,
-        isLinked: true,
-        dirty: false,
-        hasSubmodules: false,
-        unpushedSubmodules: const <String>[],
-      );
+  }) async {
+    final override = removalChecksByPath[worktreePath];
+    if (override != null) return override;
+    return FfiWorktreeRemovalCheck(
+      repoMain: '/home/demo/lumen-api',
+      worktreeTop: worktreePath,
+      isLinked: true,
+      dirty: false,
+      hasSubmodules: false,
+      unpushedSubmodules: const <String>[],
+    );
+  }
 
   @override
   Future<void> removeWorktree({
@@ -1646,48 +1711,60 @@ class FakeAnywhereClient implements AnywhereClient {
     required String machineId,
     required String worktreePath,
     required bool force,
-  }) async {}
+  }) async {
+    recordedWorktreeRemovals.add((
+      machineId: machineId,
+      worktreePath: worktreePath,
+      force: force,
+    ));
+    worktreesOverride = worktreesOverride
+        ?.where((w) => w.path != worktreePath)
+        .toList(growable: false);
+  }
 
   @override
   Future<FfiKnownAgentsBundle> getKnownAgentsAndTemplates({
     String? opId,
     required String machineId,
     required bool forceRefresh,
-  }) async =>
-      const FfiKnownAgentsBundle(
-        agents: <FfiKnownAgent>[
-          FfiKnownAgent(
-            key: 'claude',
-            name: 'Claude Code',
-            tint: true,
-            run: <String>['claude'],
-            installed: true,
-          ),
-          FfiKnownAgent(
-            key: 'codex',
-            name: 'Codex',
-            tint: true,
-            run: <String>['codex'],
-            installed: true,
-          ),
-          FfiKnownAgent(
-            key: 'pi',
-            name: 'pi',
-            tint: true,
-            run: <String>['pi'],
-            installed: true,
-          ),
-        ],
-        templates: <FfiTemplateInfo>[
-          FfiTemplateInfo(
-            name: 'reviewer',
-            description: 'Code review assistant',
-            command: 'claude --role reviewer',
-          ),
-        ],
-        fromCache: false,
-        stale: false,
-      );
+  }) async {
+    recordedAgentsRefreshFlags.add(forceRefresh);
+    if (agentsBundleOverride != null) return agentsBundleOverride!;
+    return const FfiKnownAgentsBundle(
+      agents: <FfiKnownAgent>[
+        FfiKnownAgent(
+          key: 'claude',
+          name: 'Claude Code',
+          tint: true,
+          run: <String>['claude'],
+          installed: true,
+        ),
+        FfiKnownAgent(
+          key: 'codex',
+          name: 'Codex',
+          tint: true,
+          run: <String>['codex'],
+          installed: true,
+        ),
+        FfiKnownAgent(
+          key: 'pi',
+          name: 'pi',
+          tint: true,
+          run: <String>['pi'],
+          installed: true,
+        ),
+      ],
+      templates: <FfiTemplateInfo>[
+        FfiTemplateInfo(
+          name: 'reviewer',
+          description: 'Code review assistant',
+          command: 'claude --role reviewer',
+        ),
+      ],
+      fromCache: false,
+      stale: false,
+    );
+  }
 
   @override
   Future<String> runNewTerminalOrAgent({
@@ -1697,8 +1774,16 @@ class FakeAnywhereClient implements AnywhereClient {
     String? name,
     String? spaceId,
     String? tabId,
-  }) async =>
-      '$machineId/t${_nextId++}';
+  }) async {
+    recordedLaunchedRuns.add((
+      machineId: machineId,
+      cwd: cwd,
+      argv: argv,
+      name: name,
+      spaceId: spaceId,
+    ));
+    return '$machineId/t${_nextId++}';
+  }
 
   @override
   Future<bool> cancelRemoteOp({required String opId}) async {
@@ -1741,7 +1826,9 @@ class FakeAnywhereClient implements AnywhereClient {
       });
 
   @override
-  Future<void> importConfigJson({required String jsonText}) async {}
+  Future<void> importConfigJson({required String jsonText}) async {
+    recordedImportedJson.add(jsonText);
+  }
 
   Future<void> dispose() async {
     await _snapshotCtrl.close();

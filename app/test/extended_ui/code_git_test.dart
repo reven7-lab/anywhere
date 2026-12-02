@@ -8,7 +8,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'test_harness.dart';
 
-class _SlowListingClient extends TestAnywhereClient {
+class _SlowListingClient extends FakeAnywhereClient {
   _SlowListingClient() : super(startWithDemoData: true);
 
   final Completer<FfiDirectoryListing> listingCompleter =
@@ -41,12 +41,12 @@ class _SlowListingClient extends TestAnywhereClient {
 }
 
 void main() {
-  late TestAnywhereClient client;
+  late FakeAnywhereClient client;
   late PlatformServices platform;
   late AnywhereController controller;
 
   setUp(() {
-    client = TestAnywhereClient(startWithDemoData: true);
+    client = FakeAnywhereClient(startWithDemoData: true);
     platform = PlatformServices.fake();
     controller = AnywhereController(client: client, platform: platform);
   });

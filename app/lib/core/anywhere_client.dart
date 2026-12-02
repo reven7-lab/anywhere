@@ -5,25 +5,14 @@ import 'package:flutter/foundation.dart';
 import '../bridge/types.dart';
 import '../platform/platform_services.dart';
 import '../theme/anywhere_theme.dart';
+import 'default_preferences.dart';
 
 export '../bridge/types.dart';
 export '../platform/platform_services.dart';
+export 'default_preferences.dart';
 
 /// Convenience copy & zoom helpers for immutable [FfiUserPreferences].
 extension FfiUserPreferencesX on FfiUserPreferences {
-  static const double minFontSize = 9.0;
-  static const double maxFontSize = 20.0;
-  static const double defaultFontSize = 12.0;
-
-  static const List<FfiKeyBarMacro> defaultKeyBarMacros = <FfiKeyBarMacro>[
-    FfiKeyBarMacro(label: 'esc', keys: <String>['escape']),
-    FfiKeyBarMacro(label: 'tab', keys: <String>['tab']),
-    FfiKeyBarMacro(label: '^C', keys: <String>['ctrl+c']),
-    FfiKeyBarMacro(label: '1', sendText: '1', keys: <String>['enter']),
-    FfiKeyBarMacro(label: 'yes', sendText: 'yes', keys: <String>['enter']),
-    FfiKeyBarMacro(label: '/new', sendText: '/new', keys: <String>['enter']),
-  ];
-
   FfiUserPreferences copyWith({
     FfiThemePreset? themePreset,
     String? ghosttyScheme,
@@ -59,28 +48,11 @@ extension FfiUserPreferencesX on FfiUserPreferences {
   }
 
   FfiUserPreferences withClampedFontSize(double nextSize) {
-    final clamped = nextSize.clamp(minFontSize, maxFontSize).toDouble();
+    final clamped =
+        nextSize.clamp(kMinTerminalFontSize, kMaxTerminalFontSize).toDouble();
     return copyWith(fontSize: clamped);
   }
 }
-
-/// Default fallback preferences when a snapshot has not loaded yet.
-const FfiUserPreferences kDefaultUserPreferences = FfiUserPreferences(
-  themePreset: FfiThemePreset.graphite,
-  ghosttyScheme: 'default',
-  fontFamily: 'JetBrains Mono',
-  fontSize: 12.0,
-  ligatures: true,
-  highContrast: false,
-  scrollSpeed: 1.0,
-  keyBarMacros: FfiUserPreferencesX.defaultKeyBarMacros,
-  alertSoundEnabled: true,
-  alertMuted: false,
-  voiceEngine: FfiVoiceEngine.system,
-  voiceOfflineWifiOnly: true,
-  defaultWorktreeDir: '~/.herdr/worktrees',
-  demoMode: false,
-);
 
 /// Abstract client boundary between Flutter UI and the Rust Core (live FRB or in-memory fake).
 abstract class AnywhereClient {
@@ -966,7 +938,7 @@ class AnywhereController {
     AnywhereThemePreset? preset,
     String? ghosttyScheme,
   }) async {
-    final current = _snapshot?.preferences ?? kDefaultUserPreferences;
+    final current = _snapshot?.preferences ?? defaultUserPreferences();
     final nextPreset = preset ??
         AnywhereThemePresetMapping.fromFfi(current.themePreset);
     final nextScheme = ghosttyScheme ?? current.ghosttyScheme;

@@ -26,12 +26,12 @@ class _JumpSpyRouter extends AnywhereRouter {
 }
 
 void main() {
-  late TestAnywhereClient client;
+  late FakeAnywhereClient client;
   late PlatformServices platform;
   late AnywhereController controller;
 
   setUp(() {
-    client = TestAnywhereClient(startWithDemoData: true);
+    client = FakeAnywhereClient(startWithDemoData: true);
     platform = PlatformServices.fake();
     controller = AnywhereController(client: client, platform: platform);
   });
@@ -208,6 +208,18 @@ void main() {
       await tester.pumpAndSettle();
       expect(controller.snapshot!.preferences.fontSize, initialSize);
 
+      // Zoom out once more, then verify zoom_reset restores canonical default
+      await tester.pumpWidget(wrapSheet(startInPaletteMode: true));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byKey(const ValueKey<String>('jump-search-field')),
+        'zoom_out',
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey<String>('cmd-app.zoom_out')));
+      await tester.pumpAndSettle();
+      expect(controller.snapshot!.preferences.fontSize, initialSize - 1.0);
+
       await tester.pumpWidget(wrapSheet(startInPaletteMode: true));
       await tester.pumpAndSettle();
       await tester.enterText(
@@ -219,7 +231,10 @@ void main() {
         find.byKey(const ValueKey<String>('cmd-app.zoom_reset')),
       );
       await tester.pumpAndSettle();
-      expect(controller.snapshot!.preferences.fontSize, 12.0);
+      expect(
+        controller.snapshot!.preferences.fontSize,
+        kDefaultTerminalFontSize,
+      );
 
       await tester.pumpWidget(wrapSheet(startInPaletteMode: true));
       await tester.pumpAndSettle();
@@ -262,20 +277,9 @@ void main() {
   ) async {
     await initController(tester);
     await client.updatePreferences(
-      prefs: const FfiUserPreferences(
-        themePreset: FfiThemePreset.graphite,
-        ghosttyScheme: 'default',
-        fontFamily: 'JetBrains Mono',
-        fontSize: 20.0,
-        ligatures: true,
-        highContrast: false,
-        scrollSpeed: 1.0,
-        keyBarMacros: <FfiKeyBarMacro>[],
-        alertSoundEnabled: true,
-        alertMuted: false,
-        voiceEngine: FfiVoiceEngine.system,
-        voiceOfflineWifiOnly: true,
-        defaultWorktreeDir: '~/.herdr/worktrees',
+      prefs: defaultUserPreferences().copyWith(
+        fontSize: kMaxTerminalFontSize,
+        keyBarMacros: const <FfiKeyBarMacro>[],
         demoMode: true,
       ),
     );

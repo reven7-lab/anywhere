@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:convert';
 import 'dart:math' as math;
 
 import 'package:flutter/services.dart';
@@ -13,6 +12,7 @@ import '../features/shell/key_bar_and_compose.dart';
 import '../theme/anywhere_theme.dart';
 import '../ui/anywhere_ui.dart';
 import 'terminal_canvas.dart';
+import 'terminal_session_controller.dart';
 
 /// Seamless full-bleed single-Pane Terminal view with centered matte header,
 /// Observer vs Fit Phone mode, horizontal pan & pinch zoom, in-terminal search,
@@ -54,207 +54,54 @@ class _TerminalScreenState extends State<TerminalScreen> {
   final TextEditingController _searchCtrl = TextEditingController();
   final FocusNode _searchFocus = FocusNode();
 
-  FfiAttachMode _attachMode = FfiAttachMode.observer;
-  double _panOffsetX = 0.0;
-  double _zoomScale = 1.0;
-  double _scaleStartZoom = 1.0;
-  Offset? _lastFocalPoint;
-  double _cellWidth = 7.8;
-  double _cellHeight = 18.0;
-  Size _viewportSize = Size.zero;
-
-  bool _searchOpen = false;
-  FfiSearchState? _searchState;
-  bool _copyMode = false;
-  int _selStartCol = 0;
-  int _selStartRow = 0;
-  int _selEndCol = 8;
-  int _selEndRow = 0;
-
-  bool _directKeyboardActive = false;
-  bool _composeOpen = false;
-  StreamSubscription<TerminalInputEvent>? _inputSub;
-  double _verticalScrollRemainder = 0.0;
+  late TerminalSessionController _session;
 
   @override
   void initState() {
     super.initState();
-    _inputSub = widget.controller.platform.terminalInputDelegate.events.listen(
-      _handleDirectInput,
+    _session = TerminalSessionController(
+      controller: widget.controller,
+      machineId: widget.machineId,
+      terminalAddr: widget.terminalAddr,
     );
-    _attachCurrentTerminal();
+    unawaited(_session.attach());
   }
 
   @override
   void didUpdateWidget(covariant TerminalScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.machineId != widget.machineId ||
-        oldWidget.terminalAddr != widget.terminalAddr) {
-      _panOffsetX = 0.0;
-      _copyMode = false;
-      _searchOpen = false;
-      _searchState = null;
+    if (oldWidget.controller != widget.controller) {
+      _session.dispose();
       _searchCtrl.clear();
-      _attachCurrentTerminal();
+      _session = TerminalSessionController(
+        controller: widget.controller,
+        machineId: widget.machineId,
+        terminalAddr: widget.terminalAddr,
+      );
+      unawaited(_session.attach());
+    } else if (oldWidget.machineId != widget.machineId ||
+        oldWidget.terminalAddr != widget.terminalAddr) {
+      _searchCtrl.clear();
+      unawaited(_session.switchTarget(widget.machineId, widget.terminalAddr));
     }
   }
 
   @override
   void dispose() {
-    _inputSub?.cancel();
-    if (_directKeyboardActive) {
-      unawaited(widget.controller.platform.terminalInputDelegate.unfocus());
-    }
+    _session.dispose();
     _searchCtrl.dispose();
     _searchFocus.dispose();
     super.dispose();
   }
 
-  Future<void> _attachCurrentTerminal() async {
-    final dims = _measuredGridSize();
-    try {
-      await widget.controller.attachTerminal(
-        machineId: widget.machineId,
-        terminalAddr: widget.terminalAddr,
-        mode: _attachMode,
-        cols: dims.cols,
-        rows: dims.rows,
-      );
-    } catch (_) {
-      // Frame stream updates remain authoritative if attach fails transiently.
-    }
-  }
-
-  ({int cols, int rows}) _measuredGridSize() {
-    final w = _viewportSize.width > 0 ? _viewportSize.width : 390.0;
-    final h = _viewportSize.height > 0 ? _viewportSize.height : 620.0;
-    final cols = math.max(20, (w / _cellWidth).floor());
-    final rows = math.max(8, (h / _cellHeight).floor());
-    return (cols: cols, rows: rows);
-  }
-
   TerminalCanvasRenderBox? get _renderBox =>
       _canvasKey.currentContext?.findRenderObject() as TerminalCanvasRenderBox?;
-
-  Future<void> _toggleAttachMode() async {
-    final next = _attachMode == FfiAttachMode.observer
-        ? FfiAttachMode.fitPhone
-        : FfiAttachMode.observer;
-    final dims = _measuredGridSize();
-    setState(() {
-      _attachMode = next;
-      if (next == FfiAttachMode.fitPhone) {
-        _panOffsetX = 0.0;
-      }
-    });
-    await widget.controller.client.setTerminalMode(
-      machineId: widget.machineId,
-      terminalAddr: widget.terminalAddr,
-      mode: next,
-      cols: dims.cols,
-      rows: dims.rows,
-    );
-    if (next == FfiAttachMode.fitPhone) {
-      await _sendFitPhoneResize();
-    }
-  }
-
-  Future<void> _sendFitPhoneResize() async {
-    if (_attachMode != FfiAttachMode.fitPhone) return;
-    final dims = _measuredGridSize();
-    await widget.controller.client.resizeTerminal(
-      machineId: widget.machineId,
-      terminalAddr: widget.terminalAddr,
-      cols: dims.cols,
-      rows: dims.rows,
-      cellWidthPx: _cellWidth.round(),
-      cellHeightPx: _cellHeight.round(),
-    );
-  }
-
-  void _handleDirectInput(TerminalInputEvent event) {
-    if (!_directKeyboardActive) return;
-    switch (event.kind) {
-      case TerminalInputEventKind.commitText:
-        if (event.text.isNotEmpty) {
-          unawaited(
-            widget.controller.client.sendTerminalBytes(
-              machineId: widget.machineId,
-              terminalAddr: widget.terminalAddr,
-              bytes: utf8.encode(event.text),
-            ),
-          );
-        }
-      case TerminalInputEventKind.deleteBackward:
-        for (var i = 0; i < event.deleteCount; i++) {
-          unawaited(
-            widget.controller.client.sendTerminalKeyEvent(
-              machineId: widget.machineId,
-              terminalAddr: widget.terminalAddr,
-              input: const FfiKeyInput(
-                action: FfiKeyAction.press,
-                key: 'backspace',
-                modsBits: 0,
-                consumedModsBits: 0,
-                composing: false,
-                unshiftedCodepoint: 0,
-              ),
-            ),
-          );
-        }
-      case TerminalInputEventKind.keyEvent:
-        unawaited(
-          widget.controller.client.sendTerminalKeyEvent(
-            machineId: widget.machineId,
-            terminalAddr: widget.terminalAddr,
-            input: FfiKeyInput(
-              action: event.isDown ? FfiKeyAction.press : FfiKeyAction.release,
-              key: event.key,
-              modsBits: event.modsBits,
-              consumedModsBits: 0,
-              composing: false,
-              unshiftedCodepoint: 0,
-            ),
-          ),
-        );
-      case TerminalInputEventKind.composingText:
-        break;
-    }
-  }
-
-  Future<void> _toggleDirectKeyboard() async {
-    final next = !_directKeyboardActive;
-    setState(() {
-      _directKeyboardActive = next;
-      if (next) _composeOpen = false;
-    });
-    if (next) {
-      await widget.controller.platform.terminalInputDelegate.focus();
-    } else {
-      await widget.controller.platform.terminalInputDelegate.unfocus();
-    }
-  }
-
-  Future<void> _toggleCompose() async {
-    if (_directKeyboardActive) {
-      await widget.controller.platform.terminalInputDelegate.unfocus();
-    }
-    setState(() {
-      _directKeyboardActive = false;
-      _composeOpen = !_composeOpen;
-    });
-  }
 
   Future<void> _handleTapUp(TapUpDetails details) async {
     final box = _renderBox;
     if (box == null) return;
     final cell = box.cellAtOffset(details.localPosition);
-    final hit = await widget.controller.client.hitTestTerminalLink(
-      machineId: widget.machineId,
-      terminalAddr: widget.terminalAddr,
-      col: cell.col,
-      row: cell.row,
-    );
+    final hit = await _session.hitTestLink(col: cell.col, row: cell.row);
     if (!mounted || hit == null) return;
     await _handleLinkHit(hit);
   }
@@ -280,34 +127,15 @@ class _TerminalScreenState extends State<TerminalScreen> {
           );
         }
       case FfiLinkHitKind.terminalAddress:
-        final targetMachine = hit.terminalMachine ?? widget.machineId;
-        final targetAddr = hit.terminalId ?? hit.rawText;
-        final dims = _measuredGridSize();
-        await widget.controller.showTerminal(
-          targetMachine,
-          targetAddr,
-          cols: dims.cols,
-          rows: dims.rows,
-        );
-        final targetCtx = resolvePaneByTerminal(
-          widget.controller.snapshot,
-          targetMachine,
-          targetAddr,
-        );
-        if (targetCtx != null) {
-          await widget.controller.client.setActivePane(
-            paneId: targetCtx.pane.id,
-          );
-        }
+        final target = await _session.openTerminalAddressLink(hit);
         widget.onSwitchTerminal?.call(
-          targetMachine,
-          targetAddr,
-          targetCtx?.pane.id,
+          target.machineId,
+          target.terminalAddr,
+          target.paneId,
         );
       case FfiLinkHitKind.url:
       case FfiLinkHitKind.osc8Hyperlink:
-        final url = hit.uri ?? hit.rawText;
-        await _showLinkConfirmationSheet(url);
+        await _showLinkConfirmationSheet(hit.uri ?? hit.rawText);
     }
   }
 
@@ -382,173 +210,22 @@ class _TerminalScreenState extends State<TerminalScreen> {
     HapticFeedback.mediumImpact();
     final box = _renderBox;
     final cell = box?.cellAtOffset(localPosition) ?? (col: 0, row: 0);
-    setState(() {
-      _copyMode = true;
-      _selStartCol = cell.col;
-      _selStartRow = cell.row;
-      _selEndCol = math.min((box?.gridCols ?? 80) - 1, cell.col + 8);
-      _selEndRow = cell.row;
-    });
-    await widget.controller.client.selectTerminal(
-      machineId: widget.machineId,
-      terminalAddr: widget.terminalAddr,
-      command: FfiSelectionCommand(
-        kind: FfiSelectionKind.word,
-        startCol: cell.col,
-        startRow: cell.row,
-        endCol: cell.col,
-        endRow: cell.row,
-        rectangle: false,
-      ),
+    await _session.enterCopyMode(
+      col: cell.col,
+      row: cell.row,
+      gridCols: box?.gridCols ?? 80,
     );
-  }
-
-  Future<void> _updateSelectionHandles() async {
-    await widget.controller.client.selectTerminal(
-      machineId: widget.machineId,
-      terminalAddr: widget.terminalAddr,
-      command: FfiSelectionCommand(
-        kind: FfiSelectionKind.cells,
-        startCol: _selStartCol,
-        startRow: _selStartRow,
-        endCol: _selEndCol,
-        endRow: _selEndRow,
-        rectangle: false,
-      ),
-    );
-  }
-
-  Future<void> _copySelectedText() async {
-    final copied = await widget.controller.client.selectTerminal(
-      machineId: widget.machineId,
-      terminalAddr: widget.terminalAddr,
-      command: const FfiSelectionCommand(
-        kind: FfiSelectionKind.copy,
-        startCol: 0,
-        startRow: 0,
-        endCol: 0,
-        endRow: 0,
-        rectangle: false,
-      ),
-    );
-    if (copied != null && copied.isNotEmpty) {
-      await widget.controller.platform.mediaAndClipboard
-          .writeClipboardText(copied);
-    }
-    await _clearCopyMode();
-  }
-
-  Future<void> _clearCopyMode() async {
-    await widget.controller.client.selectTerminal(
-      machineId: widget.machineId,
-      terminalAddr: widget.terminalAddr,
-      command: const FfiSelectionCommand(
-        kind: FfiSelectionKind.clear,
-        startCol: 0,
-        startRow: 0,
-        endCol: 0,
-        endRow: 0,
-        rectangle: false,
-      ),
-    );
-    if (mounted) {
-      setState(() => _copyMode = false);
-    }
-  }
-
-  void _handleScaleStart(ScaleStartDetails details) {
-    _scaleStartZoom = _zoomScale;
-    _lastFocalPoint = details.localFocalPoint;
-  }
-
-  void _handleScaleUpdate(ScaleUpdateDetails details) {
-    final prev = _lastFocalPoint ?? details.localFocalPoint;
-    final delta = details.localFocalPoint - prev;
-    _lastFocalPoint = details.localFocalPoint;
-
-    if (details.pointerCount >= 2 && (details.scale - 1.0).abs() > 0.02) {
-      setState(() {
-        _zoomScale = (_scaleStartZoom * details.scale).clamp(0.65, 2.2);
-      });
-      return;
-    }
-
-    // Observer mode allows smooth horizontal panning across wide desktop columns.
-    if (_attachMode == FfiAttachMode.observer && delta.dx.abs() > 0.5) {
-      final box = _renderBox;
-      final maxPan =
-          math.max(0.0, (box?.contentWidth ?? 0.0) - _viewportSize.width);
-      if (maxPan > 0) {
-        setState(() {
-          _panOffsetX = (_panOffsetX - delta.dx).clamp(0.0, maxPan);
-        });
-      }
-    }
-
-    // Vertical drag scrolls terminal history.
-    if (delta.dy.abs() > 0.5) {
-      final speed = widget.controller.snapshot?.preferences.scrollSpeed ?? 1.0;
-      _verticalScrollRemainder += delta.dy * speed;
-      final stepPx = math.max(10.0, _cellHeight);
-      final lines = (_verticalScrollRemainder / stepPx).truncate();
-      if (lines != 0) {
-        _verticalScrollRemainder -= lines * stepPx;
-        unawaited(
-          widget.controller.client.scrollTerminal(
-            machineId: widget.machineId,
-            terminalAddr: widget.terminalAddr,
-            command: FfiScrollCommand(
-              kind: FfiScrollKind.delta,
-              value: -lines,
-            ),
-          ),
-        );
-      }
-    }
-  }
-
-  Future<void> _runSearch(String query) async {
-    final trimmed = query.trim();
-    final state = await widget.controller.client.searchTerminal(
-      machineId: widget.machineId,
-      terminalAddr: widget.terminalAddr,
-      query: trimmed.isEmpty ? null : trimmed,
-    );
-    if (mounted) {
-      setState(() => _searchState = state);
-    }
-  }
-
-  Future<void> _stepSearch(bool forward) async {
-    final res = forward
-        ? await widget.controller.client.searchNext(
-            machineId: widget.machineId,
-            terminalAddr: widget.terminalAddr,
-          )
-        : await widget.controller.client.searchPrev(
-            machineId: widget.machineId,
-            terminalAddr: widget.terminalAddr,
-          );
-    if (mounted) {
-      setState(() => _searchState = res.state);
-    }
   }
 
   Future<void> _switchSiblingPane(List<FfiPaneSnapshot> panes, int delta) async {
     if (panes.length <= 1) return;
-    final idx = panes.indexWhere(
-      (p) => p.terminalAddr == widget.terminalAddr,
-    );
-    if (idx < 0) return;
-    final nextIdx = (idx + delta) % panes.length;
-    final target = panes[nextIdx < 0 ? panes.length - 1 : nextIdx];
     HapticFeedback.selectionClick();
-    await widget.controller.client.setActivePane(paneId: target.id);
-    if (target.terminalAddr != null) {
+    final next = await _session.switchSiblingPane(panes, delta);
+    if (next != null) {
       widget.onSwitchTerminal?.call(
-        widget.machineId,
-        target.terminalAddr!,
-        target.id,
+        next.machineId,
+        next.terminalAddr,
+        next.paneId,
       );
     }
   }
@@ -560,9 +237,9 @@ class _TerminalScreenState extends State<TerminalScreen> {
     final folder = paneCtx?.space.folder ?? '/';
     switch (action) {
       case 'attach_mode':
-        await _toggleAttachMode();
+        await _session.toggleAttachMode();
       case 'search':
-        setState(() => _searchOpen = true);
+        _session.openSearch();
         _searchFocus.requestFocus();
       case 'copy_mode':
         await _enterCopyModeAt(Offset.zero);
@@ -591,36 +268,22 @@ class _TerminalScreenState extends State<TerminalScreen> {
           startInPaletteMode: true,
         );
       case 'paste_image':
-        final picked = await widget.controller.platform.mediaAndClipboard
-            .pickImage(source: ImagePickSource.gallery);
-        if (picked != null) {
-          await widget.controller.client.pasteTerminalImage(
-            machineId: widget.machineId,
-            terminalAddr: widget.terminalAddr,
-            filename: picked.filename,
-            bytes: picked.bytes,
-            pastePath: true,
-          );
-        }
+        await _session.pastePickedImage();
       case 'reconnect':
         await widget.controller.connectMachineWithVault(widget.machineId);
       case 'scroll_bottom':
-        await widget.controller.client.scrollTerminal(
-          machineId: widget.machineId,
-          terminalAddr: widget.terminalAddr,
-          command: const FfiScrollCommand(
-            kind: FfiScrollKind.bottom,
-            value: 0,
-          ),
-        );
+        await _session.scrollToBottom();
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    return ValueListenableBuilder<FfiAppSnapshot?>(
-      valueListenable: widget.controller.snapshotListenable,
-      builder: (context, _, _) => _buildScreen(context),
+    return ListenableBuilder(
+      listenable: Listenable.merge(<Listenable>[
+        widget.controller.snapshotListenable,
+        _session,
+      ]),
+      builder: (context, _) => _buildScreen(context),
     );
   }
 
@@ -691,40 +354,30 @@ class _TerminalScreenState extends State<TerminalScreen> {
                       ),
                       child: LayoutBuilder(
                         builder: (context, constraints) {
-                          final nextSize = Size(
-                            constraints.maxWidth,
-                            constraints.maxHeight,
+                          _session.updateViewportSize(
+                            Size(constraints.maxWidth, constraints.maxHeight),
                           );
-                          if ((nextSize.width - _viewportSize.width).abs() >
-                                  1 ||
-                              (nextSize.height - _viewportSize.height).abs() >
-                                  1) {
-                            _viewportSize = nextSize;
-                            if (_attachMode == FfiAttachMode.fitPhone) {
-                              scheduleMicrotask(_sendFitPhoneResize);
-                            }
-                          }
                           return GestureDetector(
                             behavior: HitTestBehavior.opaque,
                             onTapUp: _handleTapUp,
                             onLongPressStart: (details) =>
                                 _enterCopyModeAt(details.localPosition),
-                            onScaleStart: _handleScaleStart,
-                            onScaleUpdate: _handleScaleUpdate,
+                            onScaleStart: (details) =>
+                                _session.beginGesture(details.localFocalPoint),
+                            onScaleUpdate: (details) => _session.updateGesture(
+                              localFocalPoint: details.localFocalPoint,
+                              pointerCount: details.pointerCount,
+                              scale: details.scale,
+                              contentWidth: _renderBox?.contentWidth ?? 0.0,
+                            ),
                             child: TerminalCanvasView(
                               controller: widget.controller,
                               machineId: widget.machineId,
                               terminalAddr: widget.terminalAddr,
-                              panOffsetX: _panOffsetX,
-                              zoomScale: _zoomScale,
+                              panOffsetX: _session.panOffsetX,
+                              zoomScale: _session.zoomScale,
                               renderBoxKey: _canvasKey,
-                              onMetricsChanged: (cw, ch) {
-                                _cellWidth = cw;
-                                _cellHeight = ch;
-                                if (_attachMode == FfiAttachMode.fitPhone) {
-                                  unawaited(_sendFitPhoneResize());
-                                }
-                              },
+                              onMetricsChanged: _session.updateCellMetrics,
                             ),
                           );
                         },
@@ -740,15 +393,16 @@ class _TerminalScreenState extends State<TerminalScreen> {
                             TerminalInputBackend.androidPlatformView,
                       ),
                     ),
-                    if (_searchOpen)
+                    if (_session.searchOpen)
                       Positioned(
                         top: 8,
                         left: 12,
                         right: 12,
                         child: _buildSearchBar(context, tokens),
                       ),
-                    if (_copyMode) ..._buildCopyModeOverlays(context, tokens),
-                    if (_composeOpen)
+                    if (_session.copyMode)
+                      ..._buildCopyModeOverlays(context, tokens),
+                    if (_session.composeOpen)
                       Positioned(
                         left: 0,
                         right: 0,
@@ -757,7 +411,7 @@ class _TerminalScreenState extends State<TerminalScreen> {
                           controller: widget.controller,
                           machineId: widget.machineId,
                           terminalAddr: widget.terminalAddr,
-                          onClose: () => setState(() => _composeOpen = false),
+                          onClose: _session.closeCompose,
                         ),
                       ),
                   ],
@@ -767,11 +421,11 @@ class _TerminalScreenState extends State<TerminalScreen> {
                 controller: widget.controller,
                 machineId: widget.machineId,
                 terminalAddr: widget.terminalAddr,
-                directKeyboardActive: _directKeyboardActive,
-                composeOpen: _composeOpen,
+                directKeyboardActive: _session.directKeyboardActive,
+                composeOpen: _session.composeOpen,
                 onToggleDirectKeyboard: () =>
-                    unawaited(_toggleDirectKeyboard()),
-                onToggleCompose: () => unawaited(_toggleCompose()),
+                    unawaited(_session.toggleDirectKeyboard()),
+                onToggleCompose: () => unawaited(_session.toggleCompose()),
               ),
             ],
           ),
@@ -791,7 +445,7 @@ class _TerminalScreenState extends State<TerminalScreen> {
     required int activePaneIndex,
     required ResolvedPaneContext? paneCtx,
   }) {
-    final isFitPhone = _attachMode == FfiAttachMode.fitPhone;
+    final isFitPhone = _session.attachMode == FfiAttachMode.fitPhone;
 
     return SizedBox(
       key: const Key('terminal-header'),
@@ -1021,9 +675,10 @@ class _TerminalScreenState extends State<TerminalScreen> {
   }
 
   Widget _buildSearchBar(BuildContext context, AnywhereTokens tokens) {
-    final total = _searchState?.totalMatches ?? 0;
-    final current = _searchState?.selectedIndex != null
-        ? _searchState!.selectedIndex! + 1
+    final searchState = _session.searchState;
+    final total = searchState?.totalMatches ?? 0;
+    final current = searchState?.selectedIndex != null
+        ? searchState!.selectedIndex! + 1
         : 0;
     return HerdrMattePill(
       borderRadius: BorderRadius.circular(14),
@@ -1047,8 +702,8 @@ class _TerminalScreenState extends State<TerminalScreen> {
                 border: InputBorder.none,
                 isDense: true,
               ),
-              onChanged: (value) => unawaited(_runSearch(value)),
-              onSubmitted: (_) => unawaited(_stepSearch(true)),
+              onChanged: (value) => unawaited(_session.runSearch(value)),
+              onSubmitted: (_) => unawaited(_session.stepSearch(forward: true)),
             ),
           ),
           Text(
@@ -1058,25 +713,25 @@ class _TerminalScreenState extends State<TerminalScreen> {
           InstrumentIconButton(
             icon: LucideIcons300.chevronUp,
             tooltip: 'Previous match',
-            onPressed: total > 0 ? () => unawaited(_stepSearch(false)) : null,
+            onPressed: total > 0
+                ? () => unawaited(_session.stepSearch(forward: false))
+                : null,
             visualSize: 32,
           ),
           InstrumentIconButton(
             icon: LucideIcons300.chevronDown,
             tooltip: 'Next match',
-            onPressed: total > 0 ? () => unawaited(_stepSearch(true)) : null,
+            onPressed: total > 0
+                ? () => unawaited(_session.stepSearch(forward: true))
+                : null,
             visualSize: 32,
           ),
           InstrumentIconButton(
             icon: LucideIcons300.x,
             tooltip: 'Close search',
             onPressed: () {
-              setState(() {
-                _searchOpen = false;
-                _searchState = null;
-                _searchCtrl.clear();
-              });
-              unawaited(_runSearch(''));
+              _searchCtrl.clear();
+              unawaited(_session.closeSearch());
             },
             visualSize: 32,
           ),
@@ -1089,21 +744,26 @@ class _TerminalScreenState extends State<TerminalScreen> {
     BuildContext context,
     AnywhereTokens tokens,
   ) {
+    final viewportSize = _session.viewportSize;
+    final cellWidth = _session.cellWidth;
+    final cellHeight = _session.cellHeight;
+    final panOffsetX = _session.panOffsetX;
+
     final startLeft = _canvasInsetHorizontal +
-        (_selStartCol * _cellWidth - _panOffsetX)
-            .clamp(0.0, math.max(0.0, _viewportSize.width - 24))
+        (_session.selStartCol * cellWidth - panOffsetX)
+            .clamp(0.0, math.max(0.0, viewportSize.width - 24))
             .toDouble();
     final startTop = _canvasInsetTop +
-        (_selStartRow * _cellHeight)
-            .clamp(0.0, math.max(0.0, _viewportSize.height - 24))
+        (_session.selStartRow * cellHeight)
+            .clamp(0.0, math.max(0.0, viewportSize.height - 24))
             .toDouble();
     final endLeft = _canvasInsetHorizontal +
-        (_selEndCol * _cellWidth - _panOffsetX)
-            .clamp(0.0, math.max(0.0, _viewportSize.width - 24))
+        (_session.selEndCol * cellWidth - panOffsetX)
+            .clamp(0.0, math.max(0.0, viewportSize.width - 24))
             .toDouble();
     final endTop = _canvasInsetTop +
-        ((_selEndRow + 1) * _cellHeight)
-            .clamp(0.0, math.max(0.0, _viewportSize.height - 24))
+        ((_session.selEndRow + 1) * cellHeight)
+            .clamp(0.0, math.max(0.0, viewportSize.height - 24))
             .toDouble();
 
     return <Widget>[
@@ -1114,19 +774,16 @@ class _TerminalScreenState extends State<TerminalScreen> {
           color: tokens.signalDone,
           tooltip: 'Drag selection start',
           onDragDelta: (delta) {
-            final box = _renderBox;
-            final next = box?.cellAtOffset(
+            final next = _renderBox?.cellAtOffset(
               Offset(
                 startLeft - _canvasInsetHorizontal + delta.dx,
                 startTop - _canvasInsetTop + delta.dy,
               ),
             );
             if (next != null) {
-              setState(() {
-                _selStartCol = next.col;
-                _selStartRow = next.row;
-              });
-              unawaited(_updateSelectionHandles());
+              unawaited(
+                _session.updateSelectionStart(col: next.col, row: next.row),
+              );
             }
           },
         ),
@@ -1138,25 +795,22 @@ class _TerminalScreenState extends State<TerminalScreen> {
           color: tokens.signalDone,
           tooltip: 'Drag selection end',
           onDragDelta: (delta) {
-            final box = _renderBox;
-            final next = box?.cellAtOffset(
+            final next = _renderBox?.cellAtOffset(
               Offset(
                 endLeft - _canvasInsetHorizontal + delta.dx,
                 endTop - _canvasInsetTop + delta.dy,
               ),
             );
             if (next != null) {
-              setState(() {
-                _selEndCol = next.col;
-                _selEndRow = next.row;
-              });
-              unawaited(_updateSelectionHandles());
+              unawaited(
+                _session.updateSelectionEnd(col: next.col, row: next.row),
+              );
             }
           },
         ),
       ),
       Positioned(
-        top: _searchOpen ? 64 : 10,
+        top: _session.searchOpen ? 64 : 10,
         left: 12,
         right: 12,
         child: Center(
@@ -1173,71 +827,32 @@ class _TerminalScreenState extends State<TerminalScreen> {
                     icon: LucideIcons300.copy,
                     label: 'Copy',
                     primary: true,
-                    onTap: () => unawaited(_copySelectedText()),
+                    onTap: () => unawaited(_session.copySelectedText()),
                   ),
                   _copyToolbarButton(
                     tokens,
                     icon: LucideIcons300.alignLeft,
                     label: 'Select Line',
-                    onTap: () => unawaited(
-                      widget.controller.client.selectTerminal(
-                        machineId: widget.machineId,
-                        terminalAddr: widget.terminalAddr,
-                        command: FfiSelectionCommand(
-                          kind: FfiSelectionKind.line,
-                          startCol: _selStartCol,
-                          startRow: _selStartRow,
-                          endCol: _selEndCol,
-                          endRow: _selEndRow,
-                          rectangle: false,
-                        ),
-                      ),
-                    ),
+                    onTap: () => unawaited(_session.selectLine()),
                   ),
                   _copyToolbarButton(
                     tokens,
                     icon: LucideIcons300.maximize2,
                     label: 'Select All',
-                    onTap: () => unawaited(
-                      widget.controller.client.selectTerminal(
-                        machineId: widget.machineId,
-                        terminalAddr: widget.terminalAddr,
-                        command: const FfiSelectionCommand(
-                          kind: FfiSelectionKind.all,
-                          startCol: 0,
-                          startRow: 0,
-                          endCol: 0,
-                          endRow: 0,
-                          rectangle: false,
-                        ),
-                      ),
-                    ),
+                    onTap: () => unawaited(_session.selectAll()),
                   ),
                   _copyToolbarButton(
                     tokens,
                     icon: LucideIcons300.arrowLeftRight,
                     label: 'Expand',
-                    onTap: () => unawaited(
-                      widget.controller.client.selectTerminal(
-                        machineId: widget.machineId,
-                        terminalAddr: widget.terminalAddr,
-                        command: const FfiSelectionCommand(
-                          kind: FfiSelectionKind.adjust,
-                          startCol: 0,
-                          startRow: 0,
-                          endCol: 0,
-                          endRow: 0,
-                          rectangle: false,
-                          adjust: FfiSelectionAdjust.endOfLine,
-                        ),
-                      ),
-                    ),
+                    onTap: () =>
+                        unawaited(_session.expandSelectionToEndOfLine()),
                   ),
                   _copyToolbarButton(
                     tokens,
                     icon: LucideIcons300.x,
                     label: 'Clear',
-                    onTap: () => unawaited(_clearCopyMode()),
+                    onTap: () => unawaited(_session.clearCopyMode()),
                   ),
                 ],
               ),

@@ -1,5 +1,5 @@
 import 'package:anywhere/core/anywhere_client.dart';
-import 'package:anywhere/core/fake_anywhere_client.dart';
+import '../support/fake_anywhere_client.dart';
 import 'package:anywhere/features/overview/pane_overview_view.dart';
 import 'package:anywhere/terminal/terminal_canvas.dart';
 import 'package:anywhere/theme/anywhere_theme.dart';

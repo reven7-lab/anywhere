@@ -6,12 +6,12 @@ import 'package:material_ui/material_ui.dart';
 import 'test_harness.dart';
 
 void main() {
-  late TestAnywhereClient client;
+  late FakeAnywhereClient client;
   late PlatformServices platform;
   late AnywhereController controller;
 
   setUp(() {
-    client = TestAnywhereClient(startWithDemoData: true);
+    client = FakeAnywhereClient(startWithDemoData: true);
     platform = PlatformServices.fake();
     controller = AnywhereController(client: client, platform: platform);
   });

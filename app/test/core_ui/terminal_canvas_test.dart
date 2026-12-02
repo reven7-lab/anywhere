@@ -2,7 +2,7 @@ import 'dart:typed_data';
 
 import 'package:anywhere/core/anywhere_client.dart';
 import 'package:anywhere/core/anywhere_router.dart';
-import 'package:anywhere/core/fake_anywhere_client.dart';
+import '../support/fake_anywhere_client.dart';
 import 'package:anywhere/terminal/terminal_canvas.dart';
 import 'package:anywhere/terminal/terminal_screen.dart';
 import 'package:anywhere/theme/anywhere_theme.dart';
@@ -472,21 +472,9 @@ void main() {
         if (preset == AnywhereThemePreset.paper) {
           final current = controller.snapshot!.preferences;
           await client.updatePreferences(
-            prefs: FfiUserPreferences(
+            prefs: current.copyWith(
               themePreset: FfiThemePreset.paper,
-              ghosttyScheme: 'default',
-              fontFamily: current.fontFamily,
-              fontSize: current.fontSize,
-              ligatures: current.ligatures,
-              highContrast: current.highContrast,
-              scrollSpeed: current.scrollSpeed,
-              keyBarMacros: current.keyBarMacros,
-              alertSoundEnabled: current.alertSoundEnabled,
-              alertMuted: current.alertMuted,
-              voiceEngine: current.voiceEngine,
-              voiceOfflineWifiOnly: current.voiceOfflineWifiOnly,
-              defaultWorktreeDir: current.defaultWorktreeDir,
-              demoMode: current.demoMode,
+              ghosttyScheme: 'Default',
             ),
           );
         }
