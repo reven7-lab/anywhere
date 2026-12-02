@@ -39,6 +39,10 @@ done
 
 mkdir -p "${OUT_DIR}"
 
+# Keep build-machine paths (home directory, checkout location) out of panic
+# locations and other strings embedded in the shipped libraries.
+export RUSTFLAGS="${RUSTFLAGS:-} --remap-path-prefix=${CARGO_HOME:-$HOME/.cargo}=/cargo --remap-path-prefix=${REPO_ROOT}=/anywhere"
+
 BUILD_FLAGS=()
 if [[ "${PROFILE}" == "release" ]]; then
   BUILD_FLAGS+=(--release)

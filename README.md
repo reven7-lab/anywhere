@@ -123,6 +123,16 @@ cargo test
 scripts/flutter-test.sh   # flutter test, temp files kept off /tmp
 ```
 
+### Release APK
+
+Release builds are signed with the key named in `app/android/key.properties` (git-ignored; `storeFile`, `storePassword`, `keyAlias`, `keyPassword`). Without that file they fall back to the debug key.
+
+```bash
+ANDROID_NDK_HOME=~/Android/Sdk/ndk/27.2.12479018 scripts/build-android-rust.sh
+(cd app && flutter build apk --release --split-per-abi --target-platform android-arm64,android-x64 \
+  --obfuscate --split-debug-info=<symbols-dir-outside-repo>)
+```
+
 ### Isolated Local `herdr-core` & Android AVD Integration Tests
 
 Integration tests run against a locally installed `herdr-core` inside an isolated temporary directory (`HC_SESSION`, `HC_SOCKET`, `XDG_*` overridden) so your host's default `herdr-core` session is never touched. See [docs/testing.md](docs/testing.md) for the exact isolation requirements and test layers.
