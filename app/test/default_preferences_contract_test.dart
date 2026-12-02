@@ -1,6 +1,8 @@
 import 'dart:io';
 
+import 'package:anywhere/bridge/types.dart';
 import 'package:anywhere/core/default_preferences.dart';
+import 'package:anywhere/theme/anywhere_theme.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 String _loadRustStoreSource() {
@@ -160,6 +162,23 @@ void main() {
       expect(dartMacros[i].label, expectedLabel);
       expect(dartMacros[i].sendText, expectedSendText);
       expect(dartMacros[i].keys, expectedKeys);
+    }
+  });
+
+  test('GhosttyTerminalPalette.toFfiTerminalTheme always emits a valid 256-color palette', () {
+    for (final preset in AnywhereThemePreset.values) {
+      final tokens = AnywhereTokens.forPreset(preset);
+      final palette = GhosttyTerminalPalette.forThemeTokens(tokens, preset);
+      final ffiTheme = palette.toFfiTerminalTheme();
+      expect(ffiTheme.palette, isNotNull);
+      expect(ffiTheme.palette!, hasLength(256));
+      expect(ffiTheme.palette![16], const FfiRgb(r: 0, g: 0, b: 0));
+      expect(ffiTheme.palette![231], const FfiRgb(r: 255, g: 255, b: 255));
+      expect(ffiTheme.palette![232], const FfiRgb(r: 8, g: 8, b: 8));
+      expect(ffiTheme.palette![255], const FfiRgb(r: 238, g: 238, b: 238));
+    }
+    for (final scheme in GhosttyTerminalPalette.builtInSchemes) {
+      expect(scheme.toFfiTerminalTheme().palette, hasLength(256));
     }
   });
 }

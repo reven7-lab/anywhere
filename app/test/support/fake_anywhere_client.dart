@@ -1367,6 +1367,13 @@ class FakeAnywhereClient implements AnywhereClient {
 
   @override
   Future<void> setTerminalTheme({required FfiTerminalTheme theme}) async {
+    final palette = theme.palette;
+    if (palette != null && palette.length != 256) {
+      throw FfiError(
+        code: 'invalid_argument',
+        message: 'terminal palette must contain 256 colors, got ${palette.length}',
+      );
+    }
     recordedTerminalThemes.add(theme);
   }
 

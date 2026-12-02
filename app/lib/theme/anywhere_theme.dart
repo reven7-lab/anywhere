@@ -582,12 +582,32 @@ class GhosttyTerminalPalette {
     );
   }
 
+  static const List<int> _xtermCubeLevels = <int>[0, 95, 135, 175, 215, 255];
+
+  /// Converts this palette into a complete 256-color [FfiTerminalTheme]
+  /// (ANSI 0–15 from this scheme, 16–231 standard 6×6×6 cube, 232–255 grayscale).
   FfiTerminalTheme toFfiTerminalTheme() {
+    final palette256 = List<FfiRgb>.generate(256, (int index) {
+      if (index < 16) {
+        return _colorToRgb(
+          index < ansi16.length ? ansi16[index] : foreground,
+        );
+      }
+      if (index < 232) {
+        final offset = index - 16;
+        final r = _xtermCubeLevels[offset ~/ 36];
+        final g = _xtermCubeLevels[(offset ~/ 6) % 6];
+        final b = _xtermCubeLevels[offset % 6];
+        return FfiRgb(r: r, g: g, b: b);
+      }
+      final gray = 8 + (index - 232) * 10;
+      return FfiRgb(r: gray, g: gray, b: gray);
+    }, growable: false);
     return FfiTerminalTheme(
       foreground: _colorToRgb(foreground),
       background: _colorToRgb(background),
       cursor: _colorToRgb(cursor),
-      palette: ansi16.map(_colorToRgb).toList(growable: false),
+      palette: palette256,
     );
   }
 }
