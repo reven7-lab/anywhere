@@ -8,20 +8,21 @@ import '../../core/anywhere_client.dart';
 import '../../core/snapshot_queries.dart';
 import '../../theme/anywhere_theme.dart';
 import '../../ui/anywhere_ui.dart';
+import '../spaces/spaces_view.dart';
 
 /// Expanded Foldable / Tablet (>=720dp) left sidebar combining brand header,
-/// quick Jump trigger, expandable Spaces tree, live Inbox list, and footer actions.
+/// quick Jump trigger, layer-by-layer drill-down Spaces zone, live Inbox list,
+/// and footer actions.
 class ExpandedSidebar extends StatelessWidget {
   const ExpandedSidebar({
     super.key,
     required this.controller,
-    required this.expandedSpaceIds,
     required this.selectedOverviewSpaceId,
     required this.activeQualified,
     required this.onOpenJump,
     required this.onOpenNew,
-    required this.onToggleExpand,
     required this.onSelectSpace,
+    required this.onSelectTab,
     required this.onSelectPane,
     required this.onSelectInboxItem,
     required this.onOpenSettings,
@@ -32,13 +33,12 @@ class ExpandedSidebar extends StatelessWidget {
   static const double width = 272.0;
 
   final AnywhereController controller;
-  final Set<String> expandedSpaceIds;
   final String? selectedOverviewSpaceId;
   final String? activeQualified;
   final VoidCallback onOpenJump;
   final VoidCallback onOpenNew;
-  final ValueChanged<String> onToggleExpand;
   final ValueChanged<FfiSpaceSnapshot> onSelectSpace;
+  final void Function(FfiSpaceSnapshot space, FfiTabSnapshot tab) onSelectTab;
   final Future<void> Function(FfiSpaceSnapshot space, FfiPaneSnapshot pane)
       onSelectPane;
   final Future<void> Function(FfiInboxItem item) onSelectInboxItem;
@@ -182,17 +182,16 @@ class ExpandedSidebar extends StatelessWidget {
                   ),
                 ),
               ),
-              // Upper half: Expandable Spaces tree
+              // Upper half: Layer-by-layer drill-down Spaces zone
               Expanded(
                 flex: 5,
                 child: _ExpandedSpacesZone(
                   controller: controller,
-                  expandedSpaceIds: expandedSpaceIds,
                   selectedOverviewSpaceId: selectedOverviewSpaceId,
                   activeQualified: activeQualified,
                   onOpenNew: onOpenNew,
-                  onToggleExpand: onToggleExpand,
                   onSelectSpace: onSelectSpace,
+                  onSelectTab: onSelectTab,
                   onSelectPane: onSelectPane,
                 ),
               ),
@@ -240,32 +239,85 @@ class ExpandedSidebar extends StatelessWidget {
   }
 }
 
-class _ExpandedSpacesZone extends StatelessWidget {
+class _ExpandedSpacesZone extends StatefulWidget {
   const _ExpandedSpacesZone({
     required this.controller,
-    required this.expandedSpaceIds,
     required this.selectedOverviewSpaceId,
     required this.activeQualified,
     required this.onOpenNew,
-    required this.onToggleExpand,
     required this.onSelectSpace,
+    required this.onSelectTab,
     required this.onSelectPane,
   });
 
   final AnywhereController controller;
-  final Set<String> expandedSpaceIds;
   final String? selectedOverviewSpaceId;
   final String? activeQualified;
   final VoidCallback onOpenNew;
-  final ValueChanged<String> onToggleExpand;
   final ValueChanged<FfiSpaceSnapshot> onSelectSpace;
+  final void Function(FfiSpaceSnapshot space, FfiTabSnapshot tab) onSelectTab;
   final Future<void> Function(FfiSpaceSnapshot space, FfiPaneSnapshot pane)
       onSelectPane;
 
   @override
+  State<_ExpandedSpacesZone> createState() => _ExpandedSpacesZoneState();
+}
+
+class _ExpandedSpacesZoneState extends State<_ExpandedSpacesZone> {
+  String? _drillSpaceId;
+  String? _drillTabId;
+
+  @override
+  void didUpdateWidget(covariant _ExpandedSpacesZone oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.controller != widget.controller) {
+      _drillSpaceId = null;
+      _drillTabId = null;
+    }
+  }
+
+  Map<String, FfiInboxItem> _inboxByPane(FfiAppSnapshot? snapshot) {
+    final map = <String, FfiInboxItem>{};
+    final inbox = snapshot?.inboxPriority;
+    if (inbox == null) return map;
+    for (final item in inbox.pinned) {
+      map[item.paneId] = item;
+    }
+    for (final section in inbox.sections) {
+      for (final item in section.items) {
+        map[item.paneId] = item;
+      }
+    }
+    return map;
+  }
+
+  @override
   Widget build(BuildContext context) {
     final tokens = AnywhereTokens.of(context);
-    final spaces = controller.snapshot?.spaces ?? const <FfiSpaceSnapshot>[];
+    final snapshot = widget.controller.snapshot;
+    final spaces = snapshot?.spaces ?? const <FfiSpaceSnapshot>[];
+    final inboxByPane = _inboxByPane(snapshot);
+
+    final activeSpace = _drillSpaceId != null
+        ? spaces.where((s) => s.id == _drillSpaceId).firstOrNull
+        : null;
+    final activeTab = activeSpace != null && _drillTabId != null
+        ? activeSpace.tabs.where((t) => t.id == _drillTabId).firstOrNull
+        : null;
+
+    if (activeSpace != null && activeTab != null) {
+      return _buildPanesLevel(tokens, activeSpace, activeTab, inboxByPane);
+    }
+    if (activeSpace != null) {
+      return _buildTabsLevel(tokens, activeSpace, inboxByPane);
+    }
+    return _buildSpacesLevel(tokens, spaces);
+  }
+
+  Widget _buildSpacesLevel(
+    AnywhereTokens tokens,
+    List<FfiSpaceSnapshot> spaces,
+  ) {
     final byMachine = <String, List<FfiSpaceSnapshot>>{};
     for (final s in spaces) {
       byMachine.putIfAbsent(s.machineId, () => <FfiSpaceSnapshot>[]).add(s);
@@ -275,7 +327,7 @@ class _ExpandedSpacesZone extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
         Padding(
-          padding: const EdgeInsets.fromLTRB(14, 2, 4, 2),
+          padding: const EdgeInsets.fromLTRB(14, 0, 4, 0),
           child: Row(
             children: <Widget>[
               Expanded(
@@ -288,19 +340,20 @@ class _ExpandedSpacesZone extends StatelessWidget {
                 icon: LucideIcons300.plus,
                 tooltip: 'New',
                 iconSize: 16,
+                visualSize: 34,
                 iconColor: tokens.fgMuted,
-                onPressed: onOpenNew,
+                onPressed: widget.onOpenNew,
               ),
             ],
           ),
         ),
         Expanded(
           child: ListView(
-            padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
+            padding: const EdgeInsets.fromLTRB(8, 0, 8, 6),
             children: <Widget>[
               for (final entry in byMachine.entries) ...<Widget>[
                 Padding(
-                  padding: const EdgeInsets.fromLTRB(6, 6, 6, 4),
+                  padding: const EdgeInsets.fromLTRB(6, 2, 6, 4),
                   child: Row(
                     children: <Widget>[
                       Icon(
@@ -322,7 +375,7 @@ class _ExpandedSpacesZone extends StatelessWidget {
                   ),
                 ),
                 for (final space in entry.value)
-                  _buildSpaceBranch(context, tokens, space),
+                  _buildSpaceRow(tokens, space),
               ],
             ],
           ),
@@ -331,91 +384,288 @@ class _ExpandedSpacesZone extends StatelessWidget {
     );
   }
 
-  Widget _buildSpaceBranch(
-    BuildContext context,
-    AnywhereTokens tokens,
-    FfiSpaceSnapshot space,
-  ) {
-    final expanded = expandedSpaceIds.contains(space.id);
-    final selected = selectedOverviewSpaceId == space.id;
+  Widget _buildSpaceRow(AnywhereTokens tokens, FfiSpaceSnapshot space) {
+    final selected = widget.selectedOverviewSpaceId == space.id;
     final attention = spaceAttentionCount(space);
     final working = spaceIsWorking(space);
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: <Widget>[
-        Material(
-          color: selected ? tokens.bgSurfaceRaised : Colors.transparent,
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 2),
+      child: Material(
+        color: selected ? tokens.bgSurfaceRaised : Colors.transparent,
+        borderRadius: BorderRadius.circular(10),
+        child: InkWell(
+          onTap: () {
+            HapticFeedback.selectionClick();
+            setState(() {
+              _drillSpaceId = space.id;
+              _drillTabId = null;
+            });
+            widget.onSelectSpace(space);
+          },
           borderRadius: BorderRadius.circular(10),
-          child: InkWell(
-            onTap: () => onSelectSpace(space),
-            borderRadius: BorderRadius.circular(10),
-            hoverColor: tokens.bgSurfaceHover.withValues(alpha: 0.6),
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(minHeight: 44),
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(6, 6, 6, 6),
-                child: Row(
-                  children: <Widget>[
-                    SpaceIdentityTile(
-                      name: space.name,
-                      color: space.color,
-                      emoji: space.emoji,
-                      size: 28,
-                      radius: 7,
+          hoverColor: tokens.bgSurfaceHover.withValues(alpha: 0.6),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 40),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(6, 5, 6, 5),
+              child: Row(
+                children: <Widget>[
+                  SpaceIdentityTile(
+                    name: space.name,
+                    color: space.color,
+                    emoji: space.emoji,
+                    size: 26,
+                    radius: 7,
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      space.name,
+                      style: AnywhereTypography.cardPrimary(tokens)
+                          .copyWith(fontSize: 14),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                     ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Text(
-                        space.name,
-                        style: AnywhereTypography.cardPrimary(tokens)
-                            .copyWith(fontSize: 14),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
-                    GestureDetector(
-                      behavior: HitTestBehavior.opaque,
-                      onTap: () => onToggleExpand(space.id),
-                      child: Padding(
-                        padding: const EdgeInsets.all(4),
-                        child: Icon(
-                          expanded
-                              ? LucideIcons300.chevronUp
-                              : LucideIcons300.chevronDown,
-                          size: 14,
-                          color: tokens.fgMuted,
-                        ),
-                      ),
-                    ),
-                    if (attention > 0) ...<Widget>[
-                      const SizedBox(width: 4),
-                      AttentionCountPill(count: attention),
-                    ] else if (working) ...<Widget>[
-                      const SizedBox(width: 4),
-                      InstrumentSpinner(size: 13, color: tokens.signalWorking),
-                    ],
+                  ),
+                  if (attention > 0) ...<Widget>[
+                    const SizedBox(width: 6),
+                    AttentionCountPill(count: attention),
+                  ] else if (working) ...<Widget>[
+                    const SizedBox(width: 6),
+                    InstrumentSpinner(size: 13, color: tokens.signalWorking),
                   ],
-                ),
+                  const SizedBox(width: 4),
+                  ExcludeSemantics(
+                    child: Icon(
+                      LucideIcons300.chevronRight,
+                      size: 14,
+                      color: tokens.fgMuted.withValues(alpha: 0.7),
+                    ),
+                  ),
+                ],
               ),
             ),
           ),
         ),
-        if (expanded)
-          for (final tab in space.tabs) ...<Widget>[
-            Padding(
-              padding: const EdgeInsets.fromLTRB(26, 6, 8, 4),
-              child: Text(
-                tab.name,
-                style: AnywhereTypography.microMeta(tokens)
-                    .copyWith(fontSize: 11.5),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
+      ),
+    );
+  }
+
+  Widget _buildTabsLevel(
+    AnywhereTokens tokens,
+    FfiSpaceSnapshot space,
+    Map<String, FfiInboxItem> inboxByPane,
+  ) {
+    final activeTabId = space.activeTab ?? space.tabs.firstOrNull?.id;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: <Widget>[
+        Padding(
+          padding: const EdgeInsets.fromLTRB(4, 2, 4, 2),
+          child: Row(
+            children: <Widget>[
+              InstrumentIconButton(
+                icon: LucideIcons300.arrowLeft,
+                tooltip: 'Back to Spaces',
+                iconSize: 16,
+                visualSize: 34,
+                iconColor: tokens.fgPrimary,
+                onPressed: () => setState(() {
+                  _drillSpaceId = null;
+                  _drillTabId = null;
+                }),
+              ),
+              SpaceIdentityTile(
+                name: space.name,
+                color: space.color,
+                emoji: space.emoji,
+                size: 22,
+                radius: 6,
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  space.name,
+                  style: AnywhereTypography.cardPrimary(tokens)
+                      .copyWith(fontSize: 13.5),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+              InstrumentIconButton(
+                icon: LucideIcons300.plus,
+                tooltip: 'New',
+                iconSize: 15,
+                visualSize: 34,
+                iconColor: tokens.fgMuted,
+                onPressed: widget.onOpenNew,
+              ),
+            ],
+          ),
+        ),
+        Expanded(
+          child: ListView(
+            padding: const EdgeInsets.fromLTRB(8, 2, 8, 8),
+            children: <Widget>[
+              for (final tab in space.tabs)
+                _buildSidebarTabRow(
+                  tokens,
+                  space,
+                  tab,
+                  isActive: tab.id == activeTabId,
+                  inboxByPane: inboxByPane,
+                ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildSidebarTabRow(
+    AnywhereTokens tokens,
+    FfiSpaceSnapshot space,
+    FfiTabSnapshot tab, {
+    required bool isActive,
+    required Map<String, FfiInboxItem> inboxByPane,
+  }) {
+    final label = spaceTabDisplayLabel(tab, inboxByPane: inboxByPane);
+    final attention = tab.panes.where(paneNeedsAttention).length;
+    final working =
+        tab.panes.any((p) => p.status == 'working') || tab.status == 'working';
+
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 3),
+      child: Material(
+        color: isActive
+            ? tokens.bgSurfaceRaised.withValues(alpha: 0.7)
+            : Colors.transparent,
+        borderRadius: BorderRadius.circular(10),
+        child: InkWell(
+          onTap: () {
+            HapticFeedback.selectionClick();
+            setState(() => _drillTabId = tab.id);
+            widget.onSelectTab(space, tab);
+          },
+          borderRadius: BorderRadius.circular(10),
+          hoverColor: tokens.bgSurfaceHover.withValues(alpha: 0.6),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 44),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 7),
+              child: Row(
+                children: <Widget>[
+                  PaneMapIcon(
+                    tab: tab,
+                    width: 19,
+                    height: 14,
+                    filledFocused: true,
+                    activeTab: isActive,
+                  ),
+                  const SizedBox(width: 9),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: <Widget>[
+                        Text(
+                          label,
+                          style: AnywhereTypography.cardPrimary(tokens)
+                              .copyWith(fontSize: 13.5, fontWeight: FontWeight.w500),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                        Text(
+                          '${tab.panes.length} ${tab.panes.length == 1 ? 'pane' : 'panes'}',
+                          style: AnywhereTypography.microMeta(tokens)
+                              .copyWith(fontSize: 11),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ],
+                    ),
+                  ),
+                  if (attention > 0) ...<Widget>[
+                    const SizedBox(width: 6),
+                    AttentionCountPill(count: attention),
+                  ] else if (working) ...<Widget>[
+                    const SizedBox(width: 6),
+                    InstrumentSpinner(size: 13, color: tokens.signalWorking),
+                  ],
+                  const SizedBox(width: 4),
+                  ExcludeSemantics(
+                    child: Icon(
+                      LucideIcons300.chevronRight,
+                      size: 14,
+                      color: tokens.fgMuted.withValues(alpha: 0.7),
+                    ),
+                  ),
+                ],
               ),
             ),
-            for (final pane in tab.panes)
-              _buildSidebarPaneRow(tokens, space, pane),
-          ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildPanesLevel(
+    AnywhereTokens tokens,
+    FfiSpaceSnapshot space,
+    FfiTabSnapshot tab,
+    Map<String, FfiInboxItem> inboxByPane,
+  ) {
+    final tabLabel = spaceTabDisplayLabel(tab, inboxByPane: inboxByPane);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: <Widget>[
+        Padding(
+          padding: const EdgeInsets.fromLTRB(4, 2, 10, 2),
+          child: Row(
+            children: <Widget>[
+              InstrumentIconButton(
+                icon: LucideIcons300.arrowLeft,
+                tooltip: 'Back to Tabs',
+                iconSize: 16,
+                visualSize: 34,
+                iconColor: tokens.fgPrimary,
+                onPressed: () => setState(() => _drillTabId = null),
+              ),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: <Widget>[
+                    Text(
+                      tabLabel,
+                      style: AnywhereTypography.cardPrimary(tokens)
+                          .copyWith(fontSize: 13.5),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    Text(
+                      space.name,
+                      style: AnywhereTypography.microMeta(tokens)
+                          .copyWith(fontSize: 11),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+        Expanded(
+          child: ListView(
+            padding: const EdgeInsets.fromLTRB(8, 2, 8, 8),
+            children: <Widget>[
+              for (final pane in tab.panes)
+                _buildSidebarPaneRow(tokens, space, pane, inboxByPane),
+            ],
+          ),
+        ),
       ],
     );
   }
@@ -424,26 +674,28 @@ class _ExpandedSpacesZone extends StatelessWidget {
     AnywhereTokens tokens,
     FfiSpaceSnapshot space,
     FfiPaneSnapshot pane,
+    Map<String, FfiInboxItem> inboxByPane,
   ) {
     final qualified = pane.qualifiedTerminal ??
         (pane.terminalAddr != null
             ? '${space.machineId}/${pane.terminalAddr}'
             : null);
-    final selected = qualified != null && qualified == activeQualified;
+    final selected = qualified != null && qualified == widget.activeQualified;
     final bucket = StatusGlyph.bucketForStatus(pane.status);
-    final shell = isShellPaneName(pane.name);
+    final label = paneDisplayLabel(pane, inboxByPane[pane.id]);
+    final shell = isShellPaneName(label);
 
     return Padding(
-      padding: const EdgeInsets.only(left: 14, bottom: 2),
+      padding: const EdgeInsets.only(bottom: 3),
       child: Material(
         color: selected ? tokens.bgSurfaceRaised : Colors.transparent,
         borderRadius: BorderRadius.circular(10),
         child: InkWell(
-          onTap: () => unawaited(onSelectPane(space, pane)),
+          onTap: () => unawaited(widget.onSelectPane(space, pane)),
           borderRadius: BorderRadius.circular(10),
           hoverColor: tokens.bgSurfaceHover.withValues(alpha: 0.6),
           child: ConstrainedBox(
-            constraints: const BoxConstraints(minHeight: 40),
+            constraints: const BoxConstraints(minHeight: 42),
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
               child: Row(
@@ -457,7 +709,7 @@ class _ExpandedSpacesZone extends StatelessWidget {
                   const SizedBox(width: 8),
                   Expanded(
                     child: Text(
-                      pane.name ?? pane.terminalAddr ?? pane.id,
+                      label,
                       style: AnywhereTypography.cardPrimary(tokens).copyWith(
                         fontSize: 13,
                         fontWeight: FontWeight.w500,

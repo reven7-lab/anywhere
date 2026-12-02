@@ -106,13 +106,23 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('lumen-api'), findsOneWidget);
 
-      // Tapping a Space opens Space Pane Overview with live pane cards.
+      // Tapping a Space drills into Space Tabs (Level 2), then tapping a Tab opens Pane Overview (Level 3).
       await tester.tap(find.text('lumen-api'));
+      await tester.pumpAndSettle();
+      expect(find.byTooltip('Back to Spaces'), findsOneWidget);
+      expect(find.text('agents'), findsOneWidget);
+
+      await tester.tap(find.text('agents'));
       await tester.pumpAndSettle();
       expect(find.byType(PaneOverviewView), findsOneWidget);
       await tester.tap(find.byTooltip('Close overview'));
       await tester.pumpAndSettle();
       expect(find.byType(PaneOverviewView), findsNothing);
+      expect(find.byTooltip('Back to Spaces'), findsOneWidget);
+
+      await tester.tap(find.byTooltip('Back to Spaces'));
+      await tester.pumpAndSettle();
+      expect(find.byTooltip('Back to Spaces'), findsNothing);
 
       // Emit a live Alert -> Floating capsule alert pill jumps to terminal on tap.
       client.emitAlert(
@@ -197,10 +207,27 @@ void main() {
       expect(find.byKey(const Key('bottom-nav-bar')), findsNothing);
       expect(find.byType(SpaceIdentityTile), findsWidgets);
 
-      // Tapping a Space in sidebar opens Space Overview in the right canvas.
+      // Tapping a Space in sidebar drills into its Tabs and opens Space Overview on the right.
       await tester.tap(find.text('lumen-api').first);
       await tester.pumpAndSettle();
       expect(find.byType(PaneOverviewView), findsOneWidget);
+      expect(find.byTooltip('Back to Spaces'), findsOneWidget);
+      expect(find.text('agents').first, findsOneWidget);
+
+      // Tapping a Tab in sidebar drills into its Panes; tapping Back unwinds cleanly.
+      await tester.tap(
+        find.descendant(
+          of: railFinder,
+          matching: find.text('agents'),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byTooltip('Back to Tabs'), findsOneWidget);
+      await tester.tap(find.byTooltip('Back to Tabs'));
+      await tester.pumpAndSettle();
+      expect(find.byTooltip('Back to Spaces'), findsOneWidget);
+      await tester.tap(find.byTooltip('Back to Spaces'));
+      await tester.pumpAndSettle();
 
       // Toggle sidebar collapses and restores the 272dp sidebar.
       await tester.tap(find.byTooltip('Toggle sidebar'));
@@ -402,6 +429,11 @@ void main() {
         expect(tester.takeException(), isNull);
 
         await tester.tap(find.text('lumen-api'));
+        await tester.pumpAndSettle();
+        expect(find.byTooltip('Back to Spaces'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+
+        await tester.tap(find.text('agents'));
         await tester.pumpAndSettle();
         expect(find.byType(PaneOverviewView), findsOneWidget);
         expect(tester.takeException(), isNull);

@@ -47,9 +47,8 @@ class _AnywhereShellState extends State<AnywhereShell> {
   bool _overviewFromTerminal = false;
   String? _overviewSpaceId;
   String? _overviewTabId;
+  String? _selectedSpacesDrillId;
   bool _sidebarVisible = true;
-  final Set<String> _expandedSpaceIds = <String>{};
-  bool _didAutoExpand = false;
 
   AnywhereRouter _createRouter() {
     return AnywhereRouter(
@@ -78,9 +77,8 @@ class _AnywhereShellState extends State<AnywhereShell> {
       _overviewFromTerminal = false;
       _overviewSpaceId = null;
       _overviewTabId = null;
+      _selectedSpacesDrillId = null;
       _compactTab = _CompactTab.inbox;
-      _expandedSpaceIds.clear();
-      _didAutoExpand = false;
     }
   }
 
@@ -187,16 +185,21 @@ class _AnywhereShellState extends State<AnywhereShell> {
     final tokens = AnywhereTokens.of(context);
     final topSafe = MediaQuery.paddingOf(context).top;
 
+    final hasSpaceDrill =
+        _compactTab == _CompactTab.spaces && _selectedSpacesDrillId != null;
+
     return AnywhereRouterScope(
       router: _router,
       child: PopScope(
-        canPop: !_overviewOpen && _openTerminalAddr == null,
+        canPop: !_overviewOpen && _openTerminalAddr == null && !hasSpaceDrill,
         onPopInvokedWithResult: (didPop, _) {
           if (didPop) return;
           if (_overviewOpen) {
             setState(() => _overviewOpen = false);
           } else if (_openTerminalAddr != null) {
             _closeTerminal();
+          } else if (hasSpaceDrill) {
+            setState(() => _selectedSpacesDrillId = null);
           }
         },
         child: Scaffold(
@@ -209,15 +212,6 @@ class _AnywhereShellState extends State<AnywhereShell> {
                   final isEmpty = snapshot != null &&
                       snapshot.machines.isEmpty &&
                       snapshot.spaces.isEmpty;
-                  if (!_didAutoExpand &&
-                      snapshot != null &&
-                      snapshot.spaces.isNotEmpty) {
-                    _didAutoExpand = true;
-                    final initialSpaceId =
-                        resolveActivePane(snapshot)?.space.id ??
-                            snapshot.spaces.first.id;
-                    _expandedSpaceIds.add(initialSpaceId);
-                  }
                   if (isEmpty) {
                     return _buildOnboardingWelcome(context, tokens);
                   }
@@ -685,6 +679,9 @@ class _AnywhereShellState extends State<AnywhereShell> {
                             )
                           : SpacesView(
                               controller: widget.controller,
+                              selectedSpaceId: _selectedSpacesDrillId,
+                              onSelectedSpaceChanged: (spaceId) =>
+                                  setState(() => _selectedSpacesDrillId = spaceId),
                               onOpenTerminal: _openTerminal,
                               onOpenSpaceOverview: (space, {tabId}) =>
                                   _openSpaceOverview(
@@ -703,6 +700,11 @@ class _AnywhereShellState extends State<AnywhereShell> {
           activeTab: _compactTab,
           inboxBadgeCount: badgeCount,
           onSelectTab: (tab) => setState(() {
+            if (tab == _CompactTab.spaces &&
+                _compactTab == _CompactTab.spaces &&
+                !_overviewOpen) {
+              _selectedSpacesDrillId = null;
+            }
             _compactTab = tab;
             _overviewOpen = false;
           }),
@@ -728,7 +730,6 @@ class _AnywhereShellState extends State<AnywhereShell> {
         if (_sidebarVisible)
           ExpandedSidebar(
             controller: widget.controller,
-            expandedSpaceIds: _expandedSpaceIds,
             selectedOverviewSpaceId: _overviewOpen ? _overviewSpaceId : null,
             activeQualified: !_overviewOpen ? activeQualified : null,
             demoBanner: snapshot?.demoMode == true
@@ -736,15 +737,11 @@ class _AnywhereShellState extends State<AnywhereShell> {
                 : null,
             onOpenJump: () => unawaited(_router.openJumpAndPalette(context)),
             onOpenNew: () => unawaited(_router.openNewMenu(context)),
-            onToggleExpand: (spaceId) {
-              setState(() {
-                if (!_expandedSpaceIds.add(spaceId)) {
-                  _expandedSpaceIds.remove(spaceId);
-                }
-              });
-            },
             onSelectSpace: (space) {
               _openSpaceOverview(space, fromTerminal: false);
+            },
+            onSelectTab: (space, tab) {
+              _openSpaceOverview(space, tabId: tab.id, fromTerminal: false);
             },
             onSelectPane: (space, pane) async {
               await widget.controller.client.setActivePane(paneId: pane.id);

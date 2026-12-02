@@ -84,10 +84,18 @@ void main() {
     expect(find.text('Inbox'), findsWidgets);
     await _captureShot(tester, '02_inbox_graphite');
 
-    // 3. Switch to Spaces tab via floating Twin-Pill bottom navigation.
+    // 3. Switch to Spaces tab (Level 1 flat list), then drill down to Level 2 (Space -> Tabs).
     await tester.tap(find.text('Spaces').last);
     await _settleFrames(tester, count: 8);
     await _captureShot(tester, '03_spaces_graphite');
+
+    await tester.tap(find.text('lumen-api').first);
+    await _settleFrames(tester, count: 8);
+    await _captureShot(tester, '03b_space_tabs_graphite');
+    if (find.byTooltip('Back to Spaces').evaluate().isNotEmpty) {
+      await tester.tap(find.byTooltip('Back to Spaces').first);
+      await _settleFrames(tester, count: 6);
+    }
 
     // 4. Enter live Terminal view, open Floating Compose, verify Chinese text input.
     await tester.tap(find.text('Inbox').last);
@@ -265,10 +273,11 @@ void main() {
       await _settleFrames(tester, count: 8);
       await _captureShot(tester, '09_live_herdr_core_pi_codex');
 
-      // Tap into the live Space -> Pane Overview -> real libghostty-vt terminal attached over SSH CA!
+      // Tap into the live Space (Level 1 -> Level 2 Tabs -> Level 3 Overview -> Level 4 Terminal).
       final liveSnap = controller.snapshot!;
       final firstSpace = liveSnap.spaces.first;
-      final firstPane = firstSpace.tabs.first.panes.first;
+      final firstTab = firstSpace.tabs.first;
+      final firstPane = firstTab.panes.first;
       final addr = firstPane.terminalAddr!;
       await client.setActivePane(paneId: firstPane.id);
       if (find.text(firstSpace.name).evaluate().isNotEmpty) {
@@ -276,8 +285,16 @@ void main() {
       } else if (find.textContaining(firstSpace.folder).evaluate().isNotEmpty) {
         await tester.tap(find.textContaining(firstSpace.folder).first);
       }
-      await _settleFrames(tester, count: 10);
-      // If tapping Space opened Space Pane Overview, tap the first live pane card to enter Terminal.
+      await _settleFrames(tester, count: 8);
+      await _captureShot(tester, '09b_live_space_tabs');
+
+      // Tap first Tab row at Level 2 to enter Pane Overview (Level 3).
+      final tabRowFinder = find.byKey(Key('space-tab-row-${firstTab.id}'));
+      if (tabRowFinder.evaluate().isNotEmpty) {
+        await tester.tap(tabRowFinder.first);
+        await _settleFrames(tester, count: 10);
+      }
+      // Tap the first live pane thumbnail card to enter Terminal (Level 4).
       if (find.byType(TerminalScreen).evaluate().isEmpty &&
           find.byType(TerminalCanvasView).evaluate().isNotEmpty) {
         await tester.tap(find.byType(TerminalCanvasView).first);
