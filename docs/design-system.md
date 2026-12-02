@@ -1,16 +1,17 @@
-# Anywhere Design System — Precision Obsidian Instrument
+# Anywhere Design System — Fluent Precision Obsidian Instrument
 
 ## 1. Aesthetic Direction
 
-`anywhere` is designed as a **precision developer instrument** for managing live terminals and AI coding agents from mobile devices—combining the calm, low-glare editorial restraint of **Linear** and **Ghostty** with the spatial clarity of **Herdr Mobile** (`herdr.dev/mobile/`) and native edge-to-edge mobile craft.
+`anywhere` blends **Fluent Design 2 (流利设计)** material depth—atmospheric **Mica** ambient layering, **24px Acrylic** translucent floating surfaces, `1px` top specular bevel strokes, and `3×18dp` rounded vertical accent pills—with the calm, low-glare editorial restraint of **Linear** and **Ghostty** and the spatial clarity of **Herdr Mobile** (`herdr.dev/mobile/`).
 
 ### Core Visual Principles
 
-1. **Terminal Is the Hero**: In active terminal view, the real PTY canvas occupies `>= 78%` of vertical space. Chrome recedes into ultra-quiet translucent glass surfaces and hairline borders.
-2. **Signal-Only Saturation**: ~92% of the interface uses calibrated neutral surfaces and crisp typographic contrast. Color saturation is strictly rationed to **four agent states** and **Space monogram tiles**, so an agent needing approval is recognized in `< 200ms` at a glance.
-3. **Zero Emoji as Structural Icons**: Never use system emojis for navigation, buttons, status markers, or settings. All UI icons use **Lucide** vector icons with unified **`1.5px` stroke width** (outline style for navigation/actions; solid fill only for tiny `6–8dp` semantic status dots). User-chosen Leading Emojis are permitted *only* inside Space identity avatars when explicitly named by the user.
-4. **Swiss Typographic Precision**: All timestamps, line numbers, diff counts (`+18 / -4`), badge counters, and certificate TTLs use `tabular-nums` so vertically stacked rows lock cleanly to a grid.
-5. **Tactile, Quiet Motion**: Physics-based micro-interactions communicate spatial continuity (pane swipe detents, sheet springs, subtle keycap depression + haptics), never decorative bounce or attention-stealing loops.
+1. **Terminal Is the Hero**: In active terminal view, the real PTY canvas occupies `>= 78%` of vertical space with a clean `8dp` horizontal breathing inset so glyphs never kiss the bezel. Chrome recedes into quiet `24px` Acrylic glass surfaces and specular bevel rims.
+2. **Mica & Acrylic Material Depth**: Root screens (`Welcome`, `Inbox`, `Spaces`, `Overview`, `Settings`, `Machines`, and the `304dp` Foldable rail) rest on a subtle `RepaintBoundary`-isolated **Mica** ambient backdrop. Floating overlays (`Twin-Pill` nav, Terminal header, Alert Banner, Floating Compose card, Commit dock, and modal sheets) use `24px` **Acrylic** blur with `1px` `border.topHighlight` specular rims and soft dual-layer elevation shadows.
+3. **Signal-Only Saturation & Fluent Accent Pills**: ~92% of the interface uses calibrated neutral surfaces and crisp typographic contrast. Color saturation is strictly rationed to **four agent states** (`3×18dp` rounded vertical accent pills + subtle status washes) and **anodized Space monogram tiles**, so an agent needing approval is recognized in `< 200ms` at a glance.
+4. **Zero Emoji as Structural Icons**: Never use system emojis for navigation, buttons, status markers, or settings. All UI icons use **Lucide** vector icons with unified **`1.5px` stroke width** (`LucideIcons300`, outline style for navigation/actions; solid fill only for tiny `6–8dp` semantic status dots). User-chosen Leading Emojis are permitted *only* inside Space identity avatars when explicitly named by the user.
+5. **Swiss Typographic Precision**: All timestamps, line numbers, diff counts (`+18 / -4`), badge counters, and certificate TTLs use `tabular-nums` so vertically stacked rows lock cleanly to a grid.
+6. **Fluid, Quiet Motion**: Physics-based micro-interactions communicate spatial continuity (`180ms` `Curves.easeOutCubic` sliding `InstrumentSegmentedControl` thumbs, `100ms` sculpted tactile keycap depression + haptics, sheet springs), never decorative bounce or attention-stealing loops.
 
 ---
 
