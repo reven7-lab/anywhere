@@ -169,4 +169,56 @@ void main() {
       await client.dispose();
     },
   );
+
+  testWidgets(
+    'SpacesView isolates worktree L-branch connector in RepaintBoundary and renders cleanly across all themes at 360dp 1.3x text scale',
+    (WidgetTester tester) async {
+      tester.view.physicalSize = const Size(360, 740);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
+      for (final preset in AnywhereThemePreset.values) {
+        final client = _SpacesTestClient();
+        final platform = PlatformServices.fake();
+        final controller = AnywhereController(client: client, platform: platform);
+        await controller.initialize(dbPath: ':memory:');
+
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: buildAnywhereTheme(preset),
+            builder: (context, child) => MediaQuery(
+              data: MediaQuery.of(context).copyWith(
+                disableAnimations: true,
+                textScaler: const TextScaler.linear(1.3),
+              ),
+              child: child!,
+            ),
+            home: Scaffold(
+              body: SpacesView(
+                controller: controller,
+                onOpenTerminal: (_, _, _) {},
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        final connector = find.byKey(const Key('worktree-connector'));
+        expect(connector, findsOneWidget);
+        expect(
+          find.ancestor(
+            of: connector,
+            matching: find.byType(RepaintBoundary),
+          ),
+          findsWidgets,
+        );
+        expect(find.byType(PaneTopologyMiniMap), findsNWidgets(2));
+        expect(tester.takeException(), isNull);
+
+        controller.dispose();
+        await platform.dispose();
+        await client.dispose();
+      }
+    },
+  );
 }

@@ -11,6 +11,7 @@ import '../../theme/instrument_spinner.dart';
 /// Shared timing tokens for quiet, tactile motion.
 abstract final class AnywhereMotion {
   static const Duration press = Duration(milliseconds: 100);
+  static const Duration fluent = Duration(milliseconds: 160);
   static const Duration exit = Duration(milliseconds: 180);
   static const Duration banner = Duration(milliseconds: 220);
   static const Duration enter = Duration(milliseconds: 240);
@@ -19,6 +20,302 @@ abstract final class AnywhereMotion {
 
   static Duration resolve(BuildContext context, Duration normal) {
     return MediaQuery.disableAnimationsOf(context) ? Duration.zero : normal;
+  }
+}
+
+/// Calibrated Fluent 2 depth shadow helpers derived strictly from `AnywhereTokens`.
+abstract final class FluentElevation {
+  static bool isLight(BuildContext context) =>
+      Theme.of(context).brightness == Brightness.light;
+
+  static List<BoxShadow> card(AnywhereTokens tokens, {required bool isLight}) {
+    final shadowBase = isLight ? tokens.fgPrimary : tokens.bgCanvas;
+    return <BoxShadow>[
+      BoxShadow(
+        color: shadowBase.withValues(alpha: isLight ? 0.06 : 0.42),
+        blurRadius: isLight ? 12 : 10,
+        offset: const Offset(0, 3),
+      ),
+      BoxShadow(
+        color: shadowBase.withValues(alpha: isLight ? 0.03 : 0.24),
+        blurRadius: 2,
+        offset: const Offset(0, 1),
+      ),
+    ];
+  }
+
+  static List<BoxShadow> acrylic(
+    AnywhereTokens tokens, {
+    required bool isLight,
+  }) {
+    final shadowBase = isLight ? tokens.fgPrimary : tokens.bgCanvas;
+    return <BoxShadow>[
+      BoxShadow(
+        color: shadowBase.withValues(alpha: isLight ? 0.11 : 0.56),
+        blurRadius: 24,
+        offset: const Offset(0, 10),
+      ),
+      BoxShadow(
+        color: shadowBase.withValues(alpha: isLight ? 0.05 : 0.34),
+        blurRadius: 6,
+        offset: const Offset(0, 2),
+      ),
+    ];
+  }
+}
+
+/// Atmospheric Fluent 2 Mica top-ambient luminous wash with optional
+/// architectural micro-dot grid, isolated inside a `RepaintBoundary`.
+class MicaAmbientBackdrop extends StatelessWidget {
+  const MicaAmbientBackdrop({
+    super.key = const Key('mica-ambient-backdrop'),
+    this.showMicroGrid = false,
+  });
+
+  final bool showMicroGrid;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = AnywhereTokens.of(context);
+    final isLight = FluentElevation.isLight(context);
+    return IgnorePointer(
+      child: ExcludeSemantics(
+        child: RepaintBoundary(
+          child: CustomPaint(
+            painter: _MicaAtmospherePainter(
+              tokens: tokens,
+              isLight: isLight,
+              showMicroGrid: showMicroGrid,
+            ),
+            child: const SizedBox.expand(),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _MicaAtmospherePainter extends CustomPainter {
+  const _MicaAtmospherePainter({
+    required this.tokens,
+    required this.isLight,
+    required this.showMicroGrid,
+  });
+
+  final AnywhereTokens tokens;
+  final bool isLight;
+  final bool showMicroGrid;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (size.isEmpty) return;
+    final rect = Offset.zero & size;
+
+    // Top-ambient Mica linear sheen fading into the root canvas.
+    final topWash = Paint()
+      ..shader = LinearGradient(
+        begin: Alignment.topCenter,
+        end: Alignment.bottomCenter,
+        stops: const <double>[0.0, 0.36, 0.72],
+        colors: <Color>[
+          (isLight ? tokens.bgSurface : tokens.bgSurfaceRaised).withValues(
+            alpha: isLight ? 0.65 : 0.32,
+          ),
+          tokens.signalDone.withValues(alpha: isLight ? 0.025 : 0.03),
+          Colors.transparent,
+        ],
+      ).createShader(rect);
+    canvas.drawRect(rect, topWash);
+
+    // Primary luminous Mica radial bloom near top-center.
+    final primaryCenter = Offset(
+      size.width * (showMicroGrid ? 0.5 : 0.24),
+      size.height * (showMicroGrid ? 0.28 : 0.04),
+    );
+    final primaryRadius =
+        (size.shortestSide * (showMicroGrid ? 0.85 : 0.95)).clamp(180.0, 560.0);
+    final radialBloom = Paint()
+      ..shader = RadialGradient(
+        colors: <Color>[
+          tokens.signalDone.withValues(
+            alpha: showMicroGrid
+                ? (isLight ? 0.095 : 0.14)
+                : (isLight ? 0.06 : 0.085),
+          ),
+          tokens.signalDone.withValues(alpha: isLight ? 0.02 : 0.03),
+          Colors.transparent,
+        ],
+        stops: const <double>[0.0, 0.48, 1.0],
+      ).createShader(
+        Rect.fromCircle(center: primaryCenter, radius: primaryRadius),
+      );
+    canvas.drawRect(rect, radialBloom);
+
+    // Secondary counter-balance warm/cool whisper on opposite top corner.
+    final secondaryCenter = Offset(
+      size.width * (showMicroGrid ? 0.82 : 0.88),
+      size.height * (showMicroGrid ? 0.68 : 0.14),
+    );
+    final secondaryRadius = (size.shortestSide * 0.65).clamp(140.0, 400.0);
+    final secondaryGlow = Paint()
+      ..shader = RadialGradient(
+        colors: <Color>[
+          tokens.signalPositive.withValues(
+            alpha: showMicroGrid
+                ? (isLight ? 0.05 : 0.065)
+                : (isLight ? 0.03 : 0.04),
+          ),
+          Colors.transparent,
+        ],
+      ).createShader(
+        Rect.fromCircle(center: secondaryCenter, radius: secondaryRadius),
+      );
+    canvas.drawRect(rect, secondaryGlow);
+
+    if (showMicroGrid) {
+      _paintMicroGrid(canvas, size, primaryCenter);
+    }
+  }
+
+  void _paintMicroGrid(Canvas canvas, Size size, Offset focusCenter) {
+    const double step = 24.0;
+    final double maxDist = size.longestSide * 0.52;
+    final double baseAlpha = isLight ? 0.14 : 0.11;
+    final dotPaint = Paint()..style = PaintingStyle.fill;
+
+    for (double y = step * 0.5; y < size.height; y += step) {
+      for (double x = step * 0.5; x < size.width; x += step) {
+        final dist = (Offset(x, y) - focusCenter).distance;
+        final falloff = (1.0 - (dist / maxDist)).clamp(0.0, 1.0);
+        if (falloff <= 0.04) continue;
+        dotPaint.color = tokens.fgMuted.withValues(
+          alpha: baseAlpha * falloff * falloff,
+        );
+        canvas.drawCircle(Offset(x, y), 1.0, dotPaint);
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(_MicaAtmospherePainter oldDelegate) {
+    return oldDelegate.tokens != tokens ||
+        oldDelegate.isLight != isLight ||
+        oldDelegate.showMicroGrid != showMicroGrid;
+  }
+}
+
+/// Fluent 2 signature short rounded vertical accent indicator pill (`3×18dp`).
+class FluentAccentPill extends StatelessWidget {
+  const FluentAccentPill({
+    super.key,
+    required this.color,
+    this.width = 3.0,
+    this.height = 18.0,
+  });
+
+  final Color color;
+  final double width;
+  final double height;
+
+  @override
+  Widget build(BuildContext context) {
+    final isLight = FluentElevation.isLight(context);
+    return ExcludeSemantics(
+      child: Container(
+        width: width,
+        height: height,
+        decoration: BoxDecoration(
+          color: color,
+          borderRadius: BorderRadius.circular(999),
+          boxShadow: isLight
+              ? null
+              : <BoxShadow>[
+                  BoxShadow(
+                    color: color.withValues(alpha: 0.45),
+                    blurRadius: 6,
+                    spreadRadius: 0.5,
+                  ),
+                ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Fluent 2 elevated glass-bevel surface card with calibrated shadow and
+/// subtle `1px` top specular rim.
+class FluentSurfaceCard extends StatelessWidget {
+  const FluentSurfaceCard({
+    super.key,
+    required this.child,
+    this.borderRadius = const BorderRadius.all(Radius.circular(16)),
+    this.borderColor,
+    this.borderWidth = 1.0,
+    this.backgroundColor,
+    this.extraShadows,
+  });
+
+  final Widget child;
+  final BorderRadius borderRadius;
+  final Color? borderColor;
+  final double borderWidth;
+  final Color? backgroundColor;
+  final List<BoxShadow>? extraShadows;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = AnywhereTokens.of(context);
+    final isLight = FluentElevation.isLight(context);
+    final shadows = <BoxShadow>[
+      ...FluentElevation.card(tokens, isLight: isLight),
+      ...?extraShadows,
+    ];
+
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        borderRadius: borderRadius,
+        boxShadow: shadows,
+      ),
+      child: ClipRRect(
+        borderRadius: borderRadius,
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            color: backgroundColor ?? tokens.bgSurface,
+            borderRadius: borderRadius,
+            border: Border.all(
+              color: borderColor ?? tokens.borderHairline,
+              width: borderWidth,
+            ),
+          ),
+          child: Stack(
+            children: <Widget>[
+              child,
+              Positioned(
+                top: 0,
+                left: 0,
+                right: 0,
+                height: 1.0,
+                child: IgnorePointer(
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        colors: <Color>[
+                          Colors.transparent,
+                          tokens.borderTopHighlight.withValues(
+                            alpha: isLight ? 0.9 : 0.75,
+                          ),
+                          Colors.transparent,
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 }
 
@@ -97,12 +394,38 @@ class InstrumentIconButton extends StatelessWidget {
                         context,
                         AnywhereMotion.press,
                       ),
+                      curve: AnywhereMotion.enterCurve,
                       width: visualSize,
                       height: visualSize,
                       decoration: BoxDecoration(
                         color: bgColor,
                         borderRadius: radius,
                         border: Border.all(color: borderColor, width: 1),
+                        gradient: (filled && !active)
+                            ? LinearGradient(
+                                begin: Alignment.topCenter,
+                                end: Alignment.bottomCenter,
+                                colors: <Color>[
+                                  Color.lerp(
+                                    tokens.bgSurfaceRaised,
+                                    tokens.borderTopHighlight,
+                                    0.12,
+                                  )!,
+                                  tokens.bgSurfaceRaised,
+                                ],
+                              )
+                            : null,
+                        boxShadow: (filled || active)
+                            ? <BoxShadow>[
+                                BoxShadow(
+                                  color: tokens.borderTopHighlight.withValues(
+                                    alpha: 0.25,
+                                  ),
+                                  offset: const Offset(0, -0.5),
+                                  blurRadius: 0,
+                                ),
+                              ]
+                            : null,
                       ),
                       child: Center(
                         child: Icon(
@@ -143,8 +466,8 @@ class InstrumentIconButton extends StatelessWidget {
   }
 }
 
-/// Frosted obsidian/daylight glass container with 18px blur, hairline rim, and
-/// crisp top specular edge highlight.
+/// Frosted Fluent 2 Acrylic glass container with 24px blur, dual-layer soft
+/// shadow, hairline rim, and crisp top specular bevel highlight.
 class GlassPillContainer extends StatelessWidget {
   const GlassPillContainer({
     super.key,
@@ -152,20 +475,25 @@ class GlassPillContainer extends StatelessWidget {
     this.borderRadius = const BorderRadius.all(Radius.circular(999)),
     this.borderColor,
     this.padding,
+    this.blurSigma = 24.0,
+    this.elevated = true,
   });
 
   final Widget child;
   final BorderRadius borderRadius;
   final Color? borderColor;
   final EdgeInsetsGeometry? padding;
+  final double blurSigma;
+  final bool elevated;
 
   @override
   Widget build(BuildContext context) {
     final tokens = AnywhereTokens.of(context);
-    return ClipRRect(
+    final isLight = FluentElevation.isLight(context);
+    final Widget surface = ClipRRect(
       borderRadius: borderRadius,
       child: BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
+        filter: ImageFilter.blur(sigmaX: blurSigma, sigmaY: blurSigma),
         child: DecoratedBox(
           decoration: BoxDecoration(
             color: tokens.bgGlass,
@@ -181,9 +509,14 @@ class GlassPillContainer extends StatelessWidget {
               gradient: LinearGradient(
                 begin: Alignment.topCenter,
                 end: Alignment.bottomCenter,
-                stops: const <double>[0.0, 0.08],
+                stops: const <double>[0.0, 0.14, 1.0],
                 colors: <Color>[
-                  tokens.borderTopHighlight,
+                  tokens.borderTopHighlight.withValues(
+                    alpha: isLight ? 0.92 : 0.72,
+                  ),
+                  tokens.borderTopHighlight.withValues(
+                    alpha: isLight ? 0.18 : 0.08,
+                  ),
                   Colors.transparent,
                 ],
               ),
@@ -194,6 +527,16 @@ class GlassPillContainer extends StatelessWidget {
           ),
         ),
       ),
+    );
+
+    if (!elevated) return surface;
+
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        borderRadius: borderRadius,
+        boxShadow: FluentElevation.acrylic(tokens, isLight: isLight),
+      ),
+      child: surface,
     );
   }
 }
@@ -348,7 +691,9 @@ class SpaceIdentityTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final bg = AnywhereTokens.resolveSpaceColor(color);
-    final tokens = AnywhereTokens.of(context);
+    final isLight = FluentElevation.isLight(context);
+    final topSheen = Color.lerp(bg, Colors.white, 0.18)!;
+    final bottomTone = Color.lerp(bg, Colors.black, 0.18)!;
     final onTileColor = bg.computeLuminance() > 0.42
         ? AnywhereTokens.paper.fgPrimary
         : AnywhereTokens.graphite.fgPrimary;
@@ -360,12 +705,24 @@ class SpaceIdentityTile extends StatelessWidget {
         width: size,
         height: size,
         decoration: BoxDecoration(
-          color: bg,
+          gradient: LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            stops: const <double>[0.0, 0.48, 1.0],
+            colors: <Color>[topSheen, bg, bottomTone],
+          ),
           borderRadius: BorderRadius.circular(radius),
           border: Border.all(
-            color: tokens.borderTopHighlight.withValues(alpha: 0.25),
+            color: Colors.white.withValues(alpha: 0.16),
             width: 1,
           ),
+          boxShadow: <BoxShadow>[
+            BoxShadow(
+              color: bg.withValues(alpha: isLight ? 0.24 : 0.34),
+              blurRadius: 7,
+              offset: const Offset(0, 2),
+            ),
+          ],
         ),
         alignment: Alignment.center,
         child: Text(

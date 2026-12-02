@@ -205,6 +205,69 @@ void main() {
       await client.dispose();
     },
   );
+
+  testWidgets(
+    'PaneOverviewView renders Mica backdrop, Acrylic header, 8dp padded live thumbnails, and semantic status badges without overflow at 360dp 1.3x scale',
+    (WidgetTester tester) async {
+      tester.view.physicalSize = const Size(360, 740);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
+      for (final preset in AnywhereThemePreset.values) {
+        final client = _OverviewTestClient();
+        final platform = PlatformServices.fake();
+        final controller = AnywhereController(client: client, platform: platform);
+        await controller.initialize(dbPath: ':memory:');
+
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: buildAnywhereTheme(preset),
+            builder: (context, child) => MediaQuery(
+              data: MediaQuery.of(context).copyWith(
+                disableAnimations: true,
+                textScaler: const TextScaler.linear(1.3),
+              ),
+              child: child!,
+            ),
+            home: Scaffold(
+              body: PaneOverviewView(
+                controller: controller,
+                onSelectPane: (_, _, _) {},
+                onClose: () {},
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.byKey(const Key('mica-ambient-backdrop')), findsOneWidget);
+        expect(
+          find.descendant(
+            of: find.byKey(const Key('overview-acrylic-header')),
+            matching: find.byType(BackdropFilter),
+          ),
+          findsOneWidget,
+        );
+        expect(find.text('Needs you'), findsAtLeastNWidgets(1));
+        expect(find.text('Done'), findsAtLeastNWidgets(1));
+        expect(find.text('Idle'), findsAtLeastNWidgets(1));
+
+        final frameRect = tester.getRect(
+          find.byKey(const Key('pane-thumb-frame-0')),
+        );
+        final thumbRect = tester.getRect(find.byType(TerminalCanvasView).first);
+        expect(thumbRect.left - frameRect.left, closeTo(8.0, 0.5));
+        expect(frameRect.right - thumbRect.right, closeTo(8.0, 0.5));
+        expect(thumbRect.top - frameRect.top, closeTo(8.0, 0.5));
+        expect(frameRect.bottom - thumbRect.bottom, closeTo(8.0, 0.5));
+        expect(tester.takeException(), isNull);
+
+        controller.dispose();
+        await platform.dispose();
+        await client.dispose();
+      }
+    },
+  );
 }
 
 class _ReturnOnlyThumbnailClient extends FakeAnywhereClient {

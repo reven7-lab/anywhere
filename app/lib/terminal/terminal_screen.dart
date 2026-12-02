@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:math' as math;
+import 'dart:ui';
 
 import 'package:flutter/services.dart';
 import 'package:lucide_icons_flutter/lucide_icons_300.dart';
@@ -57,6 +58,9 @@ class TerminalScreen extends StatefulWidget {
 }
 
 class _TerminalScreenState extends State<TerminalScreen> {
+  static const double _canvasInsetHorizontal = 8.0;
+  static const double _canvasInsetTop = 6.0;
+
   final GlobalKey _canvasKey = GlobalKey();
   final TextEditingController _searchCtrl = TextEditingController();
   final FocusNode _searchFocus = FocusNode();
@@ -672,6 +676,12 @@ class _TerminalScreenState extends State<TerminalScreen> {
         ? '${paneCtx.space.name} · ${widget.machineId}'
         : widget.machineId;
 
+    final machineStatus = snapshot?.machines
+        .where((m) => m.machineId == widget.machineId)
+        .firstOrNull;
+    final connectionState =
+        machineStatus?.state ?? FfiMachineConnectionState.connected;
+
     final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
 
     return Material(
@@ -690,48 +700,60 @@ class _TerminalScreenState extends State<TerminalScreen> {
                 panes: panes,
                 activePaneIndex: activePaneIndex,
                 siblingNeedsAttention: siblingNeedsAttention,
+                connectionState: connectionState,
                 paneCtx: paneCtx,
               ),
               Expanded(
                 child: Stack(
+                  key: const Key('terminal-viewport-frame'),
                   children: <Widget>[
-                    LayoutBuilder(
-                      builder: (context, constraints) {
-                        final nextSize = Size(
-                          constraints.maxWidth,
-                          constraints.maxHeight,
-                        );
-                        if ((nextSize.width - _viewportSize.width).abs() > 1 ||
-                            (nextSize.height - _viewportSize.height).abs() > 1) {
-                          _viewportSize = nextSize;
-                          if (_attachMode == FfiAttachMode.fitPhone) {
-                            scheduleMicrotask(_sendFitPhoneResize);
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(
+                        _canvasInsetHorizontal,
+                        _canvasInsetTop,
+                        _canvasInsetHorizontal,
+                        0,
+                      ),
+                      child: LayoutBuilder(
+                        builder: (context, constraints) {
+                          final nextSize = Size(
+                            constraints.maxWidth,
+                            constraints.maxHeight,
+                          );
+                          if ((nextSize.width - _viewportSize.width).abs() >
+                                  1 ||
+                              (nextSize.height - _viewportSize.height).abs() >
+                                  1) {
+                            _viewportSize = nextSize;
+                            if (_attachMode == FfiAttachMode.fitPhone) {
+                              scheduleMicrotask(_sendFitPhoneResize);
+                            }
                           }
-                        }
-                        return GestureDetector(
-                          behavior: HitTestBehavior.opaque,
-                          onTapUp: _handleTapUp,
-                          onLongPressStart: (details) =>
-                              _enterCopyModeAt(details.localPosition),
-                          onScaleStart: _handleScaleStart,
-                          onScaleUpdate: _handleScaleUpdate,
-                          child: TerminalCanvasView(
-                            controller: widget.controller,
-                            machineId: widget.machineId,
-                            terminalAddr: widget.terminalAddr,
-                            panOffsetX: _panOffsetX,
-                            zoomScale: _zoomScale,
-                            renderBoxKey: _canvasKey,
-                            onMetricsChanged: (cw, ch) {
-                              _cellWidth = cw;
-                              _cellHeight = ch;
-                              if (_attachMode == FfiAttachMode.fitPhone) {
-                                unawaited(_sendFitPhoneResize());
-                              }
-                            },
-                          ),
-                        );
-                      },
+                          return GestureDetector(
+                            behavior: HitTestBehavior.opaque,
+                            onTapUp: _handleTapUp,
+                            onLongPressStart: (details) =>
+                                _enterCopyModeAt(details.localPosition),
+                            onScaleStart: _handleScaleStart,
+                            onScaleUpdate: _handleScaleUpdate,
+                            child: TerminalCanvasView(
+                              controller: widget.controller,
+                              machineId: widget.machineId,
+                              terminalAddr: widget.terminalAddr,
+                              panOffsetX: _panOffsetX,
+                              zoomScale: _zoomScale,
+                              renderBoxKey: _canvasKey,
+                              onMetricsChanged: (cw, ch) {
+                                _cellWidth = cw;
+                                _cellHeight = ch;
+                                if (_attachMode == FfiAttachMode.fitPhone) {
+                                  unawaited(_sendFitPhoneResize());
+                                }
+                              },
+                            ),
+                          );
+                        },
+                      ),
                     ),
                     // Invisible Android PlatformView host when native input backend is active.
                     Positioned(
@@ -800,207 +822,279 @@ class _TerminalScreenState extends State<TerminalScreen> {
     required List<FfiPaneSnapshot> panes,
     required int activePaneIndex,
     required bool siblingNeedsAttention,
+    required FfiMachineConnectionState connectionState,
     required ResolvedPaneContext? paneCtx,
   }) {
-    final animDuration = AnywhereMotion.resolve(context, AnywhereMotion.enter);
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: tokens.bgSurface,
-        border: Border(
-          bottom: BorderSide(color: tokens.borderHairline, width: 1),
-        ),
-      ),
-      child: SizedBox(
-        height: 48,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 4),
-          child: Row(
-        children: <Widget>[
-          if (widget.compactMode)
-            InstrumentIconButton(
-              icon: LucideIcons300.chevronLeft,
-              tooltip: 'Back',
-              onPressed: widget.onBack,
-              filled: true,
-              visualSize: 34,
-            )
-          else
-            const SizedBox(width: 8),
-          Expanded(
-            child: GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onHorizontalDragEnd: (details) {
-                final v = details.primaryVelocity ?? 0;
-                if (v < -120) {
-                  unawaited(_switchSiblingPane(panes, 1));
-                } else if (v > 120) {
-                  unawaited(_switchSiblingPane(panes, -1));
-                }
-              },
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                crossAxisAlignment: CrossAxisAlignment.center,
+    final isLight = FluentElevation.isLight(context);
+    final animDuration = AnywhereMotion.resolve(context, AnywhereMotion.fluent);
+    final connColor = machineStateColor(connectionState, tokens);
+    final isFitPhone = _attachMode == FfiAttachMode.fitPhone;
+
+    return ClipRect(
+      key: const Key('terminal-acrylic-header'),
+      child: BackdropFilter(
+        filter: ImageFilter.blur(sigmaX: 24, sigmaY: 24),
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            color: tokens.bgGlass,
+            border: Border(
+              bottom: BorderSide(color: tokens.borderHairline, width: 1),
+            ),
+          ),
+          child: SizedBox(
+            height: 48,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 4),
+              child: Row(
                 children: <Widget>[
-                  Text(
-                    title,
-                    style: AnywhereTypography.cardPrimary(tokens).copyWith(
-                      fontSize: 13.5,
-                      height: 1.15,
-                    ),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                  Text(
-                    subtitle,
-                    style: AnywhereTypography.microMeta(tokens).copyWith(
-                      fontSize: 11,
-                      height: 1.15,
-                    ),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                  if (panes.length > 1) ...<Widget>[
-                    const SizedBox(height: 3),
-                    Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: List<Widget>.generate(panes.length, (i) {
-                        final active = i == activePaneIndex;
-                        final needs = panes[i].status == 'blocked' ||
-                            panes[i].status == 'error';
-                        return AnimatedContainer(
-                          duration: animDuration,
-                          curve: AnywhereMotion.enterCurve,
-                          margin: const EdgeInsets.symmetric(horizontal: 2),
-                          width: active ? 14 : 4,
-                          height: 4,
-                          decoration: BoxDecoration(
-                            color: needs
-                                ? tokens.signalNeedsYou
-                                : (active ? tokens.signalDone : tokens.fgMuted),
-                            borderRadius: BorderRadius.circular(999),
+                  if (widget.compactMode)
+                    InstrumentIconButton(
+                      icon: LucideIcons300.chevronLeft,
+                      tooltip: 'Back',
+                      onPressed: widget.onBack,
+                      filled: true,
+                      visualSize: 34,
+                    )
+                  else
+                    const SizedBox(width: 8),
+                  Expanded(
+                    child: GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onHorizontalDragEnd: (details) {
+                        final v = details.primaryVelocity ?? 0;
+                        if (v < -120) {
+                          unawaited(_switchSiblingPane(panes, 1));
+                        } else if (v > 120) {
+                          unawaited(_switchSiblingPane(panes, -1));
+                        }
+                      },
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        crossAxisAlignment: CrossAxisAlignment.center,
+                        children: <Widget>[
+                          Text(
+                            title,
+                            style: AnywhereTypography.cardPrimary(tokens)
+                                .copyWith(
+                              fontSize: 13.5,
+                              height: 1.15,
+                            ),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
                           ),
-                        );
-                      }),
+                          Text(
+                            subtitle,
+                            style: AnywhereTypography.microMeta(tokens)
+                                .copyWith(
+                              fontSize: 11,
+                              height: 1.15,
+                            ),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                          if (panes.length > 1) ...<Widget>[
+                            const SizedBox(height: 3),
+                            Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: List<Widget>.generate(panes.length, (i) {
+                                final active = i == activePaneIndex;
+                                final needs = panes[i].status == 'blocked' ||
+                                    panes[i].status == 'error';
+                                final dotColor = needs
+                                    ? tokens.signalNeedsYou
+                                    : (active
+                                        ? tokens.signalDone
+                                        : tokens.fgMuted.withValues(alpha: 0.5));
+                                return AnimatedContainer(
+                                  duration: animDuration,
+                                  curve: AnywhereMotion.enterCurve,
+                                  margin:
+                                      const EdgeInsets.symmetric(horizontal: 2),
+                                  width: active ? 16 : 5,
+                                  height: 4,
+                                  decoration: BoxDecoration(
+                                    color: dotColor,
+                                    borderRadius: BorderRadius.circular(999),
+                                    boxShadow: (active || needs) && !isLight
+                                        ? <BoxShadow>[
+                                            BoxShadow(
+                                              color: dotColor.withValues(
+                                                alpha: 0.45,
+                                              ),
+                                              blurRadius: 4,
+                                            ),
+                                          ]
+                                        : null,
+                                  ),
+                                );
+                              }),
+                            ),
+                          ],
+                        ],
+                      ),
                     ),
-                  ],
+                  ),
+                  // Observer / Fit Phone status pill with live connection beacon.
+                  Semantics(
+                    button: true,
+                    label: isFitPhone
+                        ? 'Switch to Observe mode'
+                        : 'Switch to Fit Phone mode',
+                    child: InkWell(
+                      onTap: () {
+                        HapticFeedback.selectionClick();
+                        unawaited(_toggleAttachMode());
+                      },
+                      borderRadius: BorderRadius.circular(999),
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(
+                          minHeight: 48,
+                          minWidth: 48,
+                        ),
+                        child: Center(
+                          child: AnimatedContainer(
+                            duration: animDuration,
+                            curve: AnywhereMotion.enterCurve,
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 5,
+                            ),
+                            decoration: BoxDecoration(
+                              color: isFitPhone
+                                  ? tokens.signalDone.withValues(alpha: 0.16)
+                                  : tokens.bgSurfaceRaised.withValues(
+                                      alpha: isLight ? 0.92 : 0.85,
+                                    ),
+                              borderRadius: BorderRadius.circular(999),
+                              border: Border.all(
+                                color: isFitPhone
+                                    ? tokens.signalDone.withValues(alpha: 0.5)
+                                    : tokens.borderHairline,
+                              ),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: <Widget>[
+                                Container(
+                                  key: const Key('terminal-connection-dot'),
+                                  width: 6,
+                                  height: 6,
+                                  decoration: BoxDecoration(
+                                    color: connColor,
+                                    shape: BoxShape.circle,
+                                    boxShadow: !isLight
+                                        ? <BoxShadow>[
+                                            BoxShadow(
+                                              color: connColor.withValues(
+                                                alpha: 0.55,
+                                              ),
+                                              blurRadius: 4,
+                                            ),
+                                          ]
+                                        : null,
+                                  ),
+                                ),
+                                const SizedBox(width: 5),
+                                Icon(
+                                  isFitPhone
+                                      ? LucideIcons300.smartphone
+                                      : LucideIcons300.monitor,
+                                  size: 12,
+                                  color: isFitPhone
+                                      ? tokens.signalDone
+                                      : tokens.fgSecondary,
+                                ),
+                                const SizedBox(width: 4),
+                                Text(
+                                  isFitPhone ? 'Fit Phone' : 'Observe',
+                                  style: AnywhereTypography.microMeta(tokens)
+                                      .copyWith(
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w600,
+                                    color: isFitPhone
+                                        ? tokens.signalDone
+                                        : tokens.fgSecondary,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                  InstrumentIconButton(
+                    icon: LucideIcons300.layoutGrid,
+                    tooltip: 'Multi-pane overview',
+                    onPressed: widget.onOpenOverview,
+                    visualSize: 34,
+                    active: siblingNeedsAttention,
+                    accentColor: siblingNeedsAttention
+                        ? tokens.signalNeedsYou
+                        : tokens.signalDone,
+                    badgeDotColor:
+                        siblingNeedsAttention ? tokens.signalNeedsYou : null,
+                  ),
+                  PopupMenuButton<String>(
+                    tooltip: 'Terminal actions',
+                    color: tokens.bgSurface,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                      side: BorderSide(color: tokens.borderHairline),
+                    ),
+                    onSelected: (value) =>
+                        unawaited(_handleOverflowAction(value, paneCtx)),
+                    itemBuilder: (context) => <PopupMenuEntry<String>>[
+                      _menuItem(tokens, 'search', LucideIcons300.search, 'Search'),
+                      _menuItem(tokens, 'files', LucideIcons300.folder, 'Files'),
+                      _menuItem(
+                        tokens,
+                        'changes',
+                        LucideIcons300.fileDiff,
+                        'Changes',
+                      ),
+                      _menuItem(
+                        tokens,
+                        'worktrees',
+                        LucideIcons300.gitBranch,
+                        'Worktrees',
+                      ),
+                      _menuItem(
+                        tokens,
+                        'palette',
+                        LucideIcons300.command,
+                        'Command Palette',
+                      ),
+                      _menuItem(
+                        tokens,
+                        'paste_image',
+                        LucideIcons300.image,
+                        'Paste Image',
+                      ),
+                      _menuItem(
+                        tokens,
+                        'scroll_bottom',
+                        LucideIcons300.arrowDownToLine,
+                        'Scroll to Bottom',
+                      ),
+                    ],
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(
+                        minWidth: 48,
+                        minHeight: 48,
+                      ),
+                      child: Center(
+                        child: Icon(
+                          LucideIcons300.ellipsisVertical,
+                          size: 18,
+                          color: tokens.fgPrimary,
+                        ),
+                      ),
+                    ),
+                  ),
                 ],
               ),
             ),
-          ),
-          // Observer / Fit Phone pill button (enforces 48dp height hit target).
-          Semantics(
-            button: true,
-            label: _attachMode == FfiAttachMode.observer
-                ? 'Switch to Fit Phone mode'
-                : 'Switch to Observe mode',
-            child: InkWell(
-              onTap: () {
-                HapticFeedback.selectionClick();
-                unawaited(_toggleAttachMode());
-              },
-              borderRadius: BorderRadius.circular(999),
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(minHeight: 48, minWidth: 48),
-                child: Center(
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 9,
-                      vertical: 5,
-                    ),
-                    decoration: BoxDecoration(
-                      color: _attachMode == FfiAttachMode.fitPhone
-                          ? tokens.signalDone.withValues(alpha: 0.16)
-                          : tokens.bgSurfaceRaised,
-                      borderRadius: BorderRadius.circular(999),
-                      border: Border.all(
-                        color: _attachMode == FfiAttachMode.fitPhone
-                            ? tokens.signalDone.withValues(alpha: 0.5)
-                            : tokens.borderHairline,
-                      ),
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: <Widget>[
-                        Icon(
-                          _attachMode == FfiAttachMode.fitPhone
-                              ? LucideIcons300.smartphone
-                              : LucideIcons300.monitor,
-                          size: 13,
-                          color: _attachMode == FfiAttachMode.fitPhone
-                              ? tokens.signalDone
-                              : tokens.fgSecondary,
-                        ),
-                        const SizedBox(width: 4),
-                        Text(
-                          _attachMode == FfiAttachMode.fitPhone
-                              ? 'Fit Phone'
-                              : 'Observe',
-                          style: AnywhereTypography.microMeta(tokens).copyWith(
-                            fontSize: 11,
-                            color: _attachMode == FfiAttachMode.fitPhone
-                                ? tokens.signalDone
-                                : tokens.fgSecondary,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ),
-          InstrumentIconButton(
-            icon: LucideIcons300.layoutGrid,
-            tooltip: 'Multi-pane overview',
-            onPressed: widget.onOpenOverview,
-            visualSize: 34,
-            active: siblingNeedsAttention,
-            accentColor: siblingNeedsAttention
-                ? tokens.signalNeedsYou
-                : tokens.signalDone,
-            badgeDotColor:
-                siblingNeedsAttention ? tokens.signalNeedsYou : null,
-          ),
-          PopupMenuButton<String>(
-            tooltip: 'Terminal actions',
-            color: tokens.bgSurface,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(12),
-              side: BorderSide(color: tokens.borderHairline),
-            ),
-            onSelected: (value) =>
-                unawaited(_handleOverflowAction(value, paneCtx)),
-            itemBuilder: (context) => <PopupMenuEntry<String>>[
-              _menuItem(tokens, 'search', LucideIcons300.search, 'Search'),
-              _menuItem(tokens, 'files', LucideIcons300.folder, 'Files'),
-              _menuItem(tokens, 'changes', LucideIcons300.fileDiff, 'Changes'),
-              _menuItem(tokens, 'worktrees', LucideIcons300.gitBranch, 'Worktrees'),
-              _menuItem(
-                tokens,
-                'palette',
-                LucideIcons300.command,
-                'Command Palette',
-              ),
-              _menuItem(tokens, 'paste_image', LucideIcons300.image, 'Paste Image'),
-              _menuItem(
-                tokens,
-                'scroll_bottom',
-                LucideIcons300.arrowDownToLine,
-                'Scroll to Bottom',
-              ),
-            ],
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
-              child: Center(
-                child: Icon(
-                  LucideIcons300.ellipsisVertical,
-                  size: 18,
-                  color: tokens.fgPrimary,
-                ),
-              ),
-            ),
-          ),
-        ],
           ),
         ),
       ),
@@ -1096,18 +1190,22 @@ class _TerminalScreenState extends State<TerminalScreen> {
     BuildContext context,
     AnywhereTokens tokens,
   ) {
-    final startLeft = (_selStartCol * _cellWidth - _panOffsetX)
-        .clamp(0.0, math.max(0.0, _viewportSize.width - 24))
-        .toDouble();
-    final startTop = (_selStartRow * _cellHeight)
-        .clamp(0.0, math.max(0.0, _viewportSize.height - 24))
-        .toDouble();
-    final endLeft = (_selEndCol * _cellWidth - _panOffsetX)
-        .clamp(0.0, math.max(0.0, _viewportSize.width - 24))
-        .toDouble();
-    final endTop = ((_selEndRow + 1) * _cellHeight)
-        .clamp(0.0, math.max(0.0, _viewportSize.height - 24))
-        .toDouble();
+    final startLeft = _canvasInsetHorizontal +
+        (_selStartCol * _cellWidth - _panOffsetX)
+            .clamp(0.0, math.max(0.0, _viewportSize.width - 24))
+            .toDouble();
+    final startTop = _canvasInsetTop +
+        (_selStartRow * _cellHeight)
+            .clamp(0.0, math.max(0.0, _viewportSize.height - 24))
+            .toDouble();
+    final endLeft = _canvasInsetHorizontal +
+        (_selEndCol * _cellWidth - _panOffsetX)
+            .clamp(0.0, math.max(0.0, _viewportSize.width - 24))
+            .toDouble();
+    final endTop = _canvasInsetTop +
+        ((_selEndRow + 1) * _cellHeight)
+            .clamp(0.0, math.max(0.0, _viewportSize.height - 24))
+            .toDouble();
 
     return <Widget>[
       Positioned(
@@ -1119,7 +1217,10 @@ class _TerminalScreenState extends State<TerminalScreen> {
           onDragDelta: (delta) {
             final box = _renderBox;
             final next = box?.cellAtOffset(
-              Offset(startLeft + delta.dx, startTop + delta.dy),
+              Offset(
+                startLeft - _canvasInsetHorizontal + delta.dx,
+                startTop - _canvasInsetTop + delta.dy,
+              ),
             );
             if (next != null) {
               setState(() {
@@ -1140,7 +1241,10 @@ class _TerminalScreenState extends State<TerminalScreen> {
           onDragDelta: (delta) {
             final box = _renderBox;
             final next = box?.cellAtOffset(
-              Offset(endLeft + delta.dx, endTop + delta.dy),
+              Offset(
+                endLeft - _canvasInsetHorizontal + delta.dx,
+                endTop - _canvasInsetTop + delta.dy,
+              ),
             );
             if (next != null) {
               setState(() {

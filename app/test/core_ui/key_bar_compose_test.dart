@@ -226,4 +226,75 @@ void main() {
       await client.dispose();
     },
   );
+
+  testWidgets(
+    'FloatingComposeCard uses Acrylic blur with Draft saved micro-pill and TactileKeyBar enforces 48dp touch targets across themes',
+    (WidgetTester tester) async {
+      tester.view.physicalSize = const Size(360, 740);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
+      for (final preset in const <AnywhereThemePreset>[
+        AnywhereThemePreset.graphite,
+        AnywhereThemePreset.paper,
+      ]) {
+        final client = _RecordingComposeClient();
+        final platform = PlatformServices.fake();
+        final controller = AnywhereController(client: client, platform: platform);
+        await controller.initialize(dbPath: ':memory:');
+        await client.saveComposeDraft(
+          machineId: FakeAnywhereClient.demoMachineId,
+          terminalAddr: 't1',
+          text: 'Ship Fluent polish',
+        );
+
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: buildAnywhereTheme(preset),
+            builder: (context, child) => MediaQuery(
+              data: MediaQuery.of(context).copyWith(
+                disableAnimations: true,
+                textScaler: const TextScaler.linear(1.3),
+              ),
+              child: child!,
+            ),
+            home: Scaffold(
+              body: Align(
+                alignment: Alignment.bottomCenter,
+                child: TerminalBottomDeck(
+                  controller: controller,
+                  machineId: FakeAnywhereClient.demoMachineId,
+                  terminalAddr: 't1',
+                  directKeyboardActive: false,
+                  composeOpen: true,
+                  onToggleDirectKeyboard: () {},
+                  onToggleCompose: () {},
+                  onCloseCompose: () {},
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.byKey(const Key('draft-saved-pill')), findsOneWidget);
+        expect(
+          find.descendant(
+            of: find.byType(FloatingComposeCard),
+            matching: find.byType(BackdropFilter),
+          ),
+          findsOneWidget,
+        );
+        expect(
+          tester.getSize(find.byTooltip('Return')).height,
+          greaterThanOrEqualTo(48.0),
+        );
+        expect(tester.takeException(), isNull);
+
+        controller.dispose();
+        await platform.dispose();
+        await client.dispose();
+      }
+    },
+  );
 }

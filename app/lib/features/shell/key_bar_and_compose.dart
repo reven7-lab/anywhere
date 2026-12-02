@@ -193,6 +193,7 @@ class TactileKeyBar extends StatelessWidget {
                       tooltip: 'Return',
                       icon: LucideIcons300.cornerDownLeft,
                       accent: true,
+                      primaryReturn: true,
                       onTap: () => unawaited(_sendKeys(const <String>['enter'])),
                     ),
                   ],
@@ -223,70 +224,127 @@ class TactileKeyBar extends StatelessWidget {
   }
 }
 
-class _KeycapButton extends StatelessWidget {
+class _KeycapButton extends StatefulWidget {
   const _KeycapButton({
     required this.label,
     required this.tooltip,
     required this.accent,
     required this.onTap,
     this.icon,
+    this.primaryReturn = false,
   });
 
   final String label;
   final String tooltip;
   final bool accent;
+  final bool primaryReturn;
   final VoidCallback onTap;
   final IconData? icon;
 
   @override
+  State<_KeycapButton> createState() => _KeycapButtonState();
+}
+
+class _KeycapButtonState extends State<_KeycapButton> {
+  bool _pressed = false;
+
+  @override
   Widget build(BuildContext context) {
     final tokens = AnywhereTokens.of(context);
-    final bgColor = accent
-        ? tokens.signalDone.withValues(alpha: 0.16)
-        : tokens.bgSurfaceRaised;
-    final borderColor = accent
-        ? tokens.signalDone.withValues(alpha: 0.42)
-        : tokens.borderHairline;
-    final fgColor = accent ? tokens.signalDone : tokens.fgPrimary;
+    final isLight = FluentElevation.isLight(context);
+    final baseBg = widget.primaryReturn
+        ? tokens.signalDone.withValues(alpha: isLight ? 0.18 : 0.24)
+        : (widget.accent
+            ? tokens.signalDone.withValues(alpha: isLight ? 0.11 : 0.14)
+            : tokens.bgSurfaceRaised);
+    final topColor = _pressed
+        ? tokens.bgSurfaceHover
+        : Color.lerp(
+            baseBg,
+            Colors.white,
+            isLight ? 0.32 : (widget.primaryReturn ? 0.14 : 0.07),
+          )!;
+    final bottomColor = _pressed
+        ? baseBg
+        : Color.lerp(baseBg, Colors.black, isLight ? 0.04 : 0.14)!;
+    final borderColor = widget.primaryReturn
+        ? tokens.signalDone.withValues(alpha: 0.58)
+        : (widget.accent
+            ? tokens.signalDone.withValues(alpha: 0.38)
+            : tokens.borderHairline);
+    final fgColor = widget.accent ? tokens.signalDone : tokens.fgPrimary;
+    final lipColor = isLight
+        ? tokens.fgPrimary.withValues(alpha: 0.16)
+        : tokens.bgCanvas.withValues(alpha: 0.88);
 
     return Semantics(
       button: true,
-      label: tooltip,
+      label: widget.tooltip,
       child: Tooltip(
-        message: tooltip,
+        message: widget.tooltip,
         child: Material(
           color: Colors.transparent,
           child: InkWell(
-            onTap: onTap,
+            onTap: widget.onTap,
+            onHighlightChanged: (v) {
+              if (_pressed != v) setState(() => _pressed = v);
+            },
             borderRadius: BorderRadius.circular(8),
-            hoverColor: tokens.bgSurfaceHover,
-            splashColor: tokens.bgSurfaceHover,
+            hoverColor: tokens.bgSurfaceHover.withValues(alpha: 0.5),
+            splashColor: tokens.bgSurfaceHover.withValues(alpha: 0.6),
             child: ConstrainedBox(
               constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
               child: Center(
                 child: Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 3),
-                  child: Container(
+                  child: AnimatedContainer(
+                    duration: AnywhereMotion.resolve(
+                      context,
+                      AnywhereMotion.press,
+                    ),
+                    curve: AnywhereMotion.enterCurve,
                     height: 34,
                     constraints: const BoxConstraints(minWidth: 38),
                     padding: const EdgeInsets.symmetric(horizontal: 10),
                     decoration: BoxDecoration(
-                      color: bgColor,
+                      gradient: LinearGradient(
+                        begin: Alignment.topCenter,
+                        end: Alignment.bottomCenter,
+                        colors: <Color>[topColor, bottomColor],
+                      ),
                       borderRadius: BorderRadius.circular(8),
                       border: Border.all(color: borderColor, width: 1),
                       boxShadow: <BoxShadow>[
                         BoxShadow(
-                          color: tokens.borderTopHighlight.withValues(alpha: 0.25),
+                          color: tokens.borderTopHighlight.withValues(
+                            alpha: isLight ? 0.85 : 0.35,
+                          ),
                           offset: const Offset(0, -0.5),
                           blurRadius: 0,
                         ),
+                        BoxShadow(
+                          color: lipColor,
+                          offset: Offset(0, _pressed ? 0.5 : 1.5),
+                          blurRadius: 0,
+                        ),
+                        if (widget.primaryReturn && !isLight)
+                          BoxShadow(
+                            color: tokens.signalDone.withValues(alpha: 0.22),
+                            blurRadius: 8,
+                            offset: const Offset(0, 1),
+                          ),
                       ],
                     ),
                     alignment: Alignment.center,
-                    child: icon != null
-                        ? Icon(icon, size: 15, color: fgColor, semanticLabel: '')
+                    child: widget.icon != null
+                        ? Icon(
+                            widget.icon,
+                            size: 15,
+                            color: fgColor,
+                            semanticLabel: '',
+                          )
                         : Text(
-                            label,
+                            widget.label,
                             style: AnywhereTypography.terminalMono(
                               color: fgColor,
                               fontSize: 12.5,
@@ -517,6 +575,8 @@ class _FloatingComposeCardState extends State<FloatingComposeCard> {
   @override
   Widget build(BuildContext context) {
     final tokens = AnywhereTokens.of(context);
+    final isLight = FluentElevation.isLight(context);
+    final onPrimary = Theme.of(context).colorScheme.onPrimary;
     final screenH = MediaQuery.sizeOf(context).height;
     final maxCardHeight = math.max(180.0, screenH * 0.44);
     final isListening = _speechState == SpeechDictationState.listening;
@@ -527,11 +587,13 @@ class _FloatingComposeCardState extends State<FloatingComposeCard> {
       child: Padding(
         padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
         child: GlassPillContainer(
-          borderRadius: BorderRadius.circular(16),
+          borderRadius: BorderRadius.circular(18),
+          blurSigma: 24,
+          elevated: true,
           borderColor: isListening
               ? tokens.signalDone.withValues(alpha: 0.65)
               : tokens.borderHairline,
-          padding: const EdgeInsets.fromLTRB(14, 10, 10, 10),
+          padding: const EdgeInsets.fromLTRB(14, 8, 8, 10),
           child: SingleChildScrollView(
             child: Column(
               mainAxisSize: MainAxisSize.min,
@@ -539,23 +601,69 @@ class _FloatingComposeCardState extends State<FloatingComposeCard> {
               children: <Widget>[
                 Row(
                   children: <Widget>[
-                    Text(
-                      'Compose',
-                      style: AnywhereTypography.sectionKicker(tokens),
-                    ),
-                    const SizedBox(width: 8),
-                    if (_draftSaved)
-                      Text(
-                        'Draft saved',
-                        style: AnywhereTypography.microMeta(tokens).copyWith(
-                          color: tokens.signalPositive,
-                        ),
+                    Expanded(
+                      child: Row(
+                        children: <Widget>[
+                          Text(
+                            'Compose',
+                            style: AnywhereTypography.sectionKicker(tokens),
+                          ),
+                          if (_draftSaved) ...<Widget>[
+                            const SizedBox(width: 8),
+                            Flexible(
+                              child: Container(
+                                key: const Key('draft-saved-pill'),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 7,
+                                  vertical: 2.5,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: tokens.signalPositive.withValues(
+                                    alpha: 0.14,
+                                  ),
+                                  borderRadius: BorderRadius.circular(999),
+                                  border: Border.all(
+                                    color: tokens.signalPositive.withValues(
+                                      alpha: 0.35,
+                                    ),
+                                  ),
+                                ),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: <Widget>[
+                                    Icon(
+                                      LucideIcons300.check,
+                                      size: 11,
+                                      color: tokens.signalPositive,
+                                    ),
+                                    const SizedBox(width: 4),
+                                    Flexible(
+                                      child: Text(
+                                        'Draft saved',
+                                        style: AnywhereTypography.microMeta(
+                                          tokens,
+                                        ).copyWith(
+                                          fontSize: 10.5,
+                                          color: tokens.signalPositive,
+                                          fontWeight: FontWeight.w600,
+                                        ),
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ],
+                        ],
                       ),
-                    const Spacer(),
+                    ),
                     InstrumentIconButton(
                       icon: LucideIcons300.x,
                       tooltip: 'Close compose',
                       onPressed: widget.onClose,
+                      filled: true,
                       visualSize: 32,
                       iconSize: 16,
                     ),
@@ -738,11 +846,41 @@ class _FloatingComposeCardState extends State<FloatingComposeCard> {
                                 child: Container(
                                   height: 36,
                                   padding: const EdgeInsets.symmetric(
-                                    horizontal: 14,
+                                    horizontal: 15,
                                   ),
                                   decoration: BoxDecoration(
-                                    color: tokens.signalDone,
+                                    gradient: LinearGradient(
+                                      begin: Alignment.topCenter,
+                                      end: Alignment.bottomCenter,
+                                      colors: <Color>[
+                                        Color.lerp(
+                                          tokens.signalDone,
+                                          Colors.white,
+                                          isLight ? 0.08 : 0.14,
+                                        )!,
+                                        tokens.signalDone,
+                                        Color.lerp(
+                                          tokens.signalDone,
+                                          Colors.black,
+                                          0.12,
+                                        )!,
+                                      ],
+                                    ),
                                     borderRadius: BorderRadius.circular(999),
+                                    border: Border.all(
+                                      color: Colors.white.withValues(
+                                        alpha: 0.22,
+                                      ),
+                                    ),
+                                    boxShadow: <BoxShadow>[
+                                      BoxShadow(
+                                        color: tokens.signalDone.withValues(
+                                          alpha: isLight ? 0.24 : 0.34,
+                                        ),
+                                        blurRadius: 12,
+                                        offset: const Offset(0, 3),
+                                      ),
+                                    ],
                                   ),
                                   child: Row(
                                     mainAxisSize: MainAxisSize.min,
@@ -750,7 +888,7 @@ class _FloatingComposeCardState extends State<FloatingComposeCard> {
                                       Icon(
                                         LucideIcons300.sendHorizontal,
                                         size: 15,
-                                        color: tokens.bgCanvas,
+                                        color: onPrimary,
                                       ),
                                       const SizedBox(width: 6),
                                       Text(
@@ -758,7 +896,7 @@ class _FloatingComposeCardState extends State<FloatingComposeCard> {
                                         style: AnywhereTypography.microMeta(
                                           tokens,
                                         ).copyWith(
-                                          color: tokens.bgCanvas,
+                                          color: onPrimary,
                                           fontWeight: FontWeight.w600,
                                         ),
                                       ),
