@@ -119,9 +119,8 @@ cargo test
 ### Flutter 静态检查与单元测试
 
 ```bash
-cd app
-flutter analyze
-flutter test
+(cd app && flutter analyze)
+scripts/flutter-test.sh   # flutter test, temp files kept off /tmp
 ```
 
 ### 本地隔离 `herdr-core` 与 Android AVD 端到端测试

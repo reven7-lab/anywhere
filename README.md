@@ -119,9 +119,8 @@ cargo test
 ### Flutter Analysis & Widget/Unit Tests
 
 ```bash
-cd app
-flutter analyze
-flutter test
+(cd app && flutter analyze)
+scripts/flutter-test.sh   # flutter test, temp files kept off /tmp
 ```
 
 ### Isolated Local `herdr-core` & Android AVD Integration Tests
