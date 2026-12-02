@@ -16,54 +16,15 @@ typedef OpenSpaceOverviewCallback = void Function(
   String? tabId,
 });
 
-final RegExp _digitsOnlyRe = RegExp(r'^\d+$');
-final RegExp _autoTerminalNameRe = RegExp(r'^t\d+$', caseSensitive: false);
-
-/// Resolves a readable label for a Tab inside a Space card: preserves named
-/// tabs while surfacing the underlying pane/program label for auto-numbered
-/// single-pane tabs (e.g. `"1"` -> `"pi-agent"`).
-String spaceTabDisplayLabel(
-  FfiTabSnapshot tab, {
-  Map<String, FfiInboxItem> inboxByPane = const <String, FfiInboxItem>{},
-}) {
-  final rawName = tab.name.trim();
-  final isAutoNumeric = !tab.named && _digitsOnlyRe.hasMatch(rawName);
-  if (rawName.isNotEmpty && !isAutoNumeric) {
-    return rawName;
-  }
-  if (tab.panes.length == 1) {
-    final pane = tab.panes.first;
-    final resolved = paneDisplayLabel(pane, inboxByPane[pane.id]);
-    if (resolved.isNotEmpty) return resolved;
-  }
-  return rawName.isNotEmpty ? 'Tab $rawName' : 'Terminal';
-}
-
-String paneDisplayLabel(FfiPaneSnapshot pane, FfiInboxItem? inbox) {
-  final name = pane.name?.trim() ?? '';
-  if (name.isNotEmpty && !_autoTerminalNameRe.hasMatch(name)) {
-    return name;
-  }
-  final program = inbox?.program.name.trim() ?? '';
-  if (program.isNotEmpty) {
-    return program;
-  }
-  if (name.isNotEmpty) return name;
-  final addr = pane.terminalAddr?.trim() ?? '';
-  return addr.isNotEmpty ? addr : 'shell';
-}
-
-/// Matte machine-grouped Spaces screen using clean layer-by-layer drill-down:
-/// Level 1 shows flat Space rows, tapping a Space switches to Level 2 (its Tabs
-/// and linked Worktrees), and tapping a Tab enters Pane Overview.
+/// Machine-grouped flat Space list. Tapping a Space opens its Pane Overview;
+/// long-press opens the Space menu.
 class SpacesView extends StatefulWidget {
   const SpacesView({
     super.key,
     required this.controller,
     required this.onOpenTerminal,
     this.onOpenSpaceOverview,
-    this.selectedSpaceId,
-    this.onSelectedSpaceChanged,
+    this.titleAccessory,
     this.horizontalGutter = 16.0,
     this.bottomClearance = 24.0,
   });
@@ -71,8 +32,9 @@ class SpacesView extends StatefulWidget {
   final AnywhereController controller;
   final OpenTerminalCallback onOpenTerminal;
   final OpenSpaceOverviewCallback? onOpenSpaceOverview;
-  final String? selectedSpaceId;
-  final ValueChanged<String?>? onSelectedSpaceChanged;
+
+  /// Optional widget beside the `Spaces` title (e.g. the demo-mode chip).
+  final Widget? titleAccessory;
   final double horizontalGutter;
   final double bottomClearance;
 
@@ -84,21 +46,6 @@ class _SpacesViewState extends State<SpacesView> {
   final Map<String, List<FfiHostReadinessIssue>> _readinessByMachine =
       <String, List<FfiHostReadinessIssue>>{};
   final Set<String> _checkedReadiness = <String>{};
-  String? _localSelectedSpaceId;
-
-  String? get _effectiveSelectedSpaceId => widget.onSelectedSpaceChanged != null
-      ? widget.selectedSpaceId
-      : _localSelectedSpaceId;
-
-  void _setSelectedSpaceId(String? spaceId) {
-    HapticFeedback.selectionClick();
-    if (widget.onSelectedSpaceChanged != null) {
-      widget.onSelectedSpaceChanged!(spaceId);
-    } else {
-      setState(() => _localSelectedSpaceId = spaceId);
-    }
-  }
-
   @override
   void initState() {
     super.initState();
@@ -148,6 +95,16 @@ class _SpacesViewState extends State<SpacesView> {
       }
     } catch (_) {
       // Ignore transient host check errors.
+    }
+  }
+
+  Future<void> _openSpace(FfiSpaceSnapshot space) async {
+    final tab = space.tabs.where((t) => t.id == space.activeTab).firstOrNull ??
+        space.tabs.firstOrNull;
+    if (tab != null) {
+      await _openTab(space, tab);
+    } else {
+      widget.onOpenSpaceOverview?.call(space);
     }
   }
 
@@ -528,59 +485,18 @@ class _SpacesViewState extends State<SpacesView> {
           for (final m in machines) m.machineId,
           ...spacesByMachine.keys,
         }.toList(growable: false);
-        final inboxByPane = <String, FfiInboxItem>{};
-        final inbox = snapshot?.inboxPriority;
-        if (inbox != null) {
-          for (final item in inbox.pinned) {
-            inboxByPane[item.paneId] = item;
-          }
-          for (final section in inbox.sections) {
-            for (final item in section.items) {
-              inboxByPane[item.paneId] = item;
-            }
-          }
-        }
-
-        final selectedId = _effectiveSelectedSpaceId;
-        final selectedSpace = selectedId != null
-            ? spaces.where((s) => s.id == selectedId).firstOrNull
-            : null;
         final spacesById = <String, FfiSpaceSnapshot>{
           for (final s in spaces) s.id: s,
         };
 
-        final Widget activeLevel = selectedSpace != null
-            ? _buildSpaceTabsLevel(
-                context,
-                tokens: tokens,
-                space: selectedSpace,
-                machineSpaces: spacesByMachine[selectedSpace.machineId] ??
-                    const <FfiSpaceSnapshot>[],
-                allSpaces: spaces,
-                inboxByPane: inboxByPane,
-              )
-            : _buildSpacesRootLevel(
-                context,
-                tokens: tokens,
-                machines: machines,
-                machineIds: machineIds,
-                spacesByMachine: spacesByMachine,
-                spacesById: spacesById,
-                recent: recent,
-              );
-
-        final duration = AnywhereMotion.resolve(context, AnywhereMotion.fluent);
-        if (duration == Duration.zero) {
-          return activeLevel;
-        }
-        return AnimatedSwitcher(
-          duration: duration,
-          switchInCurve: AnywhereMotion.enterCurve,
-          switchOutCurve: AnywhereMotion.exitCurve,
-          child: KeyedSubtree(
-            key: ValueKey<String>(selectedSpace?.id ?? 'spaces-root'),
-            child: activeLevel,
-          ),
+        return _buildSpacesRootLevel(
+          context,
+          tokens: tokens,
+          machines: machines,
+          machineIds: machineIds,
+          spacesByMachine: spacesByMachine,
+          spacesById: spacesById,
+          recent: recent,
         );
       },
     );
@@ -607,12 +523,17 @@ class _SpacesViewState extends State<SpacesView> {
             ),
             child: Row(
               children: <Widget>[
-                Expanded(
+                Flexible(
                   child: Text(
                     'Spaces',
                     style: AnywhereTypography.screenTitle(tokens),
                   ),
                 ),
+                if (widget.titleAccessory != null) ...<Widget>[
+                  const SizedBox(width: 6),
+                  widget.titleAccessory!,
+                ],
+                const Spacer(),
                 InstrumentIconButton(
                   icon: LucideIcons300.plus,
                   tooltip: 'New',
@@ -704,209 +625,6 @@ class _SpacesViewState extends State<SpacesView> {
                     ),
                   ),
                 ),
-              ),
-            ),
-          ),
-        SliverToBoxAdapter(
-          child: SizedBox(height: widget.bottomClearance),
-        ),
-      ],
-    );
-  }
-
-  Widget _buildSpaceTabsLevel(
-    BuildContext context, {
-    required AnywhereTokens tokens,
-    required FfiSpaceSnapshot space,
-    required List<FfiSpaceSnapshot> machineSpaces,
-    required List<FfiSpaceSnapshot> allSpaces,
-    required Map<String, FfiInboxItem> inboxByPane,
-  }) {
-    final activeTabId = space.activeTab ?? space.tabs.firstOrNull?.id;
-    final worktrees = allSpaces
-        .where((s) => s.worktreeParentId == space.id)
-        .toList(growable: false);
-    final idxInMachine = machineSpaces.indexWhere((s) => s.id == space.id);
-    final subtitleParts = <String>[
-      if (space.gitBranch != null && space.gitBranch!.isNotEmpty)
-        space.gitBranch!,
-      space.machineId,
-    ];
-
-    return CustomScrollView(
-      key: Key('space-tabs-level-${space.id}'),
-      slivers: <Widget>[
-        SliverToBoxAdapter(
-          child: Padding(
-            padding: EdgeInsets.fromLTRB(
-              widget.horizontalGutter - 10,
-              6,
-              widget.horizontalGutter - 6,
-              6,
-            ),
-            child: Row(
-              children: <Widget>[
-                InstrumentIconButton(
-                  icon: LucideIcons300.arrowLeft,
-                  tooltip: 'Back to Spaces',
-                  iconSize: 20,
-                  iconColor: tokens.fgPrimary,
-                  onPressed: () => _setSelectedSpaceId(null),
-                ),
-                SpaceIdentityTile(
-                  name: space.name,
-                  color: space.color,
-                  emoji: space.emoji,
-                  size: 32,
-                  radius: 9,
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisSize: MainAxisSize.min,
-                    children: <Widget>[
-                      Text(
-                        space.name,
-                        style: AnywhereTypography.cardPrimary(tokens).copyWith(
-                          fontSize: 18,
-                          fontWeight: FontWeight.w700,
-                          letterSpacing: -0.3,
-                        ),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                      Text(
-                        subtitleParts.join(' · '),
-                        style: AnywhereTypography.microMeta(tokens),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ],
-                  ),
-                ),
-                InstrumentIconButton(
-                  icon: LucideIcons300.plus,
-                  tooltip: 'New Tab',
-                  iconSize: 19,
-                  filled: true,
-                  visualSize: 36,
-                  iconColor: tokens.signalDone,
-                  onPressed: () => unawaited(
-                    AnywhereRouter.maybeOf(context)?.openNewMenu(
-                          context,
-                          machineId: space.machineId,
-                          spaceId: space.id,
-                          cwd: space.folder,
-                        ) ??
-                        Future<void>.value(),
-                  ),
-                ),
-                InstrumentIconButton(
-                  icon: LucideIcons300.ellipsisVertical,
-                  tooltip: 'Space actions',
-                  iconSize: 18,
-                  filled: true,
-                  visualSize: 36,
-                  onPressed: () => unawaited(
-                    _showSpaceMenu(
-                      context,
-                      space,
-                      idxInMachine >= 0 ? idxInMachine : 0,
-                      machineSpaces.length,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-        SliverToBoxAdapter(
-          child: Padding(
-            padding: EdgeInsets.fromLTRB(
-              widget.horizontalGutter,
-              8,
-              widget.horizontalGutter,
-              0,
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: <Widget>[
-                InstrumentSectionHeader(
-                  'Tabs',
-                  padding: const EdgeInsets.fromLTRB(2, 4, 2, 8),
-                  trailing: Text(
-                    '${space.tabs.length}',
-                    style: AnywhereTypography.microMeta(tokens),
-                  ),
-                ),
-                if (space.tabs.isEmpty)
-                  HerdrGroupCard(
-                    padding: const EdgeInsets.all(16),
-                    child: Text(
-                      'No tabs in this Space yet. Tap + to launch a terminal or agent.',
-                      style: AnywhereTypography.cardSecondary(tokens),
-                    ),
-                  )
-                else
-                  HerdrGroupCard.list(
-                    dividerIndent: 64,
-                    children: <Widget>[
-                      for (final tab in space.tabs)
-                        _SpaceTabListRow(
-                          tab: tab,
-                          isActive: tab.id == activeTabId,
-                          showActivePill:
-                              tab.id == activeTabId && space.tabs.length > 1,
-                          inboxByPane: inboxByPane,
-                          onTap: () => unawaited(_openTab(space, tab)),
-                        ),
-                    ],
-                  ),
-              ],
-            ),
-          ),
-        ),
-        if (worktrees.isNotEmpty)
-          SliverToBoxAdapter(
-            child: Padding(
-              padding: EdgeInsets.fromLTRB(
-                widget.horizontalGutter,
-                16,
-                widget.horizontalGutter,
-                0,
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: <Widget>[
-                  InstrumentSectionHeader(
-                    'Worktrees',
-                    padding: const EdgeInsets.fromLTRB(2, 4, 2, 8),
-                    trailing: Text(
-                      '${worktrees.length}',
-                      style: AnywhereTypography.microMeta(tokens),
-                    ),
-                  ),
-                  HerdrGroupCard.list(
-                    dividerIndent: 64,
-                    children: <Widget>[
-                      for (final wt in worktrees)
-                        _SpaceListRow(
-                          space: wt,
-                          showWorktreePrefix: false,
-                          onTap: () => _setSelectedSpaceId(wt.id),
-                          onLongPress: () => unawaited(
-                            _showSpaceMenu(
-                              context,
-                              wt,
-                              machineSpaces.indexWhere((s) => s.id == wt.id),
-                              machineSpaces.length,
-                            ),
-                          ),
-                        ),
-                    ],
-                  ),
-                ],
               ),
             ),
           ),
@@ -1046,7 +764,7 @@ class _SpacesViewState extends State<SpacesView> {
                     worktreeParentName: spaces[i].worktreeParentId != null
                         ? spacesById[spaces[i].worktreeParentId!]?.name
                         : null,
-                    onTap: () => _setSelectedSpaceId(spaces[i].id),
+                    onTap: () => unawaited(_openSpace(spaces[i])),
                     onLongPress: () => unawaited(
                       _showSpaceMenu(context, spaces[i], i, spaces.length),
                     ),
@@ -1065,14 +783,12 @@ class _SpaceListRow extends StatelessWidget {
     required this.onTap,
     required this.onLongPress,
     this.worktreeParentName,
-    this.showWorktreePrefix = true,
   });
 
   final FfiSpaceSnapshot space;
   final VoidCallback onTap;
   final VoidCallback onLongPress;
   final String? worktreeParentName;
-  final bool showWorktreePrefix;
 
   bool _hasDone() {
     return space.tabs.any(
@@ -1087,7 +803,7 @@ class _SpaceListRow extends StatelessWidget {
       (sum, t) => sum + t.panes.length,
     );
     final parts = <String>[
-      if (showWorktreePrefix && space.worktreeParentId != null)
+      if (space.worktreeParentId != null)
         worktreeParentName != null
             ? 'worktree · $worktreeParentName'
             : 'worktree',
@@ -1201,175 +917,6 @@ class _SpaceListRow extends StatelessWidget {
                       const SizedBox(height: 3),
                       Text(
                         _summarySubtitle(),
-                        style: AnywhereTypography.microMeta(tokens),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(width: 10),
-                if (attentionCount > 0) ...<Widget>[
-                  AttentionCountPill(count: attentionCount),
-                  const SizedBox(width: 6),
-                ] else if (working) ...<Widget>[
-                  InstrumentSpinner(
-                    size: 14,
-                    color: tokens.signalWorking,
-                  ),
-                  const SizedBox(width: 6),
-                ] else if (done) ...<Widget>[
-                  Container(
-                    width: 7.5,
-                    height: 7.5,
-                    decoration: BoxDecoration(
-                      color: tokens.signalDone,
-                      shape: BoxShape.circle,
-                    ),
-                  ),
-                  const SizedBox(width: 6),
-                ],
-                ExcludeSemantics(
-                  child: Icon(
-                    LucideIcons300.chevronRight,
-                    size: 16,
-                    color: tokens.fgMuted.withValues(alpha: 0.7),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _SpaceTabListRow extends StatelessWidget {
-  const _SpaceTabListRow({
-    required this.tab,
-    required this.isActive,
-    required this.showActivePill,
-    required this.inboxByPane,
-    required this.onTap,
-  });
-
-  final FfiTabSnapshot tab;
-  final bool isActive;
-  final bool showActivePill;
-  final Map<String, FfiInboxItem> inboxByPane;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final tokens = AnywhereTokens.of(context);
-    final label = spaceTabDisplayLabel(tab, inboxByPane: inboxByPane);
-    final attentionCount = tab.panes.where(paneNeedsAttention).length;
-    final working =
-        tab.panes.any((p) => p.status == 'working') || tab.status == 'working';
-    final done =
-        tab.panes.any((p) => p.status == 'done') || tab.status == 'done';
-
-    final paneLabels = tab.panes
-        .map((p) => paneDisplayLabel(p, inboxByPane[p.id]))
-        .where((s) => s.isNotEmpty)
-        .toList(growable: false);
-    final paneCountText =
-        '${tab.panes.length} ${tab.panes.length == 1 ? 'pane' : 'panes'}';
-    final detailHint = paneLabels.isNotEmpty &&
-            !(paneLabels.length == 1 &&
-                paneLabels.first.toLowerCase() == label.toLowerCase())
-        ? paneLabels.take(3).join(', ')
-        : null;
-    final subtitle = detailHint != null
-        ? '$paneCountText · $detailHint'
-        : paneCountText;
-
-    final badgeBg = attentionCount > 0
-        ? tokens.signalNeedsYouBg
-        : isActive
-            ? tokens.signalDone.withValues(alpha: tokens.isLight ? 0.11 : 0.14)
-            : tokens.bgSurfaceRaised;
-    final badgeBorder = attentionCount > 0
-        ? tokens.signalNeedsYou.withValues(alpha: 0.34)
-        : isActive
-            ? tokens.signalDone.withValues(alpha: 0.30)
-            : tokens.borderHairline;
-
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
-        key: Key('space-tab-row-${tab.id}'),
-        onTap: onTap,
-        hoverColor: tokens.bgSurfaceHover,
-        splashColor: tokens.bgSurfaceHover,
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: 62),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
-            child: Row(
-              children: <Widget>[
-                Container(
-                  width: 38,
-                  height: 34,
-                  decoration: BoxDecoration(
-                    color: badgeBg,
-                    borderRadius: BorderRadius.circular(9),
-                    border: Border.all(color: badgeBorder, width: 0.9),
-                  ),
-                  alignment: Alignment.center,
-                  child: PaneMapIcon(
-                    tab: tab,
-                    width: 22,
-                    height: 16,
-                    filledFocused: true,
-                    activeTab: isActive,
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisSize: MainAxisSize.min,
-                    children: <Widget>[
-                      Row(
-                        children: <Widget>[
-                          Flexible(
-                            child: Text(
-                              label,
-                              style: AnywhereTypography.cardPrimary(tokens)
-                                  .copyWith(fontSize: 15),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                          ),
-                          if (showActivePill) ...<Widget>[
-                            const SizedBox(width: 7),
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 6,
-                                vertical: 1.5,
-                              ),
-                              decoration: BoxDecoration(
-                                color: tokens.signalDone.withValues(alpha: 0.14),
-                                borderRadius: BorderRadius.circular(5),
-                              ),
-                              child: Text(
-                                'Active',
-                                style: AnywhereTypography.microMeta(tokens)
-                                    .copyWith(
-                                  fontSize: 10.5,
-                                  fontWeight: FontWeight.w600,
-                                  color: tokens.signalDone,
-                                ),
-                              ),
-                            ),
-                          ],
-                        ],
-                      ),
-                      const SizedBox(height: 2.5),
-                      Text(
-                        subtitle,
                         style: AnywhereTypography.microMeta(tokens),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,

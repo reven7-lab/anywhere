@@ -28,6 +28,7 @@ class InboxView extends StatelessWidget {
     this.horizontalGutter = 16.0,
     this.bottomClearance = 24.0,
     this.showHeaderActions = true,
+    this.titleAccessory,
   });
 
   final AnywhereController controller;
@@ -35,6 +36,9 @@ class InboxView extends StatelessWidget {
   final double horizontalGutter;
   final double bottomClearance;
   final bool showHeaderActions;
+
+  /// Optional widget beside the `Inbox` title (e.g. the demo-mode chip).
+  final Widget? titleAccessory;
 
   Future<void> _openItem(FfiInboxItem item) async {
     if (item.unread) {
@@ -176,23 +180,6 @@ class InboxView extends StatelessWidget {
             s.id: s,
         };
 
-        final allInboxItems = <FfiInboxItem>[
-          ...?inbox?.pinned,
-          if (inbox != null)
-            for (final sec in inbox.sections) ...sec.items,
-        ];
-        final needsCount = allInboxItems
-            .where((i) => i.effectiveBucket == FfiInboxBucket.needsYou)
-            .length;
-        final doneUnreadCount = allInboxItems
-            .where((i) => i.effectiveBucket == FfiInboxBucket.done && i.unread)
-            .length;
-        final workingCount = allInboxItems
-            .where((i) => i.effectiveBucket == FfiInboxBucket.working)
-            .length;
-        final hasSummary =
-            needsCount > 0 || doneUnreadCount > 0 || workingCount > 0;
-
         return CustomScrollView(
           slivers: <Widget>[
             SliverToBoxAdapter(
@@ -208,12 +195,17 @@ class InboxView extends StatelessWidget {
                   children: <Widget>[
                     Row(
                       children: <Widget>[
-                        Expanded(
+                        Flexible(
                           child: Text(
                             'Inbox',
                             style: AnywhereTypography.screenTitle(tokens),
                           ),
                         ),
+                        if (titleAccessory != null) ...<Widget>[
+                          const SizedBox(width: 6),
+                          titleAccessory!,
+                        ],
+                        const Spacer(),
                         if (showHeaderActions)
                           InstrumentIconButton(
                             icon: LucideIcons300.settings,
@@ -229,43 +221,6 @@ class InboxView extends StatelessWidget {
                           ),
                       ],
                     ),
-                    if (hasSummary) ...<Widget>[
-                      const SizedBox(height: 8),
-                      Wrap(
-                        spacing: 7,
-                        runSpacing: 6,
-                        children: <Widget>[
-                          if (needsCount > 0)
-                            InstrumentBadge(
-                              dotColor: tokens.signalNeedsYou,
-                              label: '$needsCount needs you',
-                              foreground: tokens.signalNeedsYou,
-                              background: tokens.signalNeedsYouBg,
-                              borderColor: tokens.signalNeedsYou.withValues(
-                                alpha: 0.30,
-                              ),
-                            ),
-                          if (doneUnreadCount > 0)
-                            InstrumentBadge(
-                              dotColor: tokens.signalDone,
-                              label: '$doneUnreadCount done',
-                              foreground: tokens.signalDone,
-                              background:
-                                  tokens.signalDone.withValues(alpha: 0.13),
-                              borderColor:
-                                  tokens.signalDone.withValues(alpha: 0.25),
-                            ),
-                          if (workingCount > 0)
-                            InstrumentBadge(
-                              icon: LucideIcons300.activity,
-                              label: '$workingCount working',
-                              foreground: tokens.fgSecondary,
-                              background: tokens.bgSurface,
-                              borderColor: tokens.borderHairline,
-                            ),
-                        ],
-                      ),
-                    ],
                     const SizedBox(height: 10),
                     Row(
                       children: <Widget>[
@@ -619,7 +574,20 @@ class _InboxItemRow extends StatelessWidget {
 
   Widget? _buildStatusTrailing(AnywhereTokens tokens) {
     return switch (item.effectiveBucket) {
-      FfiInboxBucket.needsYou => const NeedsYouPill(),
+      // Under the priority view's `Needs you` header a pill would repeat it.
+      FfiInboxBucket.needsYou => showSpaceInRow && !item.pinned
+          ? Semantics(
+              label: 'Needs you',
+              child: Container(
+                width: 8,
+                height: 8,
+                decoration: BoxDecoration(
+                  color: tokens.signalNeedsYou,
+                  shape: BoxShape.circle,
+                ),
+              ),
+            )
+          : const NeedsYouPill(),
       FfiInboxBucket.done => item.unread
           ? Semantics(
               label: 'Unread',

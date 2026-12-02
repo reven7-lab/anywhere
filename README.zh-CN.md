@@ -10,26 +10,24 @@
 
 ## 实机截图
 
-| Welcome（Graphite 深色） | Agent 收件箱（Inbox） | Spaces（一级列表） | Space Tabs（二级下钻） |
+| Welcome（Graphite 深色） | Agent 收件箱（Inbox） | Spaces | Space（分屏总览） |
 | :---: | :---: | :---: | :---: |
-| ![Welcome](https://github.com/the-loki/anywhere/blob/verification/spaces-drilldown-screenshots/screenshots/01_welcome_graphite.png?raw=true) | ![Inbox](https://github.com/the-loki/anywhere/blob/verification/spaces-drilldown-screenshots/screenshots/02_inbox_graphite.png?raw=true) | ![Spaces](https://github.com/the-loki/anywhere/blob/verification/spaces-drilldown-screenshots/screenshots/03_spaces_graphite.png?raw=true) | ![Space Tabs](https://github.com/the-loki/anywhere/blob/verification/spaces-drilldown-screenshots/screenshots/03b_space_tabs_graphite.png?raw=true) |
+| ![Welcome](https://github.com/the-loki/anywhere/blob/verification/ux-review-screenshots/after/a01.png?raw=true) | ![Inbox](https://github.com/the-loki/anywhere/blob/verification/ux-review-screenshots/after/a02.png?raw=true) | ![Spaces](https://github.com/the-loki/anywhere/blob/verification/ux-review-screenshots/after/a03.png?raw=true) | ![Space](https://github.com/the-loki/anywhere/blob/verification/ux-review-screenshots/after/a04.png?raw=true) |
 
-| 终端与悬浮 Compose | 多分屏实时总览（Overview） | 远程 Diff 与提交 | 设置（Ceramic Paper 浅色） |
+| 作答条（Needs you） | 折叠屏双栏 | 远程 Diff 与提交 | 设置 |
 | :---: | :---: | :---: | :---: |
-| ![Terminal & Compose](https://github.com/the-loki/anywhere/blob/verification/spaces-drilldown-screenshots/screenshots/04_terminal_compose_graphite.png?raw=true) | ![Pane Overview](https://github.com/the-loki/anywhere/blob/verification/spaces-drilldown-screenshots/screenshots/05_pane_overview_graphite.png?raw=true) | ![Unified Diff](https://github.com/the-loki/anywhere/blob/verification/spaces-drilldown-screenshots/screenshots/10b_live_remote_diff_commit.png?raw=true) | ![Settings Paper](https://github.com/the-loki/anywhere/blob/verification/spaces-drilldown-screenshots/screenshots/07b_settings_paper.png?raw=true) |
+| ![Answer strip](https://github.com/the-loki/anywhere/blob/verification/ux-review-screenshots/after/a05.png?raw=true) | ![Foldable](https://github.com/the-loki/anywhere/blob/verification/ux-review-screenshots/after/a08.png?raw=true) | ![Unified Diff](https://github.com/the-loki/anywhere/blob/verification/spaces-drilldown-screenshots/screenshots/10b_live_remote_diff_commit.png?raw=true) | ![Settings](https://github.com/the-loki/anywhere/blob/verification/ux-review-screenshots/after/a09.png?raw=true) |
 
-#### 折叠屏 / 平板双栏布局（`>= 720dp`）
-
-![Foldable Dual Pane](https://github.com/the-loki/anywhere/blob/verification/spaces-drilldown-screenshots/screenshots/11_foldable_dual_pane_graphite.png?raw=true)
 
 ---
 
 ## 核心特性
 
-- **跨机 Agent 优先级收件箱（Inbox）**：聚合所有已连接 `Machine` 上的 `Agent`，按 **Needs you / Done / Working / Idle** 四态分组，提供实时队列计数、按优先级或按 `Space` 排序、内联 `Sub-agent` 展开徽章、置顶与 `Settled` 静音归档。
-- **Spaces 逐层下钻导航**：按 `Machine` 分组呈现零树形嵌套的清爽 `Space` 卡片（阳极微渐变标识磁贴、Git 分支与脏状态指示），点选逐层切换 `Spaces` → `Space Tabs & Worktrees` → `Pane Overview` → `Terminal`，并在折叠屏侧边栏同步提供 `Spaces` → `Tabs` → `Panes` 逐级下钻。
+- **跨机 Agent 优先级收件箱（Inbox）**：聚合所有已连接 `Machine` 上的 `Agent`，按 **Needs you / Done / Working / Idle** 四态分组，每个状态只表达一次，按优先级或按 `Space` 排序、内联 `Sub-agent` 展开徽章、置顶与 `Settled` 静音归档。
+- **Spaces 三级导航**：按 `Machine` 分组呈现零树形嵌套的 `Space` 卡片（阳极微渐变标识磁贴、Git 分支与脏状态指示），`Spaces` → `Space`（带 Tab 胶囊的实时分屏总览）→ `Terminal`，返回键回到来处；折叠屏侧栏保留 `Spaces` → `Tabs` → `Panes` 栏内下钻，右侧终端常驻。
 - **实时多分屏总览（Pane Overview）**：按真实分屏比例展示当前 `Tab` 内所有 `Pane` 的实时终端缩略画面，阻塞 `Pane` 带琥珀高亮框，支持一键新建、分屏、重命名与点入全屏终端。
 - **`libghostty-vt` 终端引擎**：完整支持真彩色、中文/宽字符、Kitty 图形协议、内置与自定义 Ghostty 主题导入、Observe / Fit Phone 两种挂载模式、终端内搜索、Copy Mode 选区手柄以及可点击文件路径/URL/终端地址。
+- **一键作答**：`Agent` 处于 Needs you 时，Key bar 上方浮出琥珀作答条，一键发送 `1` / `2` / `3` / `esc` 或展开 `Compose`；终端标题直接显示任务名与 `程序 · Space`，不再是裸 Pane 名。
 - **移动端专属输入体验**：可横滑双页 `Key bar`（支持粘滞 `Ctrl`/`Alt` 与自定义审批宏），搭配悬浮 `Compose` 卡片，支持草稿自动保存、图片粘贴附件与系统/离线语音听写。
 - **直连 SSH、单级跳板机与 OpenSSH CA 证书**：纯 Rust SSH 传输层，支持 0 跳直连与最多 1 跳 `Jump Host` 转发、硬件级凭据保管库（Android Keystore）、OpenSSH 用户/主机 CA 证书校验、`~/.ssh/config` 导入以及主机就绪诊断（Linux `loginctl` linger / macOS Full Disk Access）。
 - **远程文件、Git Diff 与 Worktree 管理**：直接通过 `Core` 浏览远程代码目录、查看带双行号槽与内联 `+N/-M` 统计的统一 Diff、一键暂存并提交，以及创建/打开/移除 Git Worktree。

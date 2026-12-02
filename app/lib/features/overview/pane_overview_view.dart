@@ -13,8 +13,7 @@ import '../../ui/anywhere_ui.dart';
 import '../inbox/inbox_view.dart';
 
 /// Matte Space Detail & Multi-Pane Thumbnail Overview with capsule tab pills,
-/// proportional live split-pane previews, and bottom `+ Terminal` / `Rename`
-/// actions.
+/// proportional live split-pane previews, and a docked `+ Terminal` action.
 class PaneOverviewView extends StatefulWidget {
   const PaneOverviewView({
     super.key,
@@ -241,7 +240,10 @@ class _PaneOverviewViewState extends State<PaneOverviewView> {
     required FfiPaneSnapshot pane,
   }) async {
     final tokens = AnywhereTokens.of(context);
-    final label = pane.name ?? pane.terminalAddr ?? pane.id;
+    final label = paneDisplayLabel(
+      pane,
+      inboxItemsByPane(widget.controller.snapshot)[pane.id],
+    );
     await showHerdrSheet<void>(
       context: context,
       builder: (sheetCtx) {
@@ -400,7 +402,7 @@ class _PaneOverviewViewState extends State<PaneOverviewView> {
           if (widget.compactMode)
             InstrumentIconButton(
               icon: LucideIcons300.arrowLeft,
-              tooltip: 'Close overview',
+              tooltip: 'Back',
               onPressed: widget.onClose,
               iconSize: 21,
             )
@@ -505,8 +507,6 @@ class _PaneOverviewViewState extends State<PaneOverviewView> {
                     );
                   case 'rename_space':
                     unawaited(_renameSpace(context, space));
-                  case 'close_overview':
-                    widget.onClose();
                 }
               },
               itemBuilder: (_) => <PopupMenuEntry<String>>[
@@ -535,10 +535,6 @@ class _PaneOverviewViewState extends State<PaneOverviewView> {
                 const PopupMenuItem<String>(
                   value: 'rename_space',
                   child: Text('Rename Space'),
-                ),
-                const PopupMenuItem<String>(
-                  value: 'close_overview',
-                  child: Text('Close overview'),
                 ),
               ],
               child: ConstrainedBox(
@@ -639,15 +635,21 @@ class _PaneOverviewViewState extends State<PaneOverviewView> {
     required bool isLight,
   }) {
     final needs = tab.panes.any(paneNeedsAttention);
+    final label = spaceTabDisplayLabel(
+      tab,
+      inboxByPane: inboxItemsByPane(widget.controller.snapshot),
+    );
     return Semantics(
       button: true,
       selected: selected,
-      label: tab.name,
+      label: label,
+      hint: 'Long press to rename',
       child: Material(
         color: Colors.transparent,
         child: InkWell(
           key: Key('overview-tab-${tab.id}'),
           onTap: () => unawaited(_selectTab(tab)),
+          onLongPress: () => unawaited(_renameTab(context, tab)),
           borderRadius: BorderRadius.circular(999),
           child: ConstrainedBox(
             constraints: const BoxConstraints(minHeight: 48),
@@ -669,7 +671,7 @@ class _PaneOverviewViewState extends State<PaneOverviewView> {
                   mainAxisSize: MainAxisSize.min,
                   children: <Widget>[
                     Text(
-                      tab.name,
+                      label,
                       style: AnywhereTypography.cardPrimary(tokens).copyWith(
                         fontSize: 13.5,
                         fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
@@ -833,7 +835,10 @@ class _PaneOverviewViewState extends State<PaneOverviewView> {
     required int paneIndex,
     required Color terminalBg,
   }) {
-    final label = pane.name ?? pane.terminalAddr ?? pane.id;
+    final label = paneDisplayLabel(
+      pane,
+      inboxItemsByPane(widget.controller.snapshot)[pane.id],
+    );
     final bucket = StatusGlyph.bucketForStatus(pane.status);
     final needs = bucket == FfiInboxBucket.needsYou;
     final shell = isShellPaneName(pane.name);
@@ -911,12 +916,17 @@ class _PaneOverviewViewState extends State<PaneOverviewView> {
                     ),
                     if (needs) ...<Widget>[
                       const SizedBox(width: 6),
-                      const Flexible(
-                        flex: 2,
-                        child: FittedBox(
-                          fit: BoxFit.scaleDown,
-                          alignment: Alignment.centerRight,
-                          child: NeedsYouPill(compact: true),
+                      // The amber frame already says it; a pill would truncate the name.
+                      Semantics(
+                        label: 'Needs you',
+                        child: Container(
+                          key: const Key('overview-needs-dot'),
+                          width: 7,
+                          height: 7,
+                          decoration: BoxDecoration(
+                            color: tokens.signalNeedsYou,
+                            shape: BoxShape.circle,
+                          ),
                         ),
                       ),
                     ] else if (bucket == FfiInboxBucket.working) ...<Widget>[
@@ -979,14 +989,6 @@ class _PaneOverviewViewState extends State<PaneOverviewView> {
               onTap: focusedPane != null
                   ? () => unawaited(_splitPane(focusedPane, FfiLayoutAxis.column))
                   : () => unawaited(_createTab(space)),
-            ),
-          ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: _BottomFlatButton(
-              key: const Key('overview-rename-btn'),
-              label: 'Rename',
-              onTap: () => unawaited(_renameTab(context, tab)),
             ),
           ),
         ],

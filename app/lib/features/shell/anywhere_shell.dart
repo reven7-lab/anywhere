@@ -45,9 +45,10 @@ class _AnywhereShellState extends State<AnywhereShell> {
   String? _openTerminalAddr;
   bool _overviewOpen = false;
   bool _overviewFromTerminal = false;
+  // Back from a terminal picked in a Space overview returns to that overview.
+  bool _terminalFromOverview = false;
   String? _overviewSpaceId;
   String? _overviewTabId;
-  String? _selectedSpacesDrillId;
   bool _sidebarVisible = true;
 
   AnywhereRouter _createRouter() {
@@ -77,7 +78,7 @@ class _AnywhereShellState extends State<AnywhereShell> {
       _overviewFromTerminal = false;
       _overviewSpaceId = null;
       _overviewTabId = null;
-      _selectedSpacesDrillId = null;
+      _terminalFromOverview = false;
       _compactTab = _CompactTab.inbox;
     }
   }
@@ -92,6 +93,7 @@ class _AnywhereShellState extends State<AnywhereShell> {
 
   void _openTerminal(String machineId, String terminalAddr, String? paneId) {
     setState(() {
+      _terminalFromOverview = _overviewOpen && !_overviewFromTerminal;
       _openMachineId = machineId;
       _openTerminalAddr = terminalAddr;
       _overviewOpen = false;
@@ -103,8 +105,9 @@ class _AnywhereShellState extends State<AnywhereShell> {
     setState(() {
       _openMachineId = null;
       _openTerminalAddr = null;
-      _overviewOpen = false;
+      _overviewOpen = _terminalFromOverview;
       _overviewFromTerminal = false;
+      _terminalFromOverview = false;
     });
   }
 
@@ -185,21 +188,16 @@ class _AnywhereShellState extends State<AnywhereShell> {
     final tokens = AnywhereTokens.of(context);
     final topSafe = MediaQuery.paddingOf(context).top;
 
-    final hasSpaceDrill =
-        _compactTab == _CompactTab.spaces && _selectedSpacesDrillId != null;
-
     return AnywhereRouterScope(
       router: _router,
       child: PopScope(
-        canPop: !_overviewOpen && _openTerminalAddr == null && !hasSpaceDrill,
+        canPop: !_overviewOpen && _openTerminalAddr == null,
         onPopInvokedWithResult: (didPop, _) {
           if (didPop) return;
           if (_overviewOpen) {
             setState(() => _overviewOpen = false);
           } else if (_openTerminalAddr != null) {
             _closeTerminal();
-          } else if (hasSpaceDrill) {
-            setState(() => _selectedSpacesDrillId = null);
           }
         },
         child: Scaffold(
@@ -394,35 +392,6 @@ class _AnywhereShellState extends State<AnywhereShell> {
                               .copyWith(fontSize: 14.5, height: 1.48),
                           textAlign: TextAlign.center,
                         ),
-                        const SizedBox(height: 20),
-                        Wrap(
-                          alignment: WrapAlignment.center,
-                          spacing: 8,
-                          runSpacing: 8,
-                          children: <Widget>[
-                            InstrumentBadge(
-                              icon: LucideIcons300.shieldCheck,
-                              label: 'Direct SSH · CA',
-                              foreground: tokens.fgSecondary,
-                              background: tokens.bgSurface,
-                              borderColor: tokens.borderHairline,
-                            ),
-                            InstrumentBadge(
-                              icon: LucideIcons300.cpu,
-                              label: 'libghostty-vt',
-                              foreground: tokens.fgSecondary,
-                              background: tokens.bgSurface,
-                              borderColor: tokens.borderHairline,
-                            ),
-                            InstrumentBadge(
-                              icon: LucideIcons300.inbox,
-                              label: 'Agent Inbox',
-                              foreground: tokens.fgSecondary,
-                              background: tokens.bgSurface,
-                              borderColor: tokens.borderHairline,
-                            ),
-                          ],
-                        ),
                         const SizedBox(height: 30),
                         Semantics(
                           button: true,
@@ -555,71 +524,14 @@ class _AnywhereShellState extends State<AnywhereShell> {
     );
   }
 
-  Widget _buildDemoModeBanner(BuildContext context, AnywhereTokens tokens) {
-    return Container(
-      key: const Key('demo-mode-banner'),
-      constraints: const BoxConstraints(minHeight: 40),
-      padding: const EdgeInsets.only(left: 16, right: 8),
-      decoration: BoxDecoration(
-        color: tokens.bgSidebar,
-        border: Border(
-          bottom: BorderSide(color: tokens.borderHairline, width: 1),
-        ),
-      ),
-      child: Row(
-        children: <Widget>[
-          InstrumentStatusDot(color: tokens.signalPositive, size: 6.5),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Text(
-              'Demo mode',
-              style: AnywhereTypography.microMeta(tokens).copyWith(
-                fontWeight: FontWeight.w600,
-                color: tokens.fgSecondary,
-              ),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-            ),
-          ),
-          Material(
-            color: Colors.transparent,
-            child: InkWell(
-              onTap: () async {
-                HapticFeedback.selectionClick();
-                _closeTerminal();
-                await widget.controller.disableDemoMode();
-              },
-              borderRadius: BorderRadius.circular(999),
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(minHeight: 48),
-                child: Center(
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 10,
-                      vertical: 5,
-                    ),
-                    decoration: BoxDecoration(
-                      color: tokens.signalDone.withValues(alpha: 0.12),
-                      borderRadius: BorderRadius.circular(999),
-                      border: Border.all(
-                        color: tokens.signalDone.withValues(alpha: 0.25),
-                      ),
-                    ),
-                    child: Text(
-                      'Exit demo',
-                      style: AnywhereTypography.microMeta(tokens).copyWith(
-                        fontSize: 12,
-                        color: tokens.signalDone,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ],
-      ),
+  Widget? _buildDemoChip(FfiAppSnapshot? snapshot) {
+    if (snapshot?.demoMode != true) return null;
+    return DemoModeChip(
+      onExit: () {
+        _closeTerminal();
+        setState(() => _overviewOpen = false);
+        unawaited(widget.controller.disableDemoMode());
+      },
     );
   }
 
@@ -660,8 +572,6 @@ class _AnywhereShellState extends State<AnywhereShell> {
             bottom: false,
             child: Column(
               children: <Widget>[
-                if (snapshot?.demoMode == true)
-                  _buildDemoModeBanner(context, tokens),
                 Expanded(
                   child: _overviewOpen
                       ? PaneOverviewView(
@@ -676,12 +586,11 @@ class _AnywhereShellState extends State<AnywhereShell> {
                           ? InboxView(
                               controller: widget.controller,
                               onOpenTerminal: _openTerminal,
+                              titleAccessory: _buildDemoChip(snapshot),
                             )
                           : SpacesView(
                               controller: widget.controller,
-                              selectedSpaceId: _selectedSpacesDrillId,
-                              onSelectedSpaceChanged: (spaceId) =>
-                                  setState(() => _selectedSpacesDrillId = spaceId),
+                              titleAccessory: _buildDemoChip(snapshot),
                               onOpenTerminal: _openTerminal,
                               onOpenSpaceOverview: (space, {tabId}) =>
                                   _openSpaceOverview(
@@ -700,11 +609,6 @@ class _AnywhereShellState extends State<AnywhereShell> {
           activeTab: _compactTab,
           inboxBadgeCount: badgeCount,
           onSelectTab: (tab) => setState(() {
-            if (tab == _CompactTab.spaces &&
-                _compactTab == _CompactTab.spaces &&
-                !_overviewOpen) {
-              _selectedSpacesDrillId = null;
-            }
             _compactTab = tab;
             _overviewOpen = false;
           }),
@@ -732,9 +636,7 @@ class _AnywhereShellState extends State<AnywhereShell> {
             controller: widget.controller,
             selectedOverviewSpaceId: _overviewOpen ? _overviewSpaceId : null,
             activeQualified: !_overviewOpen ? activeQualified : null,
-            demoBanner: snapshot?.demoMode == true
-                ? _buildDemoModeBanner(context, tokens)
-                : null,
+            demoChip: _buildDemoChip(snapshot),
             onOpenJump: () => unawaited(_router.openJumpAndPalette(context)),
             onOpenNew: () => unawaited(_router.openNewMenu(context)),
             onSelectSpace: (space) {

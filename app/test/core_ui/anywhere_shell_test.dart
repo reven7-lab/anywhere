@@ -57,11 +57,9 @@ void main() {
       await tester.tap(find.text('Try the demo'));
       await tester.pumpAndSettle();
       expect(controller.snapshot!.demoMode, isTrue);
-      expect(find.byKey(const Key('demo-mode-banner')), findsOneWidget);
-      expect(find.text('Demo mode'), findsOneWidget);
-      expect(find.text('Exit demo'), findsOneWidget);
+      expect(find.byKey(const Key('demo-mode-chip')), findsOneWidget);
 
-      await tester.tap(find.text('Exit demo'));
+      await tester.tap(find.byKey(const Key('demo-mode-chip')));
       await tester.pumpAndSettle();
       expect(controller.snapshot!.demoMode, isFalse);
       expect(find.text('Try the demo'), findsOneWidget);
@@ -106,23 +104,14 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('lumen-api'), findsOneWidget);
 
-      // Tapping a Space drills into Space Tabs (Level 2), then tapping a Tab opens Pane Overview (Level 3).
+      // Tapping a Space opens its Pane Overview directly; Back returns to Spaces.
       await tester.tap(find.text('lumen-api'));
       await tester.pumpAndSettle();
-      expect(find.byTooltip('Back to Spaces'), findsOneWidget);
-      expect(find.text('agents'), findsOneWidget);
-
-      await tester.tap(find.text('agents'));
-      await tester.pumpAndSettle();
       expect(find.byType(PaneOverviewView), findsOneWidget);
-      await tester.tap(find.byTooltip('Close overview'));
+      await tester.tap(find.byTooltip('Back'));
       await tester.pumpAndSettle();
       expect(find.byType(PaneOverviewView), findsNothing);
-      expect(find.byTooltip('Back to Spaces'), findsOneWidget);
-
-      await tester.tap(find.byTooltip('Back to Spaces'));
-      await tester.pumpAndSettle();
-      expect(find.byTooltip('Back to Spaces'), findsNothing);
+      expect(find.text('lumen-api'), findsOneWidget);
 
       // Emit a live Alert -> Floating capsule alert pill jumps to terminal on tap.
       client.emitAlert(
@@ -160,7 +149,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byType(PaneOverviewView), findsOneWidget);
 
-      await tester.tap(find.byTooltip('Close overview'));
+      await tester.tap(find.byTooltip('Back'));
       await tester.pumpAndSettle();
       expect(find.byType(TerminalScreen), findsOneWidget);
 
@@ -429,11 +418,6 @@ void main() {
         expect(tester.takeException(), isNull);
 
         await tester.tap(find.text('lumen-api'));
-        await tester.pumpAndSettle();
-        expect(find.byTooltip('Back to Spaces'), findsOneWidget);
-        expect(tester.takeException(), isNull);
-
-        await tester.tap(find.text('agents'));
         await tester.pumpAndSettle();
         expect(find.byType(PaneOverviewView), findsOneWidget);
         expect(tester.takeException(), isNull);

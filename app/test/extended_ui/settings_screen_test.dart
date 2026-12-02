@@ -267,12 +267,11 @@ void main() {
       await tester.pumpAndSettle();
       expect(controller.snapshot!.demoMode, isTrue);
 
-      // Machines & SSH row invokes callback
+      // Add machine row invokes callback
       final machinesRow = find.byKey(
-        const ValueKey<String>('settings-row-machines'),
+        const ValueKey<String>('settings-add-machine'),
       );
-      await tester.scrollUntilVisible(machinesRow, 160, scrollable: mainScroll);
-      await tester.tap(machinesRow);
+      tester.widget<HerdrSettingsRow>(machinesRow).onTap!();
       await tester.pumpAndSettle();
       expect(openedMachines, 1);
 

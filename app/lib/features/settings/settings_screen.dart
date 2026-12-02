@@ -12,7 +12,7 @@ import 'key_bar_settings_sheet.dart';
 
 /// Grouped native Settings hub organizing Machines, Look (Appearance,
 /// Ghostty terminal theme, Font & rendering), Input (Key bar, Dictation),
-/// and More (Demo mode, Machines & SSH, Alerts & backup, About).
+/// and More (Demo mode, Alerts & backup, About).
 class SettingsScreen extends StatefulWidget {
   const SettingsScreen({
     super.key,
@@ -377,15 +377,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         value: demoEnabled,
                         onChanged: _toggleDemoMode,
                       ),
-                    ),
-                    HerdrSettingsRow(
-                      key: const ValueKey<String>('settings-row-machines'),
-                      leading: const SettingsBadgeIcon(
-                        color: Color(0xFF2563EB),
-                        icon: LucideIcons300.server,
-                      ),
-                      label: 'Machines & SSH',
-                      onTap: _openMachines,
                     ),
                     HerdrSettingsRow(
                       key: const ValueKey<String>(

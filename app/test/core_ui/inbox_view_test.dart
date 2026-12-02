@@ -210,7 +210,8 @@ void main() {
       expect(find.textContaining('sub-agent'), findsOneWidget);
       expect(find.textContaining('helper'), findsNothing);
       expect(find.byType(HerdrGroupCard), findsNWidgets(3));
-      expect(find.byType(NeedsYouPill), findsOneWidget);
+      // The `Needs you` header already names the bucket: rows carry a dot, not a pill.
+      expect(find.byType(NeedsYouPill), findsNothing);
       expect(
         find.textContaining('Approve edit to src/retry.py', findRichText: true),
         findsOneWidget,
@@ -236,6 +237,8 @@ void main() {
       );
       expect(find.text('lumen-api'), findsOneWidget);
       expect(find.text('jitter'), findsOneWidget);
+      // Space headers are not statuses, so the pill returns.
+      expect(find.byType(NeedsYouPill), findsOneWidget);
 
       await tester.tap(find.byTooltip('Sort inbox'));
       await tester.pumpAndSettle();
@@ -411,7 +414,6 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(find.byType(HerdrGroupCard), findsAtLeastNWidgets(1));
-        expect(find.byType(NeedsYouPill), findsAtLeastNWidgets(1));
         expect(find.byType(BackdropFilter), findsNothing);
         expect(
           tester.getSize(find.byKey(const Key('inbox-jump-bar'))).height,

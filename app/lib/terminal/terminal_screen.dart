@@ -299,10 +299,19 @@ class _TerminalScreenState extends State<TerminalScreen> {
     final activePaneIndex = panes.indexWhere(
       (p) => p.terminalAddr == widget.terminalAddr,
     );
-    final title = paneCtx?.pane.name ?? widget.terminalAddr;
-    final subtitle = paneCtx != null
-        ? '${paneCtx.space.name} · ${widget.machineId}'
-        : widget.machineId;
+    final inboxItem =
+        paneCtx != null ? inboxItemsByPane(snapshot)[paneCtx.pane.id] : null;
+    final agentLabel = paneCtx != null
+        ? paneDisplayLabel(paneCtx.pane, inboxItem)
+        : widget.terminalAddr;
+    final taskTitle = inboxItem?.title.trim() ?? '';
+    final title = taskTitle.isNotEmpty ? taskTitle : agentLabel;
+    final subtitle = paneCtx == null
+        ? widget.machineId
+        : title != agentLabel
+            ? '$agentLabel · ${paneCtx.space.name}'
+            : '${paneCtx.space.name} · ${widget.machineId}';
+    final needsYou = inboxItem?.effectiveBucket == FfiInboxBucket.needsYou;
 
     final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
     final prefs = snapshot?.preferences;
@@ -418,6 +427,13 @@ class _TerminalScreenState extends State<TerminalScreen> {
                   ],
                 ),
               ),
+              if (needsYou && !_session.composeOpen)
+                AnswerStrip(
+                  controller: widget.controller,
+                  machineId: widget.machineId,
+                  terminalAddr: widget.terminalAddr,
+                  onReply: () => unawaited(_session.toggleCompose()),
+                ),
               TactileKeyBar(
                 controller: widget.controller,
                 machineId: widget.machineId,
