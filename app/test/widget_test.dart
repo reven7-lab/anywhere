@@ -1,5 +1,7 @@
 import 'dart:math' as math;
 
+import 'package:anywhere/core/anywhere_client.dart';
+import 'package:anywhere/core/fake_anywhere_client.dart';
 import 'package:anywhere/main.dart';
 import 'package:anywhere/theme/anywhere_theme.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -58,22 +60,54 @@ void main() {
     expect(parsed.ansi16[1], const Color(0xFFEF4444));
   });
 
-  testWidgets('renders bootstrap shell with default graphite theme tokens', (
-    WidgetTester tester,
-  ) async {
-    await tester.pumpWidget(const AnywhereApp());
+  testWidgets(
+    'AnywhereApp wires AnywhereShell with delegates and switches theme preset live',
+    (WidgetTester tester) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
 
-    expect(find.text('anywhere'), findsOneWidget);
-    final scaffold = tester.widget<Scaffold>(find.byType(Scaffold));
-    expect(scaffold.backgroundColor, AnywhereTokens.graphite.bgCanvas);
-  });
+      final fakeClient = FakeAnywhereClient(startWithDemoData: false);
+      final platform = PlatformServices.fake();
+      final controller = AnywhereController(
+        client: fakeClient,
+        platform: platform,
+      );
+      await controller.initialize(dbPath: ':memory:');
 
-  testWidgets('switches scaffold surface tokens when paper preset is selected', (
-    WidgetTester tester,
-  ) async {
-    await tester.pumpWidget(const AnywhereApp(preset: AnywhereThemePreset.paper));
+      await tester.pumpWidget(AnywhereApp(controller: controller));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 200));
 
-    final scaffold = tester.widget<Scaffold>(find.byType(Scaffold));
-    expect(scaffold.backgroundColor, AnywhereTokens.paper.bgCanvas);
-  });
+      // Default Graphite theme on root Scaffold.
+      final initialScaffold = tester.widget<Scaffold>(
+        find.byType(Scaffold).first,
+      );
+      expect(initialScaffold.backgroundColor, AnywhereTokens.graphite.bgCanvas);
+
+      // Enable Demo Mode from welcome screen and verify Inbox renders.
+      await tester.tap(find.text('Try the demo'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(find.text('Inbox'), findsWidgets);
+
+      // Open Settings via wired extended delegate and switch to Paper theme.
+      await tester.tap(find.byTooltip('Settings').first);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 350));
+      expect(find.text('Settings'), findsWidgets);
+      await tester.tap(find.text('Paper'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+
+      final paperScaffold = tester.widget<Scaffold>(
+        find.byType(Scaffold).first,
+      );
+      expect(paperScaffold.backgroundColor, AnywhereTokens.paper.bgCanvas);
+
+      controller.dispose();
+      await platform.dispose();
+      await fakeClient.dispose();
+    },
+  );
 }

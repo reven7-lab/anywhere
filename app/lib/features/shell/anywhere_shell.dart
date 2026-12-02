@@ -30,10 +30,10 @@ class AnywhereShell extends StatefulWidget {
   final AnywhereExtendedDelegates delegates;
 
   @override
-  State<AnywhereShell> createState() => _AnywhereShellState();
+  State<AnywhereShell> createState() => AnywhereShellState();
 }
 
-class _AnywhereShellState extends State<AnywhereShell> {
+class AnywhereShellState extends State<AnywhereShell> {
   static const double _expandedBreakpoint = 720.0;
   static const double _railWidth = 304.0;
 
@@ -41,6 +41,15 @@ class _AnywhereShellState extends State<AnywhereShell> {
   String? _openMachineId;
   String? _openTerminalAddr;
   bool _overviewOpen = false;
+
+  /// Opens the currently active pane's terminal in compact full-bleed mode.
+  void openActiveTerminal() {
+    final active = resolveActivePane(widget.controller.snapshot);
+    final addr = active?.pane.terminalAddr;
+    if (active != null && addr != null) {
+      _openTerminal(active.space.machineId, addr, active.pane.id);
+    }
+  }
 
   void _openTerminal(String machineId, String terminalAddr, String? paneId) {
     setState(() {

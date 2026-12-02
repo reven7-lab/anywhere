@@ -3,8 +3,10 @@ package dev.anywhere.anywhere
 import android.content.Intent
 import io.flutter.embedding.android.FlutterFragmentActivity
 import io.flutter.embedding.engine.FlutterEngine
+import io.flutter.plugin.common.MethodChannel
 
 class MainActivity : FlutterFragmentActivity() {
+    private var appPathsChannel: MethodChannel? = null
     private var credentialVault: CredentialVaultPlugin? = null
     private var networkMonitor: NetworkMonitorPlugin? = null
     private var mediaClipboard: MediaClipboardPlugin? = null
@@ -15,6 +17,14 @@ class MainActivity : FlutterFragmentActivity() {
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         val messenger = flutterEngine.dartExecutor.binaryMessenger
+        appPathsChannel = MethodChannel(messenger, "dev.anywhere/app_paths").apply {
+            setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "getFilesDir" -> result.success(applicationContext.filesDir.absolutePath)
+                    else -> result.notImplemented()
+                }
+            }
+        }
         credentialVault = CredentialVaultPlugin(this, messenger)
         networkMonitor = NetworkMonitorPlugin(applicationContext, messenger)
         mediaClipboard = MediaClipboardPlugin(this, messenger)
@@ -49,6 +59,8 @@ class MainActivity : FlutterFragmentActivity() {
     }
 
     override fun onDestroy() {
+        appPathsChannel?.setMethodCallHandler(null)
+        appPathsChannel = null
         credentialVault?.dispose()
         networkMonitor?.dispose()
         mediaClipboard?.dispose()
