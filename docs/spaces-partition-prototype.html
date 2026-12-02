@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>anywhere — Spaces 分区展示三方案视觉原型横评</title>
+<style>
+  :root { --bg:#0B0D12; --card:#141822; --tray:#10141F; --raised:#1C2230; --fg:#F2F5FA; --muted:#8B95AA; --line:#232939; --sapphire:#6690FF; --amber:#F5A623; --amberBg:rgba(245,166,35,.15); --working:#82AAFF; }
+  body.light { --bg:#F4F5F8; --card:#FFFFFF; --tray:#F3F5FA; --raised:#EDF1FA; --fg:#14171F; --muted:#5C6578; --line:#E2E5ED; --sapphire:#2552D0; --amber:#9A4D00; --amberBg:#FEF0D8; --working:#2552D0; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:Inter,-apple-system,system-ui,sans-serif; background:var(--bg); color:var(--fg); padding:20px; }
+  header { display:flex; align-items:center; justify-content:space-between; gap:12px; max-width:1180px; margin:0 auto 20px; }
+  h1 { font-size:18px; margin:0; letter-spacing:-.3px; }
+  button { background:var(--raised); color:var(--fg); border:1px solid var(--line); border-radius:999px; padding:8px 14px; font-weight:600; cursor:pointer; }
+  .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(320px,1fr)); gap:18px; max-width:1180px; margin:0 auto; }
+  .col { background:var(--card); border:1px solid var(--line); border-radius:16px; padding:16px; }
+  .tag { display:inline-block; font-size:11px; font-weight:700; padding:3px 8px; border-radius:999px; margin-bottom:10px; background:var(--raised); color:var(--sapphire); }
+  .col.winner { border-color:var(--sapphire); box-shadow:0 12px 32px rgba(0,0,0,.28); }
+  .col.winner .tag { background:var(--sapphire); color:#fff; }
+  .space-row { display:flex; gap:12px; align-items:flex-start; padding:12px 0; border-bottom:1px solid var(--line); }
+  .space-row:last-child { border-bottom:0; }
+  .tile { width:36px; height:36px; border-radius:10px; display:flex; align-items:center; justify-content:center; font-weight:700; color:#fff; flex:0 0 auto; }
+  .tile.l { background:linear-gradient(135deg,#6F8FF9,#4766D4); }
+  .tile.j { background:linear-gradient(135deg,#2BC4A7,#178E77); }
+  .tile.r { background:linear-gradient(135deg,#9980FA,#6F56CE); }
+  .body { flex:1; min-width:0; }
+  .top { display:flex; align-items:center; justify-content:space-between; gap:8px; }
+  .name { font-size:15px; font-weight:600; }
+  .attn { font-size:11px; font-weight:700; color:var(--amber); background:var(--amberBg); border:1px solid rgba(245,166,35,.35); border-radius:999px; padding:2px 8px; }
+  .tray { margin-top:10px; background:var(--tray); border:1px solid rgba(245,166,35,.35); border-radius:11px; overflow:hidden; }
+  .tray-h { display:flex; align-items:center; gap:8px; padding:8px 10px; border-bottom:1px solid var(--line); font-size:12.5px; font-weight:600; }
+  .tray-h span.cnt { margin-left:auto; font-weight:500; color:var(--muted); font-size:11.5px; }
+  .panes { display:flex; flex-wrap:wrap; gap:6px; padding:8px 9px; }
+  .mpill { display:inline-flex; align-items:center; gap:5px; font-size:11.5px; font-weight:500; padding:3.5px 8px; border-radius:7px; background:var(--raised); border:1px solid var(--line); }
+  .mpill.amb { background:var(--amberBg); color:var(--amber); border-color:rgba(245,166,35,.3); font-weight:600; }
+  .mpill.blue { background:rgba(102,144,255,.14); }
+  .dot { width:6px; height:6px; border-radius:999px; background:var(--muted); }
+  .dot.amb { background:var(--amber); } .dot.blue { background:var(--sapphire); }
+  .chips { display:flex; flex-wrap:wrap; gap:7px; margin-top:9px; }
+  .chip { display:inline-flex; align-items:center; gap:7px; padding:6px 10px; border-radius:9px; font-size:12.5px; font-weight:500; background:var(--tray); border:1px solid var(--line); }
+  .chip.active { background:var(--raised); border-color:rgba(102,144,255,.35); font-weight:600; }
+  .hint { color:var(--muted); font-weight:400; font-size:11.5px; }
+  .bento { width:19px; height:14px; display:grid; grid-template-columns:1fr 1fr; gap:2px; }
+  .bento .a { background:var(--amber); border-radius:2px; grid-row:1/3; }
+  .bento .b { background:rgba(102,144,255,.55); border-radius:2px; }
+  .bento .c { background:#39445B; border-radius:2px; }
+  .term-glyph { width:17px; height:12px; border-radius:3px; background:rgba(102,144,255,.22); padding:3px; display:flex; flex-direction:column; gap:2px; justify-content:center; }
+  .term-glyph i { display:block; height:1.8px; border-radius:2px; background:var(--sapphire); }
+  .term-glyph i:first-child { width:65%; } .term-glyph i:last-child { width:40%; opacity:.45; }
+  .wire-old { display:inline-flex; align-items:center; gap:7px; padding:5px 9px; border:1px solid rgba(102,144,255,.4); border-radius:9px; margin-top:9px; font-size:12px; }
+  .wire-box { width:28px; height:18px; border:1.2px solid var(--sapphire); border-radius:3px; background:rgba(102,144,255,.15); }
+  p.note { font-size:12px; color:var(--muted); line-height:1.5; margin:8px 0 0; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Spaces 分区展示三方案视觉原型横评</h1>
+  <button onclick="document.body.classList.toggle('light')">切换 Graphite / Ceramic Paper</button>
+</header>
+<div class="grid">
+  <div class="col">
+    <div class="tag">基线现状（已淘汰）</div>
+    <div class="space-row">
+      <div class="tile l">L</div>
+      <div class="body">
+        <div class="top"><span class="name">lumen-api</span><span class="attn">1</span></div>
+        <div class="wire-old"><span class="wire-box"></span> agents</div>
+      </div>
+    </div>
+    <div class="space-row">
+      <div class="tile r">R</div>
+      <div class="body">
+        <div class="top"><span class="name">repo</span></div>
+        <div class="chips">
+          <div class="wire-old"><span class="wire-box"></span> 1</div>
+          <div class="wire-old"><span class="wire-box"></span> 2</div>
+          <div class="wire-old"><span class="wire-box"></span> 3</div>
+        </div>
+      </div>
+    </div>
+    <p class="note">痛点：28×20 空心线框套在带边框胶囊里形成“框套框”，单分屏变成大片空洞蓝框，多 Tab 实机仅显示无意义的 1/2/3。</p>
+  </div>
+
+  <div class="col">
+    <div class="tag">方案 B：纯紧凑实心微图胶囊</div>
+    <div class="space-row">
+      <div class="tile l">L</div>
+      <div class="body">
+        <div class="top"><span class="name">lumen-api</span><span class="attn">1</span></div>
+        <div class="chips"><div class="chip active"><span class="bento"><span class="a"></span><span class="b"></span><span class="c"></span></span> agents <span class="hint">· 3</span></div></div>
+      </div>
+    </div>
+    <div class="space-row">
+      <div class="tile j">J</div>
+      <div class="body">
+        <div class="top"><span class="name">jitter</span></div>
+        <div class="chips"><div class="chip active"><span class="term-glyph"><i></i><i></i></span> bench <span class="hint">· Pi</span></div></div>
+      </div>
+    </div>
+    <p class="note">优点：极度轻量、消除框套框。不足：多分屏 Space 仍隐藏内部正在运行的 Agent（Claude Code / Codex / shell），信息密度偏低。</p>
+  </div>
+
+  <div class="col winner">
+    <div class="tag">方案 C（选定）：实心微拼块 + 多分屏全宽态势暗槽 + 智能标签</div>
+    <div class="space-row">
+      <div class="tile l">L</div>
+      <div class="body">
+        <div class="top"><span class="name">lumen-api</span><span class="attn">1</span></div>
+        <div class="tray">
+          <div class="tray-h"><span class="bento"><span class="a"></span><span class="b"></span><span class="c"></span></span> agents <span class="cnt">3 panes</span></div>
+          <div class="panes">
+            <span class="mpill amb"><span class="dot amb"></span>Claude Code</span>
+            <span class="mpill blue"><span class="dot blue"></span>Codex</span>
+            <span class="mpill"><span class="dot"></span>t3</span>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="space-row">
+      <div class="tile j">J</div>
+      <div class="body">
+        <div class="top"><span class="name">jitter</span></div>
+        <div class="chips"><div class="chip active"><span class="term-glyph"><i></i><i></i></span> bench <span class="hint">· Pi</span></div></div>
+      </div>
+    </div>
+    <div class="space-row">
+      <div class="tile r">R</div>
+      <div class="body">
+        <div class="top"><span class="name">repo</span></div>
+        <div class="chips">
+          <div class="chip active"><span class="term-glyph"><i></i><i></i></span> t1</div>
+          <div class="chip"><span class="term-glyph"><i></i><i></i></span> t2</div>
+          <div class="chip"><span class="term-glyph"><i></i><i></i></span> t3</div>
+        </div>
+      </div>
+    </div>
+    <p class="note">最佳平衡：多分屏展开全宽右齐内嵌暗槽直显全部 Pane 状态；单分屏与多 Tab 使用无套框实心微终端胶囊并自动展示底层 Pane/Program 名称。</p>
+  </div>
+</div>
+</body>
+</html>
