@@ -22,7 +22,7 @@ Widget _wrapWithTheme(
 
 void main() {
   testWidgets(
-    'InstrumentSegmentedControl switches selection, fits 4 compact tabs on 360dp phone, and enforces 48dp touch targets',
+    'InstrumentSegmentedControl switches selection, fits 4 compact tabs on 360dp phone, and enforces 48dp touch targets without shadows',
     (WidgetTester tester) async {
       tester.view.physicalSize = const Size(360, 800);
       tester.view.devicePixelRatio = 1.0;
@@ -81,7 +81,6 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      // All four tabs fit strictly within the 360dp viewport with >=48dp touch height.
       for (final id in const <String>[
         'seg-machines',
         'seg-jumps',
@@ -100,8 +99,9 @@ void main() {
   );
 
   testWidgets(
-    'InstrumentSheetFrame, InstrumentCard, InstrumentCallout, and InstrumentMicaBackdrop render cleanly across all 4 themes and disableAnimations',
+    'matte chrome widgets render flat across all 4 themes with zero BackdropFilter, Title Case headers, and grouped settings rows',
     (WidgetTester tester) async {
+      var tapped = false;
       for (final preset in AnywhereThemePreset.values) {
         for (final disableAnim in const <bool>[false, true]) {
           await tester.pumpWidget(
@@ -111,10 +111,9 @@ void main() {
                 child: Align(
                   alignment: Alignment.bottomCenter,
                   child: InstrumentSheetFrame(
-                    title: 'Acrylic Sheet',
+                    title: 'Matte Sheet',
                     subtitle: 'Preset ${preset.displayName}',
                     leadingIcon: LucideIcons300.sparkles,
-                    frosted: true,
                     bottomBar: const Padding(
                       padding: EdgeInsets.all(12),
                       child: Text('Bottom Dock'),
@@ -123,16 +122,41 @@ void main() {
                       shrinkWrap: true,
                       padding: const EdgeInsets.all(16),
                       children: <Widget>[
+                        const InstrumentSectionHeader('Look'),
+                        HerdrGroupedListCard(
+                          children: <Widget>[
+                            HerdrSettingsRow(
+                              key: const ValueKey<String>('row-appearance'),
+                              leading: const SettingsBadgeIcon(
+                                color: Color(0xFF5856D6),
+                                icon: LucideIcons300.contrast,
+                              ),
+                              label: 'Appearance',
+                              value: preset.displayName,
+                              onTap: () => tapped = true,
+                            ),
+                            const HerdrSettingsRow(
+                              leading: SettingsBadgeIcon(
+                                color: Color(0xFF5E606B),
+                                icon: LucideIcons300.palette,
+                              ),
+                              label: 'Terminal theme',
+                              value: 'Ghostty Default',
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 8),
                         const InstrumentCard(
                           padding: EdgeInsets.all(12),
-                          child: Text('Layered Fluent Card'),
+                          child: Text('Flat Matte Card'),
                         ),
                         const SizedBox(height: 8),
                         InstrumentCallout(
                           icon: LucideIcons300.shieldAlert,
                           title: 'Guard Warning',
-                          body: 'Left-accented Fluent callout',
-                          accentColor: AnywhereTokens.forPreset(preset).signalDanger,
+                          body: 'Flat matte callout',
+                          accentColor:
+                              AnywhereTokens.forPreset(preset).signalDanger,
                         ),
                       ],
                     ),
@@ -144,16 +168,26 @@ void main() {
           );
           await tester.pumpAndSettle();
 
-          expect(find.text('Acrylic Sheet'), findsOneWidget);
-          expect(find.text('Layered Fluent Card'), findsOneWidget);
+          expect(find.text('Matte Sheet'), findsOneWidget);
+          expect(find.text('Look'), findsOneWidget);
+          expect(find.text('LOOK'), findsNothing);
+          expect(find.text('Appearance'), findsOneWidget);
+          expect(find.text('Flat Matte Card'), findsOneWidget);
           expect(find.text('Guard Warning'), findsOneWidget);
           expect(find.text('Bottom Dock'), findsOneWidget);
-          expect(
-            find.byType(BackdropFilter),
-            disableAnim ? findsNothing : findsOneWidget,
+          expect(find.byType(BackdropFilter), findsNothing);
+          expect(find.byType(SettingsBadgeIcon), findsNWidgets(2));
+
+          final rowRect = tester.getRect(
+            find.byKey(const ValueKey<String>('row-appearance')),
           );
+          expect(rowRect.height, greaterThanOrEqualTo(48));
         }
       }
+
+      await tester.tap(find.byKey(const ValueKey<String>('row-appearance')));
+      await tester.pumpAndSettle();
+      expect(tapped, isTrue);
     },
   );
 }

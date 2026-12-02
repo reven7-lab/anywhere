@@ -247,7 +247,7 @@ class _RemoteChangesSheetState extends State<RemoteChangesSheet> {
     return Container(
       padding: EdgeInsets.symmetric(horizontal: gutter, vertical: 10),
       decoration: BoxDecoration(
-        color: tokens.bgSurfaceRaised.withValues(alpha: 0.5),
+        color: tokens.bgSurface,
         border: Border(bottom: BorderSide(color: tokens.borderHairline)),
       ),
       child: Wrap(
@@ -343,7 +343,6 @@ class _RemoteChangesSheetState extends State<RemoteChangesSheet> {
         return InstrumentCard(
           key: ValueKey<String>('changed-file-${file.path}'),
           radius: 12,
-          elevated: false,
           color: tokens.bgSurface,
           child: InkWell(
             onTap: () => _openDiff(file),

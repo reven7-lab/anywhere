@@ -98,23 +98,9 @@ class _AuthPromptDialogState extends State<AuthPromptDialog> {
       shape: instrumentDialogShape(tokens),
       title: Row(
         children: <Widget>[
-          Container(
-            width: 32,
-            height: 32,
-            decoration: BoxDecoration(
-              color: tokens.signalDone.withValues(alpha: 0.14),
-              borderRadius: BorderRadius.circular(9),
-              border: Border.all(
-                color: tokens.signalDone.withValues(alpha: 0.35),
-              ),
-            ),
-            child: ExcludeSemantics(
-              child: Icon(
-                LucideIcons300.keyRound,
-                size: 16,
-                color: tokens.signalDone,
-              ),
-            ),
+          SettingsBadgeIcon(
+            color: tokens.signalDone,
+            icon: LucideIcons300.keyRound,
           ),
           const SizedBox(width: 10),
           Expanded(
@@ -126,7 +112,7 @@ class _AuthPromptDialogState extends State<AuthPromptDialog> {
           InstrumentBadge(
             label: hopLabel,
             foreground: tokens.signalDone,
-            background: tokens.signalDone.withValues(alpha: 0.12),
+            background: tokens.signalDone.withValues(alpha: 0.14),
           ),
         ],
       ),
@@ -138,7 +124,7 @@ class _AuthPromptDialogState extends State<AuthPromptDialog> {
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
               decoration: BoxDecoration(
-                color: tokens.bgSurfaceRaised.withValues(alpha: 0.72),
+                color: tokens.bgSurfaceRaised,
                 borderRadius: BorderRadius.circular(10),
                 border: Border.all(color: tokens.borderHairline),
               ),

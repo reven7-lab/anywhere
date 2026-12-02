@@ -449,20 +449,12 @@ class _SshImportDiscoverSectionState extends State<SshImportDiscoverSection> {
                   children: <Widget>[
                     Row(
                       children: <Widget>[
-                        InstrumentAccentPill(
-                          color: m.online == true
-                              ? tokens.signalPositive
-                              : tokens.fgMuted,
-                          height: 18,
-                        ),
-                        const SizedBox(width: 8),
                         InstrumentStatusDot(
                           color: m.online == true
                               ? tokens.signalPositive
                               : tokens.fgMuted,
-                          glow: m.online == true,
                         ),
-                        const SizedBox(width: 8),
+                        const SizedBox(width: 10),
                         Expanded(
                           child: Text(
                             m.name,

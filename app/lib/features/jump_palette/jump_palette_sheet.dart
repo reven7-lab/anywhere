@@ -4,13 +4,14 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/anywhere_client.dart';
 import '../../core/app_routes.dart';
 import '../../theme/anywhere_theme.dart';
+import '../../theme/instrument_spinner.dart';
 import '../settings/instrument_chrome.dart';
 import '../settings/preferences_ext.dart';
 
 enum _PaletteMode { jump, commands }
 
-/// Unified frosted modal sheet switching seamlessly between Global Jump
-/// (Machines, Spaces, Tabs, Panes, and tree-indented Sub-agents) and Command Palette.
+/// Matte modal sheet switching seamlessly between Global Jump (terminals,
+/// tree-indented sub-agent helpers, spaces, machines) and Command Palette (`>`).
 class JumpPaletteSheet extends StatefulWidget {
   const JumpPaletteSheet({
     super.key,
@@ -31,7 +32,6 @@ class JumpPaletteSheet extends StatefulWidget {
 
 class _JumpPaletteSheetState extends State<JumpPaletteSheet> {
   late final TextEditingController _queryController;
-  late final FocusNode _searchFocusNode;
   late _PaletteMode _manualMode;
 
   @override
@@ -40,11 +40,6 @@ class _JumpPaletteSheetState extends State<JumpPaletteSheet> {
     _manualMode =
         widget.startInPaletteMode ? _PaletteMode.commands : _PaletteMode.jump;
     _queryController = TextEditingController();
-    _searchFocusNode = FocusNode()..addListener(_onFocusChanged);
-  }
-
-  void _onFocusChanged() {
-    if (mounted) setState(() {});
   }
 
   @override
@@ -58,9 +53,6 @@ class _JumpPaletteSheetState extends State<JumpPaletteSheet> {
 
   @override
   void dispose() {
-    _searchFocusNode
-      ..removeListener(_onFocusChanged)
-      ..dispose();
     _queryController.dispose();
     super.dispose();
   }
@@ -76,6 +68,19 @@ class _JumpPaletteSheetState extends State<JumpPaletteSheet> {
       return raw.substring(1).trim();
     }
     return raw;
+  }
+
+  void _toggleMode() {
+    setState(() {
+      if (_effectiveMode == _PaletteMode.commands) {
+        _manualMode = _PaletteMode.jump;
+        if (_hasCommandPrefix) {
+          _queryController.text = _effectiveQuery;
+        }
+      } else {
+        _manualMode = _PaletteMode.commands;
+      }
+    });
   }
 
   Future<void> _closeSheetIfModal() async {
@@ -100,6 +105,7 @@ class _JumpPaletteSheetState extends State<JumpPaletteSheet> {
   @override
   Widget build(BuildContext context) {
     final tokens = AnywhereTokens.of(context);
+    final isLight = Theme.of(context).brightness == Brightness.light;
     final gutter = instrumentGutter(context);
 
     return ListenableBuilder(
@@ -108,119 +114,113 @@ class _JumpPaletteSheetState extends State<JumpPaletteSheet> {
         final snapshot = widget.controller.snapshot;
         final mode = _effectiveMode;
         final query = _effectiveQuery;
+        final isCommands = mode == _PaletteMode.commands;
 
         return InstrumentSheetFrame(
-          frosted: true,
-          title: mode == _PaletteMode.jump ? 'Global Jump' : 'Command Palette',
-          subtitle: mode == _PaletteMode.jump
-              ? 'Type > for commands'
-              : 'app.palette',
-          leadingIcon: mode == _PaletteMode.jump
-              ? LucideIcons300.search
-              : LucideIcons300.command,
+          maxHeightFactor: 0.9,
           child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: <Widget>[
               Padding(
-                padding: EdgeInsets.fromLTRB(gutter, 12, gutter, 10),
-                child: Column(
-                  children: <Widget>[
-                    AnimatedContainer(
-                      duration: MediaQuery.disableAnimationsOf(context)
-                          ? Duration.zero
-                          : const Duration(milliseconds: 160),
-                      curve: Curves.easeOutCubic,
-                      decoration: BoxDecoration(
-                        borderRadius: BorderRadius.circular(999),
-                        boxShadow: _searchFocusNode.hasFocus
-                            ? <BoxShadow>[
-                                BoxShadow(
-                                  color: tokens.signalDone.withValues(
-                                    alpha: 0.22,
-                                  ),
-                                  blurRadius: 12,
-                                  spreadRadius: 0,
-                                ),
-                              ]
-                            : null,
-                      ),
-                      child: TextField(
-                        key: const ValueKey<String>('jump-search-field'),
-                        controller: _queryController,
-                        focusNode: _searchFocusNode,
-                        autofocus: true,
-                        onChanged: (_) => setState(() {}),
-                        style: AnywhereTypography.cardPrimary(tokens)
-                            .copyWith(fontWeight: FontWeight.w500),
-                        decoration: instrumentInputDecoration(
-                          tokens,
-                          capsule: true,
-                          hintText: mode == _PaletteMode.jump
-                              ? 'Jump to a terminal, space, sub-agent, or >command...'
-                              : 'Search commands (zoom, theme, agent, files)...',
-                          prefixIcon: ExcludeSemantics(
-                            child: Icon(
-                              mode == _PaletteMode.jump
-                                  ? LucideIcons300.search
-                                  : LucideIcons300.command,
-                              size: 16,
-                              color: _searchFocusNode.hasFocus
-                                  ? tokens.signalDone
-                                  : tokens.fgMuted,
-                            ),
-                          ),
-                          suffixIcon: _queryController.text.isNotEmpty
-                              ? InstrumentIconButton(
-                                  icon: LucideIcons300.x,
-                                  tooltip: 'Clear search',
-                                  onPressed: () {
-                                    _queryController.clear();
-                                    setState(() {});
-                                  },
-                                )
-                              : null,
-                        ),
+                padding: EdgeInsets.fromLTRB(gutter, 14, gutter, 8),
+                child: TextField(
+                  key: const ValueKey<String>('jump-search-field'),
+                  controller: _queryController,
+                  autofocus: true,
+                  cursorColor: tokens.signalDone,
+                  onChanged: (_) => setState(() {}),
+                  style: AnywhereTypography.cardPrimary(tokens).copyWith(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w400,
+                  ),
+                  decoration: InputDecoration(
+                    hintText: isCommands
+                        ? 'Search commands...'
+                        : 'Jump to a terminal...',
+                    hintStyle: AnywhereTypography.microMeta(tokens).copyWith(
+                      fontSize: 15,
+                      color: tokens.fgMuted,
+                    ),
+                    filled: true,
+                    fillColor:
+                        isLight ? tokens.bgSurfaceRaised : tokens.bgSurface,
+                    prefixIcon: ExcludeSemantics(
+                      child: Icon(
+                        isCommands
+                            ? LucideIcons300.command
+                            : LucideIcons300.search,
+                        size: 17,
+                        color: tokens.fgMuted,
                       ),
                     ),
-                    const SizedBox(height: 10),
-                    InstrumentSegmentedControl<_PaletteMode>(
-                      selected: mode,
-                      onChanged: (_PaletteMode picked) {
-                        setState(() {
-                          _manualMode = picked;
-                          if (picked == _PaletteMode.jump &&
-                              _hasCommandPrefix) {
-                            _queryController.text = _effectiveQuery;
-                          }
-                        });
-                      },
-                      segments: const <InstrumentSegment<_PaletteMode>>[
-                        InstrumentSegment<_PaletteMode>(
-                          key: ValueKey<String>('palette-mode-jump'),
-                          value: _PaletteMode.jump,
-                          icon: LucideIcons300.terminal,
-                          label: 'Jump',
-                        ),
-                        InstrumentSegment<_PaletteMode>(
-                          key: ValueKey<String>('palette-mode-commands'),
-                          value: _PaletteMode.commands,
-                          icon: LucideIcons300.command,
-                          label: 'Commands',
+                    suffixIcon: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: <Widget>[
+                        if (_queryController.text.isNotEmpty)
+                          InstrumentIconButton(
+                            icon: LucideIcons300.x,
+                            tooltip: 'Clear search',
+                            iconSize: 16,
+                            onPressed: () {
+                              _queryController.clear();
+                              setState(() {});
+                            },
+                          ),
+                        _ModeToggleButton(
+                          key: const ValueKey<String>('palette-mode-toggle'),
+                          isCommands: isCommands,
+                          onTap: _toggleMode,
                         ),
                       ],
                     ),
-                  ],
+                    contentPadding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 13,
+                    ),
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(12),
+                      borderSide: BorderSide(
+                        color: tokens.borderHairline,
+                        width: 1,
+                      ),
+                    ),
+                    enabledBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(12),
+                      borderSide: BorderSide(
+                        color: tokens.borderHairline,
+                        width: 1,
+                      ),
+                    ),
+                    focusedBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(12),
+                      borderSide: BorderSide(
+                        color: tokens.borderTopHighlight,
+                        width: 1,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              Padding(
+                padding: EdgeInsets.fromLTRB(gutter, 8, gutter, 6),
+                child: Text(
+                  isCommands ? 'Commands' : 'Matches',
+                  style: AnywhereTypography.sectionKicker(tokens).copyWith(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w500,
+                  ),
                 ),
               ),
               Expanded(
-                child: mode == _PaletteMode.jump
-                    ? _buildJumpList(context, snapshot, query, tokens, gutter)
-                    : _buildCommandList(
+                child: isCommands
+                    ? _buildCommandList(
                         context,
                         snapshot,
                         query,
                         tokens,
                         gutter,
-                      ),
+                      )
+                    : _buildJumpList(context, snapshot, query, tokens, gutter),
               ),
             ],
           ),
@@ -258,8 +258,9 @@ class _JumpPaletteSheetState extends State<JumpPaletteSheet> {
 
     final entries = <_JumpEntry>[];
 
-    // Panes & Tabs with tree-indented Sub-agents nested immediately beneath parent pane
+    // Panes with tree-indented sub-agent helpers directly underneath
     for (final space in snapshot.spaces) {
+      final spaceColor = AnywhereTokens.resolveSpaceColor(space.color);
       for (final tab in space.tabs) {
         for (final pane in tab.panes) {
           final inbox = inboxByPane[pane.id] ??
@@ -267,21 +268,34 @@ class _JumpPaletteSheetState extends State<JumpPaletteSheet> {
                   ? inboxByTerminal[pane.qualifiedTerminal!]
                   : null);
           final paneName = pane.name ?? inbox?.program.name ?? tab.name;
-          final snippet = inbox?.title ?? '${tab.name} · ${space.folder}';
+          final displayTitle = (inbox != null && inbox.title.trim().isNotEmpty)
+              ? inbox.title.trim()
+              : paneName;
+          final metaSubtitle = <String>[
+            if (space.gitBranch != null && space.gitBranch!.trim().isNotEmpty)
+              space.gitBranch!.trim()
+            else
+              tab.name,
+            space.machineId,
+          ].join(' · ');
           final status = pane.status ?? inbox?.status ?? tab.status ?? 'idle';
+          final age = _formatRelativeAge(inbox?.sinceMs);
 
           final paneEntry = _JumpEntry(
             key: ValueKey<String>('jump-pane-${pane.id}'),
             kind: _JumpKind.pane,
-            title: paneName,
-            subtitle: snippet,
+            title: displayTitle,
+            subtitle: metaSubtitle,
             spaceName: space.name,
-            spaceColor: AnywhereTokens.resolveSpaceColor(space.color),
+            spaceColor: spaceColor,
+            spaceEmoji: space.emoji,
             machineId: space.machineId,
             status: status,
+            unread: inbox?.unread ?? false,
+            relativeAge: age,
             indentLevel: 0,
             searchText:
-                '$paneName $snippet ${space.name} ${tab.name} ${space.machineId} ${pane.terminalAddr ?? ''}',
+                '$paneName $displayTitle ${space.name} ${tab.name} ${space.gitBranch ?? ''} ${space.machineId} ${pane.terminalAddr ?? ''}',
             onTap: () async {
               await widget.controller.client.setActivePane(paneId: pane.id);
               await _closeSheetIfModal();
@@ -299,14 +313,17 @@ class _JumpPaletteSheetState extends State<JumpPaletteSheet> {
                   ),
                   kind: _JumpKind.subAgent,
                   title: sub.name,
-                  subtitle: '${sub.program.name} · Sub-agent of $paneName',
+                  subtitle: sub.program.name,
                   spaceName: space.name,
-                  spaceColor: AnywhereTokens.resolveSpaceColor(space.color),
+                  spaceColor: spaceColor,
                   machineId: sub.machineId,
                   status: sub.status,
+                  unread: sub.status == 'done',
+                  agentTint: sub.program.tint,
+                  relativeAge: age,
                   indentLevel: 1,
                   searchText:
-                      '${sub.name} ${sub.program.name} subagent $paneName ${space.name} ${sub.machineId}',
+                      '${sub.name} ${sub.program.name} subagent helper $paneName $displayTitle ${space.name} ${sub.machineId}',
                   onTap: () async {
                     await widget.controller.client.subAgentPeek(
                       qualifiedTerminal: sub.qualifiedTerminal,
@@ -325,9 +342,10 @@ class _JumpPaletteSheetState extends State<JumpPaletteSheet> {
             }
           }
 
+          List<_JumpEntry> attachedChildren;
           if (query.isEmpty) {
             entries.add(paneEntry);
-            entries.addAll(childEntries);
+            attachedChildren = childEntries;
           } else {
             final paneScore = _fuzzyScore(paneEntry.searchText, query);
             final matchedChildren = childEntries
@@ -335,12 +353,21 @@ class _JumpPaletteSheetState extends State<JumpPaletteSheet> {
                 .toList(growable: false);
             if (paneScore > 0) {
               entries.add(paneEntry);
-              entries.addAll(
-                matchedChildren.isNotEmpty ? matchedChildren : childEntries,
-              );
+              attachedChildren =
+                  matchedChildren.isNotEmpty ? matchedChildren : childEntries;
             } else if (matchedChildren.isNotEmpty) {
-              entries.addAll(matchedChildren);
+              attachedChildren = matchedChildren;
+            } else {
+              attachedChildren = const <_JumpEntry>[];
             }
+          }
+
+          for (var i = 0; i < attachedChildren.length; i++) {
+            entries.add(
+              attachedChildren[i].withTreePosition(
+                isLastSibling: i == attachedChildren.length - 1,
+              ),
+            );
           }
         }
       }
@@ -350,9 +377,13 @@ class _JumpPaletteSheetState extends State<JumpPaletteSheet> {
         key: ValueKey<String>('jump-space-${space.id}'),
         kind: _JumpKind.space,
         title: space.name,
-        subtitle: space.folder,
-        spaceName: space.gitBranch ?? 'Space',
-        spaceColor: AnywhereTokens.resolveSpaceColor(space.color),
+        subtitle: <String>[
+          if (space.gitBranch != null && space.gitBranch!.isNotEmpty)
+            space.gitBranch!,
+          space.machineId,
+        ].join(' · '),
+        spaceName: space.name,
+        spaceColor: spaceColor,
         spaceEmoji: space.emoji,
         machineId: space.machineId,
         status: null,
@@ -361,10 +392,9 @@ class _JumpPaletteSheetState extends State<JumpPaletteSheet> {
             '${space.name} ${space.folder} ${space.gitBranch ?? ''} ${space.machineId}',
         onTap: () async {
           final targetTab = space.tabs.isNotEmpty ? space.tabs.first : null;
-          final targetPane =
-              targetTab != null && targetTab.panes.isNotEmpty
-                  ? targetTab.panes.first
-                  : null;
+          final targetPane = targetTab != null && targetTab.panes.isNotEmpty
+              ? targetTab.panes.first
+              : null;
           if (targetPane != null) {
             await widget.controller.client.setActivePane(paneId: targetPane.id);
           } else if (targetTab != null) {
@@ -413,202 +443,266 @@ class _JumpPaletteSheetState extends State<JumpPaletteSheet> {
         child: Padding(
           padding: const EdgeInsets.all(24),
           child: Text(
-            'No matching terminals, spaces, or sub-agents.',
+            'No matching terminals, spaces, or helpers.',
             style: AnywhereTypography.cardSecondary(tokens),
           ),
         ),
       );
     }
 
-    return ListView.separated(
-      padding: EdgeInsets.fromLTRB(gutter, 4, gutter, 24),
+    return ListView.builder(
+      padding: const EdgeInsets.only(bottom: 24),
       itemCount: entries.length,
-      separatorBuilder: (_, _) => const SizedBox(height: 6),
       itemBuilder: (BuildContext context, int index) {
         final entry = entries[index];
-        final leftIndent = entry.indentLevel * 24.0;
-        final dotColor = entry.status == 'connected'
-            ? tokens.signalPositive
-            : statusColorFor(entry.status, tokens);
+        if (entry.kind == _JumpKind.subAgent) {
+          return _buildSubAgentRow(context, entry, tokens, gutter);
+        }
+        return _buildParentRow(context, entry, tokens, gutter);
+      },
+    );
+  }
 
-        final isSubAgent = entry.kind == _JumpKind.subAgent;
-        final isUrgent = entry.status == 'blocked' || entry.status == 'error';
-        final hasGlow = isUrgent || entry.status == 'done';
+  Widget _buildParentRow(
+    BuildContext context,
+    _JumpEntry entry,
+    AnywhereTokens tokens,
+    double gutter,
+  ) {
+    final isPane = entry.kind == _JumpKind.pane;
+    final isMachine = entry.kind == _JumpKind.machine;
 
-        return Padding(
-          padding: EdgeInsets.only(left: leftIndent),
-          child: InstrumentCard(
-            key: entry.key,
-            radius: 12,
-            elevated: false,
-            color: isSubAgent
-                ? tokens.bgSurfaceRaised.withValues(alpha: 0.72)
-                : tokens.bgSurface,
-            borderColor: isUrgent
-                ? tokens.signalNeedsYou.withValues(alpha: 0.35)
-                : tokens.borderHairline,
-            child: InkWell(
-              onTap: entry.onTap,
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(minHeight: 54),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 12,
-                    vertical: 10,
+    return InkWell(
+      key: entry.key,
+      onTap: entry.onTap,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 54),
+        child: Padding(
+          padding: EdgeInsets.symmetric(horizontal: gutter, vertical: 8),
+          child: Row(
+            children: <Widget>[
+              if (isMachine)
+                Container(
+                  width: 32,
+                  height: 32,
+                  decoration: BoxDecoration(
+                    color: tokens.bgSurface,
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(color: tokens.borderHairline),
                   ),
-                  child: Row(
-                    children: <Widget>[
-                      if (isSubAgent) ...<Widget>[
-                        ExcludeSemantics(
-                          child: Icon(
-                            LucideIcons300.cornerDownRight,
-                            size: 14,
-                            color: tokens.fgMuted,
-                          ),
-                        ),
-                        const SizedBox(width: 6),
-                        InstrumentAccentPill(
-                          color: dotColor,
-                          width: 2.5,
-                          height: 18,
-                        ),
-                        const SizedBox(width: 8),
-                      ],
-                      if (entry.kind == _JumpKind.space)
-                        Container(
-                          width: 30,
-                          height: 30,
-                          alignment: Alignment.center,
-                          decoration: BoxDecoration(
-                            color: entry.spaceColor ?? tokens.signalDone,
-                            borderRadius: BorderRadius.circular(9),
-                          ),
-                          child: entry.spaceEmoji != null &&
-                                  entry.spaceEmoji!.trim().isNotEmpty
-                              ? Text(
-                                  entry.spaceEmoji!,
-                                  style: const TextStyle(fontSize: 14),
-                                )
-                              : Text(
-                                  entry.title.isNotEmpty
-                                      ? entry.title[0].toUpperCase()
-                                      : 'S',
-                                  style: AnywhereTypography.cardPrimary(tokens)
-                                      .copyWith(
-                                        fontSize: 13,
-                                        color: Theme.of(context)
-                                            .colorScheme
-                                            .onPrimary,
-                                      ),
-                                ),
-                        )
-                      else if (entry.kind == _JumpKind.machine)
-                        Container(
-                          width: 30,
-                          height: 30,
-                          decoration: BoxDecoration(
-                            color: tokens.bgSurfaceRaised,
-                            borderRadius: BorderRadius.circular(9),
-                            border: Border.all(color: tokens.borderHairline),
-                          ),
-                          child: ExcludeSemantics(
-                            child: Icon(
-                              LucideIcons300.server,
-                              size: 15,
-                              color: dotColor,
+                  child: Center(
+                    child: ExcludeSemantics(
+                      child: Icon(
+                        LucideIcons300.server,
+                        size: 16,
+                        color: entry.status == 'connected'
+                            ? tokens.signalPositive
+                            : tokens.fgMuted,
+                      ),
+                    ),
+                  ),
+                )
+              else
+                _SpaceLetterTile(
+                  name: entry.spaceName,
+                  color: entry.spaceColor ?? tokens.signalDone,
+                  emoji: entry.spaceEmoji,
+                ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: <Widget>[
+                    if (isPane)
+                      Text.rich(
+                        TextSpan(
+                          children: <InlineSpan>[
+                            TextSpan(
+                              text: entry.spaceName,
+                              style: AnywhereTypography.cardPrimary(tokens)
+                                  .copyWith(
+                                fontSize: 14.5,
+                                fontWeight: FontWeight.w600,
+                              ),
                             ),
-                          ),
-                        )
-                      else
-                        InstrumentStatusDot(color: dotColor, glow: hasGlow),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          mainAxisSize: MainAxisSize.min,
-                          children: <Widget>[
-                            Row(
-                              children: <Widget>[
-                                Flexible(
-                                  child: Text(
-                                    entry.title,
-                                    style: AnywhereTypography.cardPrimary(
-                                      tokens,
-                                    ),
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                  ),
-                                ),
-                                if (isSubAgent) ...<Widget>[
-                                  const SizedBox(width: 6),
-                                  Container(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 6,
-                                      vertical: 2,
-                                    ),
-                                    decoration: BoxDecoration(
-                                      color: tokens.bgSurface,
-                                      borderRadius: BorderRadius.circular(999),
-                                      border: Border.all(
-                                        color: tokens.borderHairline,
-                                      ),
-                                    ),
-                                    child: Text(
-                                      'Sub-agent',
-                                      maxLines: 1,
-                                      softWrap: false,
-                                      style: AnywhereTypography.terminalMono(
-                                        color: tokens.fgSecondary,
-                                        fontSize: 10.5,
-                                        fontWeight: FontWeight.w600,
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              ],
-                            ),
-                            const SizedBox(height: 2),
-                            Text(
-                              entry.subtitle,
-                              style: AnywhereTypography.microMeta(tokens),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
+                            const TextSpan(text: '  '),
+                            TextSpan(
+                              text: entry.title,
+                              style: AnywhereTypography.cardPrimary(tokens)
+                                  .copyWith(
+                                fontSize: 14.5,
+                                fontWeight: FontWeight.w400,
+                              ),
                             ),
                           ],
                         ),
-                      ),
-                      const SizedBox(width: 8),
-                      ConstrainedBox(
-                        constraints: const BoxConstraints(maxWidth: 112),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.end,
-                          mainAxisSize: MainAxisSize.min,
-                          children: <Widget>[
-                            InstrumentBadge(
-                              label: entry.spaceName,
-                              foreground: tokens.fgSecondary,
-                              background: tokens.bgSurfaceRaised,
-                              borderColor: tokens.borderHairline,
-                            ),
-                            const SizedBox(height: 3),
-                            Text(
-                              entry.machineId,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: AnywhereTypography.microMeta(tokens)
-                                  .copyWith(fontSize: 11),
-                            ),
-                          ],
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      )
+                    else
+                      Text(
+                        entry.title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: AnywhereTypography.cardPrimary(tokens).copyWith(
+                          fontSize: 14.5,
+                          fontWeight: FontWeight.w600,
                         ),
                       ),
-                    ],
+                    const SizedBox(height: 2),
+                    Text(
+                      entry.subtitle,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: AnywhereTypography.microMeta(tokens),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 10),
+              _buildTrailingStatus(entry, tokens),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildSubAgentRow(
+    BuildContext context,
+    _JumpEntry entry,
+    AnywhereTokens tokens,
+    double gutter,
+  ) {
+    final agentColor = entry.agentTint
+        ? const Color(0xFFE07A47)
+        : tokens.signalDone;
+
+    return Padding(
+      padding: EdgeInsets.only(left: gutter + 16),
+      child: InkWell(
+        key: entry.key,
+        onTap: entry.onTap,
+        child: IntrinsicHeight(
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: <Widget>[
+              SizedBox(
+                width: 22,
+                child: CustomPaint(
+                  painter: _TreeBranchPainter(
+                    color: tokens.borderHairline,
+                    isLastSibling: entry.isLastSibling,
                   ),
                 ),
               ),
+              Expanded(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(minHeight: 48),
+                  child: Padding(
+                    padding: EdgeInsets.fromLTRB(2, 6, gutter, 6),
+                    child: Row(
+                      children: <Widget>[
+                        ExcludeSemantics(
+                          child: Icon(
+                            LucideIcons300.bot,
+                            size: 14,
+                            color: agentColor,
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            mainAxisSize: MainAxisSize.min,
+                            children: <Widget>[
+                              Text(
+                                entry.title,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: AnywhereTypography.cardPrimary(tokens)
+                                    .copyWith(
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.w500,
+                                ),
+                              ),
+                              const SizedBox(height: 1),
+                              Text(
+                                entry.subtitle,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: AnywhereTypography.microMeta(tokens)
+                                    .copyWith(fontSize: 12),
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        _buildTrailingStatus(entry, tokens),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildTrailingStatus(_JumpEntry entry, AnywhereTokens tokens) {
+    final status = entry.status;
+    final age = entry.relativeAge;
+    final isBlocked = status == 'blocked' || status == 'error';
+    final isWorking = status == 'working';
+    final isDone = status == 'done' || entry.unread;
+    final isConnected = status == 'connected';
+
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: <Widget>[
+        if (isBlocked)
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+            decoration: BoxDecoration(
+              color: tokens.signalNeedsYouBg,
+              borderRadius: BorderRadius.circular(6),
+            ),
+            child: Text(
+              'Needs you',
+              style: TextStyle(
+                fontFamily: AnywhereTypography.uiFontFamily,
+                fontFamilyFallback: AnywhereTypography.uiFontFallback,
+                fontSize: 11.5,
+                fontWeight: FontWeight.w600,
+                color: tokens.signalNeedsYou,
+              ),
+            ),
+          )
+        else if (isWorking)
+          InstrumentSpinner(size: 14, color: tokens.signalWorking)
+        else if (isDone)
+          InstrumentStatusDot(color: tokens.signalDone, size: 7)
+        else if (isConnected)
+          InstrumentStatusDot(color: tokens.signalPositive, size: 7)
+        else if (entry.kind == _JumpKind.space)
+          Text(
+            'Space',
+            style: AnywhereTypography.microMeta(tokens).copyWith(fontSize: 12),
+          ),
+        if (age != null && age.isNotEmpty) ...<Widget>[
+          const SizedBox(width: 8),
+          Text(
+            age,
+            style: AnywhereTypography.microMeta(tokens).copyWith(
+              fontSize: 12.5,
+              color: tokens.fgMuted,
             ),
           ),
-        );
-      },
+        ],
+      ],
     );
   }
 
@@ -636,7 +730,8 @@ class _JumpPaletteSheetState extends State<JumpPaletteSheet> {
         id: 'app.zoom_in',
         title: 'Zoom In Terminal',
         subtitle:
-            'app.zoom_in · ${prefs.fontSize.toStringAsFixed(0)} → ${(prefs.fontSize + 1).clamp(9, 20).toStringAsFixed(0)} sp',
+            '${prefs.fontSize.toStringAsFixed(0)} → ${(prefs.fontSize + 1).clamp(9, 20).toStringAsFixed(0)} sp',
+        shortcutHint: 'Ctrl +',
         icon: LucideIcons300.zoomIn,
         onRun: () => updateFontSize(prefs.fontSize + 1.0),
       ),
@@ -644,14 +739,16 @@ class _JumpPaletteSheetState extends State<JumpPaletteSheet> {
         id: 'app.zoom_out',
         title: 'Zoom Out Terminal',
         subtitle:
-            'app.zoom_out · ${prefs.fontSize.toStringAsFixed(0)} → ${(prefs.fontSize - 1).clamp(9, 20).toStringAsFixed(0)} sp',
+            '${prefs.fontSize.toStringAsFixed(0)} → ${(prefs.fontSize - 1).clamp(9, 20).toStringAsFixed(0)} sp',
+        shortcutHint: 'Ctrl -',
         icon: LucideIcons300.zoomOut,
         onRun: () => updateFontSize(prefs.fontSize - 1.0),
       ),
       _PaletteCommand(
         id: 'app.zoom_reset',
         title: 'Reset Terminal Zoom',
-        subtitle: 'app.zoom_reset · Reset to 12 sp',
+        subtitle: 'Reset font size to 12 sp',
+        shortcutHint: 'Ctrl 0',
         icon: LucideIcons300.rotateCcw,
         onRun: () => updateFontSize(FfiUserPreferencesX.defaultFontSize),
       ),
@@ -718,7 +815,7 @@ class _JumpPaletteSheetState extends State<JumpPaletteSheet> {
       _PaletteCommand(
         id: 'settings.open',
         title: 'Open Settings',
-        subtitle: 'Theme, Ghostty colors, alerts, key bar, voice & backup',
+        subtitle: 'Appearance, Ghostty themes, font, key bar & dictation',
         icon: LucideIcons300.settings,
         onRun: () async {
           final fn = widget.delegates?.openSettings;
@@ -871,36 +968,29 @@ class _JumpPaletteSheetState extends State<JumpPaletteSheet> {
       );
     }
 
-    return ListView.separated(
-      padding: EdgeInsets.fromLTRB(gutter, 4, gutter, 24),
+    return ListView.builder(
+      padding: const EdgeInsets.only(bottom: 24),
       itemCount: filtered.length,
-      separatorBuilder: (_, _) => const SizedBox(height: 6),
       itemBuilder: (BuildContext context, int index) {
         final cmd = filtered[index];
-        return InstrumentCard(
+        return InkWell(
           key: ValueKey<String>('cmd-${cmd.id}'),
-          radius: 12,
-          elevated: false,
-          color: tokens.bgSurface,
-          child: InkWell(
-            onTap: cmd.onRun,
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(minHeight: 54),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 12,
-                  vertical: 10,
-                ),
-                child: Row(
-                  children: <Widget>[
-                    Container(
-                      width: 34,
-                      height: 34,
-                      decoration: BoxDecoration(
-                        color: tokens.bgSurfaceRaised,
-                        borderRadius: BorderRadius.circular(9),
-                        border: Border.all(color: tokens.borderHairline),
-                      ),
+          onTap: cmd.onRun,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 50),
+            child: Padding(
+              padding: EdgeInsets.symmetric(horizontal: gutter, vertical: 8),
+              child: Row(
+                children: <Widget>[
+                  Container(
+                    width: 32,
+                    height: 32,
+                    decoration: BoxDecoration(
+                      color: tokens.bgSurface,
+                      borderRadius: BorderRadius.circular(8),
+                      border: Border.all(color: tokens.borderHairline),
+                    ),
+                    child: Center(
                       child: ExcludeSemantics(
                         child: Icon(
                           cmd.icon,
@@ -909,44 +999,179 @@ class _JumpPaletteSheetState extends State<JumpPaletteSheet> {
                         ),
                       ),
                     ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        mainAxisSize: MainAxisSize.min,
-                        children: <Widget>[
-                          Text(
-                            cmd.title,
-                            style: AnywhereTypography.cardPrimary(tokens),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: <Widget>[
+                        Text(
+                          cmd.title,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: AnywhereTypography.cardPrimary(tokens)
+                              .copyWith(
+                            fontSize: 14.5,
+                            fontWeight: FontWeight.w500,
                           ),
-                          const SizedBox(height: 2),
-                          Text(
-                            cmd.subtitle,
-                            style: AnywhereTypography.microMeta(tokens),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ],
-                      ),
+                        ),
+                        const SizedBox(height: 1),
+                        Text(
+                          cmd.subtitle,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: AnywhereTypography.microMeta(tokens),
+                        ),
+                      ],
                     ),
-                    const SizedBox(width: 8),
+                  ),
+                  const SizedBox(width: 8),
+                  if (cmd.shortcutHint != null)
+                    Text(
+                      cmd.shortcutHint!,
+                      style: AnywhereTypography.terminalMono(
+                        color: tokens.fgMuted,
+                        fontSize: 11.5,
+                      ),
+                    )
+                  else
                     ExcludeSemantics(
                       child: Icon(
                         LucideIcons300.chevronRight,
-                        size: 16,
+                        size: 15,
                         color: tokens.fgMuted,
                       ),
                     ),
-                  ],
-                ),
+                ],
               ),
             ),
           ),
         );
       },
     );
+  }
+}
+
+class _ModeToggleButton extends StatelessWidget {
+  const _ModeToggleButton({
+    super.key,
+    required this.isCommands,
+    required this.onTap,
+  });
+
+  final bool isCommands;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = AnywhereTokens.of(context);
+    return Semantics(
+      button: true,
+      label: isCommands ? 'Switch to Jump' : 'Switch to Commands',
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(10),
+        child: SizedBox(
+          width: 48,
+          height: 48,
+          child: Center(
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+              decoration: BoxDecoration(
+                color: isCommands
+                    ? tokens.signalDone.withValues(alpha: 0.16)
+                    : tokens.bgSurfaceRaised,
+                borderRadius: BorderRadius.circular(6),
+                border: Border.all(
+                  color: isCommands ? tokens.signalDone : tokens.borderHairline,
+                ),
+              ),
+              child: Text(
+                '>',
+                style: AnywhereTypography.terminalMono(
+                  color: isCommands ? tokens.signalDone : tokens.fgMuted,
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _SpaceLetterTile extends StatelessWidget {
+  const _SpaceLetterTile({
+    required this.name,
+    required this.color,
+    this.emoji,
+  });
+
+  final String name;
+  final Color color;
+  final String? emoji;
+
+  @override
+  Widget build(BuildContext context) {
+    final hasEmoji = emoji != null && emoji!.trim().isNotEmpty;
+    final letter = name.trim().isNotEmpty ? name.trim()[0].toUpperCase() : 'S';
+    return ExcludeSemantics(
+      child: Container(
+        width: 32,
+        height: 32,
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          color: color,
+          borderRadius: BorderRadius.circular(8),
+        ),
+        child: Text(
+          hasEmoji ? emoji!.trim() : letter,
+          style: TextStyle(
+            fontFamily: AnywhereTypography.uiFontFamily,
+            fontFamilyFallback: AnywhereTypography.uiFontFallback,
+            fontSize: hasEmoji ? 15 : 15,
+            fontWeight: FontWeight.w700,
+            color: Colors.white,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _TreeBranchPainter extends CustomPainter {
+  const _TreeBranchPainter({
+    required this.color,
+    required this.isLastSibling,
+  });
+
+  final Color color;
+  final bool isLastSibling;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()
+      ..color = color
+      ..strokeWidth = 1.0
+      ..style = PaintingStyle.stroke;
+
+    const x = 0.5;
+    final midY = size.height / 2;
+    canvas.drawLine(
+      const Offset(x, 0),
+      Offset(x, isLastSibling ? midY : size.height),
+      paint,
+    );
+    canvas.drawLine(Offset(x, midY), Offset(size.width - 4, midY), paint);
+  }
+
+  @override
+  bool shouldRepaint(covariant _TreeBranchPainter oldDelegate) {
+    return oldDelegate.color != color ||
+        oldDelegate.isLastSibling != isLastSibling;
   }
 }
 
@@ -963,7 +1188,11 @@ class _JumpEntry {
     this.spaceEmoji,
     required this.machineId,
     required this.status,
+    this.unread = false,
+    this.agentTint = false,
+    this.relativeAge,
     required this.indentLevel,
+    this.isLastSibling = true,
     required this.searchText,
     required this.onTap,
   });
@@ -977,9 +1206,34 @@ class _JumpEntry {
   final String? spaceEmoji;
   final String machineId;
   final String? status;
+  final bool unread;
+  final bool agentTint;
+  final String? relativeAge;
   final int indentLevel;
+  final bool isLastSibling;
   final String searchText;
   final Future<void> Function() onTap;
+
+  _JumpEntry withTreePosition({required bool isLastSibling}) {
+    return _JumpEntry(
+      key: key,
+      kind: kind,
+      title: title,
+      subtitle: subtitle,
+      spaceName: spaceName,
+      spaceColor: spaceColor,
+      spaceEmoji: spaceEmoji,
+      machineId: machineId,
+      status: status,
+      unread: unread,
+      agentTint: agentTint,
+      relativeAge: relativeAge,
+      indentLevel: indentLevel,
+      isLastSibling: isLastSibling,
+      searchText: searchText,
+      onTap: onTap,
+    );
+  }
 }
 
 class _PaletteCommand {
@@ -987,6 +1241,7 @@ class _PaletteCommand {
     required this.id,
     required this.title,
     required this.subtitle,
+    this.shortcutHint,
     required this.icon,
     required this.onRun,
   });
@@ -994,8 +1249,24 @@ class _PaletteCommand {
   final String id;
   final String title;
   final String subtitle;
+  final String? shortcutHint;
   final IconData icon;
   final Future<void> Function() onRun;
+}
+
+String? _formatRelativeAge(BigInt? sinceMs) {
+  if (sinceMs == null) return null;
+  final ms = sinceMs.toInt();
+  if (ms <= 0) return null;
+  final diffSec =
+      ((DateTime.now().millisecondsSinceEpoch - ms) / 1000).floor();
+  if (diffSec < 60) return 'now';
+  final mins = diffSec ~/ 60;
+  if (mins < 60) return '${mins}m';
+  final hours = mins ~/ 60;
+  if (hours < 24) return '${hours}h';
+  final days = hours ~/ 24;
+  return '${days}d';
 }
 
 /// Lightweight case-insensitive substring + ordered subsequence fuzzy scorer.

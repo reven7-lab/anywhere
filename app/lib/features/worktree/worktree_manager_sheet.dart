@@ -277,27 +277,9 @@ class _WorktreeManagerSheetState extends State<WorktreeManagerSheet> {
                     children: <Widget>[
                       Row(
                         children: <Widget>[
-                          InstrumentAccentPill(
+                          SettingsBadgeIcon(
                             color: accent,
-                            width: 3,
-                            height: 22,
-                          ),
-                          const SizedBox(width: 10),
-                          Container(
-                            width: 30,
-                            height: 30,
-                            decoration: BoxDecoration(
-                              color: tokens.bgSurfaceRaised,
-                              borderRadius: BorderRadius.circular(9),
-                              border: Border.all(color: tokens.borderHairline),
-                            ),
-                            child: ExcludeSemantics(
-                              child: Icon(
-                                LucideIcons300.gitBranch,
-                                size: 15,
-                                color: accent,
-                              ),
-                            ),
+                            icon: LucideIcons300.gitBranch,
                           ),
                           const SizedBox(width: 10),
                           Expanded(
@@ -317,7 +299,7 @@ class _WorktreeManagerSheetState extends State<WorktreeManagerSheet> {
                             background: (wt.isMain
                                     ? tokens.signalDone
                                     : tokens.signalPositive)
-                                .withValues(alpha: 0.12),
+                                .withValues(alpha: 0.14),
                           ),
                           if (isLocked) ...<Widget>[
                             const SizedBox(width: 6),
@@ -337,7 +319,7 @@ class _WorktreeManagerSheetState extends State<WorktreeManagerSheet> {
                           vertical: 4,
                         ),
                         decoration: BoxDecoration(
-                          color: tokens.bgSurfaceRaised.withValues(alpha: 0.72),
+                          color: tokens.bgSurfaceRaised,
                           borderRadius: BorderRadius.circular(8),
                           border: Border.all(color: tokens.borderHairline),
                         ),

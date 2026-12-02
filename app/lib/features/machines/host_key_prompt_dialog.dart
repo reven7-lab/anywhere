@@ -61,25 +61,13 @@ class _HostKeyPromptDialogState extends State<HostKeyPromptDialog> {
       shape: instrumentDialogShape(tokens),
       title: Row(
         children: <Widget>[
-          Container(
-            width: 32,
-            height: 32,
-            decoration: BoxDecoration(
-              color: reasonColor.withValues(alpha: 0.14),
-              borderRadius: BorderRadius.circular(9),
-              border: Border.all(color: reasonColor.withValues(alpha: 0.35)),
-            ),
-            child: ExcludeSemantics(
-              child: Icon(
-                _isRevoked
-                    ? LucideIcons300.shieldX
-                    : prompt.failureReason == FfiHostKeyFailureReason.keyChanged
+          SettingsBadgeIcon(
+            color: reasonColor,
+            icon: _isRevoked
+                ? LucideIcons300.shieldX
+                : prompt.failureReason == FfiHostKeyFailureReason.keyChanged
                     ? LucideIcons300.shieldAlert
                     : LucideIcons300.shield,
-                size: 16,
-                color: reasonColor,
-              ),
-            ),
           ),
           const SizedBox(width: 10),
           Expanded(
@@ -91,7 +79,7 @@ class _HostKeyPromptDialogState extends State<HostKeyPromptDialog> {
           InstrumentBadge(
             label: hopLabel,
             foreground: tokens.signalDone,
-            background: tokens.signalDone.withValues(alpha: 0.12),
+            background: tokens.signalDone.withValues(alpha: 0.14),
           ),
         ],
       ),
@@ -104,8 +92,7 @@ class _HostKeyPromptDialogState extends State<HostKeyPromptDialog> {
             const SizedBox(height: 12),
             InstrumentCard(
               radius: 12,
-              elevated: false,
-              color: tokens.bgSurfaceRaised.withValues(alpha: 0.8),
+              color: tokens.bgSurfaceRaised,
               padding: const EdgeInsets.all(12),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -115,7 +102,7 @@ class _HostKeyPromptDialogState extends State<HostKeyPromptDialog> {
                   _kvRow(tokens, 'Algorithm', prompt.keyType),
                   const SizedBox(height: 8),
                   Text(
-                    'SHA-256 FINGERPRINT',
+                    'SHA-256 fingerprint',
                     style: AnywhereTypography.sectionKicker(tokens),
                   ),
                   const SizedBox(height: 4),
@@ -130,7 +117,7 @@ class _HostKeyPromptDialogState extends State<HostKeyPromptDialog> {
                   if (prompt.expectedFingerprints.isNotEmpty) ...<Widget>[
                     const SizedBox(height: 10),
                     Text(
-                      'PREVIOUSLY TRUSTED FINGERPRINT',
+                      'Previously trusted fingerprint',
                       style: AnywhereTypography.sectionKicker(
                         tokens,
                       ).copyWith(color: tokens.signalDanger),
@@ -152,8 +139,7 @@ class _HostKeyPromptDialogState extends State<HostKeyPromptDialog> {
               const SizedBox(height: 10),
               InstrumentCard(
                 radius: 12,
-                elevated: false,
-                color: tokens.bgSurfaceRaised.withValues(alpha: 0.8),
+                color: tokens.bgSurfaceRaised,
                 padding: const EdgeInsets.all(12),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,

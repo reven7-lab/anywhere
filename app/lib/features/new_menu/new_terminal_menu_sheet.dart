@@ -285,23 +285,9 @@ class _NewTerminalMenuSheetState extends State<NewTerminalMenuSheet> {
                       ),
                       child: Row(
                         children: <Widget>[
-                          Container(
-                            width: 34,
-                            height: 34,
-                            decoration: BoxDecoration(
-                              color: tokens.bgSurfaceRaised,
-                              borderRadius: BorderRadius.circular(10),
-                              border: Border.all(color: tokens.borderHairline),
-                            ),
-                            child: Center(
-                              child: ExcludeSemantics(
-                                child: Icon(
-                                  LucideIcons300.terminal,
-                                  size: 16,
-                                  color: tokens.fgPrimary,
-                                ),
-                              ),
-                            ),
+                          const SettingsBadgeIcon(
+                            color: Color(0xFF5E606B),
+                            icon: LucideIcons300.terminal,
                           ),
                           const SizedBox(width: 12),
                           Expanded(
@@ -410,9 +396,8 @@ class _NewTerminalMenuSheetState extends State<NewTerminalMenuSheet> {
                   padding: const EdgeInsets.only(bottom: 8),
                   child: InstrumentCard(
                     key: ValueKey<String>('template-tile-${tpl.name}'),
-                    radius: 12,
-                    elevated: false,
-                    color: tokens.bgSurfaceRaised.withValues(alpha: 0.8),
+                    radius: 14,
+                    color: tokens.bgSurface,
                     child: InkWell(
                       onTap: (_launching || tpl.error != null)
                           ? null
@@ -426,27 +411,18 @@ class _NewTerminalMenuSheetState extends State<NewTerminalMenuSheet> {
                         constraints: const BoxConstraints(minHeight: 54),
                         child: Padding(
                           padding: const EdgeInsets.symmetric(
-                            horizontal: 12,
+                            horizontal: 14,
                             vertical: 10,
                           ),
                           child: Row(
                             children: <Widget>[
-                              InstrumentAccentPill(
+                              SettingsBadgeIcon(
                                 color: tpl.error != null
                                     ? tokens.signalDanger
                                     : tokens.signalDone,
-                                width: 3,
-                                height: 22,
+                                icon: LucideIcons300.sparkles,
                               ),
-                              const SizedBox(width: 10),
-                              ExcludeSemantics(
-                                child: Icon(
-                                  LucideIcons300.sparkles,
-                                  size: 16,
-                                  color: tokens.signalDone,
-                                ),
-                              ),
-                              const SizedBox(width: 10),
+                              const SizedBox(width: 12),
                               Expanded(
                                 child: Column(
                                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -651,42 +627,24 @@ class _AgentLaunchTile extends StatelessWidget {
     final cmdPreview =
         agent.run.isEmpty ? agent.key : agent.run.join(' ');
     return InstrumentCard(
-      radius: 12,
-      elevated: false,
-      color: tokens.bgSurfaceRaised.withValues(alpha: 0.8),
+      radius: 14,
+      color: tokens.bgSurface,
       child: InkWell(
         onTap: onTap,
         child: ConstrainedBox(
           constraints: const BoxConstraints(minHeight: 56),
           child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
             child: Row(
               children: <Widget>[
-                if (agent.installed) ...<Widget>[
-                  InstrumentAccentPill(
-                    color: tokens.signalDone,
-                    width: 3,
-                    height: 22,
-                  ),
-                  const SizedBox(width: 10),
-                ],
-                Container(
-                  width: 34,
-                  height: 34,
-                  decoration: BoxDecoration(
-                    color: tokens.bgSurface,
-                    borderRadius: BorderRadius.circular(9),
-                    border: Border.all(color: tokens.borderHairline),
-                  ),
-                  child: ExcludeSemantics(
-                    child: Icon(
-                      LucideIcons300.bot,
-                      size: 17,
-                      color: agent.installed
-                          ? tokens.signalDone
-                          : tokens.fgMuted,
-                    ),
-                  ),
+                SettingsBadgeIcon(
+                  color: agent.installed
+                      ? (agent.tint
+                          ? const Color(0xFFE07A47)
+                          : tokens.signalDone)
+                      : tokens.bgSurfaceRaised,
+                  icon: LucideIcons300.bot,
+                  iconColor: agent.installed ? Colors.white : tokens.fgMuted,
                 ),
                 const SizedBox(width: 12),
                 Expanded(
@@ -916,7 +874,7 @@ class _NewSpaceDialogState extends State<_NewSpaceDialog> {
               ),
               const SizedBox(height: 12),
               Text(
-                'IDENTITY TONE',
+                'Identity tone',
                 style: AnywhereTypography.sectionKicker(tokens),
               ),
               const SizedBox(height: 8),

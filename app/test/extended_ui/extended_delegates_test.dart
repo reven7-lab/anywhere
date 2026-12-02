@@ -65,7 +65,7 @@ void main() {
         startInPaletteMode: true,
       );
       await tester.pumpAndSettle();
-      expect(find.text('Command Palette'), findsOneWidget);
+      expect(find.text('Commands'), findsOneWidget);
       Navigator.of(hostContext).pop();
       await tester.pumpAndSettle();
       await jumpFuture;
@@ -230,7 +230,7 @@ void main() {
             ),
           );
           await tester.pumpAndSettle();
-          expect(find.text('Global Jump'), findsOneWidget);
+          expect(find.text('Matches'), findsOneWidget);
         }
       }
       tester.view.resetPhysicalSize();

@@ -85,7 +85,7 @@ class _CredentialsManagerSectionState extends State<CredentialsManagerSection> {
                 ),
                 const SizedBox(height: 10),
                 Text(
-                  'SHA-256 FINGERPRINT',
+                  'SHA-256 fingerprint',
                   style: AnywhereTypography.sectionKicker(tokens),
                 ),
                 const SizedBox(height: 4),
@@ -98,7 +98,7 @@ class _CredentialsManagerSectionState extends State<CredentialsManagerSection> {
                 ),
                 const SizedBox(height: 10),
                 Text(
-                  'PUBLIC KEY (OPENSSH)',
+                  'Public key (OpenSSH)',
                   style: AnywhereTypography.sectionKicker(tokens),
                 ),
                 const SizedBox(height: 4),
@@ -410,23 +410,9 @@ class _CredentialsManagerSectionState extends State<CredentialsManagerSection> {
         children: <Widget>[
           Row(
             children: <Widget>[
-              InstrumentAccentPill(color: accentColor, width: 3, height: 22),
-              const SizedBox(width: 10),
-              Container(
-                width: 32,
-                height: 32,
-                decoration: BoxDecoration(
-                  color: tokens.bgSurfaceRaised,
-                  borderRadius: BorderRadius.circular(9),
-                  border: Border.all(color: tokens.borderHairline),
-                ),
-                child: ExcludeSemantics(
-                  child: Icon(
-                    LucideIcons300.keyRound,
-                    size: 15,
-                    color: accentColor,
-                  ),
-                ),
+              SettingsBadgeIcon(
+                color: accentColor,
+                icon: LucideIcons300.keyRound,
               ),
               const SizedBox(width: 10),
               Expanded(
@@ -459,7 +445,7 @@ class _CredentialsManagerSectionState extends State<CredentialsManagerSection> {
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
             decoration: BoxDecoration(
-              color: tokens.bgSurfaceRaised.withValues(alpha: 0.72),
+              color: tokens.bgSurfaceRaised,
               borderRadius: BorderRadius.circular(8),
               border: Border.all(color: tokens.borderHairline),
             ),
@@ -475,8 +461,7 @@ class _CredentialsManagerSectionState extends State<CredentialsManagerSection> {
             const SizedBox(height: 10),
             InstrumentCard(
               radius: 12,
-              elevated: false,
-              color: tokens.bgSurfaceRaised.withValues(alpha: 0.8),
+              color: tokens.bgSurfaceRaised,
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -968,7 +953,7 @@ class _ImportCredentialDialogState extends State<_ImportCredentialDialog> {
                 children: <Widget>[
                   Expanded(
                     child: Text(
-                      'OPENSSH CA CERTIFICATE (OPTIONAL)',
+                      'OpenSSH CA certificate (optional)',
                       style: AnywhereTypography.sectionKicker(tokens),
                     ),
                   ),

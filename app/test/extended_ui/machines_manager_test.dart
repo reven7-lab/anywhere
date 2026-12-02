@@ -1,6 +1,7 @@
 import 'package:anywhere/core/anywhere_client.dart';
 import 'package:anywhere/features/machines/machines_manager_screen.dart';
 import 'package:anywhere/features/settings/instrument_chrome.dart';
+import 'package:anywhere/features/settings/preferences_ext.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -443,7 +444,7 @@ void main() {
   );
 
   testWidgets(
-    'fits all 4 Fluent navigation tabs cleanly without clipping on 360dp phone and renders Mica backdrop',
+    'fits all 4 matte navigation tabs cleanly without clipping on 360dp phone across Graphite and Paper themes',
     (WidgetTester tester) async {
       tester.view.physicalSize = const Size(360, 800);
       tester.view.devicePixelRatio = 1.0;
@@ -452,30 +453,42 @@ void main() {
 
       await initController(tester);
 
-      await tester.pumpWidget(
-        buildTestHost(
-          controller: controller,
-          mediaSize: const Size(360, 800),
-          child: MachinesManagerScreen(controller: controller),
-        ),
-      );
-      await tester.pumpAndSettle();
-
-      expect(find.byType(InstrumentMicaBackdrop), findsOneWidget);
-      expect(
-        find.byWidgetPredicate((w) => w is InstrumentSegmentedControl),
-        findsOneWidget,
-      );
-
-      for (final keyName in const <String>[
-        'machines-tab-list',
-        'machines-tab-jumps',
-        'machines-tab-creds',
-        'machines-tab-discover',
+      for (final preset in const <FfiThemePreset>[
+        FfiThemePreset.graphite,
+        FfiThemePreset.paper,
       ]) {
-        final rect = tester.getRect(find.byKey(ValueKey<String>(keyName)));
-        expect(rect.height, greaterThanOrEqualTo(48));
-        expect(rect.right, lessThanOrEqualTo(360));
+        await client.updatePreferences(
+          prefs: controller.snapshot!.preferences.copyWith(themePreset: preset),
+        );
+        await tester.pumpWidget(
+          buildTestHost(
+            controller: controller,
+            mediaSize: const Size(360, 800),
+            child: MachinesManagerScreen(
+              key: ValueKey<String>('machines-${preset.name}'),
+              controller: controller,
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.byType(InstrumentMicaBackdrop), findsOneWidget);
+        expect(find.byType(BackdropFilter), findsNothing);
+        expect(
+          find.byWidgetPredicate((w) => w is InstrumentSegmentedControl),
+          findsOneWidget,
+        );
+
+        for (final keyName in const <String>[
+          'machines-tab-list',
+          'machines-tab-jumps',
+          'machines-tab-creds',
+          'machines-tab-discover',
+        ]) {
+          final rect = tester.getRect(find.byKey(ValueKey<String>(keyName)));
+          expect(rect.height, greaterThanOrEqualTo(48));
+          expect(rect.right, lessThanOrEqualTo(360));
+        }
       }
     },
   );
