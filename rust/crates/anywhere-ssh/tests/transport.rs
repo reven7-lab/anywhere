@@ -563,3 +563,98 @@ async fn rejected_pubkey_and_certificate_fall_back_to_keyboard_interactive_and_p
     conn_cert.disconnect().await;
     srv_cert.abort();
 }
+
+#[tokio::test]
+async fn connect_with_callbacks_isolates_per_dial_verifier_and_auth_on_shared_target() {
+    use anywhere_ssh::{HopKind, HostKeyVerifier};
+    use russh::keys::PublicKeyOrCertificate;
+    use std::sync::Mutex;
+
+    struct RecordingVerifier {
+        inner: KnownHostsVerifier,
+        hops: Mutex<Vec<HopKind>>,
+    }
+
+    impl HostKeyVerifier for RecordingVerifier {
+        fn verify_server_key<'a>(
+            &'a self,
+            host: &'a str,
+            port: u16,
+            presented: &'a PublicKeyOrCertificate,
+        ) -> Pin<Box<dyn Future<Output = Result<(), SshError>> + Send + 'a>> {
+            self.inner.verify_server_key(host, port, presented)
+        }
+
+        fn verify_hop_server_key<'a>(
+            &'a self,
+            hop: HopKind,
+            host: &'a str,
+            port: u16,
+            presented: &'a PublicKeyOrCertificate,
+        ) -> Pin<Box<dyn Future<Output = Result<(), SshError>> + Send + 'a>> {
+            self.hops.lock().unwrap().push(hop);
+            self.inner.verify_server_key(host, port, presented)
+        }
+    }
+
+    let (port, host_pub, srv) = start_mock_server(MockAuthMode::PasswordOnly("shared-pw")).await;
+    let mut store = KnownHostsStore::new();
+    store.add_host_key("127.0.0.1", port, &host_pub).unwrap();
+
+    let pool = JumpHostPool::new(
+        ConnectPolicy::default(),
+        Arc::new(KnownHostsVerifier::strict(KnownHostsStore::new())),
+        Arc::new(NoopAuthCallbacks),
+    );
+
+    let v1 = Arc::new(RecordingVerifier {
+        inner: KnownHostsVerifier::strict(store.clone()),
+        hops: Mutex::new(Vec::new()),
+    });
+    let v2 = Arc::new(RecordingVerifier {
+        inner: KnownHostsVerifier::strict(store),
+        hops: Mutex::new(Vec::new()),
+    });
+    let cb1 = Arc::new(TestInteractiveCallbacks {
+        otp: None,
+        password: Some("shared-pw"),
+        kb_calls: AtomicUsize::new(0),
+        pw_calls: AtomicUsize::new(0),
+    });
+    let cb2 = Arc::new(TestInteractiveCallbacks {
+        otp: None,
+        password: Some("shared-pw"),
+        kb_calls: AtomicUsize::new(0),
+        pw_calls: AtomicUsize::new(0),
+    });
+
+    let p1 = SshProfile {
+        id: "m1".into(),
+        host: "127.0.0.1".into(),
+        port,
+        username: "alice".into(),
+        credential: SshCredential::Interactive,
+        jump_host: None,
+        bootstrap: BootstrapOptions::unix(),
+    };
+    let p2 = SshProfile {
+        id: "m2".into(),
+        ..p1.clone()
+    };
+
+    let (r1, r2) = tokio::join!(
+        pool.connect_with_callbacks(&p1, Arc::clone(&v1) as Arc<dyn HostKeyVerifier>, Arc::clone(&cb1) as Arc<dyn AuthCallbacks>),
+        pool.connect_with_callbacks(&p2, Arc::clone(&v2) as Arc<dyn HostKeyVerifier>, Arc::clone(&cb2) as Arc<dyn AuthCallbacks>),
+    );
+    let c1 = r1.expect("first dial succeeds");
+    let c2 = r2.expect("second dial succeeds");
+
+    assert_eq!(*v1.hops.lock().unwrap(), vec![HopKind::Target]);
+    assert_eq!(*v2.hops.lock().unwrap(), vec![HopKind::Target]);
+    assert_eq!(cb1.pw_calls.load(Ordering::SeqCst), 1);
+    assert_eq!(cb2.pw_calls.load(Ordering::SeqCst), 1);
+
+    c1.disconnect().await;
+    c2.disconnect().await;
+    srv.abort();
+}

@@ -1,14 +1,17 @@
 //! Lean, flat FFI data transfer objects for `flutter_rust_bridge v2`.
 
 use anywhere_core::{
-    AlertEvent, AlertKind, AppLifecycleState, AppSnapshot, AttachMode, ChangedFile, CommitResult,
+    AlertEvent, AlertKind, AppLifecycleState, AppSnapshot, AttachMode, AuthPrompt,
+    AuthPromptField, AuthPromptKind, AuthResponse, ChangedFile, CommitResult, ConnectCredentials,
     CoreError, DiffLine, DirectoryListing, DisconnectHint, DiscoveredMachine, DiscoverySource,
-    FileDiff, FileEntry, FilePreview, HostReadinessIssue, InboxBucket, InboxItem, InboxProjection,
-    InboxSection, InboxSortMode, InboxSubAgent, JumpHostRecord, KeepPlacement, KeyBarMacro,
-    KnownAgent, KnownAgentsBundle, LayoutAxis, MachineConnectionState, MachineConnectionStatus,
-    PaneEdge, PaneSnapshot, ProgramInfo, RecentEntry, ReopenedTab, RepoStatus, SpaceColor,
-    SpaceSnapshot, SshCredentialMetaRecord, SshProfileRecord, TabSnapshot, TerminalFrameOutput,
-    ThemePreset, UserPreferences, VoiceEngine, WorktreeInfo, WorktreeRemovalCheck,
+    FileDiff, FileEntry, FilePreview, HostKeyCertDetails, HostKeyDecision, HostKeyFailureReason,
+    HostKeyPrompt, HostReadinessIssue, InboxBucket, InboxItem, InboxProjection, InboxSection,
+    InboxSortMode, InboxSubAgent, JumpHostRecord, KeepPlacement, KeyBarMacro, KnownAgent,
+    KnownAgentsBundle, LayoutAxis, LifecycleInput, MachineConnectionState,
+    MachineConnectionStatus, PaneEdge, PaneSnapshot, ProgramInfo, RecentEntry, ReopenedTab,
+    RepoStatus, SpaceColor, SpaceSnapshot, SshCredentialMetaRecord, SshProfileRecord, TabSnapshot,
+    TerminalFrameOutput, ThemePreset, UserPreferences, VoiceEngine, WorktreeInfo,
+    WorktreeRemovalCheck,
 };
 use anywhere_protocol::{
     InterruptResult, KeysResult, LayoutContent, LayoutKind, LayoutNode, PutResult, SendResult,
@@ -54,9 +57,12 @@ impl std::error::Error for FfiError {}
 
 impl From<CoreError> for FfiError {
     fn from(err: CoreError) -> Self {
+        if let CoreError::Ssh(ssh_err) = err {
+            return Self::from(ssh_err);
+        }
         let code = match &err {
             CoreError::Protocol(_) => "protocol",
-            CoreError::Ssh(_) => "ssh",
+            CoreError::Ssh(_) => unreachable!(),
             CoreError::Vt(_) => "vt",
             CoreError::Storage(_) => "storage",
             CoreError::Json(_) => "json",
@@ -91,6 +97,16 @@ pub enum FfiLifecycleInput {
     ForegroundActive,
     BackgroundGrace,
     Suspended,
+}
+
+impl From<FfiLifecycleInput> for LifecycleInput {
+    fn from(v: FfiLifecycleInput) -> Self {
+        match v {
+            FfiLifecycleInput::ForegroundActive => Self::ForegroundActive,
+            FfiLifecycleInput::BackgroundGrace => Self::BackgroundGrace,
+            FfiLifecycleInput::Suspended => Self::Suspended,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -1236,12 +1252,32 @@ pub struct FfiConnectCredentials {
     pub jump_host: Option<FfiCredentialInput>,
 }
 
+impl From<FfiConnectCredentials> for ConnectCredentials {
+    fn from(v: FfiConnectCredentials) -> Self {
+        Self {
+            target: v.target.into(),
+            jump_host: v.jump_host.map(Into::into),
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum FfiHostKeyFailureReason {
     Unknown,
     KeyChanged,
     Revoked,
     CertificateInvalid,
+}
+
+impl From<HostKeyFailureReason> for FfiHostKeyFailureReason {
+    fn from(v: HostKeyFailureReason) -> Self {
+        match v {
+            HostKeyFailureReason::Unknown => Self::Unknown,
+            HostKeyFailureReason::KeyChanged => Self::KeyChanged,
+            HostKeyFailureReason::Revoked => Self::Revoked,
+            HostKeyFailureReason::CertificateInvalid => Self::CertificateInvalid,
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -1252,6 +1288,19 @@ pub struct FfiHostKeyCertDetails {
     pub valid_after: u64,
     pub valid_before: u64,
     pub ca_fingerprint_sha256: String,
+}
+
+impl From<HostKeyCertDetails> for FfiHostKeyCertDetails {
+    fn from(v: HostKeyCertDetails) -> Self {
+        Self {
+            key_id: v.key_id,
+            serial: v.serial,
+            valid_principals: v.valid_principals,
+            valid_after: v.valid_after,
+            valid_before: v.valid_before,
+            ca_fingerprint_sha256: v.ca_fingerprint_sha256,
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -1269,11 +1318,39 @@ pub struct FfiHostKeyPrompt {
     pub cert_details: Option<FfiHostKeyCertDetails>,
 }
 
+impl From<HostKeyPrompt> for FfiHostKeyPrompt {
+    fn from(v: HostKeyPrompt) -> Self {
+        Self {
+            request_id: v.request_id,
+            machine_id: v.machine_id,
+            hop: v.hop.into(),
+            host: v.host,
+            port: v.port,
+            key_type: v.key_type,
+            fingerprint_sha256: v.fingerprint_sha256,
+            public_key_openssh: v.public_key_openssh,
+            failure_reason: v.failure_reason.into(),
+            expected_fingerprints: v.expected_fingerprints,
+            cert_details: v.cert_details.map(Into::into),
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum FfiHostKeyDecision {
     Reject,
     AcceptOnce,
     AcceptAndTrust,
+}
+
+impl From<FfiHostKeyDecision> for HostKeyDecision {
+    fn from(v: FfiHostKeyDecision) -> Self {
+        match v {
+            FfiHostKeyDecision::Reject => Self::Reject,
+            FfiHostKeyDecision::AcceptOnce => Self::AcceptOnce,
+            FfiHostKeyDecision::AcceptAndTrust => Self::AcceptAndTrust,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -1283,10 +1360,29 @@ pub enum FfiAuthPromptKind {
     KeyboardInteractive,
 }
 
+impl From<AuthPromptKind> for FfiAuthPromptKind {
+    fn from(v: AuthPromptKind) -> Self {
+        match v {
+            AuthPromptKind::Passphrase => Self::Passphrase,
+            AuthPromptKind::Password => Self::Password,
+            AuthPromptKind::KeyboardInteractive => Self::KeyboardInteractive,
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FfiAuthPromptField {
     pub prompt: String,
     pub echo: bool,
+}
+
+impl From<AuthPromptField> for FfiAuthPromptField {
+    fn from(v: AuthPromptField) -> Self {
+        Self {
+            prompt: v.prompt,
+            echo: v.echo,
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -1302,10 +1398,35 @@ pub struct FfiAuthPrompt {
     pub fields: Vec<FfiAuthPromptField>,
 }
 
+impl From<AuthPrompt> for FfiAuthPrompt {
+    fn from(v: AuthPrompt) -> Self {
+        Self {
+            request_id: v.request_id,
+            machine_id: v.machine_id,
+            hop: v.hop.into(),
+            host: v.host,
+            username: v.username,
+            kind: v.kind.into(),
+            title: v.title,
+            instructions: v.instructions,
+            fields: v.fields.into_iter().map(Into::into).collect(),
+        }
+    }
+}
+
 #[derive(Clone, PartialEq, Eq)]
 pub struct FfiAuthResponse {
     pub cancelled: bool,
     pub answers: Vec<String>,
+}
+
+impl From<FfiAuthResponse> for AuthResponse {
+    fn from(v: FfiAuthResponse) -> Self {
+        Self {
+            cancelled: v.cancelled,
+            answers: v.answers,
+        }
+    }
 }
 
 impl fmt::Debug for FfiAuthResponse {

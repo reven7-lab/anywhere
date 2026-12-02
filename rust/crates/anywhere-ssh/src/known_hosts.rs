@@ -12,7 +12,7 @@ use serde::{Deserialize, Serialize};
 use sha1::Sha1;
 
 use crate::credential::current_unix_secs;
-use crate::error::{HostKeyFailure, SshError};
+use crate::error::{HopKind, HostKeyFailure, SshError};
 
 /// Outcome of verifying a server's public key or host certificate against `known_hosts`.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -308,6 +308,17 @@ pub trait HostKeyVerifier: Send + Sync {
         port: u16,
         presented: &'a PublicKeyOrCertificate,
     ) -> Pin<Box<dyn Future<Output = Result<(), SshError>> + Send + 'a>>;
+
+    /// Verifies a server host key with explicit hop context (Jump Host vs target Machine).
+    fn verify_hop_server_key<'a>(
+        &'a self,
+        _hop: HopKind,
+        host: &'a str,
+        port: u16,
+        presented: &'a PublicKeyOrCertificate,
+    ) -> Pin<Box<dyn Future<Output = Result<(), SshError>> + Send + 'a>> {
+        self.verify_server_key(host, port, presented)
+    }
 }
 
 type TofuCallback = Arc<

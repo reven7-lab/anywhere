@@ -3,6 +3,9 @@
 
 use crate::clock::{Clock, SystemClock};
 use crate::demo::{DEMO_MACHINE_ID, DemoTransport};
+use crate::dialer::{
+    ConnectCredentials, DialManager, DialRequest, MachineDialer, RusshDialer, ensure_key_unlocked,
+};
 use crate::error::CoreError;
 use crate::lifecycle::{
     AppLifecycleState, CoreRegistration, LifecycleAction, MachineConnectionManager,
@@ -12,6 +15,9 @@ use crate::model::{
     AlertEvent, AppModel, InboxProjection, KeepPlacement, LayoutAxis, PaneEdge, RecentEntry,
     ReopenedTab, SpaceColor, list_panes, sync_machine_doc_cas, terminal_of_node,
 };
+use crate::prompts::{
+    AuthPrompt, AuthResponse, HostKeyDecision, HostKeyPrompt, PromptBroker,
+};
 use crate::remote_ops::{
     CommitResult, DirectoryListing, DiscoveredMachine, FileDiff, FilePreview, HostReadinessIssue,
     KnownAgentsBundle, RemoteOpScheduler, RepoStatus, WorktreeInfo, WorktreeOpenTarget,
@@ -19,6 +25,7 @@ use crate::remote_ops::{
     list_directory, preview_file, probe_known_agents, read_cached_known_agents_swr, repo_status,
     worktree_inspect_removal, worktree_list, worktree_new, worktree_open_target,
 };
+use crate::runtime::RuntimeControl;
 use crate::store::{
     ClientViewRecord, InboxSortMode, JumpHostRecord, LocalStore, SshCredentialMetaRecord,
     SshProfileRecord, UserPreferences,
@@ -30,6 +37,9 @@ use anywhere_protocol::{
     InterruptResult, KeysResult, LayoutNode, PutResult, SendResult, TerminalRunParams,
     initial_agent_labels, local, placement_labels, qualify,
 };
+use anywhere_ssh::{
+    BootstrapOptions, HopKind, JumpHostSpec, KnownHostsStore, SshCredential, SshError, SshProfile,
+};
 use anywhere_vt::{
     KeyInput, KittyImageFrame, LinkHit, ScrollViewport, SearchState, SelectionAdjust,
     TerminalFrameDelta, TerminalTheme, ViewportPos,
@@ -38,7 +48,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashMap};
 use std::path::Path;
 use std::sync::{Arc, Mutex};
-use tokio::sync::{Mutex as AsyncMutex, broadcast};
+use tokio::sync::{Mutex as AsyncMutex, broadcast, watch};
 use tokio::task::JoinHandle;
 
 /// Pane projection inside a `TabSnapshot`.
@@ -115,21 +125,13 @@ struct CachedRepoGit {
     dirty_count: usize,
 }
 
-/// Push event broadcast to subscribers (UI / FFI streams).
-#[derive(Debug, Clone)]
-pub enum CoreUpdateEvent {
-    SnapshotChanged,
-    Alert(AlertEvent),
-    TerminalFrame(TerminalFrameOutput),
-    MachineStateChanged {
-        machine_id: String,
-        state: MachineConnectionState,
-    },
-    LifecycleActions(Vec<LifecycleAction>),
-}
-
 /// Minimum focus dwell before automatically marking a newly focused terminal as seen.
 pub const FOCUS_SEEN_DEBOUNCE_MS: u64 = 300;
+
+/// Generous queue capacity for the isolated `Alert` broadcast channel.
+const ALERT_CHANNEL_CAPACITY: usize = 1024;
+/// Queue capacity for high-frequency `TerminalFrameOutput` emissions.
+const TERMINAL_FRAME_CHANNEL_CAPACITY: usize = 256;
 
 #[derive(Debug, Clone)]
 struct PendingSeenDwell {
@@ -150,13 +152,22 @@ struct SharedState {
     pending_seen_dwell: Option<PendingSeenDwell>,
 }
 
-/// Unified client core facade combining model, persistence, terminal manager, lifecycle, and remote ops.
+/// Unified client core facade combining model, persistence, SSH dialing, terminal manager,
+/// lifecycle orchestration, and remote ops.
 pub struct AnywhereCore {
     clock: Arc<dyn Clock>,
     store: Arc<LocalStore>,
     state: Arc<Mutex<SharedState>>,
     terminals: Arc<AsyncMutex<TerminalManager>>,
-    updates_tx: broadcast::Sender<CoreUpdateEvent>,
+    snapshot_rev_tx: watch::Sender<u64>,
+    alerts_tx: broadcast::Sender<AlertEvent>,
+    terminal_frames_tx: broadcast::Sender<TerminalFrameOutput>,
+    dial: DialManager,
+    runtime: RuntimeControl,
+}
+
+fn bump_snapshot(tx: &watch::Sender<u64>) {
+    tx.send_modify(|rev| *rev = rev.wrapping_add(1));
 }
 
 impl AnywhereCore {
@@ -174,6 +185,15 @@ impl AnywhereCore {
 
     /// Creates an `AnywhereCore` with an explicit `LocalStore` and injectable `Clock`.
     pub fn with_clock(store: LocalStore, clock: Arc<dyn Clock>) -> Result<Self, CoreError> {
+        Self::with_clock_and_dialer(store, clock, Arc::new(RusshDialer::default()))
+    }
+
+    /// Creates an `AnywhereCore` with explicit `LocalStore`, injectable `Clock`, and `MachineDialer`.
+    pub fn with_clock_and_dialer(
+        store: LocalStore,
+        clock: Arc<dyn Clock>,
+        dialer: Arc<dyn MachineDialer>,
+    ) -> Result<Self, CoreError> {
         let prefs = store.load_preferences()?;
         let view = store.load_client_view()?;
         let mut model = AppModel::new(Arc::clone(&clock));
@@ -185,10 +205,16 @@ impl AnywhereCore {
             lifecycle.register_machine(&profile.id, true, profile.enabled);
         }
 
-        let (updates_tx, _) = broadcast::channel(256);
+        let store = Arc::new(store);
+        let broker = Arc::new(PromptBroker::new());
+        let dial = DialManager::new(&store, dialer, broker)?;
+        let (snapshot_rev_tx, _) = watch::channel(0u64);
+        let (alerts_tx, _) = broadcast::channel(ALERT_CHANNEL_CAPACITY);
+        let (terminal_frames_tx, _) = broadcast::channel(TERMINAL_FRAME_CHANNEL_CAPACITY);
+
         Ok(Self {
             clock,
-            store: Arc::new(store),
+            store,
             state: Arc::new(Mutex::new(SharedState {
                 model,
                 lifecycle,
@@ -202,12 +228,84 @@ impl AnywhereCore {
                 pending_seen_dwell: None,
             })),
             terminals: Arc::new(AsyncMutex::new(TerminalManager::default())),
-            updates_tx,
+            snapshot_rev_tx,
+            alerts_tx,
+            terminal_frames_tx,
+            dial,
+            runtime: RuntimeControl::new(),
         })
     }
 
-    pub fn subscribe_updates(&self) -> broadcast::Receiver<CoreUpdateEvent> {
-        self.updates_tx.subscribe()
+    /// Subscribes to coalesced snapshot revision updates (never lag-drops final state).
+    pub fn subscribe_snapshots(&self) -> watch::Receiver<u64> {
+        self.snapshot_rev_tx.subscribe()
+    }
+
+    /// Subscribes to the isolated `Alert` broadcast channel (never shares a queue with PTY frames).
+    pub fn subscribe_alerts(&self) -> broadcast::Receiver<AlertEvent> {
+        self.alerts_tx.subscribe()
+    }
+
+    /// Subscribes to high-frequency `TerminalFrameOutput` updates.
+    pub fn subscribe_terminal_frames(&self) -> broadcast::Receiver<TerminalFrameOutput> {
+        self.terminal_frames_tx.subscribe()
+    }
+
+    /// Subscribes to interactive SSH host-key verification prompts plus any currently pending ones.
+    pub fn subscribe_host_key_prompts(
+        &self,
+    ) -> (Vec<HostKeyPrompt>, broadcast::Receiver<HostKeyPrompt>) {
+        self.dial.broker().subscribe_host_key_prompts()
+    }
+
+    /// Subscribes to interactive SSH auth prompts plus any currently pending ones.
+    pub fn subscribe_auth_prompts(&self) -> (Vec<AuthPrompt>, broadcast::Receiver<AuthPrompt>) {
+        self.dial.broker().subscribe_auth_prompts()
+    }
+
+    /// Resolves a pending host-key verification prompt by `request_id`.
+    pub fn resolve_host_key_prompt(&self, request_id: &str, decision: HostKeyDecision) -> bool {
+        self.dial.broker().resolve_host_key(request_id, decision)
+    }
+
+    /// Resolves a pending interactive auth prompt by `request_id`.
+    pub fn resolve_auth_prompt(&self, request_id: &str, response: AuthResponse) -> bool {
+        self.dial.broker().resolve_auth(request_id, response)
+    }
+
+    /// Returns whether transient in-memory session credentials are cached for `machine_id`.
+    pub fn has_session_credentials(&self, machine_id: &str) -> bool {
+        self.dial.has_session_credentials(machine_id)
+    }
+
+    pub(crate) fn runtime(&self) -> &RuntimeControl {
+        &self.runtime
+    }
+
+    pub(crate) async fn detach_all_terminal_streams(&self) {
+        self.terminals.lock().await.detach_all_streams();
+    }
+
+    pub(crate) fn clear_all_session_credentials(&self) {
+        self.dial.clear_all_session_credentials();
+    }
+
+    pub(crate) async fn disconnect_all_connections(&self) {
+        self.dial.abort_all_dials();
+        self.dial.abort_all_disconnect_watchers();
+        self.terminals.lock().await.detach_all_streams();
+        {
+            let mut guard = self.state.lock().unwrap();
+            for (_, task) in guard.event_tasks.drain() {
+                task.abort();
+            }
+            guard.transports.clear();
+        }
+        self.dial.dialer().disconnect_all().await;
+    }
+
+    fn notify_snapshot(&self) {
+        bump_snapshot(&self.snapshot_rev_tx);
     }
 
     pub fn store(&self) -> &LocalStore {
@@ -347,27 +445,207 @@ impl AnywhereCore {
             let mut guard = self.state.lock().unwrap();
             guard.lifecycle.transition(machine_id, state);
         }
-        let _ = self.updates_tx.send(CoreUpdateEvent::MachineStateChanged {
-            machine_id: machine_id.to_owned(),
-            state,
-        });
-        let _ = self.updates_tx.send(CoreUpdateEvent::SnapshotChanged);
+        self.notify_snapshot();
     }
 
     pub fn record_connect_error(&self, machine_id: &str, err: &anywhere_ssh::SshError) {
-        let new_state = {
+        {
             let mut guard = self.state.lock().unwrap();
             guard.lifecycle.handle_connect_error(machine_id, err);
-            guard
-                .lifecycle
-                .state(machine_id)
-                .unwrap_or(MachineConnectionState::Disconnected)
+        }
+        self.notify_snapshot();
+    }
+
+    fn record_error_and_prune_creds(&self, machine_id: &str, err: &SshError) {
+        if err.should_pause_retry() {
+            self.dial.clear_session_credentials(machine_id);
+        }
+        self.record_connect_error(machine_id, err);
+    }
+
+    /// Dials a configured Machine through the configured `MachineDialer`, attaches its
+    /// `CoreTransport`, starts its event stream pump, and watches for unexpected disconnects.
+    pub async fn connect_machine_with_secrets(
+        self: &Arc<Self>,
+        machine_id: &str,
+        credentials: Option<ConnectCredentials>,
+    ) -> Result<(), CoreError> {
+        let profile = self
+            .store
+            .list_ssh_profiles()?
+            .into_iter()
+            .find(|p| p.id == machine_id)
+            .ok_or_else(|| CoreError::MachineNotFound(machine_id.to_owned()))?;
+
+        let (_dial_guard, mut cancel_rx) = self.dial.begin_dial(machine_id);
+        let (raw_target_cred, raw_jump_cred) =
+            self.dial.resolve_or_store_credentials(machine_id, credentials);
+
+        let dial_fut = async {
+            let jump_spec = self
+                .resolve_jump_host(&profile, machine_id, raw_jump_cred)
+                .await
+                .map_err(|err| {
+                    self.record_error_and_prune_creds(machine_id, &err);
+                    CoreError::Ssh(err)
+                })?;
+
+            let target_cred = ensure_key_unlocked(
+                self.dial.broker(),
+                machine_id,
+                HopKind::Target,
+                &profile.host,
+                &profile.username,
+                raw_target_cred,
+            )
+            .await
+            .map_err(|err| {
+                self.record_error_and_prune_creds(machine_id, &err);
+                CoreError::Ssh(err)
+            })?;
+
+            if !matches!(target_cred, SshCredential::Interactive)
+                || jump_spec
+                    .as_ref()
+                    .is_some_and(|j| !matches!(j.credential, SshCredential::Interactive))
+            {
+                self.dial.save_session_credentials(
+                    machine_id,
+                    ConnectCredentials {
+                        target: target_cred.clone(),
+                        jump_host: jump_spec.as_ref().map(|j| j.credential.clone()),
+                    },
+                );
+            }
+
+            if jump_spec.is_some() {
+                self.transition_machine(machine_id, MachineConnectionState::ConnectingJump);
+            } else {
+                self.transition_machine(machine_id, MachineConnectionState::ConnectingTarget);
+            }
+
+            let mut bootstrap = BootstrapOptions {
+                os: profile.remote_os,
+                session: profile.hc_session.clone(),
+                binary_path: profile.herdr_core_bin.clone(),
+                extra_env: Vec::new(),
+            };
+            if bootstrap.session.as_deref().is_some_and(str::is_empty) {
+                bootstrap.session = None;
+            }
+            if bootstrap.binary_path.as_deref().is_some_and(str::is_empty) {
+                bootstrap.binary_path = None;
+            }
+
+            let ssh_profile = SshProfile {
+                id: profile.id.clone(),
+                host: profile.host.clone(),
+                port: profile.port,
+                username: profile.username.clone(),
+                credential: target_cred,
+                jump_host: jump_spec,
+                bootstrap,
+            };
+
+            let verifier =
+                self.dial
+                    .verifier_for(Arc::clone(&self.store), machine_id, HopKind::Target);
+            let auth_callbacks = self.dial.auth_callbacks_for(machine_id);
+
+            let core_for_hs = Arc::clone(self);
+            let mid_for_hs = machine_id.to_owned();
+            let dialed = match self
+                .dial
+                .dialer()
+                .dial(
+                    DialRequest {
+                        machine_id: machine_id.to_owned(),
+                        profile: ssh_profile,
+                        verifier,
+                        auth_callbacks,
+                    },
+                    Box::new(move || {
+                        core_for_hs
+                            .transition_machine(&mid_for_hs, MachineConnectionState::Handshaking);
+                    }),
+                )
+                .await
+            {
+                Ok(d) => d,
+                Err(err) => {
+                    if let CoreError::Ssh(ref ssh_err) = err {
+                        self.record_error_and_prune_creds(machine_id, ssh_err);
+                    } else {
+                        self.record_error_and_prune_creds(
+                            machine_id,
+                            &SshError::Channel {
+                                message: err.to_string(),
+                            },
+                        );
+                    }
+                    return Err(err);
+                }
+            };
+
+            self.attach_transport(machine_id, dialed.transport, true)
+                .await?;
+
+            let mut disc_rx = dialed.disconnect_rx;
+            let core_weak = Arc::downgrade(self);
+            let mid = machine_id.to_owned();
+            let watcher = tokio::spawn(async move {
+                while disc_rx.changed().await.is_ok() {
+                    if disc_rx.borrow().is_some() {
+                        if let Some(core_strong) = core_weak.upgrade() {
+                            core_strong.disconnect_machine(&mid, false).await;
+                        }
+                        break;
+                    }
+                }
+            });
+            self.dial.set_disconnect_watcher(machine_id, watcher);
+            Ok(())
         };
-        let _ = self.updates_tx.send(CoreUpdateEvent::MachineStateChanged {
-            machine_id: machine_id.to_owned(),
-            state: new_state,
-        });
-        let _ = self.updates_tx.send(CoreUpdateEvent::SnapshotChanged);
+
+        tokio::select! {
+            biased;
+            _ = &mut cancel_rx => Err(CoreError::Cancelled),
+            res = dial_fut => res,
+        }
+    }
+
+    async fn resolve_jump_host(
+        &self,
+        profile: &SshProfileRecord,
+        machine_id: &str,
+        raw_jump_cred: Option<SshCredential>,
+    ) -> Result<Option<JumpHostSpec>, SshError> {
+        let Some(ref jump_id) = profile.jump_host_id else {
+            return Ok(None);
+        };
+        let jump_rec = self
+            .store
+            .list_jump_hosts()
+            .map_err(|e| SshError::Config(e.to_string()))?
+            .into_iter()
+            .find(|j| &j.id == jump_id)
+            .ok_or_else(|| SshError::Config(format!("missing jump host '{jump_id}'")))?;
+        let cred = ensure_key_unlocked(
+            self.dial.broker(),
+            machine_id,
+            HopKind::JumpHost,
+            &jump_rec.host,
+            &jump_rec.username,
+            raw_jump_cred.unwrap_or(SshCredential::Interactive),
+        )
+        .await?;
+        Ok(Some(JumpHostSpec {
+            id: jump_rec.id,
+            host: jump_rec.host,
+            port: jump_rec.port,
+            username: jump_rec.username,
+            credential: cred,
+        }))
     }
 
     pub async fn send_heartbeat_probe(&self, machine_id: &str) -> Result<(), CoreError> {
@@ -443,7 +721,8 @@ impl AnywhereCore {
 
         // Spawn background event stream pump for this machine.
         let state_arc = Arc::clone(&self.state);
-        let updates_tx = self.updates_tx.clone();
+        let alerts_tx = self.alerts_tx.clone();
+        let snapshot_rev_tx = self.snapshot_rev_tx.clone();
         let mid = machine_id.to_owned();
         let transport_for_doc = Arc::clone(&transport);
         let task = tokio::spawn(async move {
@@ -472,9 +751,9 @@ impl AnywhereCore {
                             guard.model.replace_machine_doc(&mid, &parsed);
                         }
                         for alert in alerts {
-                            let _ = updates_tx.send(CoreUpdateEvent::Alert(alert));
+                            let _ = alerts_tx.send(alert);
                         }
-                        let _ = updates_tx.send(CoreUpdateEvent::SnapshotChanged);
+                        bump_snapshot(&snapshot_rev_tx);
                     }
                     Err(_) => break,
                 }
@@ -486,29 +765,27 @@ impl AnywhereCore {
             guard.event_tasks.insert(machine_id.to_owned(), task);
         }
 
-        let _ = self.updates_tx.send(CoreUpdateEvent::MachineStateChanged {
-            machine_id: machine_id.to_owned(),
-            state: MachineConnectionState::Connected,
-        });
-        let _ = self.updates_tx.send(CoreUpdateEvent::SnapshotChanged);
+        self.notify_snapshot();
         Ok(registration)
     }
 
-    pub fn disconnect_machine(&self, machine_id: &str, rebuilt: bool) {
+    /// Atomically aborts active dials, disconnects transport/SSH, and updates machine state.
+    pub async fn disconnect_machine(&self, machine_id: &str, rebuilt: bool) {
+        self.dial.abort_dial(machine_id);
+        self.dial.abort_disconnect_watcher(machine_id);
+        self.dial.dialer().disconnect_machine(machine_id).await;
         self.detach_machine_internal(machine_id);
-        let mut guard = self.state.lock().unwrap();
-        if rebuilt {
-            guard.lifecycle.mark_rebuilt_disconnect(machine_id);
-        } else {
-            guard
-                .lifecycle
-                .transition(machine_id, MachineConnectionState::Disconnected);
+        {
+            let mut guard = self.state.lock().unwrap();
+            if rebuilt {
+                guard.lifecycle.mark_rebuilt_disconnect(machine_id);
+            } else {
+                guard
+                    .lifecycle
+                    .transition(machine_id, MachineConnectionState::Disconnected);
+            }
         }
-        let _ = self.updates_tx.send(CoreUpdateEvent::MachineStateChanged {
-            machine_id: machine_id.to_owned(),
-            state: MachineConnectionState::Disconnected,
-        });
-        let _ = self.updates_tx.send(CoreUpdateEvent::SnapshotChanged);
+        self.notify_snapshot();
     }
 
     fn detach_machine_internal(&self, machine_id: &str) {
@@ -530,7 +807,7 @@ impl AnywhereCore {
             guard.preferences.clone()
         };
         self.store.save_preferences(&prefs, now_ms)?;
-        let _ = self.updates_tx.send(CoreUpdateEvent::SnapshotChanged);
+        self.notify_snapshot();
         Ok(())
     }
 
@@ -547,7 +824,7 @@ impl AnywhereCore {
             guard.preferences.clone()
         };
         self.store.save_preferences(&prefs, now_ms)?;
-        let _ = self.updates_tx.send(CoreUpdateEvent::SnapshotChanged);
+        self.notify_snapshot();
         Ok(())
     }
 
@@ -667,7 +944,7 @@ impl AnywhereCore {
         }
         self.flush_machine_doc(machine_id).await?;
         let _ = self.persist_client_view();
-        let _ = self.updates_tx.send(CoreUpdateEvent::SnapshotChanged);
+        self.notify_snapshot();
         Ok(space_id)
     }
 
@@ -684,7 +961,7 @@ impl AnywhereCore {
             mid
         };
         self.flush_machine_doc(&machine_id).await?;
-        let _ = self.updates_tx.send(CoreUpdateEvent::SnapshotChanged);
+        self.notify_snapshot();
         Ok(())
     }
 
@@ -706,7 +983,7 @@ impl AnywhereCore {
             mid
         };
         self.flush_machine_doc(&machine_id).await?;
-        let _ = self.updates_tx.send(CoreUpdateEvent::SnapshotChanged);
+        self.notify_snapshot();
         Ok(())
     }
 
@@ -727,7 +1004,7 @@ impl AnywhereCore {
             mid
         };
         self.flush_machine_doc(&machine_id).await?;
-        let _ = self.updates_tx.send(CoreUpdateEvent::SnapshotChanged);
+        self.notify_snapshot();
         Ok(())
     }
 
@@ -751,7 +1028,7 @@ impl AnywhereCore {
             let _ = self.flush_machine_doc(&machine_id).await;
         }
         let _ = self.persist_client_view();
-        let _ = self.updates_tx.send(CoreUpdateEvent::SnapshotChanged);
+        self.notify_snapshot();
         Ok(())
     }
 
@@ -802,7 +1079,7 @@ impl AnywhereCore {
         }
         self.flush_machine_doc(&machine_id).await?;
         let _ = self.persist_client_view();
-        let _ = self.updates_tx.send(CoreUpdateEvent::SnapshotChanged);
+        self.notify_snapshot();
         Ok(tab_id)
     }
 
@@ -819,7 +1096,7 @@ impl AnywhereCore {
             mid
         };
         self.flush_machine_doc(&machine_id).await?;
-        let _ = self.updates_tx.send(CoreUpdateEvent::SnapshotChanged);
+        self.notify_snapshot();
         Ok(())
     }
 
@@ -836,7 +1113,7 @@ impl AnywhereCore {
             mid
         };
         self.flush_machine_doc(&machine_id).await?;
-        let _ = self.updates_tx.send(CoreUpdateEvent::SnapshotChanged);
+        self.notify_snapshot();
         Ok(())
     }
 
@@ -860,7 +1137,7 @@ impl AnywhereCore {
             let _ = self.flush_machine_doc(&machine_id).await;
         }
         let _ = self.persist_client_view();
-        let _ = self.updates_tx.send(CoreUpdateEvent::SnapshotChanged);
+        self.notify_snapshot();
         Ok(())
     }
 
@@ -894,7 +1171,7 @@ impl AnywhereCore {
         };
         self.flush_machine_doc(&reopened.machine_id).await?;
         let _ = self.persist_client_view();
-        let _ = self.updates_tx.send(CoreUpdateEvent::SnapshotChanged);
+        self.notify_snapshot();
         Ok(reopened)
     }
 
@@ -902,7 +1179,7 @@ impl AnywhereCore {
         let ok = self.state.lock().unwrap().model.select_tab(tab_id);
         if ok {
             let _ = self.persist_client_view();
-            let _ = self.updates_tx.send(CoreUpdateEvent::SnapshotChanged);
+            self.notify_snapshot();
         }
         ok
     }
@@ -911,7 +1188,7 @@ impl AnywhereCore {
         let ok = self.state.lock().unwrap().model.settle_tab(tab_id);
         if ok {
             let _ = self.persist_client_view();
-            let _ = self.updates_tx.send(CoreUpdateEvent::SnapshotChanged);
+            self.notify_snapshot();
         }
         ok
     }
@@ -920,7 +1197,7 @@ impl AnywhereCore {
         let ok = self.state.lock().unwrap().model.unsettle_tab(tab_id);
         if ok {
             let _ = self.persist_client_view();
-            let _ = self.updates_tx.send(CoreUpdateEvent::SnapshotChanged);
+            self.notify_snapshot();
         }
         ok
     }
@@ -974,7 +1251,7 @@ impl AnywhereCore {
         };
         self.flush_machine_doc(&machine_id).await?;
         let _ = self.persist_client_view();
-        let _ = self.updates_tx.send(CoreUpdateEvent::SnapshotChanged);
+        self.notify_snapshot();
         Ok(pane_id)
     }
 
@@ -991,7 +1268,7 @@ impl AnywhereCore {
             mid
         };
         self.flush_machine_doc(&machine_id).await?;
-        let _ = self.updates_tx.send(CoreUpdateEvent::SnapshotChanged);
+        self.notify_snapshot();
         Ok(())
     }
 
@@ -1013,7 +1290,7 @@ impl AnywhereCore {
             mid
         };
         self.flush_machine_doc(&machine_id).await?;
-        let _ = self.updates_tx.send(CoreUpdateEvent::SnapshotChanged);
+        self.notify_snapshot();
         Ok(())
     }
 
@@ -1030,7 +1307,7 @@ impl AnywhereCore {
             mid
         };
         self.flush_machine_doc(&machine_id).await?;
-        let _ = self.updates_tx.send(CoreUpdateEvent::SnapshotChanged);
+        self.notify_snapshot();
         Ok(())
     }
 
@@ -1054,7 +1331,7 @@ impl AnywhereCore {
             let _ = self.flush_machine_doc(&machine_id).await;
         }
         let _ = self.persist_client_view();
-        let _ = self.updates_tx.send(CoreUpdateEvent::SnapshotChanged);
+        self.notify_snapshot();
         Ok(())
     }
 
@@ -1062,7 +1339,7 @@ impl AnywhereCore {
         let ok = self.state.lock().unwrap().model.focus_pane(pane_id);
         if ok {
             let _ = self.persist_client_view();
-            let _ = self.updates_tx.send(CoreUpdateEvent::SnapshotChanged);
+            self.notify_snapshot();
         }
         ok
     }
@@ -1073,13 +1350,13 @@ impl AnywhereCore {
             .unwrap()
             .model
             .peek_sub_agent(qualified_addr)?;
-        let _ = self.updates_tx.send(CoreUpdateEvent::SnapshotChanged);
+        self.notify_snapshot();
         Ok(())
     }
 
     pub fn clear_peek(&self) {
         self.state.lock().unwrap().model.clear_peek();
-        let _ = self.updates_tx.send(CoreUpdateEvent::SnapshotChanged);
+        self.notify_snapshot();
     }
 
     /// Promotes a Sub-agent into a full Tab or split Pane, updating `terminal.label`, `terminal.keep`, and `doc("herdr-app")`.
@@ -1110,7 +1387,7 @@ impl AnywhereCore {
         transport.terminal_label(raw_addr, labels).await?;
         transport.terminal_keep(raw_addr, true).await?;
         self.flush_machine_doc(&machine_id).await?;
-        let _ = self.updates_tx.send(CoreUpdateEvent::SnapshotChanged);
+        self.notify_snapshot();
         Ok(pane_id)
     }
 
@@ -1137,7 +1414,7 @@ impl AnywhereCore {
         if parked {
             self.flush_machine_doc(&machine_id).await?;
         }
-        let _ = self.updates_tx.send(CoreUpdateEvent::SnapshotChanged);
+        self.notify_snapshot();
         Ok(parked)
     }
 
@@ -1159,7 +1436,7 @@ impl AnywhereCore {
         {
             transport.terminal_label(raw, labels).await?;
         }
-        let _ = self.updates_tx.send(CoreUpdateEvent::SnapshotChanged);
+        self.notify_snapshot();
         Ok(())
     }
 
@@ -1181,7 +1458,7 @@ impl AnywhereCore {
         {
             transport.terminal_label(raw, labels).await?;
         }
-        let _ = self.updates_tx.send(CoreUpdateEvent::SnapshotChanged);
+        self.notify_snapshot();
         Ok(())
     }
 
@@ -1248,21 +1525,21 @@ impl AnywhereCore {
         {
             transport.terminal_label(raw, patch).await?;
         }
-        let _ = self.updates_tx.send(CoreUpdateEvent::SnapshotChanged);
+        self.notify_snapshot();
         Ok(())
     }
 
     pub fn set_inbox_sort_mode(&self, mode: InboxSortMode) -> Result<(), CoreError> {
         self.state.lock().unwrap().inbox_sort_mode = mode;
         self.persist_client_view()?;
-        let _ = self.updates_tx.send(CoreUpdateEvent::SnapshotChanged);
+        self.notify_snapshot();
         Ok(())
     }
 
     pub fn set_idle_collapsed(&self, collapsed: bool) -> Result<(), CoreError> {
         self.state.lock().unwrap().idle_collapsed = collapsed;
         self.persist_client_view()?;
-        let _ = self.updates_tx.send(CoreUpdateEvent::SnapshotChanged);
+        self.notify_snapshot();
         Ok(())
     }
 
@@ -1289,7 +1566,7 @@ impl AnywhereCore {
         };
         if target.is_some() {
             let _ = self.persist_client_view();
-            let _ = self.updates_tx.send(CoreUpdateEvent::SnapshotChanged);
+            self.notify_snapshot();
         }
         target
     }
@@ -1302,7 +1579,7 @@ impl AnywhereCore {
         };
         if target.is_some() {
             let _ = self.persist_client_view();
-            let _ = self.updates_tx.send(CoreUpdateEvent::SnapshotChanged);
+            self.notify_snapshot();
         }
         target
     }
@@ -1330,9 +1607,7 @@ impl AnywhereCore {
         };
         // Debounce auto-seen on focus switch so rapid pane flipping preserves unread badges.
         self.schedule_focus_seen_dwell(&key.qualified()).await;
-        let _ = self
-            .updates_tx
-            .send(CoreUpdateEvent::TerminalFrame(out.clone()));
+        let _ = self.terminal_frames_tx.send(out.clone());
         Ok(out)
     }
 
@@ -1350,9 +1625,7 @@ impl AnywhereCore {
                 .await?
         };
         self.schedule_focus_seen_dwell(&key.qualified()).await;
-        let _ = self
-            .updates_tx
-            .send(CoreUpdateEvent::TerminalFrame(out.clone()));
+        let _ = self.terminal_frames_tx.send(out.clone());
         Ok(out)
     }
 
@@ -1397,9 +1670,7 @@ impl AnywhereCore {
         let _ = self.flush_pending_seen_dwell().await;
         let frames = self.terminals.lock().await.poll_all()?;
         for frame in &frames {
-            let _ = self
-                .updates_tx
-                .send(CoreUpdateEvent::TerminalFrame(frame.clone()));
+            let _ = self.terminal_frames_tx.send(frame.clone());
         }
         Ok(frames)
     }
@@ -1414,9 +1685,7 @@ impl AnywhereCore {
             .await
             .tick_kitty_animations(now_ms)?;
         for frame in &frames {
-            let _ = self
-                .updates_tx
-                .send(CoreUpdateEvent::TerminalFrame(frame.clone()));
+            let _ = self.terminal_frames_tx.send(frame.clone());
         }
         Ok((next_due, frames))
     }
@@ -1456,9 +1725,7 @@ impl AnywhereCore {
     ) -> Result<Option<TerminalFrameOutput>, CoreError> {
         let out = self.terminals.lock().await.poll_session(key)?;
         if let Some(ref frame) = out {
-            let _ = self
-                .updates_tx
-                .send(CoreUpdateEvent::TerminalFrame(frame.clone()));
+            let _ = self.terminal_frames_tx.send(frame.clone());
         }
         Ok(out)
     }
@@ -1682,10 +1949,7 @@ impl AnywhereCore {
         if let Ok(mut mgr) = self.terminals.try_lock() {
             mgr.detach_all_streams();
         }
-        let _ = self
-            .updates_tx
-            .send(CoreUpdateEvent::LifecycleActions(actions.clone()));
-        let _ = self.updates_tx.send(CoreUpdateEvent::SnapshotChanged);
+        self.notify_snapshot();
         actions
     }
 
@@ -1695,21 +1959,12 @@ impl AnywhereCore {
             guard.model.set_app_foreground(true);
             guard.lifecycle.on_enter_foreground()
         };
-        let _ = self
-            .updates_tx
-            .send(CoreUpdateEvent::LifecycleActions(actions.clone()));
-        let _ = self.updates_tx.send(CoreUpdateEvent::SnapshotChanged);
+        self.notify_snapshot();
         actions
     }
 
     pub fn on_network_changed(&self) -> Vec<LifecycleAction> {
-        let actions = self.state.lock().unwrap().lifecycle.on_network_changed();
-        if !actions.is_empty() {
-            let _ = self
-                .updates_tx
-                .send(CoreUpdateEvent::LifecycleActions(actions.clone()));
-        }
-        actions
+        self.state.lock().unwrap().lifecycle.on_network_changed()
     }
 
     pub fn resume_after_auth(&self, machine_id: &str) -> Vec<LifecycleAction> {
@@ -1719,10 +1974,7 @@ impl AnywhereCore {
             .unwrap()
             .lifecycle
             .resume_after_auth(machine_id);
-        let _ = self
-            .updates_tx
-            .send(CoreUpdateEvent::LifecycleActions(actions.clone()));
-        let _ = self.updates_tx.send(CoreUpdateEvent::SnapshotChanged);
+        self.notify_snapshot();
         actions
     }
 
@@ -1732,19 +1984,11 @@ impl AnywhereCore {
         let actions = self.state.lock().unwrap().lifecycle.tick();
         for action in &actions {
             if matches!(action, LifecycleAction::CloseAllConnections) {
-                self.terminals.lock().await.detach_all_streams();
-                let mut guard = self.state.lock().unwrap();
-                for (_, task) in guard.event_tasks.drain() {
-                    task.abort();
-                }
-                guard.transports.clear();
+                self.disconnect_all_connections().await;
             }
         }
         if !actions.is_empty() {
-            let _ = self
-                .updates_tx
-                .send(CoreUpdateEvent::LifecycleActions(actions.clone()));
-            let _ = self.updates_tx.send(CoreUpdateEvent::SnapshotChanged);
+            self.notify_snapshot();
         }
         actions
     }
@@ -1797,7 +2041,7 @@ impl AnywhereCore {
                 cached,
             );
         }
-        let _ = self.updates_tx.send(CoreUpdateEvent::SnapshotChanged);
+        self.notify_snapshot();
         Ok(status)
     }
 
@@ -1872,7 +2116,7 @@ impl AnywhereCore {
             WorktreeOpenTarget::ExistingSpace(space_id) => {
                 self.state.lock().unwrap().model.select_space(&space_id);
                 let _ = self.persist_client_view();
-                let _ = self.updates_tx.send(CoreUpdateEvent::SnapshotChanged);
+                self.notify_snapshot();
                 Ok(space_id)
             }
             WorktreeOpenTarget::NewNestedSpace {
@@ -1958,7 +2202,7 @@ impl AnywhereCore {
             }
             let _ = self.flush_machine_doc(machine_id).await;
             let _ = self.persist_client_view();
-            let _ = self.updates_tx.send(CoreUpdateEvent::SnapshotChanged);
+            self.notify_snapshot();
         }
 
         crate::remote_ops::execute_worktree_remove(&sched, transport.as_ref(), &check, force).await
@@ -2042,7 +2286,7 @@ impl AnywhereCore {
     pub fn update_preferences(&self, prefs: UserPreferences) -> Result<(), CoreError> {
         self.store.save_preferences(&prefs, self.clock.now_ms())?;
         self.state.lock().unwrap().preferences = prefs;
-        let _ = self.updates_tx.send(CoreUpdateEvent::SnapshotChanged);
+        self.notify_snapshot();
         Ok(())
     }
 
@@ -2065,7 +2309,7 @@ impl AnywhereCore {
             .unwrap()
             .lifecycle
             .register_machine(&record.id, true, record.enabled);
-        let _ = self.updates_tx.send(CoreUpdateEvent::SnapshotChanged);
+        self.notify_snapshot();
         Ok(())
     }
 
@@ -2073,13 +2317,21 @@ impl AnywhereCore {
         self.store.list_ssh_profiles()
     }
 
-    pub fn delete_ssh_profile(&self, id: &str) -> Result<bool, CoreError> {
-        let removed = self.store.delete_ssh_profile(id)?;
+    /// Atomically aborts active dials, disconnects the machine, wipes session credentials,
+    /// deletes the SSH Profile from `LocalStore`, and removes in-memory machine state.
+    pub async fn delete_ssh_profile(&self, id: &str) -> Result<bool, CoreError> {
+        self.dial.abort_dial(id);
+        self.dial.clear_session_credentials(id);
+        self.dial.abort_disconnect_watcher(id);
+        self.dial.dialer().disconnect_machine(id).await;
         self.detach_machine_internal(id);
-        let mut guard = self.state.lock().unwrap();
-        guard.lifecycle.unregister_machine(id);
-        guard.model.remove_machine_state(id);
-        let _ = self.updates_tx.send(CoreUpdateEvent::SnapshotChanged);
+        let removed = self.store.delete_ssh_profile(id)?;
+        {
+            let mut guard = self.state.lock().unwrap();
+            guard.lifecycle.unregister_machine(id);
+            guard.model.remove_machine_state(id);
+        }
+        self.notify_snapshot();
         Ok(removed)
     }
 
@@ -2162,7 +2414,7 @@ impl AnywhereCore {
             }
             self.flush_machine_doc(machine_id).await?;
             let _ = self.persist_client_view();
-            let _ = self.updates_tx.send(CoreUpdateEvent::SnapshotChanged);
+            self.notify_snapshot();
             return Ok(qaddr);
         }
 
@@ -2194,11 +2446,22 @@ impl AnywhereCore {
     }
 
     pub fn add_known_host_line(&self, line: &str) -> Result<(), CoreError> {
-        self.store.add_known_host_line(line, self.clock.now_ms())
+        let trimmed = line.trim();
+        if trimmed.is_empty() {
+            return Ok(());
+        }
+        // Validate syntax before persisting so malformed entries never poison SQLite.
+        let _ = KnownHostsStore::parse(trimmed)?;
+        self.store
+            .add_known_host_line(trimmed, self.clock.now_ms())?;
+        self.dial.sync_known_hosts(&self.store)?;
+        Ok(())
     }
 
     pub fn delete_known_host_line(&self, line: &str) -> Result<bool, CoreError> {
-        self.store.delete_known_host_line(line)
+        let deleted = self.store.delete_known_host_line(line)?;
+        self.dial.sync_known_hosts(&self.store)?;
+        Ok(deleted)
     }
 
     pub fn export_config_json(&self) -> Result<String, CoreError> {
@@ -2207,6 +2470,7 @@ impl AnywhereCore {
 
     pub fn import_config_json(&self, json: &str) -> Result<(), CoreError> {
         self.store.import_config_json(json, self.clock.now_ms())?;
+        self.dial.sync_known_hosts(&self.store)?;
         let prefs = self.store.load_preferences()?;
         let profiles = self.store.list_ssh_profiles()?;
         {
@@ -2216,7 +2480,7 @@ impl AnywhereCore {
                 guard.lifecycle.register_machine(&p.id, true, p.enabled);
             }
         }
-        let _ = self.updates_tx.send(CoreUpdateEvent::SnapshotChanged);
+        self.notify_snapshot();
         Ok(())
     }
 }
