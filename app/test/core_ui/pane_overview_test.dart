@@ -1,6 +1,7 @@
 import 'package:anywhere/core/anywhere_client.dart';
 import 'package:anywhere/core/fake_anywhere_client.dart';
 import 'package:anywhere/features/overview/pane_overview_view.dart';
+import 'package:anywhere/features/shell/instrument_widgets.dart';
 import 'package:anywhere/terminal/terminal_canvas.dart';
 import 'package:anywhere/theme/anywhere_theme.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -14,6 +15,8 @@ class _OverviewTestClient extends FakeAnywhereClient {
   final List<FfiLayoutAxis> splitAxes = <FfiLayoutAxis>[];
   final List<(String, String)> swappedPanes = <(String, String)>[];
   final List<(String, String)> renamedPanes = <(String, String)>[];
+  final List<(String, String)> renamedTabs = <(String, String)>[];
+  final List<String> createdTabs = <String>[];
   final List<String> closedPanes = <String>[];
 
   @override
@@ -35,6 +38,24 @@ class _OverviewTestClient extends FakeAnywhereClient {
   @override
   Future<void> clearOverviewThumbnails() async {
     clearThumbnailCalls++;
+  }
+
+  @override
+  Future<String> tabCreate({
+    required String spaceId,
+    required String name,
+    required List<String> argv,
+  }) async {
+    createdTabs.add(name);
+    return super.tabCreate(spaceId: spaceId, name: name, argv: argv);
+  }
+
+  @override
+  Future<void> tabRename({
+    required String tabId,
+    required String newName,
+  }) async {
+    renamedTabs.add((tabId, newName));
   }
 
   @override
@@ -71,7 +92,7 @@ class _OverviewTestClient extends FakeAnywhereClient {
 
 void main() {
   testWidgets(
-    'PaneOverviewView attaches live thumbnails, switches Grid/List, and supports split, swap, rename, close, and focus',
+    'PaneOverviewView renders tab pills, proportional live split panes, bottom + Terminal / Rename buttons, and long-press pane actions',
     (WidgetTester tester) async {
       final client = _OverviewTestClient();
       final platform = PlatformServices.fake();
@@ -96,33 +117,63 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      // Attached live thumbnails for all 3 sibling panes (t1, t2, t3).
+      // Header, tab capsule strip, and 3 proportional live pane thumbnails.
+      expect(find.byKey(const Key('overview-header')), findsOneWidget);
+      expect(find.text('lumen-api'), findsOneWidget);
+      expect(find.byKey(const Key('overview-tab-strip')), findsOneWidget);
+      expect(find.text('agents'), findsOneWidget);
       expect(client.attachedThumbnailSets, isNotEmpty);
       expect(client.attachedThumbnailSets.first, <String>['t1', 't2', 't3']);
       expect(find.byType(TerminalCanvasView), findsNWidgets(3));
       expect(find.text('Claude Code'), findsOneWidget);
       expect(find.text('Codex'), findsOneWidget);
       expect(find.text('zsh'), findsOneWidget);
+      expect(find.byType(NeedsYouPill), findsOneWidget);
 
-      // Split Horizontal & Split Vertical.
-      await tester.tap(find.byTooltip('Split horizontal'));
+      // Proportional layout: p1 on left is taller than p2 stacked above p3 on right.
+      final p1Rect = tester.getRect(
+        find.byKey(const Key('overview-pane-card-${FakeAnywhereClient.demoMachineId}/p1')),
+      );
+      final p2Rect = tester.getRect(
+        find.byKey(const Key('overview-pane-card-${FakeAnywhereClient.demoMachineId}/p2')),
+      );
+      final p3Rect = tester.getRect(
+        find.byKey(const Key('overview-pane-card-${FakeAnywhereClient.demoMachineId}/p3')),
+      );
+      expect(p1Rect.height, greaterThan(p2Rect.height));
+      expect(p3Rect.top, greaterThan(p2Rect.bottom));
+
+      // + New tab pill creates a tab.
+      await tester.tap(find.byKey(const Key('overview-new-tab-btn')));
       await tester.pump();
-      await tester.tap(find.byTooltip('Split vertical'));
+      expect(client.createdTabs, hasLength(1));
+
+      // Bottom + Terminal button splits the active pane.
+      await tester.tap(find.byKey(const Key('overview-add-terminal-btn')));
       await tester.pump();
+      expect(client.splitAxes, <FfiLayoutAxis>[FfiLayoutAxis.column]);
+
+      // Bottom Rename button renames the active tab.
+      await tester.tap(find.byKey(const Key('overview-rename-btn')));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField), 'workers');
+      await tester.tap(find.text('Save'));
+      await tester.pumpAndSettle();
       expect(
-        client.splitAxes,
-        <FfiLayoutAxis>[FfiLayoutAxis.row, FfiLayoutAxis.column],
+        client.renamedTabs,
+        <(String, String)>[('${FakeAnywhereClient.demoMachineId}/tb-retry', 'workers')],
       );
 
-      // Switch to List view and invoke Swap, Rename, Close.
-      await tester.tap(find.byTooltip('List view'));
+      // Long-press pane card opens Pane Actions sheet (Swap, Rename, Close).
+      await tester.longPress(find.text('Codex'));
       await tester.pumpAndSettle();
-
-      await tester.tap(find.byTooltip('Swap Codex'));
-      await tester.pump();
+      await tester.tap(find.text('Swap'));
+      await tester.pumpAndSettle();
       expect(client.swappedPanes, hasLength(1));
 
-      await tester.tap(find.byTooltip('Rename Codex'));
+      await tester.longPress(find.text('Codex'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Rename').last);
       await tester.pumpAndSettle();
       await tester.enterText(find.byType(TextField), 'Codex QA');
       await tester.tap(find.text('Save'));
@@ -132,11 +183,13 @@ void main() {
         <(String, String)>[('${FakeAnywhereClient.demoMachineId}/p2', 'Codex QA')],
       );
 
-      await tester.tap(find.byTooltip('Close zsh'));
-      await tester.pump();
+      await tester.longPress(find.text('zsh'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Close pane'));
+      await tester.pumpAndSettle();
       expect(client.closedPanes, <String>['${FakeAnywhereClient.demoMachineId}/p3']);
 
-      // Tap a pane row to focus it.
+      // Tap a pane card to focus it.
       await tester.tap(find.text('Codex'));
       await tester.pumpAndSettle();
       expect(selectedPaneId, '${FakeAnywhereClient.demoMachineId}/p2');
@@ -159,7 +212,6 @@ void main() {
       final controller = AnywhereController(client: client, platform: platform);
       await controller.initialize(dbPath: ':memory:');
 
-      // Demo inbox timestamps must be relative to current wall-clock time (within last 2 hours).
       final nowMs = DateTime.now().millisecondsSinceEpoch;
       final items = controller.snapshot!.inbox.sections
           .expand((s) => s.items)
@@ -185,18 +237,12 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      // Even though _ReturnOnlyThumbnailClient does NOT push thumbnails onto subscribeTerminalFrames,
-      // controller.attachOverviewThumbnails must ingest every returned frame so thumbnails are populated!
       for (final addr in const <String>['t1', 't2', 't3']) {
         final frame = controller.thumbnailFrameFor(
           FakeAnywhereClient.demoMachineId,
           addr,
         );
-        expect(
-          frame,
-          isNotNull,
-          reason: 'thumbnail frame for $addr must be ingested from return value',
-        );
+        expect(frame, isNotNull);
         expect(frame!.delta.dirtyRows, isNotEmpty);
       }
 
@@ -207,7 +253,7 @@ void main() {
   );
 
   testWidgets(
-    'PaneOverviewView renders Mica backdrop, Acrylic header, 8dp padded live thumbnails, and semantic status badges without overflow at 360dp 1.3x scale',
+    'PaneOverviewView renders matte split cards with 8dp padded thumbnails and zero overflow at 360dp 1.3x scale across all themes',
     (WidgetTester tester) async {
       tester.view.physicalSize = const Size(360, 740);
       tester.view.devicePixelRatio = 1.0;
@@ -240,14 +286,8 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        expect(find.byKey(const Key('mica-ambient-backdrop')), findsOneWidget);
-        expect(
-          find.byKey(const Key('overview-acrylic-header')),
-          findsOneWidget,
-        );
-        expect(find.text('Needs you'), findsAtLeastNWidgets(1));
-        expect(find.text('Done'), findsAtLeastNWidgets(1));
-        expect(find.text('Idle'), findsAtLeastNWidgets(1));
+        expect(find.byType(BackdropFilter), findsNothing);
+        expect(find.byType(NeedsYouPill), findsAtLeastNWidgets(1));
 
         final frameRect = tester.getRect(
           find.byKey(const Key('pane-thumb-frame-0')),
@@ -277,7 +317,6 @@ class _ReturnOnlyThumbnailClient extends FakeAnywhereClient {
     required int cols,
     required int rows,
   }) async {
-    // Mimic real Rust FFI: return populated frames directly without emitting on stream.
     final frames = <FfiTerminalFrame>[];
     for (final addr in terminalAddrs) {
       final delta = await resizeTerminal(

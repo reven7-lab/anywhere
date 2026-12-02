@@ -10,192 +10,56 @@ import '../../theme/anywhere_theme.dart';
 import '../inbox/inbox_view.dart';
 import '../shell/instrument_widgets.dart';
 
-/// Miniature `CustomPainter` visualizing the exact horizontal/vertical pane
-/// split topology of a Space's active tab, highlighting blocked panes in amber.
+typedef OpenSpaceOverviewCallback = void Function(
+  FfiSpaceSnapshot space, {
+  String? tabId,
+});
+
+/// Miniature wireframe layout map for a single tab inside a Space row.
 class PaneTopologyMiniMap extends StatelessWidget {
   const PaneTopologyMiniMap({
     super.key,
     required this.tab,
-    this.width = 46,
-    this.height = 32,
+    this.width = 34,
+    this.height = 24,
+    this.activeTab = true,
   });
 
   final FfiTabSnapshot? tab;
   final double width;
   final double height;
+  final bool activeTab;
 
   @override
   Widget build(BuildContext context) {
-    final tokens = AnywhereTokens.of(context);
-    final isLight = FluentElevation.isLight(context);
-    final t = tab;
-    if (t == null) {
-      return SizedBox(width: width, height: height);
-    }
-    final paneById = <String, FfiPaneSnapshot>{
-      for (final p in t.panes) p.id: p,
-    };
-    return RepaintBoundary(
-      child: ExcludeSemantics(
-        child: Container(
-          width: width,
-          height: height,
-          padding: const EdgeInsets.all(2),
-          decoration: BoxDecoration(
-            color: tokens.bgCanvas.withValues(alpha: isLight ? 0.55 : 0.45),
-            borderRadius: BorderRadius.circular(6),
-            border: Border.all(color: tokens.borderHairline, width: 0.9),
-          ),
-          child: CustomPaint(
-            size: Size(width - 4, height - 4),
-            painter: _PaneTopologyPainter(
-              root: t.root,
-              paneById: paneById,
-              focusedPaneId: t.focusedPane,
-              tokens: tokens,
-              isLight: isLight,
-            ),
-          ),
-        ),
-      ),
+    return PaneMapIcon(
+      tab: tab,
+      width: width,
+      height: height,
+      filledFocused: false,
+      activeTab: activeTab,
     );
   }
 }
 
-class _PaneTopologyPainter extends CustomPainter {
-  const _PaneTopologyPainter({
-    required this.root,
-    required this.paneById,
-    required this.focusedPaneId,
-    required this.tokens,
-    required this.isLight,
-  });
-
-  final FfiLayoutNode root;
-  final Map<String, FfiPaneSnapshot> paneById;
-  final String? focusedPaneId;
-  final AnywhereTokens tokens;
-  final bool isLight;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    _paintNode(canvas, root, Offset.zero & size);
-  }
-
-  void _paintNode(Canvas canvas, FfiLayoutNode node, Rect rect) {
-    if (rect.width <= 1 || rect.height <= 1) return;
-    if (node.kind == FfiLayoutNodeKind.block || node.children.isEmpty) {
-      final pane = paneById[node.id];
-      final needs = pane?.status == 'blocked' || pane?.status == 'error';
-      final focused = pane?.id == focusedPaneId || (pane?.focused ?? false);
-      final inset = rect.deflate(1.1);
-      if (inset.width <= 0 || inset.height <= 0) return;
-      final rrect = RRect.fromRectAndRadius(inset, const Radius.circular(3.2));
-
-      if (needs) {
-        canvas.drawRRect(
-          rrect,
-          Paint()
-            ..color = tokens.signalNeedsYou.withValues(
-              alpha: isLight ? 0.25 : 0.38,
-            )
-            ..maskFilter = const MaskFilter.blur(BlurStyle.outer, 2.5),
-        );
-      }
-
-      final fillColor = needs
-          ? tokens.signalNeedsYouBg
-          : (focused
-              ? tokens.signalDone.withValues(alpha: isLight ? 0.16 : 0.22)
-              : tokens.bgSurfaceRaised);
-      final strokeColor = needs
-          ? tokens.signalNeedsYou
-          : (focused ? tokens.signalDone : tokens.borderHairline);
-
-      canvas.drawRRect(rrect, Paint()..color = fillColor);
-
-      // Subtle Fluent top inner glass sheen on each miniature pane.
-      canvas.drawRRect(
-        rrect,
-        Paint()
-          ..shader = LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            stops: const <double>[0.0, 0.45],
-            colors: <Color>[
-              tokens.borderTopHighlight.withValues(
-                alpha: isLight ? 0.55 : 0.22,
-              ),
-              Colors.transparent,
-            ],
-          ).createShader(inset),
-      );
-
-      canvas.drawRRect(
-        rrect,
-        Paint()
-          ..color = strokeColor
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = needs || focused ? 1.25 : 0.9,
-      );
-      return;
-    }
-
-    if (node.kind == FfiLayoutNodeKind.stack) {
-      final active = node.children
-              .where((c) => c.id == node.activeChild)
-              .firstOrNull ??
-          node.children.first;
-      _paintNode(canvas, active, rect);
-      return;
-    }
-
-    final count = node.children.length;
-    if (node.kind == FfiLayoutNodeKind.row) {
-      final childW = rect.width / count;
-      for (var i = 0; i < count; i++) {
-        _paintNode(
-          canvas,
-          node.children[i],
-          Rect.fromLTWH(rect.left + i * childW, rect.top, childW, rect.height),
-        );
-      }
-    } else {
-      final childH = rect.height / count;
-      for (var i = 0; i < count; i++) {
-        _paintNode(
-          canvas,
-          node.children[i],
-          Rect.fromLTWH(rect.left, rect.top + i * childH, rect.width, childH),
-        );
-      }
-    }
-  }
-
-  @override
-  bool shouldRepaint(_PaneTopologyPainter oldDelegate) {
-    return oldDelegate.root != root ||
-        oldDelegate.focusedPaneId != focusedPaneId ||
-        oldDelegate.tokens != tokens ||
-        oldDelegate.isLight != isLight;
-  }
-}
-
-/// Machine-grouped Spaces workspace screen with Git status pills, worktree
-/// nesting, micro pane topology maps, Recent closed tabs restore, and CRUD menus.
+/// Matte machine-grouped Spaces screen with flat grouped cards, single-letter
+/// tiles, miniature per-tab wireframe layout maps, worktree indentation, and
+/// long-press Space CRUD actions.
 class SpacesView extends StatefulWidget {
   const SpacesView({
     super.key,
     required this.controller,
     this.delegates = const AnywhereExtendedDelegates(),
     required this.onOpenTerminal,
+    this.onOpenSpaceOverview,
     this.horizontalGutter = 16.0,
-    this.bottomClearance = 108.0,
+    this.bottomClearance = 24.0,
   });
 
   final AnywhereController controller;
   final AnywhereExtendedDelegates delegates;
   final OpenTerminalCallback onOpenTerminal;
+  final OpenSpaceOverviewCallback? onOpenSpaceOverview;
   final double horizontalGutter;
   final double bottomClearance;
 
@@ -257,29 +121,45 @@ class _SpacesViewState extends State<SpacesView> {
     }
   }
 
-  Future<void> _openSpace(FfiSpaceSnapshot space) async {
-    final tab = space.tabs.where((t) => t.id == space.activeTab).firstOrNull ??
-        space.tabs.firstOrNull;
-    final pane = tab?.panes.where((p) => p.id == tab.focusedPane).firstOrNull ??
-        tab?.panes.firstOrNull;
-    if (pane == null || pane.terminalAddr == null) return;
+  Future<void> _openSpace(FfiSpaceSnapshot space, {String? tabId}) async {
     HapticFeedback.selectionClick();
-    await widget.controller.client.setActivePane(paneId: pane.id);
-    widget.onOpenTerminal(space.machineId, pane.terminalAddr!, pane.id);
+    final targetTab = (tabId != null
+            ? space.tabs.where((t) => t.id == tabId).firstOrNull
+            : null) ??
+        space.tabs.where((t) => t.id == space.activeTab).firstOrNull ??
+        space.tabs.firstOrNull;
+    if (targetTab != null && tabId != null) {
+      await widget.controller.client.tabSelect(tabId: targetTab.id);
+    }
+    final pane = targetTab?.panes
+            .where((p) => p.id == targetTab.focusedPane)
+            .firstOrNull ??
+        targetTab?.panes.firstOrNull;
+    if (pane != null) {
+      await widget.controller.client.setActivePane(paneId: pane.id);
+    }
+    if (widget.onOpenSpaceOverview != null) {
+      widget.onOpenSpaceOverview!(space, tabId: targetTab?.id);
+      return;
+    }
+    if (pane != null && pane.terminalAddr != null) {
+      widget.onOpenTerminal(space.machineId, pane.terminalAddr!, pane.id);
+    }
   }
 
   Future<void> _openRecentSheet(BuildContext context) async {
     final tokens = AnywhereTokens.of(context);
-    final recent = (widget.controller.snapshot?.recent ?? const <FfiRecentEntry>[])
-        .take(20)
-        .toList(growable: false);
+    final recent =
+        (widget.controller.snapshot?.recent ?? const <FfiRecentEntry>[])
+            .take(20)
+            .toList(growable: false);
 
     await showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
-      backgroundColor: tokens.bgSurface,
+      backgroundColor: tokens.bgSidebar,
       shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
       builder: (sheetCtx) {
         return SafeArea(
@@ -289,11 +169,22 @@ class _SpacesViewState extends State<SpacesView> {
               maxHeight: MediaQuery.sizeOf(context).height * 0.72,
             ),
             child: Padding(
-              padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
+              padding: const EdgeInsets.fromLTRB(16, 10, 16, 16),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: <Widget>[
+                  Center(
+                    child: Container(
+                      width: 36,
+                      height: 4,
+                      margin: const EdgeInsets.only(bottom: 12),
+                      decoration: BoxDecoration(
+                        color: tokens.fgMuted.withValues(alpha: 0.4),
+                        borderRadius: BorderRadius.circular(999),
+                      ),
+                    ),
+                  ),
                   Row(
                     children: <Widget>[
                       Icon(
@@ -312,7 +203,7 @@ class _SpacesViewState extends State<SpacesView> {
                         icon: LucideIcons300.x,
                         tooltip: 'Close recent tabs',
                         onPressed: () => Navigator.of(sheetCtx).pop(),
-                        visualSize: 34,
+                        iconSize: 18,
                       ),
                     ],
                   ),
@@ -344,7 +235,8 @@ class _SpacesViewState extends State<SpacesView> {
                               children: <Widget>[
                                 Expanded(
                                   child: Column(
-                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
                                     children: <Widget>[
                                       Text(
                                         entry.tabName,
@@ -409,19 +301,30 @@ class _SpacesViewState extends State<SpacesView> {
     final tokens = AnywhereTokens.of(context);
     await showModalBottomSheet<void>(
       context: context,
-      backgroundColor: tokens.bgSurface,
+      backgroundColor: tokens.bgSidebar,
       shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
       builder: (sheetCtx) {
         return SafeArea(
           top: false,
           child: SingleChildScrollView(
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
+            padding: const EdgeInsets.fromLTRB(16, 10, 16, 16),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[
+                Center(
+                  child: Container(
+                    width: 36,
+                    height: 4,
+                    margin: const EdgeInsets.only(bottom: 12),
+                    decoration: BoxDecoration(
+                      color: tokens.fgMuted.withValues(alpha: 0.4),
+                      borderRadius: BorderRadius.circular(999),
+                    ),
+                  ),
+                ),
                 Row(
                   children: <Widget>[
                     SpaceIdentityTile(
@@ -596,7 +499,8 @@ class _SpacesViewState extends State<SpacesView> {
     BuildContext context,
     FfiSpaceSnapshot space,
   ) async {
-    final result = await showDialog<({FfiSpaceColorPreset preset, String? emoji})>(
+    final result =
+        await showDialog<({FfiSpaceColorPreset preset, String? emoji})>(
       context: context,
       builder: (_) => _RecolorSpaceDialog(
         initialPreset: space.color.preset,
@@ -665,38 +569,6 @@ class _SpacesViewState extends State<SpacesView> {
     return ordered;
   }
 
-  String _machinesStatusLabel(List<FfiMachineStatus> machines) {
-    if (machines.isEmpty) return 'Machines';
-    if (machines.any((m) => m.hintKind == FfiDisconnectHintKind.rebuiltConnect)) {
-      return 'rebuilt · Connect';
-    }
-    final connected = machines
-        .where((m) => m.state == FfiMachineConnectionState.connected)
-        .length;
-    if (connected == machines.length) return '$connected online';
-    if (machines.any((m) => m.state == FfiMachineConnectionState.degraded)) {
-      return 'Degraded';
-    }
-    return '$connected/${machines.length} online';
-  }
-
-  Color _machinesStatusColor(
-    List<FfiMachineStatus> machines,
-    AnywhereTokens tokens,
-  ) {
-    if (machines.isEmpty) return tokens.fgMuted;
-    if (machines.any((m) => m.hintKind == FfiDisconnectHintKind.rebuiltConnect)) {
-      return tokens.signalNeedsYou;
-    }
-    if (machines.every((m) => m.state == FfiMachineConnectionState.connected)) {
-      return tokens.signalPositive;
-    }
-    if (machines.any((m) => m.state == FfiMachineConnectionState.degraded)) {
-      return tokens.signalNeedsYou;
-    }
-    return tokens.signalDanger;
-  }
-
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
@@ -706,6 +578,7 @@ class _SpacesViewState extends State<SpacesView> {
         final snapshot = widget.controller.snapshot;
         final machines = snapshot?.machines ?? const <FfiMachineStatus>[];
         final spaces = snapshot?.spaces ?? const <FfiSpaceSnapshot>[];
+        final recent = snapshot?.recent ?? const <FfiRecentEntry>[];
         final spacesByMachine = <String, List<FfiSpaceSnapshot>>{};
         for (final space in spaces) {
           spacesByMachine
@@ -716,7 +589,6 @@ class _SpacesViewState extends State<SpacesView> {
           for (final m in machines) m.machineId,
           ...spacesByMachine.keys,
         }.toList(growable: false);
-        final statusColor = _machinesStatusColor(machines, tokens);
 
         return CustomScrollView(
           slivers: <Widget>[
@@ -724,160 +596,35 @@ class _SpacesViewState extends State<SpacesView> {
               child: Padding(
                 padding: EdgeInsets.fromLTRB(
                   widget.horizontalGutter,
-                  12,
-                  widget.horizontalGutter,
-                  8,
+                  10,
+                  widget.horizontalGutter - 6,
+                  4,
                 ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+                child: Row(
                   children: <Widget>[
-                    Row(
-                      children: <Widget>[
-                        Expanded(
-                          child: Text(
-                            'Spaces',
-                            style: AnywhereTypography.screenTitle(tokens),
-                          ),
-                        ),
-                        InstrumentIconButton(
-                          icon: LucideIcons300.history,
-                          tooltip: 'Recent tabs',
-                          onPressed: () => unawaited(_openRecentSheet(context)),
-                          filled: true,
-                        ),
-                        InstrumentIconButton(
-                          icon: LucideIcons300.plus,
-                          tooltip: 'New space or agent',
-                          onPressed: () => unawaited(
-                            widget.delegates.openNewMenu?.call(context) ??
-                                Future<void>.value(),
-                          ),
-                          filled: true,
-                          active: true,
-                        ),
-                      ],
+                    Expanded(
+                      child: Text(
+                        'Spaces',
+                        style: AnywhereTypography.screenTitle(tokens),
+                      ),
                     ),
-                    const SizedBox(height: 8),
-                    Row(
-                      children: <Widget>[
-                        Expanded(
-                          child: Semantics(
-                            button: true,
-                            label: 'Search or jump to space',
-                            child: InkWell(
-                              onTap: () => unawaited(
-                                widget.delegates.openJumpAndPalette
-                                        ?.call(context) ??
-                                    Future<void>.value(),
-                              ),
-                              borderRadius: BorderRadius.circular(999),
-                              child: ConstrainedBox(
-                                constraints: const BoxConstraints(minHeight: 48),
-                                child: Center(
-                                  child: Container(
-                                    height: 38,
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 12,
-                                    ),
-                                    decoration: BoxDecoration(
-                                      color: tokens.bgSurface,
-                                      borderRadius: BorderRadius.circular(999),
-                                      border: Border.all(
-                                        color: tokens.borderHairline,
-                                      ),
-                                    ),
-                                    child: Row(
-                                      children: <Widget>[
-                                        Icon(
-                                          LucideIcons300.search,
-                                          size: 15,
-                                          color: tokens.fgMuted,
-                                        ),
-                                        const SizedBox(width: 8),
-                                        Expanded(
-                                          child: Text(
-                                            'Jump or search…',
-                                            style:
-                                                AnywhereTypography.cardSecondary(
-                                              tokens,
-                                            ).copyWith(
-                                              fontSize: 13,
-                                              color: tokens.fgMuted,
-                                            ),
-                                            maxLines: 1,
-                                            overflow: TextOverflow.ellipsis,
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Semantics(
-                          button: true,
-                          label: 'Open machines',
-                          child: InkWell(
-                            onTap: () => unawaited(
-                              widget.delegates.openMachines?.call(context) ??
-                                  Future<void>.value(),
-                            ),
-                            borderRadius: BorderRadius.circular(999),
-                            child: ConstrainedBox(
-                              constraints: const BoxConstraints(minHeight: 48),
-                              child: Center(
-                                child: Container(
-                                  height: 38,
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 12,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    color: tokens.bgSurface,
-                                    borderRadius: BorderRadius.circular(999),
-                                    border: Border.all(
-                                      color: statusColor.withValues(alpha: 0.4),
-                                    ),
-                                  ),
-                                  child: Row(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: <Widget>[
-                                      Container(
-                                        width: 7,
-                                        height: 7,
-                                        decoration: BoxDecoration(
-                                          color: statusColor,
-                                          shape: BoxShape.circle,
-                                          boxShadow: <BoxShadow>[
-                                            BoxShadow(
-                                              color: statusColor.withValues(
-                                                alpha: 0.45,
-                                              ),
-                                              blurRadius: 5,
-                                            ),
-                                          ],
-                                        ),
-                                      ),
-                                      const SizedBox(width: 6),
-                                      Text(
-                                        _machinesStatusLabel(machines),
-                                        style: AnywhereTypography.microMeta(
-                                          tokens,
-                                        ).copyWith(
-                                          color: tokens.fgPrimary,
-                                          fontWeight: FontWeight.w600,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                      ],
+                    InstrumentIconButton(
+                      icon: LucideIcons300.plus,
+                      tooltip: 'New',
+                      iconSize: 21,
+                      onPressed: () => unawaited(
+                        widget.delegates.openNewMenu?.call(context) ??
+                            Future<void>.value(),
+                      ),
+                    ),
+                    InstrumentIconButton(
+                      icon: LucideIcons300.settings,
+                      tooltip: 'Settings',
+                      iconSize: 21,
+                      onPressed: () => unawaited(
+                        widget.delegates.openSettings?.call(context) ??
+                            Future<void>.value(),
+                      ),
                     ),
                   ],
                 ),
@@ -897,6 +644,58 @@ class _SpacesViewState extends State<SpacesView> {
                   ),
                 ),
               ),
+            if (recent.isNotEmpty)
+              SliverToBoxAdapter(
+                child: Padding(
+                  padding: EdgeInsets.fromLTRB(
+                    widget.horizontalGutter,
+                    16,
+                    widget.horizontalGutter,
+                    0,
+                  ),
+                  child: HerdrGroupCard(
+                    child: Material(
+                      color: Colors.transparent,
+                      child: InkWell(
+                        onTap: () => unawaited(_openRecentSheet(context)),
+                        hoverColor: tokens.bgSurfaceHover,
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(minHeight: 48),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 14,
+                              vertical: 12,
+                            ),
+                            child: Row(
+                              children: <Widget>[
+                                Icon(
+                                  LucideIcons300.history,
+                                  size: 16,
+                                  color: tokens.fgMuted,
+                                ),
+                                const SizedBox(width: 10),
+                                Expanded(
+                                  child: Text(
+                                    'Recent closed tabs (${recent.length})',
+                                    style: AnywhereTypography.cardSecondary(
+                                      tokens,
+                                    ).copyWith(color: tokens.fgPrimary),
+                                  ),
+                                ),
+                                Icon(
+                                  LucideIcons300.chevronRight,
+                                  size: 16,
+                                  color: tokens.fgMuted,
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
             SliverToBoxAdapter(
               child: SizedBox(height: widget.bottomClearance),
             ),
@@ -913,8 +712,6 @@ class _SpacesViewState extends State<SpacesView> {
     required FfiMachineStatus? status,
     required List<FfiSpaceSnapshot> spaces,
   }) {
-    final state = status?.state ?? FfiMachineConnectionState.disconnected;
-    final stateColor = machineStateColor(state, tokens);
     final isRebuilt = status?.hintKind == FfiDisconnectHintKind.rebuiltConnect;
     final readiness =
         _readinessByMachine[machineId] ?? const <FfiHostReadinessIssue>[];
@@ -924,93 +721,85 @@ class _SpacesViewState extends State<SpacesView> {
         widget.horizontalGutter,
         14,
         widget.horizontalGutter,
-        4,
+        2,
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
-          Row(
-            children: <Widget>[
-              Container(
-                width: 8,
-                height: 8,
-                decoration: BoxDecoration(
-                  color: stateColor,
-                  shape: BoxShape.circle,
-                ),
-              ),
-              const SizedBox(width: 8),
-              Text(
-                machineId,
-                style: AnywhereTypography.sectionKicker(tokens).copyWith(
-                  color: tokens.fgSecondary,
-                ),
-              ),
-              const SizedBox(width: 8),
-              if (isRebuilt)
-                InkWell(
-                  onTap: () => unawaited(
-                    widget.controller.connectMachineWithVault(machineId),
-                  ),
-                  borderRadius: BorderRadius.circular(999),
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 9,
-                      vertical: 4,
-                    ),
-                    decoration: BoxDecoration(
-                      color: tokens.signalNeedsYouBg,
-                      borderRadius: BorderRadius.circular(999),
-                      border: Border.all(
-                        color: tokens.signalNeedsYou.withValues(alpha: 0.5),
-                      ),
-                    ),
-                    child: Text(
-                      status?.hintLabel ?? 'rebuilt · Connect',
-                      style: AnywhereTypography.microMeta(tokens).copyWith(
-                        color: tokens.signalNeedsYou,
-                        fontSize: 11,
-                      ),
-                    ),
-                  ),
-                ),
-            ],
-          ),
-          if (readiness.isNotEmpty) ...<Widget>[
-            const SizedBox(height: 6),
-            Wrap(
-              spacing: 6,
+          Padding(
+            padding: const EdgeInsets.only(left: 2, bottom: 8),
+            child: Wrap(
+              spacing: 8,
               runSpacing: 6,
+              crossAxisAlignment: WrapCrossAlignment.center,
               children: <Widget>[
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: <Widget>[
+                    Icon(
+                      LucideIcons300.monitor,
+                      size: 13,
+                      color: tokens.fgMuted,
+                    ),
+                    const SizedBox(width: 6),
+                    Text(
+                      machineId,
+                      style: AnywhereTypography.sectionKicker(tokens),
+                    ),
+                  ],
+                ),
+                if (isRebuilt)
+                  InkWell(
+                    onTap: () => unawaited(
+                      widget.controller.connectMachineWithVault(machineId),
+                    ),
+                    borderRadius: BorderRadius.circular(7),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 3,
+                      ),
+                      decoration: BoxDecoration(
+                        color: tokens.signalNeedsYouBg,
+                        borderRadius: BorderRadius.circular(7),
+                      ),
+                      child: Text(
+                        status?.hintLabel ?? 'rebuilt · Connect',
+                        style: AnywhereTypography.microMeta(tokens).copyWith(
+                          color: tokens.signalNeedsYou,
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                  ),
                 for (final issue in readiness)
                   Container(
                     padding: const EdgeInsets.symmetric(
-                      horizontal: 9,
-                      vertical: 4,
+                      horizontal: 8,
+                      vertical: 3,
                     ),
                     decoration: BoxDecoration(
                       color: tokens.signalNeedsYouBg,
-                      borderRadius: BorderRadius.circular(999),
-                      border: Border.all(
-                        color: tokens.signalNeedsYou.withValues(alpha: 0.45),
-                      ),
+                      borderRadius: BorderRadius.circular(7),
                     ),
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: <Widget>[
                         Icon(
                           LucideIcons300.triangleAlert,
-                          size: 12,
+                          size: 11,
                           color: tokens.signalNeedsYou,
                         ),
-                        const SizedBox(width: 5),
+                        const SizedBox(width: 4),
                         Text(
                           issue.kind == FfiHostReadinessKind.linuxLingerDisabled
                               ? 'Linger disabled'
                               : 'Full Disk Access needed',
                           style: AnywhereTypography.microMeta(tokens).copyWith(
                             color: tokens.signalNeedsYou,
-                            fontSize: 11,
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w600,
                           ),
                         ),
                       ],
@@ -1018,279 +807,236 @@ class _SpacesViewState extends State<SpacesView> {
                   ),
               ],
             ),
-          ],
-          const SizedBox(height: 8),
-          for (var i = 0; i < spaces.length; i++) ...<Widget>[
-            if (i > 0) const SizedBox(height: 8),
-            _SpaceCard(
-              space: spaces[i],
-              isWorktreeChild: spaces[i].worktreeParentId != null,
-              onTap: () => unawaited(_openSpace(spaces[i])),
-              onMenu: () => unawaited(
-                _showSpaceMenu(context, spaces[i], i, spaces.length),
+          ),
+          if (spaces.isNotEmpty)
+            HerdrGroupCard(
+              child: Column(
+                children: <Widget>[
+                  for (var i = 0; i < spaces.length; i++) ...<Widget>[
+                    if (i > 0)
+                      Divider(
+                        height: 1,
+                        thickness: 1,
+                        indent: 58,
+                        color: tokens.borderHairline,
+                      ),
+                    _SpaceRow(
+                      space: spaces[i],
+                      isWorktreeChild: spaces[i].worktreeParentId != null,
+                      onTapSpace: () => unawaited(_openSpace(spaces[i])),
+                      onTapTab: (tabId) =>
+                          unawaited(_openSpace(spaces[i], tabId: tabId)),
+                      onLongPress: () => unawaited(
+                        _showSpaceMenu(context, spaces[i], i, spaces.length),
+                      ),
+                    ),
+                  ],
+                ],
               ),
             ),
-          ],
         ],
       ),
     );
   }
 }
 
-class _SpaceCard extends StatelessWidget {
-  const _SpaceCard({
+class _SpaceRow extends StatelessWidget {
+  const _SpaceRow({
     required this.space,
     required this.isWorktreeChild,
-    required this.onTap,
-    required this.onMenu,
+    required this.onTapSpace,
+    required this.onTapTab,
+    required this.onLongPress,
   });
 
   final FfiSpaceSnapshot space;
   final bool isWorktreeChild;
-  final VoidCallback onTap;
-  final VoidCallback onMenu;
+  final VoidCallback onTapSpace;
+  final ValueChanged<String> onTapTab;
+  final VoidCallback onLongPress;
 
-  String _gitSummary() {
-    final buf = StringBuffer(space.gitBranch ?? '');
-    if (space.gitAhead > 0) buf.write(' ↑${space.gitAhead}');
-    if (space.gitBehind > 0) buf.write(' ↓${space.gitBehind}');
-    if (space.gitDirtyCount > 0) buf.write(' · ${space.gitDirtyCount}');
-    return buf.toString();
+  int _attentionCount() {
+    var count = 0;
+    for (final tab in space.tabs) {
+      for (final pane in tab.panes) {
+        if (paneNeedsAttention(pane)) count++;
+      }
+    }
+    return count;
+  }
+
+  bool _hasWorking() {
+    return space.tabs.any(
+      (t) => t.panes.any((p) => p.status == 'working') || t.status == 'working',
+    );
+  }
+
+  bool _hasDone() {
+    return space.tabs.any(
+      (t) => t.panes.any((p) => p.status == 'done') || t.status == 'done',
+    );
   }
 
   @override
   Widget build(BuildContext context) {
     final tokens = AnywhereTokens.of(context);
-    final isLight = FluentElevation.isLight(context);
-    final activeTab =
-        space.tabs.where((t) => t.id == space.activeTab).firstOrNull ??
-            space.tabs.firstOrNull;
-    final needsAttention = space.tabs.any(
-      (t) => t.status == 'blocked' || t.status == 'error',
-    );
+    final attentionCount = _attentionCount();
+    final working = _hasWorking();
+    final done = _hasDone();
+    final activeTabId = space.activeTab ?? space.tabs.firstOrNull?.id;
 
-    final card = FluentSurfaceCard(
-      borderRadius: BorderRadius.circular(16),
-      borderColor: needsAttention
-          ? tokens.signalNeedsYou.withValues(alpha: 0.36)
-          : tokens.borderHairline,
-      extraShadows: needsAttention
-          ? <BoxShadow>[
-              BoxShadow(
-                color: tokens.signalNeedsYou.withValues(
-                  alpha: isLight ? 0.07 : 0.11,
-                ),
-                blurRadius: 14,
-                offset: const Offset(0, 3),
-              ),
-            ]
-          : null,
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          gradient: needsAttention
-              ? LinearGradient(
-                  begin: Alignment.centerLeft,
-                  end: Alignment.centerRight,
-                  stops: const <double>[0.0, 0.45, 1.0],
-                  colors: <Color>[
-                    tokens.signalNeedsYou.withValues(
-                      alpha: isLight ? 0.10 : 0.13,
-                    ),
-                    tokens.signalNeedsYou.withValues(alpha: 0.025),
-                    Colors.transparent,
-                  ],
-                )
-              : null,
-        ),
-        child: Material(
-          color: Colors.transparent,
-          child: InkWell(
-            onTap: onTap,
-            onLongPress: onMenu,
-            borderRadius: BorderRadius.circular(16),
-            hoverColor: tokens.bgSurfaceHover,
-            splashColor: tokens.bgSurfaceHover,
-            child: Padding(
-              padding: EdgeInsets.fromLTRB(needsAttention ? 8 : 12, 11, 4, 11),
-              child: Row(
-                children: <Widget>[
-                  if (needsAttention) ...<Widget>[
-                    FluentAccentPill(
-                      color: tokens.signalNeedsYou,
-                      width: 3,
-                      height: 20,
-                    ),
-                    const SizedBox(width: 8),
-                  ],
-                  SpaceIdentityTile(
-                    name: space.name,
-                    color: space.color,
-                    emoji: space.emoji,
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: <Widget>[
-                        Text(
-                          space.name,
-                          style: AnywhereTypography.cardPrimary(tokens),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        key: Key('space-row-${space.id}'),
+        onTap: onTapSpace,
+        onLongPress: onLongPress,
+        hoverColor: tokens.bgSurfaceHover,
+        splashColor: tokens.bgSurfaceHover,
+        child: Padding(
+          padding: EdgeInsets.fromLTRB(
+            isWorktreeChild ? 12 : 14,
+            13,
+            14,
+            13,
+          ),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              if (isWorktreeChild) ...<Widget>[
+                RepaintBoundary(
+                  child: ExcludeSemantics(
+                    child: SizedBox(
+                      key: const Key('worktree-connector'),
+                      width: 18,
+                      height: 34,
+                      child: CustomPaint(
+                        painter: _WorktreeLinePainter(
+                          color: tokens.borderHairline,
                         ),
-                        const SizedBox(height: 4),
-                        if (space.gitBranch != null &&
-                            space.gitBranch!.isNotEmpty)
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 7,
-                              vertical: 2.5,
-                            ),
-                            decoration: BoxDecoration(
-                              color: tokens.bgSurfaceRaised.withValues(
-                                alpha: isLight ? 0.9 : 0.85,
-                              ),
-                              borderRadius: BorderRadius.circular(999),
-                              border: Border.all(color: tokens.borderHairline),
-                            ),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: <Widget>[
-                                Icon(
-                                  LucideIcons300.gitBranch,
-                                  size: 11,
-                                  color: tokens.fgMuted,
-                                ),
-                                const SizedBox(width: 4),
-                                Flexible(
-                                  child: Text(
-                                    _gitSummary(),
-                                    style: AnywhereTypography.terminalMono(
-                                      color: tokens.fgSecondary,
-                                      fontSize: 11,
-                                      fontWeight: FontWeight.w500,
-                                      height: 1.2,
-                                    ),
-                                    maxLines: 1,
-                                    softWrap: false,
-                                    overflow: TextOverflow.ellipsis,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          )
-                        else
-                          Text(
-                            space.folder,
-                            style: AnywhereTypography.microMeta(tokens),
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 4),
+              ],
+              SpaceIdentityTile(
+                name: space.name,
+                color: space.color,
+                emoji: space.emoji,
+                size: 34,
+                radius: 8,
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    Row(
+                      children: <Widget>[
+                        Flexible(
+                          child: Text(
+                            space.name,
+                            style: AnywhereTypography.cardPrimary(tokens),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                           ),
+                        ),
+                        if (isWorktreeChild &&
+                            space.gitBranch != null &&
+                            space.gitBranch!.isNotEmpty) ...<Widget>[
+                          const SizedBox(width: 8),
+                          Flexible(
+                            child: Text(
+                              space.gitBranch!,
+                              style: AnywhereTypography.microMeta(tokens),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                        ],
                       ],
                     ),
-                  ),
-                  const SizedBox(width: 8),
-                  PaneTopologyMiniMap(tab: activeTab),
-                  InstrumentIconButton(
-                    icon: LucideIcons300.ellipsisVertical,
-                    tooltip: 'Actions for ${space.name}',
-                    onPressed: onMenu,
-                    visualSize: 32,
-                    iconSize: 16,
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-
-    if (!isWorktreeChild) return card;
-
-    return Padding(
-      padding: const EdgeInsets.only(left: 12),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.center,
-        children: <Widget>[
-          RepaintBoundary(
-            child: ExcludeSemantics(
-              child: SizedBox(
-                key: const Key('worktree-connector'),
-                width: 20,
-                height: 48,
-                child: CustomPaint(
-                  painter: _WorktreeConnectorPainter(
-                    strokeColor: tokens.fgMuted.withValues(
-                      alpha: isLight ? 0.42 : 0.36,
-                    ),
-                    nodeColor: tokens.signalDone.withValues(
-                      alpha: isLight ? 0.72 : 0.78,
-                    ),
-                    haloColor: tokens.bgCanvas,
-                  ),
+                    if (space.tabs.isNotEmpty) ...<Widget>[
+                      const SizedBox(height: 8),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 6,
+                        children: <Widget>[
+                          for (final tab in space.tabs)
+                            GestureDetector(
+                              behavior: HitTestBehavior.opaque,
+                              onTap: () => onTapTab(tab.id),
+                              child: PaneTopologyMiniMap(
+                                tab: tab,
+                                width: 34,
+                                height: 24,
+                                activeTab: tab.id == activeTabId,
+                              ),
+                            ),
+                        ],
+                      ),
+                    ],
+                  ],
                 ),
               ),
-            ),
+              const SizedBox(width: 10),
+              Padding(
+                padding: const EdgeInsets.only(top: 4),
+                child: attentionCount > 0
+                    ? AttentionCountPill(count: attentionCount)
+                    : working
+                        ? WorkingArcSpinner(
+                            size: 14,
+                            color: tokens.signalWorking,
+                          )
+                        : done
+                            ? Container(
+                                width: 7,
+                                height: 7,
+                                decoration: BoxDecoration(
+                                  color: tokens.signalDone,
+                                  shape: BoxShape.circle,
+                                ),
+                              )
+                            : const SizedBox.shrink(),
+              ),
+            ],
           ),
-          Expanded(child: card),
-        ],
+        ),
       ),
     );
   }
 }
 
-class _WorktreeConnectorPainter extends CustomPainter {
-  const _WorktreeConnectorPainter({
-    required this.strokeColor,
-    required this.nodeColor,
-    required this.haloColor,
-  });
+class _WorktreeLinePainter extends CustomPainter {
+  const _WorktreeLinePainter({required this.color});
 
-  final Color strokeColor;
-  final Color nodeColor;
-  final Color haloColor;
+  final Color color;
 
   @override
   void paint(Canvas canvas, Size size) {
-    final double stemX = 6.0;
-    final double midY = size.height * 0.5;
-    final double cornerR = 6.0;
-    final double endX = size.width - 4.5;
-
     final paint = Paint()
-      ..color = strokeColor
+      ..color = color
       ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.4
+      ..strokeWidth = 1.2
       ..strokeCap = StrokeCap.round
       ..strokeJoin = StrokeJoin.round;
 
+    const stemX = 6.0;
+    final midY = size.height * 0.5;
+    const cornerR = 5.0;
     final path = Path()
       ..moveTo(stemX, 0)
       ..lineTo(stemX, midY - cornerR)
       ..quadraticBezierTo(stemX, midY, stemX + cornerR, midY)
-      ..lineTo(endX, midY);
+      ..lineTo(size.width - 2, midY);
     canvas.drawPath(path, paint);
-
-    // Circular anchor node terminating cleanly beside the child worktree card.
-    final nodeCenter = Offset(endX, midY);
-    canvas.drawCircle(
-      nodeCenter,
-      3.6,
-      Paint()..color = haloColor,
-    );
-    canvas.drawCircle(
-      nodeCenter,
-      2.4,
-      Paint()..color = nodeColor,
-    );
   }
 
   @override
-  bool shouldRepaint(_WorktreeConnectorPainter oldDelegate) =>
-      oldDelegate.strokeColor != strokeColor ||
-      oldDelegate.nodeColor != nodeColor ||
-      oldDelegate.haloColor != haloColor;
+  bool shouldRepaint(_WorktreeLinePainter oldDelegate) =>
+      oldDelegate.color != color;
 }
 
 class _SpaceActionTile extends StatelessWidget {

@@ -2,6 +2,7 @@ import 'package:anywhere/core/anywhere_client.dart';
 import 'package:anywhere/core/app_routes.dart';
 import 'package:anywhere/core/fake_anywhere_client.dart';
 import 'package:anywhere/features/inbox/inbox_view.dart';
+import 'package:anywhere/features/shell/instrument_widgets.dart';
 import 'package:anywhere/theme/anywhere_theme.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -128,8 +129,15 @@ class _InboxTestClient extends FakeAnywhereClient {
 }
 
 void main() {
+  test('SpaceIdentityTile computes single-letter uppercase monograms', () {
+    expect(SpaceIdentityTile.monogramFor('lumen-api'), 'L');
+    expect(SpaceIdentityTile.monogramFor('tidepool'), 'T');
+    expect(SpaceIdentityTile.monogramFor('fernweh'), 'F');
+    expect(SpaceIdentityTile.monogramFor('  '), '?');
+  });
+
   testWidgets(
-    'InboxView supports Priority vs By Space sorting, Pin/Unread/Interrupt actions, and Sub-agent Peek/Keep/Park sheet',
+    'InboxView renders Title-Case sections, recessed Jump bar, inline space/task rows, sort toggle, long-press actions, and Sub-agent Peek sheet',
     (WidgetTester tester) async {
       final client = _InboxTestClient();
       final platform = PlatformServices.fake();
@@ -138,6 +146,7 @@ void main() {
 
       String? openedTerminal;
       var jumpOpened = false;
+      var settingsOpened = false;
 
       await tester.pumpWidget(
         MaterialApp(
@@ -153,6 +162,7 @@ void main() {
                 openJumpAndPalette: (context, {bool startInPaletteMode = false}) async {
                   jumpOpened = true;
                 },
+                openSettings: (_) async => settingsOpened = true,
               ),
               onOpenTerminal: (machineId, terminalAddr, paneId) {
                 openedTerminal = '$machineId/$terminalAddr';
@@ -163,43 +173,57 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      // Priority mode renders NEEDS YOU, DONE, WORKING sections and items.
+      // Title-Case sections, single-letter Space tiles, NeedsYouPill, inline rows.
       expect(find.text('Inbox'), findsOneWidget);
-      expect(find.text('NEEDS YOU'), findsOneWidget);
-      expect(find.text('DONE'), findsOneWidget);
-      expect(find.text('WORKING'), findsOneWidget);
-      expect(find.text('Approve edit to src/retry.py'), findsOneWidget);
-      expect(find.text('Flaky billing retry test'), findsOneWidget);
+      expect(find.text('Jump to a terminal...'), findsOneWidget);
+      expect(find.text('Needs you'), findsWidgets);
+      expect(find.text('Done'), findsOneWidget);
+      expect(find.text('Working'), findsOneWidget);
+      expect(find.text('NEEDS YOU'), findsNothing);
+      expect(find.byType(HerdrGroupCard), findsNWidgets(3));
+      expect(find.byType(NeedsYouPill), findsOneWidget);
+      expect(
+        find.textContaining('Approve edit to src/retry.py', findRichText: true),
+        findsOneWidget,
+      );
+      expect(
+        find.textContaining('Flaky billing retry test', findRichText: true),
+        findsOneWidget,
+      );
 
-      // Jump / Search delegate opens.
+      // Jump bar & Settings icon open their delegates.
       await tester.tap(find.byTooltip('Jump and search'));
+      await tester.tap(find.byTooltip('Settings'));
       await tester.pump();
       expect(jumpOpened, isTrue);
+      expect(settingsOpened, isTrue);
 
-      // Switch sort mode to By Space and verify persistence.
-      await tester.tap(find.text('By Space'));
+      // Quiet sort toggle switches Priority -> By Space -> Priority.
+      await tester.tap(find.byTooltip('Sort inbox'));
       await tester.pumpAndSettle();
       expect(
         controller.snapshot?.inbox.sortMode,
         FfiInboxSortMode.groupedBySpace,
       );
-      expect(find.text('LUMEN-API'), findsOneWidget);
-      expect(find.text('JITTER'), findsOneWidget);
+      expect(find.text('lumen-api'), findsOneWidget);
+      expect(find.text('jitter'), findsOneWidget);
 
-      // Switch back to Priority mode.
-      await tester.tap(find.text('Priority'));
+      await tester.tap(find.byTooltip('Sort inbox'));
       await tester.pumpAndSettle();
       expect(controller.snapshot?.inbox.sortMode, FfiInboxSortMode.priority);
 
-      // Accessible action menu exposes Pin, Mark Unread/Read, Settle, Interrupt, Peek Sub-agents.
-      await tester.tap(find.byTooltip('Actions for Approve edit to src/retry.py'));
+      // Long-press opens matte action sheet with Pin, Interrupt, Peek Sub-agents.
+      final firstRow = find.byKey(
+        const Key('inbox-row-${FakeAnywhereClient.demoMachineId}/t1'),
+      );
+      await tester.longPress(firstRow);
       await tester.pumpAndSettle();
       await tester.tap(find.text('Pin'));
       await tester.pumpAndSettle();
       expect(controller.snapshot!.inbox.pinned, hasLength(1));
+      expect(find.text('Pinned'), findsOneWidget);
 
-      // Trigger Interrupt via accessible action menu.
-      await tester.tap(find.byTooltip('Actions for Approve edit to src/retry.py'));
+      await tester.longPress(firstRow);
       await tester.pumpAndSettle();
       await tester.tap(find.text('Interrupt (Esc)'));
       await tester.pumpAndSettle();
@@ -208,10 +232,15 @@ void main() {
         contains('${FakeAnywhereClient.demoMachineId}/t1'),
       );
 
-      // Open Sub-agent Peek sheet from sub-agent summary pill.
-      await tester.tap(find.textContaining('1 sub-agent'));
+      // Tapping inline helpers text opens matte Sub-agent Peek sheet.
+      await tester.tap(
+        find.byKey(
+          const Key('inbox-helpers-${FakeAnywhereClient.demoMachineId}/t1'),
+        ),
+      );
       await tester.pumpAndSettle();
       expect(find.text('regression-check'), findsOneWidget);
+      expect(find.byType(BackdropFilter), findsNothing);
 
       await tester.tap(find.text('Peek'));
       await tester.pumpAndSettle();
@@ -234,11 +263,15 @@ void main() {
         contains('${FakeAnywhereClient.demoMachineId}/t4'),
       );
 
-      // Dismiss bottom sheet and tap an inbox item to open terminal.
       await tester.tap(find.byTooltip('Close sub-agents'));
       await tester.pumpAndSettle();
 
-      await tester.tap(find.text('Flaky billing retry test'));
+      // Tapping an inbox row opens its terminal.
+      await tester.tap(
+        find.byKey(
+          const Key('inbox-row-${FakeAnywhereClient.demoMachineId}/t2'),
+        ),
+      );
       await tester.pumpAndSettle();
       expect(openedTerminal, '${FakeAnywhereClient.demoMachineId}/t2');
 
@@ -249,7 +282,7 @@ void main() {
   );
 
   testWidgets(
-    'InboxView supports right/left swipe detents and idle section collapse persistence',
+    'InboxView supports right/left swipe detents and Title-Case Idle collapse persistence',
     (WidgetTester tester) async {
       final client = _InboxTestClient()..includeIdleItem = true;
       final platform = PlatformServices.fake();
@@ -271,7 +304,7 @@ void main() {
 
       // Right-swipe detent pins the row; left-swipe detent interrupts it.
       await tester.fling(
-        find.text('Approve edit to src/retry.py'),
+        find.byKey(const Key('inbox-row-${FakeAnywhereClient.demoMachineId}/t1')),
         const Offset(360, 0),
         1000,
       );
@@ -281,7 +314,7 @@ void main() {
       expect(controller.snapshot!.inbox.pinned, hasLength(1));
 
       await tester.fling(
-        find.text('Flaky billing retry test'),
+        find.byKey(const Key('inbox-row-${FakeAnywhereClient.demoMachineId}/t2')),
         const Offset(-360, 0),
         1000,
       );
@@ -293,14 +326,20 @@ void main() {
         contains('${FakeAnywhereClient.demoMachineId}/t2'),
       );
 
-      // Tap IDLE header -> collapses Idle items and persists via setIdleCollapsed.
-      await tester.scrollUntilVisible(find.text('IDLE'), 200);
+      // Tap Idle header -> collapses Idle items and persists via setIdleCollapsed.
+      await tester.scrollUntilVisible(find.text('Idle'), 200);
       await tester.pump(const Duration(milliseconds: 50));
-      expect(find.text('zsh idle shell'), findsOneWidget);
-      await tester.tap(find.text('IDLE'));
+      expect(
+        find.textContaining('zsh idle shell', findRichText: true),
+        findsOneWidget,
+      );
+      await tester.tap(find.text('Idle'));
       await tester.pump(const Duration(milliseconds: 100));
       expect(controller.snapshot!.idleCollapsed, isTrue);
-      expect(find.text('zsh idle shell'), findsNothing);
+      expect(
+        find.textContaining('zsh idle shell', findRichText: true),
+        findsNothing,
+      );
 
       controller.dispose();
       await platform.dispose();
@@ -309,9 +348,9 @@ void main() {
   );
 
   testWidgets(
-    'InboxView uses compact 36dp segmented track inside 48dp touch targets and Fluent amber accent pills on NEEDS YOU items across all themes',
+    'InboxView renders flat matte grouped cards without overflow at 360dp 1.3x scale across all four themes',
     (WidgetTester tester) async {
-      tester.view.physicalSize = const Size(390, 844);
+      tester.view.physicalSize = const Size(360, 740);
       tester.view.devicePixelRatio = 1.0;
       addTearDown(tester.view.reset);
 
@@ -325,7 +364,10 @@ void main() {
           MaterialApp(
             theme: buildAnywhereTheme(preset),
             builder: (context, child) => MediaQuery(
-              data: MediaQuery.of(context).copyWith(disableAnimations: true),
+              data: MediaQuery.of(context).copyWith(
+                disableAnimations: true,
+                textScaler: const TextScaler.linear(1.3),
+              ),
               child: child!,
             ),
             home: Scaffold(
@@ -338,16 +380,13 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        final trackFinder = find.byKey(const Key('inbox-sort-track'));
-        expect(trackFinder, findsOneWidget);
-        expect(tester.getSize(trackFinder).height, lessThanOrEqualTo(38.0));
-
-        final priorityTouch = find.byKey(const Key('inbox-sort-priority'));
-        final spaceTouch = find.byKey(const Key('inbox-sort-space'));
-        expect(tester.getSize(priorityTouch).height, greaterThanOrEqualTo(48.0));
-        expect(tester.getSize(spaceTouch).height, greaterThanOrEqualTo(48.0));
-
-        expect(find.byKey(const Key('needs-you-accent-pill')), findsAtLeastNWidgets(1));
+        expect(find.byType(HerdrGroupCard), findsAtLeastNWidgets(1));
+        expect(find.byType(NeedsYouPill), findsAtLeastNWidgets(1));
+        expect(find.byType(BackdropFilter), findsNothing);
+        expect(
+          tester.getSize(find.byKey(const Key('inbox-jump-bar'))).height,
+          greaterThanOrEqualTo(48.0),
+        );
         expect(tester.takeException(), isNull);
 
         controller.dispose();

@@ -16,8 +16,9 @@ typedef OpenTerminalCallback = void Function(
   String? paneId,
 );
 
-/// Priority / By-Space Agent Inbox with swipe detents, accessible action sheets,
-/// Idle collapse persistence, agent.prev/agent.next quick jump, and Sub-agent Peek.
+/// Matte native Agent Inbox with recessed Jump bar, Title-Case priority
+/// sections, flat grouped cards, inline `space  task` rows, swipe detents,
+/// long-press action sheet, and Sub-agent Peek.
 class InboxView extends StatelessWidget {
   const InboxView({
     super.key,
@@ -25,7 +26,7 @@ class InboxView extends StatelessWidget {
     this.delegates = const AnywhereExtendedDelegates(),
     required this.onOpenTerminal,
     this.horizontalGutter = 16.0,
-    this.bottomClearance = 108.0,
+    this.bottomClearance = 24.0,
     this.showHeaderActions = true,
   });
 
@@ -46,21 +47,11 @@ class InboxView extends StatelessWidget {
     onOpenTerminal(item.machineId, item.terminalAddr, item.paneId);
   }
 
-  Future<void> _jumpAdjacent(bool next) async {
-    HapticFeedback.selectionClick();
-    final qualified = next
-        ? await controller.client.agentNext()
-        : await controller.client.agentPrev();
-    if (qualified == null) return;
-    final slash = qualified.indexOf('/');
-    if (slash <= 0) return;
-    final machineId = qualified.substring(0, slash);
-    final addr = qualified.substring(slash + 1);
-    final resolved = resolvePaneByTerminal(controller.snapshot, machineId, addr);
-    if (resolved != null) {
-      await controller.client.setActivePane(paneId: resolved.pane.id);
-    }
-    onOpenTerminal(machineId, addr, resolved?.pane.id);
+  Future<void> _toggleSort(FfiInboxSortMode current) async {
+    final next = current == FfiInboxSortMode.priority
+        ? FfiInboxSortMode.groupedBySpace
+        : FfiInboxSortMode.priority;
+    await controller.client.setInboxSort(mode: next);
   }
 
   Future<void> _showItemActionSheet(
@@ -73,21 +64,32 @@ class InboxView extends StatelessWidget {
 
     await showModalBottomSheet<void>(
       context: context,
-      backgroundColor: tokens.bgSurface,
+      backgroundColor: tokens.bgSidebar,
       shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
       builder: (sheetCtx) {
         return SafeArea(
           top: false,
           child: Padding(
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
+            padding: const EdgeInsets.fromLTRB(16, 10, 16, 16),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[
+                Center(
+                  child: Container(
+                    width: 36,
+                    height: 4,
+                    margin: const EdgeInsets.only(bottom: 12),
+                    decoration: BoxDecoration(
+                      color: tokens.fgMuted.withValues(alpha: 0.4),
+                      borderRadius: BorderRadius.circular(999),
+                    ),
+                  ),
+                ),
                 Padding(
-                  padding: const EdgeInsets.only(bottom: 10),
+                  padding: const EdgeInsets.only(left: 4, bottom: 10),
                   child: Text(
                     item.title,
                     style: AnywhereTypography.cardPrimary(tokens),
@@ -107,7 +109,8 @@ class InboxView extends StatelessWidget {
                   },
                 ),
                 _ActionSheetTile(
-                  icon: item.unread ? LucideIcons300.mailOpen : LucideIcons300.mail,
+                  icon:
+                      item.unread ? LucideIcons300.mailOpen : LucideIcons300.mail,
                   label: item.unread ? 'Mark Read' : 'Mark Unread',
                   onTap: () async {
                     Navigator.of(sheetCtx).pop();
@@ -169,6 +172,19 @@ class InboxView extends StatelessWidget {
     );
   }
 
+  static FfiSpaceColor _fallbackColorFor(String name) {
+    const presets = <FfiSpaceColorPreset>[
+      FfiSpaceColorPreset.teal,
+      FfiSpaceColorPreset.amber,
+      FfiSpaceColorPreset.indigo,
+      FfiSpaceColorPreset.slate,
+      FfiSpaceColorPreset.moss,
+      FfiSpaceColorPreset.rose,
+    ];
+    final hash = name.codeUnits.fold<int>(0, (acc, c) => acc + c);
+    return FfiSpaceColor(preset: presets[hash % presets.length]);
+  }
+
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
@@ -190,9 +206,9 @@ class InboxView extends StatelessWidget {
               child: Padding(
                 padding: EdgeInsets.fromLTRB(
                   horizontalGutter,
-                  12,
+                  10,
                   horizontalGutter,
-                  8,
+                  4,
                 ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -205,69 +221,100 @@ class InboxView extends StatelessWidget {
                             style: AnywhereTypography.screenTitle(tokens),
                           ),
                         ),
-                        if (showHeaderActions) ...<Widget>[
-                          InstrumentIconButton(
-                            icon: LucideIcons300.search,
-                            tooltip: 'Jump and search',
-                            onPressed: () => unawaited(
-                              delegates.openJumpAndPalette?.call(context) ??
-                                  Future<void>.value(),
-                            ),
-                            filled: true,
-                          ),
-                          InstrumentIconButton(
-                            icon: LucideIcons300.server,
-                            tooltip: 'Machines',
-                            onPressed: () => unawaited(
-                              delegates.openMachines?.call(context) ??
-                                  Future<void>.value(),
-                            ),
-                          ),
+                        if (showHeaderActions)
                           InstrumentIconButton(
                             icon: LucideIcons300.settings,
                             tooltip: 'Settings',
+                            iconSize: 21,
                             onPressed: () => unawaited(
                               delegates.openSettings?.call(context) ??
                                   Future<void>.value(),
                             ),
                           ),
-                        ],
                       ],
                     ),
-                    const SizedBox(height: 10),
+                    const SizedBox(height: 8),
                     Row(
                       children: <Widget>[
-                        Flexible(
-                          child: FittedBox(
-                            fit: BoxFit.scaleDown,
-                            alignment: Alignment.centerLeft,
-                            child: _SortSegmentedPill(
-                              currentMode: sortMode,
-                              onSelected: (mode) => unawaited(
-                                controller.client.setInboxSort(mode: mode),
+                        Expanded(
+                          child: Semantics(
+                            button: true,
+                            label: 'Jump and search',
+                            child: Tooltip(
+                              message: 'Jump and search',
+                              child: Material(
+                                color: Colors.transparent,
+                                child: InkWell(
+                                  key: const Key('inbox-jump-bar'),
+                                  onTap: () {
+                                    HapticFeedback.selectionClick();
+                                    unawaited(
+                                      delegates.openJumpAndPalette
+                                              ?.call(context) ??
+                                          Future<void>.value(),
+                                    );
+                                  },
+                                  borderRadius: BorderRadius.circular(12),
+                                  child: ConstrainedBox(
+                                    constraints: const BoxConstraints(
+                                      minHeight: 48,
+                                    ),
+                                    child: Center(
+                                      child: Container(
+                                        height: 46,
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 14,
+                                        ),
+                                        decoration: BoxDecoration(
+                                          color: tokens.bgSurface,
+                                          borderRadius:
+                                              BorderRadius.circular(12),
+                                          border: Border.all(
+                                            color: tokens.borderHairline,
+                                          ),
+                                        ),
+                                        child: Row(
+                                          children: <Widget>[
+                                            Icon(
+                                              LucideIcons300.search,
+                                              size: 16,
+                                              color: tokens.fgMuted,
+                                              semanticLabel: '',
+                                            ),
+                                            const SizedBox(width: 10),
+                                            Expanded(
+                                              child: Text(
+                                                'Jump to a terminal...',
+                                                style: AnywhereTypography
+                                                    .cardSecondary(tokens)
+                                                    .copyWith(
+                                                  fontSize: 14.5,
+                                                  color: tokens.fgMuted,
+                                                ),
+                                                maxLines: 1,
+                                                overflow: TextOverflow.ellipsis,
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ),
                               ),
                             ),
                           ),
                         ),
-                        const SizedBox(width: 8),
-                        if ((inbox?.order.isNotEmpty ?? false)) ...<Widget>[
-                          InstrumentIconButton(
-                            icon: LucideIcons300.chevronUp,
-                            tooltip: 'Previous agent',
-                            onPressed: () => unawaited(_jumpAdjacent(false)),
-                            filled: true,
-                            visualSize: 36,
-                            iconSize: 16,
-                          ),
-                          InstrumentIconButton(
-                            icon: LucideIcons300.chevronDown,
-                            tooltip: 'Next agent',
-                            onPressed: () => unawaited(_jumpAdjacent(true)),
-                            filled: true,
-                            visualSize: 36,
-                            iconSize: 16,
-                          ),
-                        ],
+                        const SizedBox(width: 4),
+                        InstrumentIconButton(
+                          key: const Key('inbox-sort-toggle'),
+                          icon: LucideIcons300.arrowUpDown,
+                          tooltip: 'Sort inbox',
+                          iconSize: 17,
+                          iconColor: tokens.fgMuted,
+                          active: sortMode == FfiInboxSortMode.groupedBySpace,
+                          onPressed: () => unawaited(_toggleSort(sortMode)),
+                        ),
                       ],
                     ),
                   ],
@@ -291,7 +338,7 @@ class InboxView extends StatelessWidget {
                       children: <Widget>[
                         Icon(
                           LucideIcons300.inbox,
-                          size: 32,
+                          size: 30,
                           color: tokens.fgMuted,
                         ),
                         const SizedBox(height: 10),
@@ -316,11 +363,9 @@ class InboxView extends StatelessWidget {
                   child: _buildSectionBlock(
                     context,
                     tokens: tokens,
-                    title: 'PINNED',
-                    count: inbox.pinned.length,
+                    title: 'Pinned',
                     items: inbox.pinned,
                     spacesById: spacesById,
-                    bucket: null,
                     collapsible: false,
                     collapsed: false,
                   ),
@@ -330,11 +375,9 @@ class InboxView extends StatelessWidget {
                   child: _buildSectionBlock(
                     context,
                     tokens: tokens,
-                    title: section.label.toUpperCase(),
-                    count: section.items.length,
+                    title: section.label,
                     items: section.items,
                     spacesById: spacesById,
-                    bucket: section.bucket,
                     collapsible: sortMode == FfiInboxSortMode.priority &&
                         section.bucket == FfiInboxBucket.idle,
                     collapsed: sortMode == FfiInboxSortMode.priority &&
@@ -361,44 +404,16 @@ class InboxView extends StatelessWidget {
     BuildContext context, {
     required AnywhereTokens tokens,
     required String title,
-    required int count,
     required List<FfiInboxItem> items,
     required Map<String, FfiSpaceSnapshot> spacesById,
-    required FfiInboxBucket? bucket,
     required bool collapsible,
     required bool collapsed,
     VoidCallback? onToggleCollapse,
   }) {
-    final isNeedsYouSection = bucket == FfiInboxBucket.needsYou;
-    final isLight = FluentElevation.isLight(context);
-    final kickerStyle = AnywhereTypography.sectionKicker(tokens).copyWith(
-      color: isNeedsYouSection ? tokens.signalNeedsYou : tokens.fgMuted,
-    );
-    final countPill = Container(
-      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1.5),
-      decoration: BoxDecoration(
-        color: isNeedsYouSection
-            ? tokens.signalNeedsYouBg
-            : tokens.bgSurfaceRaised,
-        borderRadius: BorderRadius.circular(999),
-        border: Border.all(
-          color: isNeedsYouSection
-              ? tokens.signalNeedsYou.withValues(alpha: 0.35)
-              : tokens.borderHairline,
-        ),
-      ),
-      child: Text(
-        '$count',
-        style: AnywhereTypography.microMeta(tokens).copyWith(
-          fontSize: 10.5,
-          fontWeight: FontWeight.w600,
-          color: isNeedsYouSection ? tokens.signalNeedsYou : tokens.fgMuted,
-        ),
-      ),
-    );
+    final headerStyle = AnywhereTypography.sectionKicker(tokens);
 
     return Padding(
-      padding: EdgeInsets.fromLTRB(horizontalGutter, 12, horizontalGutter, 4),
+      padding: EdgeInsets.fromLTRB(horizontalGutter, 14, horizontalGutter, 2),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
@@ -408,72 +423,31 @@ class InboxView extends StatelessWidget {
               borderRadius: BorderRadius.circular(8),
               child: ConstrainedBox(
                 constraints: const BoxConstraints(minHeight: 48),
-                child: Row(
-                  children: <Widget>[
-                    Text(title, style: kickerStyle),
-                    const SizedBox(width: 7),
-                    countPill,
-                    const Spacer(),
-                    Icon(
-                      collapsed
-                          ? LucideIcons300.chevronRight
-                          : LucideIcons300.chevronDown,
-                      size: 16,
-                      color: tokens.fgMuted,
-                    ),
-                  ],
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 2),
+                  child: Row(
+                    children: <Widget>[
+                      Text(title, style: headerStyle),
+                      const Spacer(),
+                      Icon(
+                        collapsed
+                            ? LucideIcons300.chevronRight
+                            : LucideIcons300.chevronDown,
+                        size: 16,
+                        color: tokens.fgMuted,
+                      ),
+                    ],
+                  ),
                 ),
               ),
             )
           else
             Padding(
-              padding: const EdgeInsets.only(bottom: 8, left: 2),
-              child: Row(
-                children: <Widget>[
-                  if (isNeedsYouSection) ...<Widget>[
-                    Container(
-                      width: 6,
-                      height: 6,
-                      decoration: BoxDecoration(
-                        color: tokens.signalNeedsYou,
-                        shape: BoxShape.circle,
-                        boxShadow: isLight
-                            ? null
-                            : <BoxShadow>[
-                                BoxShadow(
-                                  color: tokens.signalNeedsYou.withValues(
-                                    alpha: 0.6,
-                                  ),
-                                  blurRadius: 6,
-                                ),
-                              ],
-                      ),
-                    ),
-                    const SizedBox(width: 6),
-                  ],
-                  Text(title, style: kickerStyle),
-                  const SizedBox(width: 7),
-                  countPill,
-                ],
-              ),
+              padding: const EdgeInsets.only(left: 2, bottom: 8),
+              child: Text(title, style: headerStyle),
             ),
           if (!collapsed)
-            FluentSurfaceCard(
-              borderRadius: BorderRadius.circular(16),
-              borderColor: isNeedsYouSection
-                  ? tokens.signalNeedsYou.withValues(alpha: 0.28)
-                  : tokens.borderHairline,
-              extraShadows: isNeedsYouSection
-                  ? <BoxShadow>[
-                      BoxShadow(
-                        color: tokens.signalNeedsYou.withValues(
-                          alpha: isLight ? 0.08 : 0.12,
-                        ),
-                        blurRadius: 16,
-                        offset: const Offset(0, 4),
-                      ),
-                    ]
-                  : null,
+            HerdrGroupCard(
               child: Column(
                 children: <Widget>[
                   for (var i = 0; i < items.length; i++) ...<Widget>[
@@ -481,18 +455,15 @@ class InboxView extends StatelessWidget {
                       Divider(
                         height: 1,
                         thickness: 1,
-                        indent: 16,
-                        color: isNeedsYouSection
-                            ? tokens.signalNeedsYou.withValues(alpha: 0.16)
-                            : tokens.borderHairline,
+                        indent: 58,
+                        color: tokens.borderHairline,
                       ),
                     _InboxItemRow(
                       item: items[i],
                       space: spacesById[items[i].spaceId],
+                      fallbackColor: _fallbackColorFor(items[i].spaceName),
                       onTap: () => unawaited(_openItem(items[i])),
                       onLongPress: () =>
-                          unawaited(_showItemActionSheet(context, items[i])),
-                      onOpenMenu: () =>
                           unawaited(_showItemActionSheet(context, items[i])),
                       onSwipePin: () async {
                         HapticFeedback.selectionClick();
@@ -526,148 +497,13 @@ class InboxView extends StatelessWidget {
   }
 }
 
-class _SortSegmentedPill extends StatelessWidget {
-  const _SortSegmentedPill({
-    required this.currentMode,
-    required this.onSelected,
-  });
-
-  final FfiInboxSortMode currentMode;
-  final ValueChanged<FfiInboxSortMode> onSelected;
-
-  @override
-  Widget build(BuildContext context) {
-    final tokens = AnywhereTokens.of(context);
-    final isLight = FluentElevation.isLight(context);
-    return Stack(
-      alignment: Alignment.center,
-      children: <Widget>[
-        Positioned.fill(
-          top: 6,
-          bottom: 6,
-          child: IgnorePointer(
-            child: Container(
-              key: const Key('inbox-sort-track'),
-              decoration: BoxDecoration(
-                color: isLight
-                    ? tokens.bgSurfaceRaised
-                    : tokens.bgSurface.withValues(alpha: 0.9),
-                borderRadius: BorderRadius.circular(999),
-                border: Border.all(color: tokens.borderHairline),
-              ),
-            ),
-          ),
-        ),
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 3),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: <Widget>[
-              _segment(
-                context,
-                key: const Key('inbox-sort-priority'),
-                tokens: tokens,
-                isLight: isLight,
-                label: 'Priority',
-                selected: currentMode == FfiInboxSortMode.priority,
-                onTap: () => onSelected(FfiInboxSortMode.priority),
-              ),
-              _segment(
-                context,
-                key: const Key('inbox-sort-space'),
-                tokens: tokens,
-                isLight: isLight,
-                label: 'By Space',
-                selected: currentMode == FfiInboxSortMode.groupedBySpace,
-                onTap: () => onSelected(FfiInboxSortMode.groupedBySpace),
-              ),
-            ],
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _segment(
-    BuildContext context, {
-    required Key key,
-    required AnywhereTokens tokens,
-    required bool isLight,
-    required String label,
-    required bool selected,
-    required VoidCallback onTap,
-  }) {
-    final thumbFill = isLight ? tokens.bgSurface : tokens.bgSurfaceRaised;
-    return Semantics(
-      button: true,
-      selected: selected,
-      label: 'Sort by $label',
-      child: Material(
-        color: Colors.transparent,
-        child: InkWell(
-          key: key,
-          onTap: () {
-            HapticFeedback.selectionClick();
-            onTap();
-          },
-          borderRadius: BorderRadius.circular(999),
-          hoverColor: Colors.transparent,
-          splashColor: tokens.bgSurfaceHover.withValues(alpha: 0.35),
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(minHeight: 48, minWidth: 74),
-            child: Center(
-              child: AnimatedContainer(
-                duration: AnywhereMotion.resolve(context, AnywhereMotion.fluent),
-                curve: AnywhereMotion.enterCurve,
-                height: 30,
-                padding: const EdgeInsets.symmetric(horizontal: 13),
-                decoration: BoxDecoration(
-                  color: selected ? thumbFill : Colors.transparent,
-                  borderRadius: BorderRadius.circular(999),
-                  border: Border.all(
-                    color: selected
-                        ? (isLight
-                            ? tokens.borderHairline
-                            : tokens.borderTopHighlight)
-                        : Colors.transparent,
-                  ),
-                  boxShadow: selected
-                      ? <BoxShadow>[
-                          BoxShadow(
-                            color: (isLight
-                                    ? tokens.fgPrimary
-                                    : tokens.bgCanvas)
-                                .withValues(alpha: isLight ? 0.08 : 0.35),
-                            blurRadius: 6,
-                            offset: const Offset(0, 1.5),
-                          ),
-                        ]
-                      : null,
-                ),
-                alignment: Alignment.center,
-                child: Text(
-                  label,
-                  style: AnywhereTypography.microMeta(tokens).copyWith(
-                    color: selected ? tokens.fgPrimary : tokens.fgMuted,
-                    fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
 class _InboxItemRow extends StatelessWidget {
   const _InboxItemRow({
     required this.item,
     required this.space,
+    required this.fallbackColor,
     required this.onTap,
     required this.onLongPress,
-    required this.onOpenMenu,
     required this.onSwipePin,
     required this.onSwipeInterrupt,
     required this.onOpenSubAgents,
@@ -675,39 +511,61 @@ class _InboxItemRow extends StatelessWidget {
 
   final FfiInboxItem item;
   final FfiSpaceSnapshot? space;
+  final FfiSpaceColor fallbackColor;
   final VoidCallback onTap;
   final VoidCallback onLongPress;
-  final VoidCallback onOpenMenu;
   final Future<void> Function() onSwipePin;
   final Future<void> Function() onSwipeInterrupt;
   final VoidCallback onOpenSubAgents;
 
-  String _subAgentSummary() {
+  String _metadataLine() {
+    if (item.subAgents.isEmpty) return item.machineId;
     final total = item.subAgents.length;
+    final helperLabel = total == 1 ? '1 helper' : '$total helpers';
     final needs = item.subAgents
         .where((s) => s.bucket == FfiInboxBucket.needsYou)
         .length;
     final working = item.subAgents
         .where((s) => s.bucket == FfiInboxBucket.working)
         .length;
-    final base = total == 1 ? '1 sub-agent' : '$total sub-agents';
-    if (needs > 0) return '$base · $needs needs you';
-    if (working > 0) return '$base · $working working';
-    return base;
+    if (needs > 0) {
+      return '$helperLabel · $needs needs you · ${item.machineId}';
+    }
+    if (working > 0) {
+      return '$helperLabel · $working working · ${item.machineId}';
+    }
+    return '$helperLabel · ${item.machineId}';
+  }
+
+  Widget? _buildStatusTrailing(AnywhereTokens tokens) {
+    return switch (item.effectiveBucket) {
+      FfiInboxBucket.needsYou => const NeedsYouPill(),
+      FfiInboxBucket.done => item.unread
+          ? Semantics(
+              label: 'Unread',
+              child: Container(
+                width: 7,
+                height: 7,
+                decoration: BoxDecoration(
+                  color: tokens.signalDone,
+                  shape: BoxShape.circle,
+                ),
+              ),
+            )
+          : null,
+      FfiInboxBucket.working => WorkingArcSpinner(
+          size: 14,
+          color: tokens.signalWorking,
+        ),
+      FfiInboxBucket.idle => null,
+    };
   }
 
   @override
   Widget build(BuildContext context) {
     final tokens = AnywhereTokens.of(context);
-    final isLight = FluentElevation.isLight(context);
-    final isNeedsYou = item.effectiveBucket == FfiInboxBucket.needsYou;
-    final subtitleParts = <String>[
-      item.program.name,
-      if (item.blockedKind != null && item.blockedKind!.isNotEmpty)
-        item.blockedKind!,
-      if (item.progress != null) '${item.progress}%',
-      item.machineId,
-    ];
+    final trailingStatus = _buildStatusTrailing(tokens);
+    final metaText = _metadataLine();
 
     return Dismissible(
       key: ValueKey<String>('inbox-${item.qualifiedTerminal}'),
@@ -769,167 +627,122 @@ class _InboxItemRow extends StatelessWidget {
         }
         return false;
       },
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          gradient: isNeedsYou
-              ? LinearGradient(
-                  begin: Alignment.centerLeft,
-                  end: Alignment.centerRight,
-                  stops: const <double>[0.0, 0.58, 1.0],
-                  colors: <Color>[
-                    tokens.signalNeedsYou.withValues(
-                      alpha: isLight ? 0.11 : 0.15,
-                    ),
-                    tokens.signalNeedsYou.withValues(
-                      alpha: isLight ? 0.025 : 0.035,
-                    ),
-                    Colors.transparent,
-                  ],
-                )
-              : null,
-        ),
-        child: Material(
-          color: Colors.transparent,
-          child: InkWell(
-            onTap: onTap,
-            onLongPress: onLongPress,
-            hoverColor: tokens.bgSurfaceHover,
-            splashColor: tokens.bgSurfaceHover,
-            child: Padding(
-              padding: EdgeInsets.fromLTRB(isNeedsYou ? 8 : 14, 11, 4, 11),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: <Widget>[
-                  if (isNeedsYou) ...<Widget>[
-                    Padding(
-                      padding: const EdgeInsets.only(top: 5),
-                      child: FluentAccentPill(
-                        key: const Key('needs-you-accent-pill'),
-                        color: tokens.signalNeedsYou,
-                        width: 3,
-                        height: 22,
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          key: Key('inbox-row-${item.qualifiedTerminal}'),
+          onTap: onTap,
+          onLongPress: onLongPress,
+          hoverColor: tokens.bgSurfaceHover,
+          splashColor: tokens.bgSurfaceHover,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: <Widget>[
+                SpaceIdentityTile(
+                  name: space?.name ?? item.spaceName,
+                  color: space?.color ?? fallbackColor,
+                  emoji: space?.emoji,
+                  size: 34,
+                  radius: 8,
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: <Widget>[
+                      Text.rich(
+                        TextSpan(
+                          children: <InlineSpan>[
+                            TextSpan(
+                              text: item.spaceName,
+                              style: AnywhereTypography.cardPrimary(tokens),
+                            ),
+                            const TextSpan(text: '  '),
+                            TextSpan(
+                              text: item.title,
+                              style: AnywhereTypography.cardPrimary(tokens)
+                                  .copyWith(
+                                fontSize: 14.5,
+                                fontWeight: FontWeight.w400,
+                                color: tokens.fgSecondary,
+                              ),
+                            ),
+                          ],
+                        ),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
                       ),
-                    ),
-                    const SizedBox(width: 8),
-                  ],
-                  Padding(
-                    padding: const EdgeInsets.only(top: 3),
-                    child: StatusGlyph(
-                      bucket: item.effectiveBucket,
-                      unread: item.unread,
-                      size: 16,
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  if (space != null) ...<Widget>[
-                    SpaceIdentityTile(
-                      name: space!.name,
-                      color: space!.color,
-                      emoji: space!.emoji,
-                      size: 34,
-                      radius: 9,
-                    ),
-                    const SizedBox(width: 10),
-                  ],
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: <Widget>[
+                      const SizedBox(height: 3),
+                      if (item.subAgents.isNotEmpty)
+                        GestureDetector(
+                          key: Key('inbox-helpers-${item.qualifiedTerminal}'),
+                          behavior: HitTestBehavior.opaque,
+                          onTap: onOpenSubAgents,
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: <Widget>[
+                              if (item.pinned) ...<Widget>[
+                                Icon(
+                                  LucideIcons300.pin,
+                                  size: 11,
+                                  color: tokens.fgMuted,
+                                ),
+                                const SizedBox(width: 4),
+                              ],
+                              Flexible(
+                                child: Text(
+                                  metaText,
+                                  style: AnywhereTypography.microMeta(tokens),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
+                            ],
+                          ),
+                        )
+                      else
                         Row(
+                          mainAxisSize: MainAxisSize.min,
                           children: <Widget>[
-                            Expanded(
+                            if (item.pinned) ...<Widget>[
+                              Icon(
+                                LucideIcons300.pin,
+                                size: 11,
+                                color: tokens.fgMuted,
+                              ),
+                              const SizedBox(width: 4),
+                            ],
+                            Flexible(
                               child: Text(
-                                item.title,
-                                style: AnywhereTypography.cardPrimary(tokens),
+                                metaText,
+                                style: AnywhereTypography.microMeta(tokens),
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                               ),
                             ),
-                            if (item.pinned) ...<Widget>[
-                              const SizedBox(width: 4),
-                              Icon(
-                                LucideIcons300.pin,
-                                size: 12,
-                                color: tokens.fgMuted,
-                              ),
-                            ],
-                            const SizedBox(width: 6),
-                            Text(
-                              formatRelativeAge(item.sinceMs),
-                              style: AnywhereTypography.microMeta(tokens),
-                            ),
                           ],
                         ),
-                        const SizedBox(height: 2),
-                        Text(
-                          '${item.spaceName} · ${subtitleParts.join(' · ')}',
-                          style: AnywhereTypography.cardSecondary(tokens)
-                              .copyWith(fontSize: 12.5),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                        if (item.subAgents.isNotEmpty) ...<Widget>[
-                          const SizedBox(height: 2),
-                          InkWell(
-                            onTap: onOpenSubAgents,
-                            borderRadius: BorderRadius.circular(999),
-                            child: ConstrainedBox(
-                              constraints: const BoxConstraints(minHeight: 48),
-                              child: Center(
-                                widthFactor: 1,
-                                child: Container(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 9,
-                                    vertical: 4,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    color: tokens.bgSurfaceRaised,
-                                    borderRadius: BorderRadius.circular(999),
-                                    border: Border.all(
-                                      color: tokens.borderHairline,
-                                    ),
-                                  ),
-                                  child: Row(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: <Widget>[
-                                      Icon(
-                                        LucideIcons300.bot,
-                                        size: 12,
-                                        color: tokens.signalDone,
-                                      ),
-                                      const SizedBox(width: 5),
-                                      Flexible(
-                                        child: Text(
-                                          _subAgentSummary(),
-                                          style: AnywhereTypography.microMeta(
-                                            tokens,
-                                          ).copyWith(
-                                            color: tokens.fgSecondary,
-                                            fontSize: 11.5,
-                                          ),
-                                          maxLines: 1,
-                                          overflow: TextOverflow.ellipsis,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ),
-                        ],
-                      ],
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: <Widget>[
+                    if (trailingStatus != null) ...<Widget>[
+                      trailingStatus,
+                      const SizedBox(width: 8),
+                    ],
+                    Text(
+                      formatRelativeAge(item.sinceMs),
+                      style: AnywhereTypography.microMeta(tokens),
                     ),
-                  ),
-                  InstrumentIconButton(
-                    icon: LucideIcons300.ellipsisVertical,
-                    tooltip: 'Actions for ${item.title}',
-                    onPressed: onOpenMenu,
-                    visualSize: 32,
-                    iconSize: 16,
-                  ),
-                ],
-              ),
+                  ],
+                ),
+              ],
             ),
           ),
         ),

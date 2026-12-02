@@ -15,10 +15,10 @@ import 'instrument_widgets.dart';
 
 enum _CompactTab { inbox, spaces }
 
-/// Root responsive Precision Obsidian Instrument shell supporting Compact
-/// Portrait (<720dp Twin-Pill + full-bleed Terminal) and Expanded Foldable /
-/// Tablet (>=720dp persistent 304dp dual-zone rail + right Terminal canvas),
-/// plus Floating Glass Alert Banner and Host Key / Auth modal overlays.
+/// Root responsive matte native shell supporting Compact Portrait (<720dp
+/// docked Material 3 bottom nav + full-bleed Terminal) and Expanded Foldable /
+/// Tablet (>=720dp toggleable 272dp left sidebar + right Terminal/Overview
+/// canvas), plus Floating Capsule Alert Banner and Host Key / Auth modals.
 class AnywhereShell extends StatefulWidget {
   const AnywhereShell({
     super.key,
@@ -35,12 +35,34 @@ class AnywhereShell extends StatefulWidget {
 
 class AnywhereShellState extends State<AnywhereShell> {
   static const double _expandedBreakpoint = 720.0;
-  static const double _railWidth = 304.0;
+  static const double _sidebarWidth = 272.0;
 
   _CompactTab _compactTab = _CompactTab.inbox;
   String? _openMachineId;
   String? _openTerminalAddr;
   bool _overviewOpen = false;
+  bool _overviewFromTerminal = false;
+  String? _overviewSpaceId;
+  String? _overviewTabId;
+  bool _sidebarVisible = true;
+  final Set<String> _expandedSpaceIds = <String>{};
+  bool _didAutoExpand = false;
+
+  @override
+  void didUpdateWidget(covariant AnywhereShell oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.controller != widget.controller) {
+      _openMachineId = null;
+      _openTerminalAddr = null;
+      _overviewOpen = false;
+      _overviewFromTerminal = false;
+      _overviewSpaceId = null;
+      _overviewTabId = null;
+      _compactTab = _CompactTab.inbox;
+      _expandedSpaceIds.clear();
+      _didAutoExpand = false;
+    }
+  }
 
   /// Opens the currently active pane's terminal in compact full-bleed mode.
   void openActiveTerminal() {
@@ -56,6 +78,7 @@ class AnywhereShellState extends State<AnywhereShell> {
       _openMachineId = machineId;
       _openTerminalAddr = terminalAddr;
       _overviewOpen = false;
+      _overviewFromTerminal = false;
     });
   }
 
@@ -64,6 +87,33 @@ class AnywhereShellState extends State<AnywhereShell> {
       _openMachineId = null;
       _openTerminalAddr = null;
       _overviewOpen = false;
+      _overviewFromTerminal = false;
+    });
+  }
+
+  void _openSpaceOverview(
+    FfiSpaceSnapshot space, {
+    String? tabId,
+    bool fromTerminal = false,
+  }) {
+    setState(() {
+      _overviewOpen = true;
+      _overviewFromTerminal = fromTerminal;
+      _overviewSpaceId = space.id;
+      _overviewTabId = tabId ?? space.activeTab ?? space.tabs.firstOrNull?.id;
+    });
+  }
+
+  void _openActiveOverviewFromTerminal() {
+    final snapshot = widget.controller.snapshot;
+    final ctx = (_openMachineId != null && _openTerminalAddr != null)
+        ? resolvePaneByTerminal(snapshot, _openMachineId!, _openTerminalAddr!)
+        : resolveActivePane(snapshot);
+    setState(() {
+      _overviewOpen = true;
+      _overviewFromTerminal = true;
+      _overviewSpaceId = ctx?.space.id;
+      _overviewTabId = ctx?.tab.id;
     });
   }
 
@@ -102,6 +152,17 @@ class AnywhereShellState extends State<AnywhereShell> {
     return inbox.needsYouCount + unreadDone + unreadPinned;
   }
 
+  String _alertSpaceName(FfiAppSnapshot? snapshot, FfiAlertEvent alert) {
+    final space = resolveSpaceById(snapshot, alert.spaceId);
+    if (space != null) return space.name;
+    final ctx = resolvePaneByTerminal(
+      snapshot,
+      alert.machineId,
+      alert.terminalAddr,
+    );
+    return ctx?.space.name ?? alert.machineId;
+  }
+
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
@@ -116,6 +177,13 @@ class AnywhereShellState extends State<AnywhereShell> {
         final hostKeyPrompt = widget.controller.currentHostKeyPrompt;
         final authPrompt = widget.controller.currentAuthPrompt;
         final topSafe = MediaQuery.paddingOf(context).top;
+
+        if (!_didAutoExpand && snapshot != null && snapshot.spaces.isNotEmpty) {
+          _didAutoExpand = true;
+          final initialSpaceId =
+              resolveActivePane(snapshot)?.space.id ?? snapshot.spaces.first.id;
+          _expandedSpaceIds.add(initialSpaceId);
+        }
 
         return PopScope(
           canPop: !_overviewOpen && _openTerminalAddr == null,
@@ -142,7 +210,6 @@ class AnywhereShellState extends State<AnywhereShell> {
                       return _buildCompactLayout(context, tokens, snapshot);
                     },
                   ),
-                // Floating Glass Alert Banner (zero CLS overlay, 8dp below top safe area).
                 if (latestAlert != null)
                   Positioned(
                     top: topSafe + 8,
@@ -150,11 +217,12 @@ class AnywhereShellState extends State<AnywhereShell> {
                     right: 16,
                     child: _FloatingAlertBanner(
                       alert: latestAlert,
+                      spaceName: _alertSpaceName(snapshot, latestAlert),
                       onTap: () => unawaited(_jumpToAlert(latestAlert)),
-                      onDismiss: () => widget.controller.dismissAlert(latestAlert),
+                      onDismiss: () =>
+                          widget.controller.dismissAlert(latestAlert),
                     ),
                   ),
-                // Host Key / Auth modal overlays.
                 if (hostKeyPrompt != null)
                   _PromptOverlayScrim(
                     child: widget.delegates.buildHostKeyPromptModal
@@ -192,469 +260,134 @@ class AnywhereShellState extends State<AnywhereShell> {
   }
 
   Widget _buildOnboardingWelcome(BuildContext context, AnywhereTokens tokens) {
-    final isLight = FluentElevation.isLight(context);
     final onPrimary = Theme.of(context).colorScheme.onPrimary;
-    const capabilities = <String>[
-      'Direct & 1-Hop SSH',
-      'OpenSSH CA',
-      'libghostty-vt',
-    ];
 
-    return Stack(
-      children: <Widget>[
-        const Positioned.fill(child: MicaAmbientBackdrop(showMicroGrid: true)),
-        SafeArea(
-          child: Stack(
-            children: <Widget>[
-              Positioned(
-                top: 8,
-                right: 8,
-                child: InstrumentIconButton(
-                  icon: LucideIcons300.settings,
-                  tooltip: 'Settings',
-                  onPressed: () => unawaited(
-                    widget.delegates.openSettings?.call(context) ??
-                        Future<void>.value(),
-                  ),
-                  filled: true,
-                ),
+    return SafeArea(
+      child: Stack(
+        children: <Widget>[
+          Positioned(
+            top: 6,
+            right: 8,
+            child: InstrumentIconButton(
+              icon: LucideIcons300.settings,
+              tooltip: 'Settings',
+              iconSize: 21,
+              onPressed: () => unawaited(
+                widget.delegates.openSettings?.call(context) ??
+                    Future<void>.value(),
               ),
-              Center(
-                child: SingleChildScrollView(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 24,
-                    vertical: 32,
-                  ),
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 400),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: <Widget>[
-                        // Sculpted 64x64dp layered glass emblem with emerald live beacon.
-                        Stack(
-                          clipBehavior: Clip.none,
-                          children: <Widget>[
-                            DecoratedBox(
-                              decoration: BoxDecoration(
-                                borderRadius: BorderRadius.circular(18),
-                                boxShadow: <BoxShadow>[
-                                  BoxShadow(
-                                    color: tokens.signalDone.withValues(
-                                      alpha: isLight ? 0.16 : 0.24,
-                                    ),
-                                    blurRadius: 26,
-                                    offset: const Offset(0, 8),
-                                  ),
-                                  ...FluentElevation.card(
-                                    tokens,
-                                    isLight: isLight,
-                                  ),
-                                ],
-                              ),
-                              child: ClipRRect(
-                                borderRadius: BorderRadius.circular(18),
-                                child: Container(
-                                  width: 64,
-                                  height: 64,
-                                  decoration: BoxDecoration(
-                                    gradient: LinearGradient(
-                                      begin: Alignment.topCenter,
-                                      end: Alignment.bottomCenter,
-                                      colors: <Color>[
-                                        tokens.bgSurfaceRaised,
-                                        tokens.bgSurface,
-                                      ],
-                                    ),
-                                    borderRadius: BorderRadius.circular(18),
-                                    border: Border.all(
-                                      color: tokens.borderTopHighlight
-                                          .withValues(
-                                        alpha: isLight ? 0.9 : 0.45,
-                                      ),
-                                      width: 1,
-                                    ),
-                                  ),
-                                  child: Stack(
-                                    children: <Widget>[
-                                      Positioned(
-                                        top: 0,
-                                        left: 6,
-                                        right: 6,
-                                        height: 1,
-                                        child: DecoratedBox(
-                                          decoration: BoxDecoration(
-                                            gradient: LinearGradient(
-                                              colors: <Color>[
-                                                Colors.transparent,
-                                                tokens.borderTopHighlight,
-                                                Colors.transparent,
-                                              ],
-                                            ),
-                                          ),
-                                        ),
-                                      ),
-                                      Center(
-                                        child: Icon(
-                                          LucideIcons300.terminal,
-                                          size: 29,
-                                          color: tokens.signalDone,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              ),
-                            ),
-                            Positioned(
-                              top: -2,
-                              right: -2,
-                              child: ExcludeSemantics(
-                                child: Container(
-                                  width: 12,
-                                  height: 12,
-                                  decoration: BoxDecoration(
-                                    color: tokens.signalPositive,
-                                    shape: BoxShape.circle,
-                                    border: Border.all(
-                                      color: tokens.bgCanvas,
-                                      width: 2,
-                                    ),
-                                    boxShadow: <BoxShadow>[
-                                      BoxShadow(
-                                        color: tokens.signalPositive.withValues(
-                                          alpha: 0.55,
-                                        ),
-                                        blurRadius: 8,
-                                        spreadRadius: 1,
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ],
+            ),
+          ),
+          Center(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 32),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 360),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: <Widget>[
+                    Container(
+                      key: const Key('welcome-emblem'),
+                      width: 56,
+                      height: 56,
+                      decoration: BoxDecoration(
+                        color: tokens.bgSurface,
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(
+                          color: tokens.borderHairline,
+                          width: 1,
                         ),
-                        const SizedBox(height: 22),
-                        Text(
-                          'anywhere',
-                          style: AnywhereTypography.screenTitle(tokens)
-                              .copyWith(fontSize: 28, letterSpacing: -0.75),
-                        ),
-                        const SizedBox(height: 8),
-                        Text(
-                          'Monitor live terminals and AI coding agents across your development machines over direct SSH.',
-                          style: AnywhereTypography.cardSecondary(tokens),
-                          textAlign: TextAlign.center,
-                        ),
-                        const SizedBox(height: 18),
-                        Wrap(
-                          alignment: WrapAlignment.center,
-                          spacing: 8,
-                          runSpacing: 8,
-                          children: <Widget>[
-                            for (final badge in capabilities)
-                              Container(
+                      ),
+                      alignment: Alignment.center,
+                      child: Icon(
+                        LucideIcons300.terminal,
+                        size: 26,
+                        color: tokens.signalDone,
+                      ),
+                    ),
+                    const SizedBox(height: 20),
+                    Text(
+                      'anywhere',
+                      style: AnywhereTypography.screenTitle(tokens),
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      'See which agents need you, read what they did and answer them, over direct SSH.',
+                      style: AnywhereTypography.cardSecondary(tokens).copyWith(
+                        fontSize: 14.5,
+                      ),
+                      textAlign: TextAlign.center,
+                    ),
+                    const SizedBox(height: 28),
+                    Semantics(
+                      button: true,
+                      label: 'Connect a machine',
+                      child: SizedBox(
+                        width: double.infinity,
+                        height: 48,
+                        child: Material(
+                          color: tokens.signalDone,
+                          borderRadius: BorderRadius.circular(12),
+                          child: InkWell(
+                            borderRadius: BorderRadius.circular(12),
+                            onTap: () {
+                              HapticFeedback.selectionClick();
+                              unawaited(
+                                widget.delegates.openMachines?.call(context) ??
+                                    Future<void>.value(),
+                              );
+                            },
+                            child: Center(
+                              child: Padding(
                                 padding: const EdgeInsets.symmetric(
-                                  horizontal: 10,
-                                  vertical: 5,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: tokens.bgSurface.withValues(
-                                    alpha: isLight ? 0.85 : 0.78,
-                                  ),
-                                  borderRadius: BorderRadius.circular(999),
-                                  border: Border.all(
-                                    color: tokens.borderHairline,
-                                  ),
+                                  horizontal: 16,
                                 ),
                                 child: Text(
-                                  badge,
-                                  style: AnywhereTypography.terminalMono(
-                                    color: tokens.fgMuted,
-                                    fontSize: 11.5,
-                                    fontWeight: FontWeight.w500,
-                                    height: 1.2,
-                                  ),
-                                ),
-                              ),
-                          ],
-                        ),
-                        const SizedBox(height: 28),
-                        // Primary calibrated cobalt CTA with depth sheen & specular rim.
-                        Semantics(
-                          button: true,
-                          label: 'Connect a machine',
-                          child: DecoratedBox(
-                            decoration: BoxDecoration(
-                              borderRadius: BorderRadius.circular(14),
-                              gradient: LinearGradient(
-                                begin: Alignment.topCenter,
-                                end: Alignment.bottomCenter,
-                                colors: <Color>[
-                                  Color.lerp(
-                                    tokens.signalDone,
-                                    Colors.white,
-                                    isLight ? 0.08 : 0.12,
-                                  )!,
-                                  tokens.signalDone,
-                                  Color.lerp(
-                                    tokens.signalDone,
-                                    Colors.black,
-                                    0.12,
-                                  )!,
-                                ],
-                              ),
-                              border: Border.all(
-                                color: Colors.white.withValues(
-                                  alpha: isLight ? 0.28 : 0.22,
-                                ),
-                                width: 1,
-                              ),
-                              boxShadow: <BoxShadow>[
-                                BoxShadow(
-                                  color: tokens.signalDone.withValues(
-                                    alpha: isLight ? 0.26 : 0.32,
-                                  ),
-                                  blurRadius: 18,
-                                  offset: const Offset(0, 6),
-                                ),
-                              ],
-                            ),
-                            child: Material(
-                              color: Colors.transparent,
-                              borderRadius: BorderRadius.circular(14),
-                              child: InkWell(
-                                borderRadius: BorderRadius.circular(14),
-                                onTap: () {
-                                  HapticFeedback.selectionClick();
-                                  unawaited(
-                                    widget.delegates.openMachines?.call(
-                                          context,
-                                        ) ??
-                                        Future<void>.value(),
-                                  );
-                                },
-                                child: ConstrainedBox(
-                                  constraints: const BoxConstraints(
-                                    minWidth: double.infinity,
-                                    minHeight: 52,
-                                  ),
-                                  child: Padding(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 18,
-                                      vertical: 12,
-                                    ),
-                                    child: Row(
-                                      mainAxisAlignment:
-                                          MainAxisAlignment.center,
-                                      children: <Widget>[
-                                        Icon(
-                                          LucideIcons300.server,
-                                          size: 18,
-                                          color: onPrimary,
-                                        ),
-                                        const SizedBox(width: 9),
-                                        Flexible(
-                                          child: Text(
-                                            'Connect a machine',
-                                            style:
-                                                AnywhereTypography.cardPrimary(
-                                              tokens,
-                                            ).copyWith(color: onPrimary),
-                                            maxLines: 1,
-                                            overflow: TextOverflow.ellipsis,
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
+                                  'Connect a machine',
+                                  style: AnywhereTypography.cardPrimary(tokens)
+                                      .copyWith(color: onPrimary),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
                                 ),
                               ),
                             ),
                           ),
                         ),
-                        const SizedBox(height: 12),
-                        // Frosted secondary CTA with subtle specular top highlight.
-                        Semantics(
-                          button: true,
-                          label: 'Try the demo',
-                          child: FluentSurfaceCard(
-                            borderRadius: BorderRadius.circular(14),
-                            borderColor: tokens.borderHairline,
-                            child: Material(
-                              color: Colors.transparent,
-                              child: InkWell(
-                                borderRadius: BorderRadius.circular(14),
-                                hoverColor: tokens.bgSurfaceHover,
-                                splashColor: tokens.bgSurfaceHover,
-                                onTap: () {
-                                  HapticFeedback.selectionClick();
-                                  unawaited(
-                                    widget.controller.enableDemoMode(),
-                                  );
-                                },
-                                child: ConstrainedBox(
-                                  constraints: const BoxConstraints(
-                                    minWidth: double.infinity,
-                                    minHeight: 52,
-                                  ),
-                                  child: Padding(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 18,
-                                      vertical: 12,
-                                    ),
-                                    child: Row(
-                                      mainAxisAlignment:
-                                          MainAxisAlignment.center,
-                                      children: <Widget>[
-                                        Icon(
-                                          LucideIcons300.sparkles,
-                                          size: 18,
-                                          color: tokens.signalDone,
-                                        ),
-                                        const SizedBox(width: 9),
-                                        Flexible(
-                                          child: Text(
-                                            'Try the demo',
-                                            style:
-                                                AnywhereTypography.cardPrimary(
-                                              tokens,
-                                            ),
-                                            maxLines: 1,
-                                            overflow: TextOverflow.ellipsis,
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                ),
-                              ),
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    Semantics(
+                      button: true,
+                      label: 'Try the demo',
+                      child: SizedBox(
+                        width: double.infinity,
+                        height: 48,
+                        child: Material(
+                          color: tokens.bgSurface,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12),
+                            side: BorderSide(
+                              color: tokens.borderHairline,
+                              width: 1,
                             ),
                           ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _buildDemoModeBanner(
-    BuildContext context,
-    AnywhereTokens tokens, {
-    bool compact = false,
-  }) {
-    final isLight = FluentElevation.isLight(context);
-    return Container(
-      key: const Key('demo-mode-banner'),
-      constraints: const BoxConstraints(minHeight: 48),
-      padding: EdgeInsets.symmetric(horizontal: compact ? 10 : 12),
-      decoration: BoxDecoration(
-        color: tokens.bgSurface.withValues(alpha: isLight ? 0.94 : 0.90),
-        border: Border(
-          bottom: BorderSide(color: tokens.borderHairline, width: 1),
-        ),
-      ),
-      child: LayoutBuilder(
-        builder: (context, constraints) {
-          final showCaption = !compact && constraints.maxWidth >= 340;
-          final badge = Container(
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-            decoration: BoxDecoration(
-              color: tokens.signalDone.withValues(alpha: 0.14),
-              borderRadius: BorderRadius.circular(999),
-              border: Border.all(
-                color: tokens.signalDone.withValues(alpha: 0.34),
-              ),
-            ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: <Widget>[
-                Icon(
-                  LucideIcons300.sparkles,
-                  size: 12,
-                  color: tokens.signalDone,
-                ),
-                const SizedBox(width: 4),
-                Flexible(
-                  child: Text(
-                    'Demo Mode',
-                    style: AnywhereTypography.microMeta(tokens).copyWith(
-                      fontSize: 11,
-                      color: tokens.signalDone,
-                      fontWeight: FontWeight.w600,
-                    ),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ),
-              ],
-            ),
-          );
-          return Row(
-            children: <Widget>[
-              if (showCaption) badge else Flexible(child: badge),
-              if (showCaption) ...<Widget>[
-                const SizedBox(width: 8),
-                Container(
-                  width: 1,
-                  height: 14,
-                  color: tokens.borderHairline,
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(
-                    'Sample spaces',
-                    style: AnywhereTypography.microMeta(tokens).copyWith(
-                      fontSize: 11.5,
-                    ),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ),
-              ] else
-                const Spacer(),
-              const SizedBox(width: 6),
-                    Material(
-                      color: Colors.transparent,
-                      child: InkWell(
-                        onTap: () async {
-                          HapticFeedback.selectionClick();
-                          _closeTerminal();
-                          await widget.controller.disableDemoMode();
-                        },
-                        borderRadius: BorderRadius.circular(999),
-                        hoverColor: tokens.bgSurfaceHover,
-                        child: ConstrainedBox(
-                          constraints: const BoxConstraints(minHeight: 48),
-                          child: Center(
-                            widthFactor: 1,
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 10,
-                                vertical: 5,
-                              ),
-                              decoration: BoxDecoration(
-                                color: tokens.bgSurfaceRaised.withValues(
-                                  alpha: 0.85,
+                          child: InkWell(
+                            borderRadius: BorderRadius.circular(12),
+                            hoverColor: tokens.bgSurfaceHover,
+                            onTap: () {
+                              HapticFeedback.selectionClick();
+                              unawaited(widget.controller.enableDemoMode());
+                            },
+                            child: Center(
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 16,
                                 ),
-                                borderRadius: BorderRadius.circular(999),
-                                border: Border.all(
-                                  color: tokens.borderHairline,
-                                ),
-                              ),
-                              child: Text(
-                                'Exit demo',
-                                style: AnywhereTypography.microMeta(tokens)
-                                    .copyWith(
-                                  fontSize: 11,
-                                  color: tokens.fgPrimary,
-                                  fontWeight: FontWeight.w600,
+                                child: Text(
+                                  'Try the demo',
+                                  style: AnywhereTypography.cardPrimary(tokens),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
                                 ),
                               ),
                             ),
@@ -663,9 +396,67 @@ class AnywhereShellState extends State<AnywhereShell> {
                       ),
                     ),
                   ],
-                );
-              },
+                ),
+              ),
             ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildDemoModeBanner(BuildContext context, AnywhereTokens tokens) {
+    return Container(
+      key: const Key('demo-mode-banner'),
+      constraints: const BoxConstraints(minHeight: 40),
+      padding: const EdgeInsets.only(left: 16, right: 8),
+      decoration: BoxDecoration(
+        color: tokens.bgSidebar,
+        border: Border(
+          bottom: BorderSide(color: tokens.borderHairline, width: 1),
+        ),
+      ),
+      child: Row(
+        children: <Widget>[
+          Expanded(
+            child: Text(
+              'Demo mode',
+              style: AnywhereTypography.microMeta(tokens).copyWith(
+                fontWeight: FontWeight.w500,
+              ),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
+          Material(
+            color: Colors.transparent,
+            child: InkWell(
+              onTap: () async {
+                HapticFeedback.selectionClick();
+                _closeTerminal();
+                await widget.controller.disableDemoMode();
+              },
+              borderRadius: BorderRadius.circular(8),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 48),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 10),
+                  child: Center(
+                    widthFactor: 1,
+                    child: Text(
+                      'Exit demo',
+                      style: AnywhereTypography.microMeta(tokens).copyWith(
+                        color: tokens.signalDone,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
     );
   }
 
@@ -674,9 +465,13 @@ class AnywhereShellState extends State<AnywhereShell> {
     AnywhereTokens tokens,
     FfiAppSnapshot? snapshot,
   ) {
-    if (_overviewOpen) {
+    if (_overviewOpen && _overviewFromTerminal) {
       return PaneOverviewView(
         controller: widget.controller,
+        spaceId: _overviewSpaceId,
+        tabId: _overviewTabId,
+        compactMode: true,
+        delegates: widget.delegates,
         onSelectPane: _openTerminal,
         onClose: () => setState(() => _overviewOpen = false),
       );
@@ -690,54 +485,63 @@ class AnywhereShellState extends State<AnywhereShell> {
         delegates: widget.delegates,
         compactMode: true,
         onBack: _closeTerminal,
-        onOpenOverview: () => setState(() => _overviewOpen = true),
+        onOpenOverview: _openActiveOverviewFromTerminal,
         onSwitchTerminal: _openTerminal,
       );
     }
 
-    final bottomSafe = MediaQuery.paddingOf(context).bottom;
     final badgeCount = _inboxBadgeCount(snapshot);
 
-    return Stack(
+    return Column(
       children: <Widget>[
-        const Positioned.fill(child: MicaAmbientBackdrop()),
-        SafeArea(
-          bottom: false,
-          child: Column(
-            children: <Widget>[
-              if (snapshot?.demoMode == true)
-                _buildDemoModeBanner(context, tokens),
-              Expanded(
-                child: _compactTab == _CompactTab.inbox
-                    ? InboxView(
-                        controller: widget.controller,
-                        delegates: widget.delegates,
-                        onOpenTerminal: _openTerminal,
-                      )
-                    : SpacesView(
-                        controller: widget.controller,
-                        delegates: widget.delegates,
-                        onOpenTerminal: _openTerminal,
-                      ),
-              ),
-            ],
-          ),
-        ),
-        Positioned(
-          left: 12,
-          right: 12,
-          bottom: bottomSafe + 12,
-          child: Center(
-            child: FittedBox(
-              fit: BoxFit.scaleDown,
-              child: _TwinPillNavBar(
-                key: const Key('twin-pill-nav'),
-                activeTab: _compactTab,
-                inboxBadgeCount: badgeCount,
-                onSelectTab: (tab) => setState(() => _compactTab = tab),
-              ),
+        Expanded(
+          child: SafeArea(
+            bottom: false,
+            child: Column(
+              children: <Widget>[
+                if (snapshot?.demoMode == true)
+                  _buildDemoModeBanner(context, tokens),
+                Expanded(
+                  child: _overviewOpen
+                      ? PaneOverviewView(
+                          controller: widget.controller,
+                          spaceId: _overviewSpaceId,
+                          tabId: _overviewTabId,
+                          compactMode: true,
+                          delegates: widget.delegates,
+                          onSelectPane: _openTerminal,
+                          onClose: () => setState(() => _overviewOpen = false),
+                        )
+                      : _compactTab == _CompactTab.inbox
+                          ? InboxView(
+                              controller: widget.controller,
+                              delegates: widget.delegates,
+                              onOpenTerminal: _openTerminal,
+                            )
+                          : SpacesView(
+                              controller: widget.controller,
+                              delegates: widget.delegates,
+                              onOpenTerminal: _openTerminal,
+                              onOpenSpaceOverview: (space, {tabId}) =>
+                                  _openSpaceOverview(
+                                space,
+                                tabId: tabId,
+                                fromTerminal: false,
+                              ),
+                            ),
+                ),
+              ],
             ),
           ),
+        ),
+        _DockedBottomNavBar(
+          key: const Key('bottom-nav-bar'),
+          activeTab: _compactTab,
+          inboxBadgeCount: badgeCount,
+          onSelectTab: (tab) => setState(() {
+            _compactTab = tab;
+            _overviewOpen = false;
+          }),
         ),
       ],
     );
@@ -751,217 +555,236 @@ class AnywhereShellState extends State<AnywhereShell> {
     final activePane = resolveActivePane(snapshot);
     final rightMachineId = _openMachineId ?? activePane?.space.machineId;
     final rightTerminalAddr = _openTerminalAddr ?? activePane?.pane.terminalAddr;
-    final isLight = FluentElevation.isLight(context);
+    final activeQualified = rightMachineId != null && rightTerminalAddr != null
+        ? '$rightMachineId/$rightTerminalAddr'
+        : null;
 
     return Row(
       children: <Widget>[
-        SizedBox(
-          key: const Key('expanded-left-rail'),
-          width: _railWidth,
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              color: tokens.bgSurface,
-              border: Border(
-                right: BorderSide(color: tokens.borderHairline, width: 1),
+        if (_sidebarVisible)
+          SizedBox(
+            key: const Key('expanded-left-rail'),
+            width: _sidebarWidth,
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                color: tokens.bgSidebar,
+                border: Border(
+                  right: BorderSide(color: tokens.borderHairline, width: 1),
+                ),
               ),
-            ),
-            child: Stack(
-              children: <Widget>[
-                const Positioned.fill(child: MicaAmbientBackdrop()),
-                SafeArea(
-                  right: false,
-                  child: Column(
-                    children: <Widget>[
-                      if (snapshot?.demoMode == true)
-                        _buildDemoModeBanner(context, tokens, compact: true),
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(12, 10, 6, 8),
-                        child: Row(
-                          children: <Widget>[
-                            Expanded(
-                              child: Semantics(
-                                button: true,
-                                label: 'Jump and search',
-                                child: InkWell(
-                                  onTap: () => unawaited(
-                                    widget.delegates.openJumpAndPalette
-                                            ?.call(context) ??
-                                        Future<void>.value(),
-                                  ),
-                                  borderRadius: BorderRadius.circular(999),
-                                  child: ConstrainedBox(
-                                    constraints: const BoxConstraints(
-                                      minHeight: 48,
-                                    ),
-                                    child: Center(
-                                      child: Container(
-                                        height: 36,
-                                        padding: const EdgeInsets.symmetric(
-                                          horizontal: 12,
-                                        ),
-                                        decoration: BoxDecoration(
-                                          color: tokens.bgCanvas.withValues(
-                                            alpha: isLight ? 0.72 : 0.56,
-                                          ),
-                                          borderRadius:
-                                              BorderRadius.circular(999),
-                                          border: Border.all(
-                                            color: tokens.borderHairline,
-                                          ),
-                                        ),
-                                        child: Row(
-                                          children: <Widget>[
-                                            Icon(
-                                              LucideIcons300.search,
-                                              size: 14,
-                                              color: tokens.fgMuted,
-                                            ),
-                                            const SizedBox(width: 8),
-                                            Expanded(
-                                              child: Text(
-                                                'Jump or search…',
-                                                style:
-                                                    AnywhereTypography.microMeta(
-                                                  tokens,
-                                                ),
-                                                maxLines: 1,
-                                                overflow: TextOverflow.ellipsis,
-                                              ),
-                                            ),
-                                          ],
-                                        ),
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                              ),
+              child: SafeArea(
+                right: false,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: <Widget>[
+                    if (snapshot?.demoMode == true)
+                      _buildDemoModeBanner(context, tokens),
+                    // Brand header
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(14, 12, 12, 10),
+                      child: Row(
+                        children: <Widget>[
+                          Container(
+                            width: 24,
+                            height: 24,
+                            decoration: BoxDecoration(
+                              color: tokens.bgSurfaceRaised,
+                              borderRadius: BorderRadius.circular(6),
                             ),
-                            InstrumentIconButton(
-                              icon: LucideIcons300.plus,
-                              tooltip: 'New space or agent',
-                              onPressed: () => unawaited(
-                                widget.delegates.openNewMenu?.call(context) ??
+                            alignment: Alignment.center,
+                            child: Icon(
+                              LucideIcons300.terminal,
+                              size: 14,
+                              color: tokens.signalDone,
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Text(
+                              'anywhere',
+                              style: AnywhereTypography.cardPrimary(tokens)
+                                  .copyWith(
+                                fontSize: 18,
+                                fontWeight: FontWeight.w700,
+                                letterSpacing: -0.3,
+                              ),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    // Recessed search trigger
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+                      child: Semantics(
+                        button: true,
+                        label: 'Jump and search',
+                        child: Tooltip(
+                          message: 'Jump and search',
+                          child: Material(
+                            color: Colors.transparent,
+                            child: InkWell(
+                              onTap: () => unawaited(
+                                widget.delegates.openJumpAndPalette
+                                        ?.call(context) ??
                                     Future<void>.value(),
                               ),
-                              filled: true,
-                              visualSize: 34,
+                              borderRadius: BorderRadius.circular(10),
+                              child: ConstrainedBox(
+                                constraints: const BoxConstraints(
+                                  minHeight: 48,
+                                ),
+                                child: Center(
+                                  child: Container(
+                                    height: 40,
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 12,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: tokens.bgSurface,
+                                      borderRadius: BorderRadius.circular(10),
+                                      border: Border.all(
+                                        color: tokens.borderHairline,
+                                      ),
+                                    ),
+                                    child: Row(
+                                      children: <Widget>[
+                                        Icon(
+                                          LucideIcons300.search,
+                                          size: 15,
+                                          color: tokens.fgMuted,
+                                        ),
+                                        const SizedBox(width: 8),
+                                        Expanded(
+                                          child: Text(
+                                            'Jump to a terminal...',
+                                            style: AnywhereTypography.microMeta(
+                                              tokens,
+                                            ).copyWith(fontSize: 13),
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              ),
                             ),
-                          ],
+                          ),
                         ),
                       ),
-                      // Upper half: Spaces tree.
-                      Expanded(
-                        flex: 5,
-                        child: _ExpandedSpacesZone(
-                          controller: widget.controller,
-                          activeSpaceId: activePane?.space.id,
-                          onSelectSpace: (space) async {
-                            final tab = space.tabs
-                                    .where((t) => t.id == space.activeTab)
-                                    .firstOrNull ??
-                                space.tabs.firstOrNull;
-                            final pane = tab?.panes
-                                    .where((p) => p.id == tab.focusedPane)
-                                    .firstOrNull ??
-                                tab?.panes.firstOrNull;
-                            if (pane != null && pane.terminalAddr != null) {
-                              await widget.controller.client.setActivePane(
-                                paneId: pane.id,
-                              );
-                              _openTerminal(
-                                space.machineId,
-                                pane.terminalAddr!,
-                                pane.id,
-                              );
-                            }
-                          },
+                    ),
+                    // Upper half: Expandable Spaces tree
+                    Expanded(
+                      flex: 5,
+                      child: _ExpandedSpacesZone(
+                        controller: widget.controller,
+                        expandedSpaceIds: _expandedSpaceIds,
+                        selectedOverviewSpaceId:
+                            _overviewOpen ? _overviewSpaceId : null,
+                        activeQualified: !_overviewOpen ? activeQualified : null,
+                        onOpenNew: () => unawaited(
+                          widget.delegates.openNewMenu?.call(context) ??
+                              Future<void>.value(),
                         ),
-                      ),
-                      Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 12),
-                        child: Divider(height: 1, color: tokens.borderHairline),
-                      ),
-                      // Lower half: Inbox list.
-                      Expanded(
-                        flex: 5,
-                        child: _ExpandedInboxZone(
-                          controller: widget.controller,
-                          activeQualified: rightMachineId != null &&
-                                  rightTerminalAddr != null
-                              ? '$rightMachineId/$rightTerminalAddr'
-                              : null,
-                          onSelectItem: (item) async {
-                            if (item.unread) {
-                              await widget.controller.client.markSeen(
-                                qualifiedTerminal: item.qualifiedTerminal,
-                              );
+                        onToggleExpand: (spaceId) {
+                          setState(() {
+                            if (!_expandedSpaceIds.add(spaceId)) {
+                              _expandedSpaceIds.remove(spaceId);
                             }
-                            await widget.controller.client.setActivePane(
-                              paneId: item.paneId,
-                            );
+                          });
+                        },
+                        onSelectSpace: (space) {
+                          _openSpaceOverview(space, fromTerminal: false);
+                        },
+                        onSelectPane: (space, pane) async {
+                          await widget.controller.client.setActivePane(
+                            paneId: pane.id,
+                          );
+                          if (pane.terminalAddr != null) {
                             _openTerminal(
-                              item.machineId,
-                              item.terminalAddr,
-                              item.paneId,
+                              space.machineId,
+                              pane.terminalAddr!,
+                              pane.id,
                             );
-                          },
+                          }
+                        },
+                      ),
+                    ),
+                    Divider(height: 1, color: tokens.borderHairline),
+                    // Lower half: Inbox list
+                    Expanded(
+                      flex: 5,
+                      child: _ExpandedInboxZone(
+                        controller: widget.controller,
+                        activeQualified: !_overviewOpen ? activeQualified : null,
+                        onSelectItem: (item) async {
+                          if (item.unread) {
+                            await widget.controller.client.markSeen(
+                              qualifiedTerminal: item.qualifiedTerminal,
+                            );
+                          }
+                          await widget.controller.client.setActivePane(
+                            paneId: item.paneId,
+                          );
+                          _openTerminal(
+                            item.machineId,
+                            item.terminalAddr,
+                            item.paneId,
+                          );
+                        },
+                      ),
+                    ),
+                    // Flat footer rows: Settings & Add machine
+                    Container(
+                      decoration: BoxDecoration(
+                        border: Border(
+                          top: BorderSide(
+                            color: tokens.borderHairline,
+                            width: 1,
+                          ),
                         ),
                       ),
-                      // Pinned Fluent footer dock: Settings & Add machine.
-                      Container(
-                        padding: const EdgeInsets.fromLTRB(10, 8, 10, 8),
-                        decoration: BoxDecoration(
-                          color: tokens.bgSurface.withValues(
-                            alpha: isLight ? 0.92 : 0.85,
-                          ),
-                          border: Border(
-                            top: BorderSide(
-                              color: tokens.borderHairline,
-                              width: 1,
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: <Widget>[
+                          _SidebarFooterRow(
+                            icon: LucideIcons300.settings,
+                            label: 'Settings',
+                            onTap: () => unawaited(
+                              widget.delegates.openSettings?.call(context) ??
+                                  Future<void>.value(),
                             ),
                           ),
-                        ),
-                        child: Row(
-                          children: <Widget>[
-                            Expanded(
-                              child: _RailFooterButton(
-                                icon: LucideIcons300.settings,
-                                label: 'Settings',
-                                onTap: () => unawaited(
-                                  widget.delegates.openSettings?.call(
-                                        context,
-                                      ) ??
-                                      Future<void>.value(),
-                                ),
-                              ),
+                          _SidebarFooterRow(
+                            icon: LucideIcons300.plus,
+                            label: 'Add machine',
+                            onTap: () => unawaited(
+                              widget.delegates.openMachines?.call(context) ??
+                                  Future<void>.value(),
                             ),
-                            const SizedBox(width: 8),
-                            Expanded(
-                              child: _RailFooterButton(
-                                icon: LucideIcons300.server,
-                                label: 'Add machine',
-                                onTap: () => unawaited(
-                                  widget.delegates.openMachines?.call(
-                                        context,
-                                      ) ??
-                                      Future<void>.value(),
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
+                          ),
+                        ],
                       ),
-                    ],
-                  ),
+                    ),
+                  ],
                 ),
-              ],
+              ),
             ),
           ),
-        ),
         Expanded(
           child: _overviewOpen
               ? PaneOverviewView(
                   controller: widget.controller,
+                  spaceId: _overviewSpaceId,
+                  tabId: _overviewTabId,
+                  compactMode: false,
+                  delegates: widget.delegates,
+                  onToggleSidebar: () =>
+                      setState(() => _sidebarVisible = !_sidebarVisible),
                   onSelectPane: _openTerminal,
                   onClose: () => setState(() => _overviewOpen = false),
                 )
@@ -972,8 +795,10 @@ class AnywhereShellState extends State<AnywhereShell> {
                       terminalAddr: rightTerminalAddr,
                       delegates: widget.delegates,
                       compactMode: false,
-                      onOpenOverview: () =>
-                          setState(() => _overviewOpen = true),
+                      sidebarVisible: _sidebarVisible,
+                      onToggleSidebar: () =>
+                          setState(() => _sidebarVisible = !_sidebarVisible),
+                      onOpenOverview: _openActiveOverviewFromTerminal,
                       onSwitchTerminal: _openTerminal,
                     )
                   : Center(
@@ -982,7 +807,7 @@ class AnywhereShellState extends State<AnywhereShell> {
                         children: <Widget>[
                           Icon(
                             LucideIcons300.terminal,
-                            size: 32,
+                            size: 30,
                             color: tokens.fgMuted,
                           ),
                           const SizedBox(height: 10),
@@ -999,8 +824,8 @@ class AnywhereShellState extends State<AnywhereShell> {
   }
 }
 
-class _TwinPillNavBar extends StatelessWidget {
-  const _TwinPillNavBar({
+class _DockedBottomNavBar extends StatelessWidget {
+  const _DockedBottomNavBar({
     super.key,
     required this.activeTab,
     required this.inboxBadgeCount,
@@ -1013,49 +838,63 @@ class _TwinPillNavBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return GlassPillContainer(
-      borderRadius: BorderRadius.circular(999),
-      elevated: true,
-      padding: const EdgeInsets.all(5),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: <Widget>[
-          _pillItem(
-            context,
-            key: const Key('nav-pill-inbox'),
-            icon: LucideIcons300.inbox,
-            label: 'Inbox',
-            selected: activeTab == _CompactTab.inbox,
-            badgeCount: inboxBadgeCount,
-            onTap: () => onSelectTab(_CompactTab.inbox),
+    final tokens = AnywhereTokens.of(context);
+    final isLight = Theme.of(context).brightness == Brightness.light;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: tokens.bgSidebar,
+        border: isLight
+            ? Border(top: BorderSide(color: tokens.borderHairline, width: 1))
+            : null,
+      ),
+      child: SafeArea(
+        top: false,
+        child: SizedBox(
+          height: 68,
+          child: Row(
+            children: <Widget>[
+              Expanded(
+                child: _navDestination(
+                  context,
+                  key: const Key('nav-tab-inbox'),
+                  tokens: tokens,
+                  icon: LucideIcons300.inbox,
+                  label: 'Inbox',
+                  selected: activeTab == _CompactTab.inbox,
+                  badgeCount: inboxBadgeCount,
+                  onTap: () => onSelectTab(_CompactTab.inbox),
+                ),
+              ),
+              Expanded(
+                child: _navDestination(
+                  context,
+                  key: const Key('nav-tab-spaces'),
+                  tokens: tokens,
+                  icon: LucideIcons300.layoutGrid,
+                  label: 'Spaces',
+                  selected: activeTab == _CompactTab.spaces,
+                  badgeCount: 0,
+                  onTap: () => onSelectTab(_CompactTab.spaces),
+                ),
+              ),
+            ],
           ),
-          const SizedBox(width: 4),
-          _pillItem(
-            context,
-            key: const Key('nav-pill-spaces'),
-            icon: LucideIcons300.layers2,
-            label: 'Spaces',
-            selected: activeTab == _CompactTab.spaces,
-            badgeCount: 0,
-            onTap: () => onSelectTab(_CompactTab.spaces),
-          ),
-        ],
+        ),
       ),
     );
   }
 
-  Widget _pillItem(
+  Widget _navDestination(
     BuildContext context, {
     required Key key,
+    required AnywhereTokens tokens,
     required IconData icon,
     required String label,
     required bool selected,
     required int badgeCount,
     required VoidCallback onTap,
   }) {
-    final tokens = AnywhereTokens.of(context);
-    final isLight = FluentElevation.isLight(context);
-    final activeFill = isLight ? tokens.bgSurface : tokens.bgSurfaceRaised;
+    final fgColor = selected ? tokens.signalDone : tokens.fgMuted;
     return Semantics(
       button: true,
       selected: selected,
@@ -1068,74 +907,67 @@ class _TwinPillNavBar extends StatelessWidget {
             HapticFeedback.selectionClick();
             onTap();
           },
-          borderRadius: BorderRadius.circular(999),
-          hoverColor: tokens.bgSurfaceHover.withValues(alpha: 0.5),
-          child: AnimatedContainer(
-            duration: AnywhereMotion.resolve(context, AnywhereMotion.fluent),
-            curve: AnywhereMotion.enterCurve,
-            constraints: const BoxConstraints(minHeight: 48, minWidth: 118),
-            padding: const EdgeInsets.symmetric(horizontal: 18),
-            decoration: BoxDecoration(
-              color: selected ? activeFill : Colors.transparent,
-              borderRadius: BorderRadius.circular(999),
-              border: Border.all(
-                color: selected
-                    ? (isLight
-                        ? tokens.borderHairline
-                        : tokens.borderTopHighlight)
-                    : Colors.transparent,
+          hoverColor: tokens.bgSurfaceHover.withValues(alpha: 0.4),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: <Widget>[
+              AnimatedContainer(
+                duration: AnywhereMotion.resolve(context, AnywhereMotion.fluent),
+                curve: AnywhereMotion.enterCurve,
+                width: 64,
+                height: 32,
+                decoration: BoxDecoration(
+                  color: selected ? tokens.navIndicator : Colors.transparent,
+                  borderRadius: BorderRadius.circular(999),
+                ),
+                child: Center(
+                  child: Stack(
+                    clipBehavior: Clip.none,
+                    children: <Widget>[
+                      Icon(icon, size: 20, color: fgColor, semanticLabel: ''),
+                      if (badgeCount > 0)
+                        Positioned(
+                          top: -5,
+                          right: -9,
+                          child: Container(
+                            constraints: const BoxConstraints(
+                              minWidth: 16,
+                              minHeight: 16,
+                            ),
+                            padding: const EdgeInsets.symmetric(horizontal: 4),
+                            decoration: BoxDecoration(
+                              color: tokens.badgeFill,
+                              borderRadius: BorderRadius.circular(999),
+                            ),
+                            alignment: Alignment.center,
+                            child: Text(
+                              badgeCount > 99 ? '99+' : '$badgeCount',
+                              style: AnywhereTypography.microMeta(tokens)
+                                  .copyWith(
+                                fontSize: 10,
+                                fontWeight: FontWeight.w700,
+                                color: tokens.badgeForeground,
+                                height: 1.0,
+                              ),
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
               ),
-              boxShadow: selected
-                  ? <BoxShadow>[
-                      BoxShadow(
-                        color: (isLight ? tokens.fgPrimary : tokens.bgCanvas)
-                            .withValues(alpha: isLight ? 0.08 : 0.32),
-                        blurRadius: 8,
-                        offset: const Offset(0, 2),
-                      ),
-                    ]
-                  : null,
-            ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: <Widget>[
-                Icon(
-                  icon,
-                  size: 17,
-                  color: selected ? tokens.signalDone : tokens.fgMuted,
+              const SizedBox(height: 4),
+              Text(
+                label,
+                style: AnywhereTypography.microMeta(tokens).copyWith(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w500,
+                  color: fgColor,
                 ),
-                const SizedBox(width: 8),
-                Text(
-                  label,
-                  style: AnywhereTypography.cardPrimary(tokens).copyWith(
-                    fontSize: 13.5,
-                    color: selected ? tokens.fgPrimary : tokens.fgMuted,
-                  ),
-                ),
-                if (badgeCount > 0) ...<Widget>[
-                  const SizedBox(width: 7),
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 6,
-                      vertical: 2,
-                    ),
-                    decoration: BoxDecoration(
-                      color: tokens.signalDanger,
-                      borderRadius: BorderRadius.circular(999),
-                    ),
-                    child: Text(
-                      badgeCount > 99 ? '99+' : '$badgeCount',
-                      style: AnywhereTypography.microMeta(tokens).copyWith(
-                        fontSize: 10.5,
-                        fontWeight: FontWeight.w700,
-                        color: AnywhereTokens.graphite.fgPrimary,
-                      ),
-                    ),
-                  ),
-                ],
-              ],
-            ),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ],
           ),
         ),
       ),
@@ -1146,146 +978,264 @@ class _TwinPillNavBar extends StatelessWidget {
 class _ExpandedSpacesZone extends StatelessWidget {
   const _ExpandedSpacesZone({
     required this.controller,
-    required this.activeSpaceId,
+    required this.expandedSpaceIds,
+    required this.selectedOverviewSpaceId,
+    required this.activeQualified,
+    required this.onOpenNew,
+    required this.onToggleExpand,
     required this.onSelectSpace,
+    required this.onSelectPane,
   });
 
   final AnywhereController controller;
-  final String? activeSpaceId;
-  final Future<void> Function(FfiSpaceSnapshot space) onSelectSpace;
+  final Set<String> expandedSpaceIds;
+  final String? selectedOverviewSpaceId;
+  final String? activeQualified;
+  final VoidCallback onOpenNew;
+  final ValueChanged<String> onToggleExpand;
+  final ValueChanged<FfiSpaceSnapshot> onSelectSpace;
+  final Future<void> Function(FfiSpaceSnapshot space, FfiPaneSnapshot pane)
+      onSelectPane;
+
+  int _attentionCount(FfiSpaceSnapshot space) {
+    var count = 0;
+    for (final tab in space.tabs) {
+      for (final pane in tab.panes) {
+        if (paneNeedsAttention(pane)) count++;
+      }
+    }
+    return count;
+  }
 
   @override
   Widget build(BuildContext context) {
     final tokens = AnywhereTokens.of(context);
     final spaces = controller.snapshot?.spaces ?? const <FfiSpaceSnapshot>[];
+    final byMachine = <String, List<FfiSpaceSnapshot>>{};
+    for (final s in spaces) {
+      byMachine.putIfAbsent(s.machineId, () => <FfiSpaceSnapshot>[]).add(s);
+    }
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
         Padding(
-          padding: const EdgeInsets.fromLTRB(14, 8, 14, 6),
+          padding: const EdgeInsets.fromLTRB(14, 2, 4, 2),
           child: Row(
             children: <Widget>[
-              Text('SPACES', style: AnywhereTypography.sectionKicker(tokens)),
-              const SizedBox(width: 6),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
-                decoration: BoxDecoration(
-                  color: tokens.bgSurfaceRaised,
-                  borderRadius: BorderRadius.circular(999),
-                  border: Border.all(color: tokens.borderHairline),
-                ),
+              Expanded(
                 child: Text(
-                  '${spaces.length}',
-                  style: AnywhereTypography.microMeta(tokens)
-                      .copyWith(fontSize: 10.5),
+                  'Spaces',
+                  style: AnywhereTypography.sectionKicker(tokens),
                 ),
+              ),
+              InstrumentIconButton(
+                icon: LucideIcons300.plus,
+                tooltip: 'New',
+                iconSize: 16,
+                iconColor: tokens.fgMuted,
+                onPressed: onOpenNew,
               ),
             ],
           ),
         ),
         Expanded(
-          child: ListView.builder(
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-            itemCount: spaces.length,
-            itemBuilder: (context, index) {
-              final space = spaces[index];
-              final selected = space.id == activeSpaceId;
-              final isWorktree = space.worktreeParentId != null;
-              final needsAttention = space.tabs.any(
-                (t) => t.status == 'blocked' || t.status == 'error',
-              );
-              final accentColor =
-                  needsAttention ? tokens.signalNeedsYou : tokens.signalDone;
-              return Padding(
-                padding: EdgeInsets.only(left: isWorktree ? 16 : 0, bottom: 3),
-                child: AnimatedContainer(
-                  duration: AnywhereMotion.resolve(
-                    context,
-                    AnywhereMotion.fluent,
-                  ),
-                  curve: AnywhereMotion.enterCurve,
-                  decoration: BoxDecoration(
-                    color: selected
-                        ? tokens.bgSurfaceRaised
-                        : Colors.transparent,
-                    borderRadius: BorderRadius.circular(11),
-                    border: Border.all(
-                      color: selected
-                          ? tokens.borderHairline
-                          : Colors.transparent,
-                    ),
-                  ),
-                  child: Material(
-                    color: Colors.transparent,
-                    borderRadius: BorderRadius.circular(11),
-                    child: InkWell(
-                      onTap: () => unawaited(onSelectSpace(space)),
-                      borderRadius: BorderRadius.circular(11),
-                      hoverColor: tokens.bgSurfaceHover.withValues(alpha: 0.6),
-                      child: ConstrainedBox(
-                        constraints: const BoxConstraints(minHeight: 48),
-                        child: Padding(
-                          padding: const EdgeInsets.fromLTRB(4, 6, 8, 6),
-                          child: Row(
-                            children: <Widget>[
-                              SizedBox(
-                                width: 6,
-                                child: selected
-                                    ? Center(
-                                        child: FluentAccentPill(
-                                          key: const Key('rail-active-accent'),
-                                          color: accentColor,
-                                          height: 18,
-                                        ),
-                                      )
-                                    : null,
-                              ),
-                              const SizedBox(width: 4),
-                              SpaceIdentityTile(
-                                name: space.name,
-                                color: space.color,
-                                emoji: space.emoji,
-                                size: 28,
-                                radius: 8,
-                              ),
-                              const SizedBox(width: 10),
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  mainAxisAlignment: MainAxisAlignment.center,
-                                  children: <Widget>[
-                                    Text(
-                                      space.name,
-                                      style: AnywhereTypography.cardPrimary(
-                                        tokens,
-                                      ).copyWith(fontSize: 13.5),
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                    ),
-                                    if (space.gitBranch != null)
-                                      Text(
-                                        space.gitBranch!,
-                                        style: AnywhereTypography.microMeta(
-                                          tokens,
-                                        ).copyWith(fontSize: 11),
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                      ),
-                                  ],
-                                ),
-                              ),
-                            ],
-                          ),
+          child: ListView(
+            padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
+            children: <Widget>[
+              for (final entry in byMachine.entries) ...<Widget>[
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(6, 6, 6, 4),
+                  child: Row(
+                    children: <Widget>[
+                      Icon(
+                        LucideIcons300.monitor,
+                        size: 12,
+                        color: tokens.fgMuted,
+                      ),
+                      const SizedBox(width: 6),
+                      Expanded(
+                        child: Text(
+                          entry.key,
+                          style: AnywhereTypography.microMeta(tokens)
+                              .copyWith(fontSize: 12),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
                         ),
                       ),
-                    ),
+                    ],
                   ),
                 ),
-              );
-            },
+                for (final space in entry.value)
+                  _buildSpaceBranch(context, tokens, space),
+              ],
+            ],
           ),
         ),
       ],
+    );
+  }
+
+  Widget _buildSpaceBranch(
+    BuildContext context,
+    AnywhereTokens tokens,
+    FfiSpaceSnapshot space,
+  ) {
+    final expanded = expandedSpaceIds.contains(space.id);
+    final selected = selectedOverviewSpaceId == space.id;
+    final attention = _attentionCount(space);
+    final working = space.tabs.any(
+      (t) => t.panes.any((p) => p.status == 'working'),
+    );
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: <Widget>[
+        Material(
+          color: selected ? tokens.bgSurfaceRaised : Colors.transparent,
+          borderRadius: BorderRadius.circular(10),
+          child: InkWell(
+            onTap: () => onSelectSpace(space),
+            borderRadius: BorderRadius.circular(10),
+            hoverColor: tokens.bgSurfaceHover.withValues(alpha: 0.6),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 44),
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(6, 6, 6, 6),
+                child: Row(
+                  children: <Widget>[
+                    SpaceIdentityTile(
+                      name: space.name,
+                      color: space.color,
+                      emoji: space.emoji,
+                      size: 28,
+                      radius: 7,
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        space.name,
+                        style: AnywhereTypography.cardPrimary(tokens)
+                            .copyWith(fontSize: 14),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                    GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onTap: () => onToggleExpand(space.id),
+                      child: Padding(
+                        padding: const EdgeInsets.all(4),
+                        child: Icon(
+                          expanded
+                              ? LucideIcons300.chevronUp
+                              : LucideIcons300.chevronDown,
+                          size: 14,
+                          color: tokens.fgMuted,
+                        ),
+                      ),
+                    ),
+                    if (attention > 0) ...<Widget>[
+                      const SizedBox(width: 4),
+                      AttentionCountPill(count: attention),
+                    ] else if (working) ...<Widget>[
+                      const SizedBox(width: 4),
+                      WorkingArcSpinner(size: 13, color: tokens.signalWorking),
+                    ],
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+        if (expanded)
+          for (final tab in space.tabs) ...<Widget>[
+            Padding(
+              padding: const EdgeInsets.fromLTRB(26, 6, 8, 4),
+              child: Text(
+                tab.name,
+                style: AnywhereTypography.microMeta(tokens)
+                    .copyWith(fontSize: 11.5),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+            for (final pane in tab.panes)
+              _buildSidebarPaneRow(tokens, space, pane),
+          ],
+      ],
+    );
+  }
+
+  Widget _buildSidebarPaneRow(
+    AnywhereTokens tokens,
+    FfiSpaceSnapshot space,
+    FfiPaneSnapshot pane,
+  ) {
+    final qualified = pane.qualifiedTerminal ??
+        (pane.terminalAddr != null
+            ? '${space.machineId}/${pane.terminalAddr}'
+            : null);
+    final selected = qualified != null && qualified == activeQualified;
+    final bucket = StatusGlyph.bucketForStatus(pane.status);
+    final shell = isShellPaneName(pane.name);
+
+    return Padding(
+      padding: const EdgeInsets.only(left: 14, bottom: 2),
+      child: Material(
+        color: selected ? tokens.bgSurfaceRaised : Colors.transparent,
+        borderRadius: BorderRadius.circular(10),
+        child: InkWell(
+          onTap: () => unawaited(onSelectPane(space, pane)),
+          borderRadius: BorderRadius.circular(10),
+          hoverColor: tokens.bgSurfaceHover.withValues(alpha: 0.6),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 40),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+              child: Row(
+                children: <Widget>[
+                  Icon(
+                    shell ? LucideIcons300.squareTerminal : LucideIcons300.bot,
+                    size: 14,
+                    color:
+                        shell ? tokens.fgSecondary : const Color(0xFFE07A47),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      pane.name ?? pane.terminalAddr ?? pane.id,
+                      style: AnywhereTypography.cardPrimary(tokens).copyWith(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w500,
+                      ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                  if (bucket == FfiInboxBucket.needsYou) ...<Widget>[
+                    const SizedBox(width: 6),
+                    const NeedsYouPill(compact: true),
+                  ] else if (bucket == FfiInboxBucket.working) ...<Widget>[
+                    const SizedBox(width: 6),
+                    WorkingArcSpinner(size: 13, color: tokens.signalWorking),
+                  ] else if (bucket == FfiInboxBucket.done) ...<Widget>[
+                    const SizedBox(width: 6),
+                    Container(
+                      width: 6,
+                      height: 6,
+                      decoration: BoxDecoration(
+                        color: tokens.signalDone,
+                        shape: BoxShape.circle,
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
     );
   }
 }
@@ -1304,129 +1254,115 @@ class _ExpandedInboxZone extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tokens = AnywhereTokens.of(context);
-    final inbox = controller.snapshot?.inboxPriority;
+    final snapshot = controller.snapshot;
+    final inbox = snapshot?.inboxPriority;
+    final spacesById = <String, FfiSpaceSnapshot>{
+      for (final s in snapshot?.spaces ?? const <FfiSpaceSnapshot>[]) s.id: s,
+    };
     final items = <FfiInboxItem>[
       ...?inbox?.pinned,
       if (inbox != null)
         for (final sec in inbox.sections) ...sec.items,
     ];
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
         Padding(
           padding: const EdgeInsets.fromLTRB(14, 10, 14, 6),
-          child: Row(
-            children: <Widget>[
-              Text('INBOX', style: AnywhereTypography.sectionKicker(tokens)),
-              const SizedBox(width: 6),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
-                decoration: BoxDecoration(
-                  color: tokens.bgSurfaceRaised,
-                  borderRadius: BorderRadius.circular(999),
-                  border: Border.all(color: tokens.borderHairline),
-                ),
-                child: Text(
-                  '${items.length}',
-                  style: AnywhereTypography.microMeta(tokens)
-                      .copyWith(fontSize: 10.5),
-                ),
-              ),
-            ],
-          ),
+          child: Text('Inbox', style: AnywhereTypography.sectionKicker(tokens)),
         ),
         Expanded(
           child: ListView.builder(
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+            padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
             itemCount: items.length,
             itemBuilder: (context, index) {
               final item = items[index];
+              final space = spacesById[item.spaceId];
               final selected = item.qualifiedTerminal == activeQualified;
-              final needsYou = item.effectiveBucket == FfiInboxBucket.needsYou;
-              final accentColor =
-                  needsYou ? tokens.signalNeedsYou : tokens.signalDone;
               return Padding(
-                padding: const EdgeInsets.only(bottom: 3),
-                child: AnimatedContainer(
-                  duration: AnywhereMotion.resolve(
-                    context,
-                    AnywhereMotion.fluent,
-                  ),
-                  curve: AnywhereMotion.enterCurve,
-                  decoration: BoxDecoration(
-                    color: selected
-                        ? tokens.bgSurfaceRaised
-                        : (needsYou
-                            ? tokens.signalNeedsYou.withValues(alpha: 0.11)
-                            : Colors.transparent),
-                    borderRadius: BorderRadius.circular(11),
-                    border: Border.all(
-                      color: selected
-                          ? (needsYou
-                              ? tokens.signalNeedsYou.withValues(alpha: 0.4)
-                              : tokens.borderHairline)
-                          : (needsYou
-                              ? tokens.signalNeedsYou.withValues(alpha: 0.2)
-                              : Colors.transparent),
-                    ),
-                  ),
-                  child: Material(
-                    color: Colors.transparent,
-                    borderRadius: BorderRadius.circular(11),
-                    child: InkWell(
-                      onTap: () => unawaited(onSelectItem(item)),
-                      borderRadius: BorderRadius.circular(11),
-                      hoverColor: tokens.bgSurfaceHover.withValues(alpha: 0.6),
-                      child: ConstrainedBox(
-                        constraints: const BoxConstraints(minHeight: 48),
-                        child: Padding(
-                          padding: const EdgeInsets.fromLTRB(4, 6, 8, 6),
-                          child: Row(
-                            children: <Widget>[
-                              SizedBox(
-                                width: 6,
-                                child: (selected || needsYou)
-                                    ? Center(
-                                        child: FluentAccentPill(
-                                          color: accentColor,
-                                          height: selected ? 18 : 14,
-                                        ),
-                                      )
-                                    : null,
-                              ),
-                              const SizedBox(width: 4),
-                              StatusGlyph(
-                                bucket: item.effectiveBucket,
-                                unread: item.unread,
-                                size: 13,
-                              ),
-                              const SizedBox(width: 8),
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  mainAxisAlignment: MainAxisAlignment.center,
-                                  children: <Widget>[
-                                    Text(
-                                      item.title,
-                                      style: AnywhereTypography.cardPrimary(
-                                        tokens,
-                                      ).copyWith(fontSize: 13),
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
+                padding: const EdgeInsets.only(bottom: 2),
+                child: Material(
+                  color: selected ? tokens.bgSurfaceRaised : Colors.transparent,
+                  borderRadius: BorderRadius.circular(10),
+                  child: InkWell(
+                    onTap: () => unawaited(onSelectItem(item)),
+                    borderRadius: BorderRadius.circular(10),
+                    hoverColor: tokens.bgSurfaceHover.withValues(alpha: 0.6),
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(minHeight: 48),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 7,
+                        ),
+                        child: Row(
+                          children: <Widget>[
+                            SpaceIdentityTile(
+                              name: space?.name ?? item.spaceName,
+                              color: space?.color ??
+                                  const FfiSpaceColor(
+                                    preset: FfiSpaceColorPreset.indigo,
+                                  ),
+                              emoji: space?.emoji,
+                              size: 28,
+                              radius: 7,
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                children: <Widget>[
+                                  Text(
+                                    item.title,
+                                    style: AnywhereTypography.cardPrimary(
+                                      tokens,
+                                    ).copyWith(
+                                      fontSize: 13.5,
+                                      fontWeight: FontWeight.w500,
                                     ),
-                                    Text(
-                                      '${item.spaceName} · ${formatRelativeAge(item.sinceMs)}',
-                                      style: AnywhereTypography.microMeta(
-                                        tokens,
-                                      ).copyWith(fontSize: 11),
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                    ),
-                                  ],
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                  Text(
+                                    item.spaceName,
+                                    style: AnywhereTypography.microMeta(tokens)
+                                        .copyWith(fontSize: 11.5),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ],
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            if (item.effectiveBucket ==
+                                FfiInboxBucket.needsYou)
+                              const NeedsYouPill(compact: true)
+                            else if (item.effectiveBucket ==
+                                    FfiInboxBucket.done &&
+                                item.unread)
+                              Container(
+                                width: 7,
+                                height: 7,
+                                decoration: BoxDecoration(
+                                  color: tokens.signalDone,
+                                  shape: BoxShape.circle,
                                 ),
+                              )
+                            else if (item.effectiveBucket ==
+                                FfiInboxBucket.working)
+                              WorkingArcSpinner(
+                                size: 13,
+                                color: tokens.signalWorking,
+                              )
+                            else
+                              Text(
+                                formatRelativeAge(item.sinceMs),
+                                style: AnywhereTypography.microMeta(tokens)
+                                    .copyWith(fontSize: 11.5),
                               ),
-                            ],
-                          ),
+                          ],
                         ),
                       ),
                     ),
@@ -1441,8 +1377,8 @@ class _ExpandedInboxZone extends StatelessWidget {
   }
 }
 
-class _RailFooterButton extends StatelessWidget {
-  const _RailFooterButton({
+class _SidebarFooterRow extends StatelessWidget {
+  const _SidebarFooterRow({
     required this.icon,
     required this.label,
     required this.onTap,
@@ -1455,44 +1391,34 @@ class _RailFooterButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tokens = AnywhereTokens.of(context);
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: tokens.bgSurfaceRaised,
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: tokens.borderHairline),
-      ),
-      child: Material(
-        color: Colors.transparent,
-        borderRadius: BorderRadius.circular(10),
-        child: InkWell(
-          onTap: () {
-            HapticFeedback.selectionClick();
-            onTap();
-          },
-          borderRadius: BorderRadius.circular(10),
-          hoverColor: tokens.bgSurfaceHover,
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(minHeight: 48),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 10),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: <Widget>[
-                  Icon(icon, size: 15, color: tokens.fgSecondary),
-                  const SizedBox(width: 6),
-                  Flexible(
-                    child: Text(
-                      label,
-                      style: AnywhereTypography.microMeta(tokens).copyWith(
-                        color: tokens.fgPrimary,
-                        fontWeight: FontWeight.w600,
-                      ),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: () {
+          HapticFeedback.selectionClick();
+          onTap();
+        },
+        hoverColor: tokens.bgSurfaceHover,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 48),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: Row(
+              children: <Widget>[
+                Icon(icon, size: 17, color: tokens.fgSecondary),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Text(
+                    label,
+                    style: AnywhereTypography.cardPrimary(tokens).copyWith(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w500,
                     ),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                   ),
-                ],
-              ),
+                ),
+              ],
             ),
           ),
         ),
@@ -1504,11 +1430,13 @@ class _RailFooterButton extends StatelessWidget {
 class _FloatingAlertBanner extends StatefulWidget {
   const _FloatingAlertBanner({
     required this.alert,
+    required this.spaceName,
     required this.onTap,
     required this.onDismiss,
   });
 
   final FfiAlertEvent alert;
+  final String spaceName;
   final VoidCallback onTap;
   final VoidCallback onDismiss;
 
@@ -1531,7 +1459,8 @@ class _FloatingAlertBannerState extends State<_FloatingAlertBanner> {
   Widget build(BuildContext context) {
     final tokens = AnywhereTokens.of(context);
     final isBlocked = widget.alert.kind == FfiAlertKind.blocked;
-    final tint = isBlocked ? tokens.signalNeedsYou : tokens.signalDone;
+    final tailColor = isBlocked ? tokens.signalNeedsYou : tokens.signalDone;
+    final tailText = isBlocked ? 'needs you' : 'done';
     final duration = AnywhereMotion.resolve(context, AnywhereMotion.banner);
 
     return AnimatedSlide(
@@ -1550,8 +1479,10 @@ class _FloatingAlertBannerState extends State<_FloatingAlertBanner> {
           onDismissed: (_) => widget.onDismiss(),
           child: GlassPillContainer(
             borderRadius: BorderRadius.circular(999),
-            borderColor: tint.withValues(alpha: 0.65),
-            padding: const EdgeInsets.fromLTRB(14, 4, 4, 4),
+            backgroundColor: tokens.bgSurfaceRaised,
+            borderColor: tokens.borderTopHighlight,
+            elevated: true,
+            padding: const EdgeInsets.fromLTRB(16, 2, 4, 2),
             child: Material(
               color: Colors.transparent,
               child: InkWell(
@@ -1563,41 +1494,41 @@ class _FloatingAlertBannerState extends State<_FloatingAlertBanner> {
                   child: Row(
                     children: <Widget>[
                       Icon(
-                        isBlocked
-                            ? LucideIcons300.circleAlert
-                            : LucideIcons300.circleCheck,
+                        LucideIcons300.bell,
                         size: 18,
-                        color: tint,
+                        color: tokens.signalDone,
                       ),
                       const SizedBox(width: 10),
                       Expanded(
-                        child: Column(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: <Widget>[
-                            Text(
-                              widget.alert.title,
-                              style: AnywhereTypography.cardPrimary(tokens)
-                                  .copyWith(fontSize: 13.5),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                            Text(
-                              widget.alert.body ??
-                                  '${widget.alert.machineId} · ${widget.alert.terminalAddr}',
-                              style: AnywhereTypography.microMeta(tokens),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                          ],
+                        child: Text.rich(
+                          TextSpan(
+                            children: <InlineSpan>[
+                              TextSpan(
+                                text:
+                                    '${widget.spaceName} · ${widget.alert.title} ',
+                                style: AnywhereTypography.cardPrimary(tokens)
+                                    .copyWith(fontSize: 14),
+                              ),
+                              TextSpan(
+                                text: tailText,
+                                style: AnywhereTypography.cardPrimary(tokens)
+                                    .copyWith(
+                                  fontSize: 14,
+                                  color: tailColor,
+                                ),
+                              ),
+                            ],
+                          ),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
                         ),
                       ),
                       InstrumentIconButton(
                         icon: LucideIcons300.x,
                         tooltip: 'Dismiss alert',
                         onPressed: widget.onDismiss,
-                        visualSize: 32,
                         iconSize: 15,
+                        iconColor: tokens.fgMuted,
                       ),
                     ],
                   ),

@@ -3,6 +3,7 @@ import 'dart:typed_data';
 import 'package:anywhere/core/anywhere_client.dart';
 import 'package:anywhere/core/app_routes.dart';
 import 'package:anywhere/core/fake_anywhere_client.dart';
+import 'package:anywhere/features/shell/instrument_widgets.dart';
 import 'package:anywhere/terminal/terminal_canvas.dart';
 import 'package:anywhere/terminal/terminal_screen.dart';
 import 'package:anywhere/theme/anywhere_theme.dart';
@@ -113,8 +114,8 @@ FfiTerminalFrame _frameWithStyledRowsAndKitty() {
       cols: 120,
       rows: 36,
       defaultFg: const FfiRgb(r: 230, g: 233, b: 239),
-      defaultBg: const FfiRgb(r: 14, g: 16, b: 20),
-      cursorColor: const FfiRgb(r: 59, g: 130, b: 246),
+      defaultBg: const FfiRgb(r: 40, g: 44, b: 52),
+      cursorColor: const FfiRgb(r: 126, g: 166, b: 255),
       cursor: const FfiCursorState(
         visible: true,
         blinking: false,
@@ -279,7 +280,7 @@ void main() {
   );
 
   testWidgets(
-    'TerminalScreen supports Observer vs Fit Phone toggle, search bar, Copy Mode, and clickable file links',
+    'TerminalScreen supports Observer vs Fit Phone menu toggle, search bar, Copy Mode, and clickable file links',
     (WidgetTester tester) async {
       final client = _LinkFakeClient();
       final platform = PlatformServices.fake();
@@ -319,15 +320,15 @@ void main() {
       await tester.pumpAndSettle();
 
       // Starts in Observer mode without resizing desktop PTY.
-      expect(find.text('Observe'), findsOneWidget);
       expect(client.recordedResizes, isEmpty);
 
-      // Toggle Fit Phone -> switches mode and sends measured resize.
-      await tester.tap(find.text('Observe'));
+      // Toggle Fit Phone from Terminal actions menu -> switches mode and sends measured resize.
+      await tester.tap(find.byTooltip('Terminal actions'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Switch to Fit Phone'));
       await tester.pumpAndSettle();
       expect(client.recordedModes, contains(FfiAttachMode.fitPhone));
       expect(client.recordedResizes, isNotEmpty);
-      expect(find.text('Fit Phone'), findsOneWidget);
 
       // Tap clickable remoteFile link -> opens Files viewer at file:line.
       client.nextLinkHit = const FfiLinkHit(
@@ -342,7 +343,7 @@ void main() {
       expect(openedFile, 'src/retry.py');
       expect(openedLine, 42);
 
-      // Long-press enters Copy Mode with floating Copy toolbar.
+      // Long-press enters Copy Mode with matte Copy toolbar.
       await tester.longPress(find.byType(TerminalCanvasLeaf));
       await tester.pumpAndSettle();
       expect(client.recordedSelections, contains(FfiSelectionKind.word));
@@ -435,50 +436,88 @@ void main() {
   );
 
   testWidgets(
-    'TerminalScreen frames canvas with 8dp horizontal and 6dp top breathing inset, Acrylic header, and live connection indicator',
+    'TerminalScreen uses seamless terminal background across Graphite and Paper, centered minimal header with PaneMapIcon, and 8dp horizontal / 6dp top canvas inset',
     (WidgetTester tester) async {
-      final client = _LinkFakeClient();
-      final platform = PlatformServices.fake();
-      final controller = AnywhereController(client: client, platform: platform);
-      await controller.initialize(dbPath: ':memory:');
-
       tester.view.physicalSize = const Size(390, 844);
       tester.view.devicePixelRatio = 1.0;
       addTearDown(tester.view.reset);
 
-      await tester.pumpWidget(
-        MaterialApp(
-          theme: buildAnywhereTheme(AnywhereThemePreset.graphite),
-          builder: (context, child) => MediaQuery(
-            data: MediaQuery.of(context).copyWith(disableAnimations: true),
-            child: child!,
+      for (final preset in const <AnywhereThemePreset>[
+        AnywhereThemePreset.graphite,
+        AnywhereThemePreset.paper,
+      ]) {
+        final client = _LinkFakeClient();
+        final platform = PlatformServices.fake();
+        final controller = AnywhereController(client: client, platform: platform);
+        await controller.initialize(dbPath: ':memory:');
+        if (preset == AnywhereThemePreset.paper) {
+          final current = controller.snapshot!.preferences;
+          await client.updatePreferences(
+            prefs: FfiUserPreferences(
+              themePreset: FfiThemePreset.paper,
+              ghosttyScheme: 'default',
+              fontFamily: current.fontFamily,
+              fontSize: current.fontSize,
+              ligatures: current.ligatures,
+              highContrast: current.highContrast,
+              scrollSpeed: current.scrollSpeed,
+              keyBarMacros: current.keyBarMacros,
+              alertSoundEnabled: current.alertSoundEnabled,
+              alertMuted: current.alertMuted,
+              voiceEngine: current.voiceEngine,
+              voiceOfflineWifiOnly: current.voiceOfflineWifiOnly,
+              defaultWorktreeDir: current.defaultWorktreeDir,
+              demoMode: current.demoMode,
+            ),
+          );
+        }
+
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: buildAnywhereTheme(preset),
+            builder: (context, child) => MediaQuery(
+              data: MediaQuery.of(context).copyWith(disableAnimations: true),
+              child: child!,
+            ),
+            home: TerminalScreen(
+              controller: controller,
+              machineId: FakeAnywhereClient.demoMachineId,
+              terminalAddr: 't1',
+            ),
           ),
-          home: TerminalScreen(
-            controller: controller,
-            machineId: FakeAnywhereClient.demoMachineId,
-            terminalAddr: 't1',
-          ),
-        ),
-      );
-      await tester.pumpAndSettle();
+        );
+        await tester.pumpAndSettle();
 
-      final header = find.byKey(const Key('terminal-acrylic-header'));
-      expect(header, findsOneWidget);
-      expect(tester.getSize(header).height, greaterThanOrEqualTo(48));
-      expect(find.byKey(const Key('terminal-connection-dot')), findsOneWidget);
+        final rootMaterial = tester.widget<Material>(
+          find.descendant(
+            of: find.byType(TerminalScreen),
+            matching: find.byType(Material),
+          ).first,
+        );
+        expect(
+          rootMaterial.color,
+          AnywhereTokens.forPreset(preset).bgTerminal,
+        );
 
-      final frameRect = tester.getRect(
-        find.byKey(const Key('terminal-viewport-frame')),
-      );
-      final canvasRect = tester.getRect(find.byType(TerminalCanvasLeaf));
-      expect(canvasRect.left - frameRect.left, closeTo(8.0, 0.5));
-      expect(frameRect.right - canvasRect.right, closeTo(8.0, 0.5));
-      expect(canvasRect.top - frameRect.top, closeTo(6.0, 0.5));
-      expect(canvasRect.height / 844.0, greaterThanOrEqualTo(0.78));
+        final header = find.byKey(const Key('terminal-header'));
+        expect(header, findsOneWidget);
+        expect(tester.getSize(header).height, greaterThanOrEqualTo(48));
+        expect(find.byType(PaneMapIcon), findsOneWidget);
+        expect(find.byType(BackdropFilter), findsNothing);
 
-      controller.dispose();
-      await platform.dispose();
-      await client.dispose();
+        final frameRect = tester.getRect(
+          find.byKey(const Key('terminal-viewport-frame')),
+        );
+        final canvasRect = tester.getRect(find.byType(TerminalCanvasLeaf));
+        expect(canvasRect.left - frameRect.left, closeTo(8.0, 0.5));
+        expect(frameRect.right - canvasRect.right, closeTo(8.0, 0.5));
+        expect(canvasRect.top - frameRect.top, closeTo(6.0, 0.5));
+        expect(canvasRect.height / 844.0, greaterThanOrEqualTo(0.78));
+
+        controller.dispose();
+        await platform.dispose();
+        await client.dispose();
+      }
     },
   );
 }
