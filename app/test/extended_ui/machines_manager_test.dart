@@ -1,5 +1,6 @@
 import 'package:anywhere/core/anywhere_client.dart';
 import 'package:anywhere/features/machines/machines_manager_screen.dart';
+import 'package:anywhere/features/settings/instrument_chrome.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -63,9 +64,12 @@ void main() {
       expect(find.textContaining('loginctl enable-linger dev'), findsWidgets);
 
       // Copy linger fix command
-      await tester.tap(
-        find.byKey(const ValueKey<String>('readiness-copy-linuxLingerDisabled')),
+      final copyLingerBtn = find.byKey(
+        const ValueKey<String>('readiness-copy-linuxLingerDisabled'),
       );
+      await tester.ensureVisible(copyLingerBtn);
+      await tester.pumpAndSettle();
+      await tester.tap(copyLingerBtn);
       await tester.pumpAndSettle();
       expect(
         (platform.mediaAndClipboard as FakeMediaAndClipboardBridge).clipboardText,
@@ -215,9 +219,12 @@ void main() {
       expect(find.textContaining('Expiring'), findsOneWidget);
 
       // Copy ssh-copy-id / authorized_keys install snippet in one tap
-      await tester.tap(
-        find.byKey(const ValueKey<String>('cred-copy-ssh-copy-id-slot-cert-1')),
+      final copySshCopyIdBtn = find.byKey(
+        const ValueKey<String>('cred-copy-ssh-copy-id-slot-cert-1'),
       );
+      await tester.ensureVisible(copySshCopyIdBtn);
+      await tester.pumpAndSettle();
+      await tester.tap(copySshCopyIdBtn);
       await tester.pumpAndSettle();
       final copiedSnippet =
           (platform.mediaAndClipboard as FakeMediaAndClipboardBridge)
@@ -432,6 +439,44 @@ void main() {
         (await client.listSshProfiles()).any((p) => p.name == 'studio-m4'),
         isTrue,
       );
+    },
+  );
+
+  testWidgets(
+    'fits all 4 Fluent navigation tabs cleanly without clipping on 360dp phone and renders Mica backdrop',
+    (WidgetTester tester) async {
+      tester.view.physicalSize = const Size(360, 800);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      await initController(tester);
+
+      await tester.pumpWidget(
+        buildTestHost(
+          controller: controller,
+          mediaSize: const Size(360, 800),
+          child: MachinesManagerScreen(controller: controller),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.byType(InstrumentMicaBackdrop), findsOneWidget);
+      expect(
+        find.byWidgetPredicate((w) => w is InstrumentSegmentedControl),
+        findsOneWidget,
+      );
+
+      for (final keyName in const <String>[
+        'machines-tab-list',
+        'machines-tab-jumps',
+        'machines-tab-creds',
+        'machines-tab-discover',
+      ]) {
+        final rect = tester.getRect(find.byKey(ValueKey<String>(keyName)));
+        expect(rect.height, greaterThanOrEqualTo(48));
+        expect(rect.right, lessThanOrEqualTo(360));
+      }
     },
   );
 }

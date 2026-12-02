@@ -408,14 +408,11 @@ class _NewTerminalMenuSheetState extends State<NewTerminalMenuSheet> {
               ...templates.map(
                 (tpl) => Padding(
                   padding: const EdgeInsets.only(bottom: 8),
-                  child: Material(
+                  child: InstrumentCard(
                     key: ValueKey<String>('template-tile-${tpl.name}'),
-                    color: tokens.bgSurfaceRaised,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(12),
-                      side: BorderSide(color: tokens.borderHairline),
-                    ),
-                    clipBehavior: Clip.antiAlias,
+                    radius: 12,
+                    elevated: false,
+                    color: tokens.bgSurfaceRaised.withValues(alpha: 0.8),
                     child: InkWell(
                       onTap: (_launching || tpl.error != null)
                           ? null
@@ -434,6 +431,14 @@ class _NewTerminalMenuSheetState extends State<NewTerminalMenuSheet> {
                           ),
                           child: Row(
                             children: <Widget>[
+                              InstrumentAccentPill(
+                                color: tpl.error != null
+                                    ? tokens.signalDanger
+                                    : tokens.signalDone,
+                                width: 3,
+                                height: 22,
+                              ),
+                              const SizedBox(width: 10),
                               ExcludeSemantics(
                                 child: Icon(
                                   LucideIcons300.sparkles,
@@ -560,13 +565,9 @@ class _NewTerminalMenuSheetState extends State<NewTerminalMenuSheet> {
                   const SizedBox(height: 12),
                   FilledButton.icon(
                     key: const ValueKey<String>('custom-cmd-launch'),
-                    style: FilledButton.styleFrom(
+                    style: instrumentPrimaryButtonStyle(
+                      context,
                       minimumSize: const Size.fromHeight(48),
-                      backgroundColor: tokens.signalDone,
-                      foregroundColor: tokens.bgCanvas,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(10),
-                      ),
                     ),
                     onPressed: _launching
                         ? null
@@ -649,21 +650,26 @@ class _AgentLaunchTile extends StatelessWidget {
     final tokens = AnywhereTokens.of(context);
     final cmdPreview =
         agent.run.isEmpty ? agent.key : agent.run.join(' ');
-    return Material(
-      color: tokens.bgSurfaceRaised,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(12),
-        side: BorderSide(color: tokens.borderHairline),
-      ),
-      clipBehavior: Clip.antiAlias,
+    return InstrumentCard(
+      radius: 12,
+      elevated: false,
+      color: tokens.bgSurfaceRaised.withValues(alpha: 0.8),
       child: InkWell(
         onTap: onTap,
         child: ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: 54),
+          constraints: const BoxConstraints(minHeight: 56),
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
             child: Row(
               children: <Widget>[
+                if (agent.installed) ...<Widget>[
+                  InstrumentAccentPill(
+                    color: tokens.signalDone,
+                    width: 3,
+                    height: 22,
+                  ),
+                  const SizedBox(width: 10),
+                ],
                 Container(
                   width: 34,
                   height: 34,
@@ -761,16 +767,9 @@ class _WorkspaceActionChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final tokens = AnywhereTokens.of(context);
     return OutlinedButton.icon(
       onPressed: onTap,
-      style: OutlinedButton.styleFrom(
-        minimumSize: const Size(48, 48),
-        foregroundColor: tokens.fgPrimary,
-        backgroundColor: tokens.bgSurfaceRaised,
-        side: BorderSide(color: tokens.borderHairline),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-      ),
+      style: instrumentSecondaryButtonStyle(context),
       icon: Icon(icon, size: 16),
       label: Text(label),
     );
@@ -840,6 +839,8 @@ class _NewSpaceDialogState extends State<_NewSpaceDialog> {
 
     return AlertDialog(
       backgroundColor: tokens.bgSurface,
+      surfaceTintColor: Colors.transparent,
+      shape: instrumentDialogShape(tokens),
       title: Row(
         children: <Widget>[
           Container(
@@ -852,9 +853,10 @@ class _NewSpaceDialogState extends State<_NewSpaceDialog> {
             ),
             child: Text(
               previewGlyph,
-              style: AnywhereTypography.cardPrimary(
-                tokens,
-              ).copyWith(color: tokens.bgCanvas, fontSize: 16),
+              style: AnywhereTypography.cardPrimary(tokens).copyWith(
+                color: Theme.of(context).colorScheme.onPrimary,
+                fontSize: 16,
+              ),
             ),
           ),
           const SizedBox(width: 12),
@@ -976,11 +978,7 @@ class _NewSpaceDialogState extends State<_NewSpaceDialog> {
         ),
         FilledButton(
           key: const ValueKey<String>('new-space-submit'),
-          style: FilledButton.styleFrom(
-            minimumSize: const Size(48, 48),
-            backgroundColor: tokens.signalDone,
-            foregroundColor: tokens.bgCanvas,
-          ),
+          style: instrumentPrimaryButtonStyle(context),
           onPressed: _saving
               ? null
               : () async {

@@ -1,5 +1,7 @@
 import 'package:anywhere/core/anywhere_client.dart';
+import 'package:anywhere/features/settings/instrument_chrome.dart';
 import 'package:anywhere/features/settings/settings_screen.dart';
+import 'package:anywhere/theme/anywhere_theme.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -153,6 +155,8 @@ void main() {
         250,
         scrollable: listScroll,
       );
+      await tester.ensureVisible(previewBlocked);
+      await tester.pumpAndSettle();
       await tester.tap(previewBlocked);
       await tester.tap(
         find.byKey(const ValueKey<String>('alert-preview-done')),
@@ -237,6 +241,63 @@ void main() {
       await tester.tap(find.byKey(const ValueKey<String>('config-import-submit')));
       await tester.pumpAndSettle();
       expect(client.recordedImportedJson, hasLength(1));
+    },
+  );
+
+  testWidgets(
+    'renders Fluent Mica backdrop, mini-UI theme previews, single-row 3-segment font stepper, and Fluent voice selector on 360dp phone',
+    (WidgetTester tester) async {
+      tester.view.physicalSize = const Size(360, 800);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      await initController(tester);
+
+      await tester.pumpWidget(
+        buildTestHost(
+          controller: controller,
+          mediaSize: const Size(360, 800),
+          child: SettingsScreen(controller: controller),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.byType(InstrumentMicaBackdrop), findsOneWidget);
+      for (final preset in AnywhereThemePreset.values) {
+        expect(
+          find.byKey(ValueKey<String>('theme-preview-${preset.name}')),
+          findsOneWidget,
+        );
+      }
+
+      // Single-row precision stepper on 360dp phone: all 3 segments share the same row.
+      final listScroll = find.descendant(
+        of: find.byType(ListView),
+        matching: find.byType(Scrollable),
+      ).first;
+      final zoomOut = find.byKey(const ValueKey<String>('settings-zoom-out'));
+      final zoomReset = find.byKey(const ValueKey<String>('settings-zoom-reset'));
+      final zoomIn = find.byKey(const ValueKey<String>('settings-zoom-in'));
+      await tester.scrollUntilVisible(zoomIn, 180, scrollable: listScroll);
+      await tester.pumpAndSettle();
+
+      final outRect = tester.getRect(zoomOut);
+      final resetRect = tester.getRect(zoomReset);
+      final inRect = tester.getRect(zoomIn);
+      expect(outRect.top, closeTo(resetRect.top, 0.5));
+      expect(resetRect.top, closeTo(inRect.top, 0.5));
+      expect(outRect.right, lessThanOrEqualTo(resetRect.left + 2));
+      expect(resetRect.right, lessThanOrEqualTo(inRect.left + 2));
+      expect(outRect.height, greaterThanOrEqualTo(48));
+      expect(inRect.right, lessThanOrEqualTo(360));
+
+      // Voice dictation uses InstrumentSegmentedControl instead of Material SegmentedButton.
+      final voiceSeg = find.byType(InstrumentSegmentedControl<FfiVoiceEngine>);
+      await tester.scrollUntilVisible(voiceSeg, 220, scrollable: listScroll);
+      await tester.pumpAndSettle();
+      expect(voiceSeg, findsOneWidget);
+      expect(find.byType(SegmentedButton<FfiVoiceEngine>), findsNothing);
     },
   );
 }

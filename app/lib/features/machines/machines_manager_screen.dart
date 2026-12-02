@@ -158,7 +158,7 @@ class _MachinesManagerScreenState extends State<MachinesManagerScreen> {
               'Machines & SSH',
               style: AnywhereTypography.cardPrimary(
                 tokens,
-              ).copyWith(fontSize: 17),
+              ).copyWith(fontSize: 17, letterSpacing: -0.2),
             ),
             actions: <Widget>[
               InstrumentIconButton(
@@ -172,165 +172,142 @@ class _MachinesManagerScreenState extends State<MachinesManagerScreen> {
               child: Divider(height: 1, color: tokens.borderHairline),
             ),
           ),
-          body: SafeArea(
-            top: false,
-            child: Column(
-              children: <Widget>[
-                // Prominent Try the Demo toggle banner
-                Padding(
-                  padding: EdgeInsets.fromLTRB(gutter, 12, gutter, 8),
-                  child: InstrumentCard(
-                    color: demoEnabled
-                        ? tokens.signalDone.withValues(alpha: 0.12)
-                        : tokens.bgSurface,
-                    borderColor: demoEnabled
-                        ? tokens.signalDone.withValues(alpha: 0.4)
-                        : tokens.borderHairline,
-                    child: SwitchListTile(
-                      key: const ValueKey<String>('demo-mode-toggle'),
-                      value: demoEnabled,
-                      onChanged: _toggleDemoMode,
-                      secondary: ExcludeSemantics(
-                        child: Icon(
-                          LucideIcons300.sparkles,
-                          size: 18,
-                          color: demoEnabled
-                              ? tokens.signalDone
-                              : tokens.fgSecondary,
+          body: InstrumentMicaBackdrop(
+            child: SafeArea(
+              top: false,
+              child: Column(
+                children: <Widget>[
+                  // Prominent Fluent Try the Demo banner
+                  Padding(
+                    padding: EdgeInsets.fromLTRB(gutter, 10, gutter, 8),
+                    child: InstrumentCard(
+                      color: demoEnabled
+                          ? tokens.signalDone.withValues(alpha: 0.09)
+                          : tokens.bgSurface,
+                      borderColor: demoEnabled
+                          ? tokens.signalDone.withValues(alpha: 0.36)
+                          : tokens.borderHairline,
+                      child: SwitchListTile(
+                        key: const ValueKey<String>('demo-mode-toggle'),
+                        value: demoEnabled,
+                        onChanged: _toggleDemoMode,
+                        dense: true,
+                        contentPadding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 2,
                         ),
-                      ),
-                      title: Text(
-                        'Try the Demo',
-                        style: AnywhereTypography.cardPrimary(tokens),
-                      ),
-                      subtitle: Text(
-                        demoEnabled
-                            ? 'Interactive offline demo Machine active'
-                            : 'Explore Inbox, Spaces, Sub-agents, and Diff offline',
-                        style: AnywhereTypography.microMeta(tokens),
+                        secondary: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: <Widget>[
+                            if (demoEnabled) ...<Widget>[
+                              InstrumentAccentPill(
+                                color: tokens.signalDone,
+                                height: 22,
+                              ),
+                              const SizedBox(width: 8),
+                            ],
+                            Container(
+                              width: 34,
+                              height: 34,
+                              decoration: BoxDecoration(
+                                color: demoEnabled
+                                    ? tokens.signalDone.withValues(alpha: 0.16)
+                                    : tokens.bgSurfaceRaised,
+                                borderRadius: BorderRadius.circular(10),
+                                border: Border.all(
+                                  color: demoEnabled
+                                      ? tokens.signalDone.withValues(alpha: 0.35)
+                                      : tokens.borderHairline,
+                                ),
+                              ),
+                              child: ExcludeSemantics(
+                                child: Icon(
+                                  LucideIcons300.sparkles,
+                                  size: 16,
+                                  color: demoEnabled
+                                      ? tokens.signalDone
+                                      : tokens.fgSecondary,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                        title: Text(
+                          'Try the Demo',
+                          style: AnywhereTypography.cardPrimary(tokens),
+                        ),
+                        subtitle: Text(
+                          demoEnabled
+                              ? 'Interactive offline demo Machine active'
+                              : 'Explore Inbox, Spaces, Sub-agents, and Diff offline',
+                          style: AnywhereTypography.microMeta(tokens),
+                        ),
                       ),
                     ),
                   ),
-                ),
-                // Top 4-tab switcher
-                Padding(
-                  padding: EdgeInsets.fromLTRB(gutter, 0, gutter, 8),
-                  child: SingleChildScrollView(
-                    scrollDirection: Axis.horizontal,
-                    child: Row(
-                      children: <Widget>[
-                        _tabButton(
-                          key: const ValueKey<String>('machines-tab-list'),
-                          tab: _MachinesTab.machines,
+                  // Cleanly fitted 4-tab Fluent navigation control
+                  Padding(
+                    padding: EdgeInsets.fromLTRB(gutter, 0, gutter, 10),
+                    child: InstrumentSegmentedControl<_MachinesTab>(
+                      compact: true,
+                      selected: _tab,
+                      onChanged: (_MachinesTab next) =>
+                          setState(() => _tab = next),
+                      segments: const <InstrumentSegment<_MachinesTab>>[
+                        InstrumentSegment<_MachinesTab>(
+                          key: ValueKey<String>('machines-tab-list'),
+                          value: _MachinesTab.machines,
                           icon: LucideIcons300.server,
                           label: 'Machines',
-                          tokens: tokens,
                         ),
-                        const SizedBox(width: 6),
-                        _tabButton(
-                          key: const ValueKey<String>('machines-tab-jumps'),
-                          tab: _MachinesTab.jumpHosts,
+                        InstrumentSegment<_MachinesTab>(
+                          key: ValueKey<String>('machines-tab-jumps'),
+                          value: _MachinesTab.jumpHosts,
                           icon: LucideIcons300.network,
-                          label: 'Jump Hosts',
-                          tokens: tokens,
+                          label: 'Jump',
+                          semanticsLabel: 'Jump Hosts',
                         ),
-                        const SizedBox(width: 6),
-                        _tabButton(
-                          key: const ValueKey<String>('machines-tab-creds'),
-                          tab: _MachinesTab.credentials,
+                        InstrumentSegment<_MachinesTab>(
+                          key: ValueKey<String>('machines-tab-creds'),
+                          value: _MachinesTab.credentials,
                           icon: LucideIcons300.keyRound,
-                          label: 'Credentials',
-                          tokens: tokens,
+                          label: 'Keys',
+                          semanticsLabel: 'Credentials',
                         ),
-                        const SizedBox(width: 6),
-                        _tabButton(
-                          key: const ValueKey<String>('machines-tab-discover'),
-                          tab: _MachinesTab.discover,
+                        InstrumentSegment<_MachinesTab>(
+                          key: ValueKey<String>('machines-tab-discover'),
+                          value: _MachinesTab.discover,
                           icon: LucideIcons300.download,
-                          label: 'Import & Discover',
-                          tokens: tokens,
+                          label: 'Import',
+                          semanticsLabel: 'Import and Discover',
                         ),
                       ],
                     ),
                   ),
-                ),
-                Divider(height: 1, color: tokens.borderHairline),
-                Expanded(
-                  child: switch (_tab) {
-                    _MachinesTab.machines =>
-                      _buildMachinesTab(snapshot, tokens, gutter),
-                    _MachinesTab.jumpHosts =>
-                      _buildJumpHostsTab(tokens, gutter),
-                    _MachinesTab.credentials => CredentialsManagerSection(
-                        controller: widget.controller,
-                        credentials: _credentials,
-                        onChanged: _reloadAll,
-                      ),
-                    _MachinesTab.discover => SshImportDiscoverSection(
-                        controller: widget.controller,
-                        onImported: _reloadAll,
-                      ),
-                  },
-                ),
-              ],
-            ),
-          ),
-        );
-      },
-    );
-  }
-
-  Widget _tabButton({
-    required Key key,
-    required _MachinesTab tab,
-    required IconData icon,
-    required String label,
-    required AnywhereTokens tokens,
-  }) {
-    final active = _tab == tab;
-    return Semantics(
-      button: true,
-      selected: active,
-      child: Material(
-        key: key,
-        color: active ? tokens.signalDone : tokens.bgSurfaceRaised,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(10),
-          side: BorderSide(
-            color: active ? tokens.signalDone : tokens.borderHairline,
-          ),
-        ),
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          onTap: () => setState(() => _tab = tab),
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(minHeight: 48, minWidth: 48),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: <Widget>[
-                  ExcludeSemantics(
-                    child: Icon(
-                      icon,
-                      size: 15,
-                      color: active ? tokens.bgCanvas : tokens.fgSecondary,
-                    ),
-                  ),
-                  const SizedBox(width: 6),
-                  Text(
-                    label,
-                    style: AnywhereTypography.cardPrimary(tokens).copyWith(
-                      fontSize: 13,
-                      color: active ? tokens.bgCanvas : tokens.fgPrimary,
-                    ),
+                  Divider(height: 1, color: tokens.borderHairline),
+                  Expanded(
+                    child: switch (_tab) {
+                      _MachinesTab.machines =>
+                        _buildMachinesTab(snapshot, tokens, gutter),
+                      _MachinesTab.jumpHosts =>
+                        _buildJumpHostsTab(tokens, gutter),
+                      _MachinesTab.credentials => CredentialsManagerSection(
+                          controller: widget.controller,
+                          credentials: _credentials,
+                          onChanged: _reloadAll,
+                        ),
+                      _MachinesTab.discover => SshImportDiscoverSection(
+                          controller: widget.controller,
+                          onImported: _reloadAll,
+                        ),
+                    },
                   ),
                 ],
               ),
             ),
           ),
-        ),
-      ),
+        );
+      },
     );
   }
 
@@ -352,20 +329,13 @@ class _MachinesManagerScreenState extends State<MachinesManagerScreen> {
     }.toList(growable: false);
 
     return ListView(
-      padding: EdgeInsets.fromLTRB(gutter, 10, gutter, 32),
+      padding: EdgeInsets.fromLTRB(gutter, 12, gutter, 32),
       children: <Widget>[
         Row(
           children: <Widget>[
             FilledButton.icon(
               key: const ValueKey<String>('add-profile-btn'),
-              style: FilledButton.styleFrom(
-                minimumSize: const Size(48, 48),
-                backgroundColor: tokens.signalDone,
-                foregroundColor: tokens.bgCanvas,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(10),
-                ),
-              ),
+              style: instrumentPrimaryButtonStyle(context),
               onPressed: () => _openProfileEditor(),
               icon: const Icon(LucideIcons300.plus, size: 16),
               label: const Text('Add SSH Profile'),
@@ -424,56 +394,108 @@ class _MachinesManagerScreenState extends State<MachinesManagerScreen> {
             return Padding(
               padding: const EdgeInsets.only(bottom: 10),
               child: InstrumentCard(
-                padding: const EdgeInsets.all(12),
+                padding: const EdgeInsets.all(14),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: <Widget>[
                     Row(
                       children: <Widget>[
-                        ExcludeSemantics(
-                          child: Icon(
-                            LucideIcons300.server,
-                            size: 16,
-                            color: pill.color,
+                        InstrumentAccentPill(
+                          color: pill.color,
+                          width: 3,
+                          height: 22,
+                        ),
+                        const SizedBox(width: 10),
+                        Container(
+                          width: 32,
+                          height: 32,
+                          decoration: BoxDecoration(
+                            color: tokens.bgSurfaceRaised,
+                            borderRadius: BorderRadius.circular(9),
+                            border: Border.all(color: tokens.borderHairline),
+                          ),
+                          child: ExcludeSemantics(
+                            child: Icon(
+                              LucideIcons300.server,
+                              size: 15,
+                              color: pill.color,
+                            ),
                           ),
                         ),
-                        const SizedBox(width: 8),
+                        const SizedBox(width: 10),
                         Expanded(
                           child: Text(
                             profile?.name ?? id,
                             style: AnywhereTypography.cardPrimary(tokens),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
                           ),
                         ),
+                        const SizedBox(width: 8),
                         InstrumentBadge(
+                          dotColor: pill.color,
                           label: pill.label,
                           foreground: pill.color,
-                          background: pill.color.withValues(alpha: 0.14),
+                          background: pill.color.withValues(alpha: 0.12),
                         ),
                       ],
                     ),
                     if (profile != null) ...<Widget>[
-                      const SizedBox(height: 4),
-                      Text(
-                        '${profile.username}@${profile.host}:${profile.port}${jump != null ? ' · via ${jump.name} (1-hop)' : ' · Direct (0-hop)'}',
-                        style: AnywhereTypography.terminalMono(
-                          color: tokens.fgSecondary,
-                          fontSize: 12,
-                        ),
+                      const SizedBox(height: 10),
+                      Wrap(
+                        spacing: 6,
+                        runSpacing: 6,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: <Widget>[
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 4,
+                            ),
+                            decoration: BoxDecoration(
+                              color: tokens.bgSurfaceRaised,
+                              borderRadius: BorderRadius.circular(8),
+                              border: Border.all(color: tokens.borderHairline),
+                            ),
+                            child: Text(
+                              '${profile.username}@${profile.host}:${profile.port}',
+                              style: AnywhereTypography.terminalMono(
+                                color: tokens.fgSecondary,
+                                fontSize: 11.5,
+                              ),
+                            ),
+                          ),
+                          InstrumentBadge(
+                            icon: jump != null
+                                ? LucideIcons300.network
+                                : LucideIcons300.zap,
+                            label: jump != null
+                                ? '1-Hop · ${jump.name}'
+                                : 'Direct (0-hop)',
+                            foreground: jump != null
+                                ? tokens.signalDone
+                                : tokens.fgSecondary,
+                            background: jump != null
+                                ? tokens.signalDone.withValues(alpha: 0.12)
+                                : tokens.bgSurfaceRaised,
+                            borderColor: jump != null
+                                ? tokens.signalDone.withValues(alpha: 0.30)
+                                : tokens.borderHairline,
+                          ),
+                        ],
                       ),
                     ],
                     if (isRebuilt ||
                         (status?.hintLabel != null &&
                             status!.hintLabel!.isNotEmpty)) ...<Widget>[
-                      const SizedBox(height: 8),
+                      const SizedBox(height: 10),
                       OutlinedButton.icon(
                         key: ValueKey<String>('machine-rebuilt-connect-$id'),
-                        style: OutlinedButton.styleFrom(
-                          minimumSize: const Size(48, 48),
-                          foregroundColor: tokens.signalNeedsYou,
-                          side: BorderSide(
-                            color:
-                                tokens.signalNeedsYou.withValues(alpha: 0.5),
-                          ),
+                        style: instrumentSecondaryButtonStyle(
+                          context,
+                          foreground: tokens.signalNeedsYou,
+                          borderColor:
+                              tokens.signalNeedsYou.withValues(alpha: 0.45),
                         ),
                         onPressed: () =>
                             widget.controller.connectMachineWithVault(id),
@@ -481,50 +503,54 @@ class _MachinesManagerScreenState extends State<MachinesManagerScreen> {
                         label: Text(status?.hintLabel ?? 'rebuilt · Connect'),
                       ),
                     ],
-                    const SizedBox(height: 10),
-                    Wrap(
-                      spacing: 8,
-                      runSpacing: 8,
+                    const SizedBox(height: 12),
+                    Row(
                       children: <Widget>[
-                        if (state == FfiMachineConnectionState.connected)
-                          OutlinedButton.icon(
-                            key: ValueKey<String>('machine-disconnect-$id'),
-                            style: OutlinedButton.styleFrom(
-                              minimumSize: const Size(48, 48),
-                              foregroundColor: tokens.fgPrimary,
-                              side: BorderSide(color: tokens.borderHairline),
-                            ),
-                            onPressed: () => widget.controller.client
-                                .disconnectMachine(machineId: id),
-                            icon: const Icon(LucideIcons300.power, size: 15),
-                            label: const Text('Disconnect'),
-                          )
-                        else
-                          FilledButton.icon(
-                            key: ValueKey<String>('machine-connect-$id'),
-                            style: FilledButton.styleFrom(
-                              minimumSize: const Size(48, 48),
-                              backgroundColor: tokens.signalDone,
-                              foregroundColor: tokens.bgCanvas,
-                            ),
-                            onPressed: () =>
-                                widget.controller.connectMachineWithVault(id),
-                            icon: const Icon(LucideIcons300.play, size: 15),
-                            label: const Text('Connect'),
+                        Expanded(
+                          child: Wrap(
+                            spacing: 8,
+                            runSpacing: 8,
+                            children: <Widget>[
+                              if (state == FfiMachineConnectionState.connected)
+                                OutlinedButton.icon(
+                                  key: ValueKey<String>(
+                                    'machine-disconnect-$id',
+                                  ),
+                                  style:
+                                      instrumentSecondaryButtonStyle(context),
+                                  onPressed: () => widget.controller.client
+                                      .disconnectMachine(machineId: id),
+                                  icon:
+                                      const Icon(LucideIcons300.power, size: 15),
+                                  label: const Text('Disconnect'),
+                                )
+                              else
+                                FilledButton.icon(
+                                  key: ValueKey<String>('machine-connect-$id'),
+                                  style: instrumentPrimaryButtonStyle(context),
+                                  onPressed: () => widget.controller
+                                      .connectMachineWithVault(id),
+                                  icon:
+                                      const Icon(LucideIcons300.play, size: 15),
+                                  label: const Text('Connect'),
+                                ),
+                              if (profile != null)
+                                OutlinedButton.icon(
+                                  key: ValueKey<String>('machine-edit-$id'),
+                                  style:
+                                      instrumentSecondaryButtonStyle(context),
+                                  onPressed: () =>
+                                      _openProfileEditor(existing: profile),
+                                  icon: const Icon(
+                                    LucideIcons300.pencil,
+                                    size: 15,
+                                  ),
+                                  label: const Text('Edit'),
+                                ),
+                            ],
                           ),
-                        if (profile != null) ...<Widget>[
-                          OutlinedButton.icon(
-                            key: ValueKey<String>('machine-edit-$id'),
-                            style: OutlinedButton.styleFrom(
-                              minimumSize: const Size(48, 48),
-                              foregroundColor: tokens.fgPrimary,
-                              side: BorderSide(color: tokens.borderHairline),
-                            ),
-                            onPressed: () =>
-                                _openProfileEditor(existing: profile),
-                            icon: const Icon(LucideIcons300.pencil, size: 15),
-                            label: const Text('Edit'),
-                          ),
+                        ),
+                        if (profile != null)
                           InstrumentIconButton(
                             key: ValueKey<String>('machine-delete-$id'),
                             icon: LucideIcons300.trash2,
@@ -536,7 +562,6 @@ class _MachinesManagerScreenState extends State<MachinesManagerScreen> {
                               await _reloadAll();
                             },
                           ),
-                        ],
                       ],
                     ),
                     // Host readiness diagnostic cards (macOS FDA & Linux loginctl linger)
@@ -594,20 +619,13 @@ class _MachinesManagerScreenState extends State<MachinesManagerScreen> {
 
   Widget _buildJumpHostsTab(AnywhereTokens tokens, double gutter) {
     return ListView(
-      padding: EdgeInsets.fromLTRB(gutter, 10, gutter, 32),
+      padding: EdgeInsets.fromLTRB(gutter, 12, gutter, 32),
       children: <Widget>[
         Row(
           children: <Widget>[
             FilledButton.icon(
               key: const ValueKey<String>('add-jump-host-btn'),
-              style: FilledButton.styleFrom(
-                minimumSize: const Size(48, 48),
-                backgroundColor: tokens.signalDone,
-                foregroundColor: tokens.bgCanvas,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(10),
-                ),
-              ),
+              style: instrumentPrimaryButtonStyle(context),
               onPressed: () => _openJumpHostEditor(),
               icon: const Icon(LucideIcons300.plus, size: 16),
               label: const Text('Add Jump Host'),
@@ -632,16 +650,25 @@ class _MachinesManagerScreenState extends State<MachinesManagerScreen> {
         else
           ..._jumpHosts.map(
             (jh) => Padding(
-              padding: const EdgeInsets.only(bottom: 8),
+              padding: const EdgeInsets.only(bottom: 10),
               child: InstrumentCard(
-                padding: const EdgeInsets.all(12),
+                padding: const EdgeInsets.all(14),
                 child: Row(
                   children: <Widget>[
-                    ExcludeSemantics(
-                      child: Icon(
-                        LucideIcons300.network,
-                        size: 16,
-                        color: tokens.signalDone,
+                    Container(
+                      width: 32,
+                      height: 32,
+                      decoration: BoxDecoration(
+                        color: tokens.bgSurfaceRaised,
+                        borderRadius: BorderRadius.circular(9),
+                        border: Border.all(color: tokens.borderHairline),
+                      ),
+                      child: ExcludeSemantics(
+                        child: Icon(
+                          LucideIcons300.network,
+                          size: 15,
+                          color: tokens.signalDone,
+                        ),
                       ),
                     ),
                     const SizedBox(width: 10),
@@ -780,6 +807,8 @@ class _SshProfileEditorDialogState extends State<_SshProfileEditorDialog> {
 
     return AlertDialog(
       backgroundColor: tokens.bgSurface,
+      surfaceTintColor: Colors.transparent,
+      shape: instrumentDialogShape(tokens),
       title: Text(
         widget.existing == null ? 'New SSH Profile' : 'Edit SSH Profile',
         style: AnywhereTypography.cardPrimary(tokens),
@@ -929,21 +958,20 @@ class _SshProfileEditorDialogState extends State<_SshProfileEditorDialog> {
                 ),
               ),
               const SizedBox(height: 10),
-              SegmentedButton<FfiRemoteOs>(
-                showSelectedIcon: false,
-                segments: const <ButtonSegment<FfiRemoteOs>>[
-                  ButtonSegment<FfiRemoteOs>(
+              InstrumentSegmentedControl<FfiRemoteOs>(
+                selected: _remoteOs,
+                onChanged: (FfiRemoteOs next) =>
+                    setState(() => _remoteOs = next),
+                segments: const <InstrumentSegment<FfiRemoteOs>>[
+                  InstrumentSegment<FfiRemoteOs>(
                     value: FfiRemoteOs.unix,
-                    label: Text('Unix / macOS'),
+                    label: 'Unix / macOS',
                   ),
-                  ButtonSegment<FfiRemoteOs>(
+                  InstrumentSegment<FfiRemoteOs>(
                     value: FfiRemoteOs.windows,
-                    label: Text('Windows'),
+                    label: 'Windows',
                   ),
                 ],
-                selected: <FfiRemoteOs>{_remoteOs},
-                onSelectionChanged: (Set<FfiRemoteOs> next) =>
-                    setState(() => _remoteOs = next.first),
               ),
               SwitchListTile(
                 value: _enabled,
@@ -968,11 +996,7 @@ class _SshProfileEditorDialogState extends State<_SshProfileEditorDialog> {
         ),
         FilledButton(
           key: const ValueKey<String>('profile-save-btn'),
-          style: FilledButton.styleFrom(
-            minimumSize: const Size(48, 48),
-            backgroundColor: tokens.signalDone,
-            foregroundColor: tokens.bgCanvas,
-          ),
+          style: instrumentPrimaryButtonStyle(context),
           onPressed: _saving
               ? null
               : () async {
@@ -1064,6 +1088,8 @@ class _JumpHostEditorDialogState extends State<_JumpHostEditorDialog> {
             : null;
     return AlertDialog(
       backgroundColor: tokens.bgSurface,
+      surfaceTintColor: Colors.transparent,
+      shape: instrumentDialogShape(tokens),
       title: Text(
         widget.existing == null ? 'New Jump Host' : 'Edit Jump Host',
         style: AnywhereTypography.cardPrimary(tokens),
@@ -1175,11 +1201,7 @@ class _JumpHostEditorDialogState extends State<_JumpHostEditorDialog> {
         ),
         FilledButton(
           key: const ValueKey<String>('jump-save-btn'),
-          style: FilledButton.styleFrom(
-            minimumSize: const Size(48, 48),
-            backgroundColor: tokens.signalDone,
-            foregroundColor: tokens.bgCanvas,
-          ),
+          style: instrumentPrimaryButtonStyle(context),
           onPressed: _saving
               ? null
               : () async {

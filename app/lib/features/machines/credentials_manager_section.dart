@@ -54,6 +54,8 @@ class _CredentialsManagerSectionState extends State<CredentialsManagerSection> {
         final tokens = AnywhereTokens.of(dialogContext);
         return AlertDialog(
           backgroundColor: tokens.bgSurface,
+          surfaceTintColor: Colors.transparent,
+          shape: instrumentDialogShape(tokens),
           title: Row(
             children: <Widget>[
               ExcludeSemantics(
@@ -122,11 +124,7 @@ class _CredentialsManagerSectionState extends State<CredentialsManagerSection> {
             ),
             FilledButton.icon(
               key: const ValueKey<String>('keygen-copy-pub'),
-              style: FilledButton.styleFrom(
-                minimumSize: const Size(48, 48),
-                backgroundColor: tokens.signalDone,
-                foregroundColor: tokens.bgCanvas,
-              ),
+              style: instrumentPrimaryButtonStyle(dialogContext),
               onPressed: () async {
                 await widget.controller.platform.mediaAndClipboard
                     .writeClipboardText(kp.publicKeyOpenssh);
@@ -245,6 +243,8 @@ class _CredentialsManagerSectionState extends State<CredentialsManagerSection> {
           final tokens = AnywhereTokens.of(dialogContext);
           return AlertDialog(
             backgroundColor: tokens.bgSurface,
+            surfaceTintColor: Colors.transparent,
+            shape: instrumentDialogShape(tokens),
             title: Text(
               'OpenSSH CA Certificate',
               style: AnywhereTypography.cardPrimary(tokens),
@@ -311,7 +311,7 @@ class _CredentialsManagerSectionState extends State<CredentialsManagerSection> {
     final gutter = instrumentGutter(context);
 
     return ListView(
-      padding: EdgeInsets.fromLTRB(gutter, 8, gutter, 32),
+      padding: EdgeInsets.fromLTRB(gutter, 12, gutter, 32),
       children: <Widget>[
         Wrap(
           spacing: 8,
@@ -319,28 +319,14 @@ class _CredentialsManagerSectionState extends State<CredentialsManagerSection> {
           children: <Widget>[
             FilledButton.icon(
               key: const ValueKey<String>('cred-keygen-btn'),
-              style: FilledButton.styleFrom(
-                minimumSize: const Size(48, 48),
-                backgroundColor: tokens.signalDone,
-                foregroundColor: tokens.bgCanvas,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(10),
-                ),
-              ),
+              style: instrumentPrimaryButtonStyle(context),
               onPressed: _openKeygenDialog,
               icon: const Icon(LucideIcons300.keyRound, size: 16),
               label: const Text('Generate Keypair'),
             ),
             OutlinedButton.icon(
               key: const ValueKey<String>('cred-import-btn'),
-              style: OutlinedButton.styleFrom(
-                minimumSize: const Size(48, 48),
-                foregroundColor: tokens.fgPrimary,
-                side: BorderSide(color: tokens.borderHairline),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(10),
-                ),
-              ),
+              style: instrumentSecondaryButtonStyle(context),
               onPressed: _openImportKeyDialog,
               icon: const Icon(LucideIcons300.upload, size: 16),
               label: const Text('Import Key / Cert'),
@@ -401,31 +387,62 @@ class _CredentialsManagerSectionState extends State<CredentialsManagerSection> {
       tokens: tokens,
     );
 
+    final accentColor = expiry?.color ?? tokens.signalDone;
+    final certRows = <(String, String)>[
+      if (hasCert) ('Key ID', meta.certKeyId!),
+      if (hasCert && meta.certPrincipals.isNotEmpty)
+        ('Principals', meta.certPrincipals.join(', ')),
+      if (hasCert && meta.certCaFingerprint != null)
+        ('CA Fingerprint', meta.certCaFingerprint!),
+      if (hasCert &&
+          meta.certValidAfter != null &&
+          meta.certValidBefore != null)
+        (
+          'Validity',
+          '${_fmtEpoch(meta.certValidAfter!)} → ${_fmtEpoch(meta.certValidBefore!)}',
+        ),
+    ];
+
     return InstrumentCard(
-      padding: const EdgeInsets.all(12),
+      padding: const EdgeInsets.all(14),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
           Row(
             children: <Widget>[
-              ExcludeSemantics(
-                child: Icon(
-                  LucideIcons300.key,
-                  size: 16,
-                  color: tokens.signalDone,
+              InstrumentAccentPill(color: accentColor, width: 3, height: 22),
+              const SizedBox(width: 10),
+              Container(
+                width: 32,
+                height: 32,
+                decoration: BoxDecoration(
+                  color: tokens.bgSurfaceRaised,
+                  borderRadius: BorderRadius.circular(9),
+                  border: Border.all(color: tokens.borderHairline),
+                ),
+                child: ExcludeSemantics(
+                  child: Icon(
+                    LucideIcons300.keyRound,
+                    size: 15,
+                    color: accentColor,
+                  ),
                 ),
               ),
-              const SizedBox(width: 8),
+              const SizedBox(width: 10),
               Expanded(
                 child: Text(
                   meta.label,
                   style: AnywhereTypography.cardPrimary(tokens),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                 ),
               ),
+              const SizedBox(width: 6),
               InstrumentBadge(
                 label: meta.algorithm,
                 foreground: tokens.fgSecondary,
                 background: tokens.bgSurfaceRaised,
+                borderColor: tokens.borderHairline,
               ),
               if (hasCert && expiry != null) ...<Widget>[
                 const SizedBox(width: 6),
@@ -438,61 +455,52 @@ class _CredentialsManagerSectionState extends State<CredentialsManagerSection> {
               ],
             ],
           ),
-          const SizedBox(height: 6),
-          Text(
-            meta.fingerprintSha256,
-            style: AnywhereTypography.terminalMono(
-              color: tokens.fgMuted,
-              fontSize: 11.5,
+          const SizedBox(height: 8),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+            decoration: BoxDecoration(
+              color: tokens.bgSurfaceRaised.withValues(alpha: 0.72),
+              borderRadius: BorderRadius.circular(8),
+              border: Border.all(color: tokens.borderHairline),
+            ),
+            child: Text(
+              meta.fingerprintSha256,
+              style: AnywhereTypography.terminalMono(
+                color: tokens.fgSecondary,
+                fontSize: 11.5,
+              ),
             ),
           ),
-          if (hasCert) ...<Widget>[
-            const SizedBox(height: 8),
+          if (certRows.isNotEmpty) ...<Widget>[
+            const SizedBox(height: 10),
             InstrumentCard(
-              color: tokens.bgSurfaceRaised,
-              padding: const EdgeInsets.all(10),
+              radius: 12,
+              elevated: false,
+              color: tokens.bgSurfaceRaised.withValues(alpha: 0.8),
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: <Widget>[
-                  _certDetailLine(tokens, 'CA Cert Key ID', meta.certKeyId!),
-                  if (meta.certPrincipals.isNotEmpty)
-                    _certDetailLine(
-                      tokens,
-                      'Principals',
-                      meta.certPrincipals.join(', '),
-                    ),
-                  if (meta.certCaFingerprint != null)
-                    _certDetailLine(
-                      tokens,
-                      'CA Fingerprint',
-                      meta.certCaFingerprint!,
-                    ),
-                  if (meta.certValidAfter != null &&
-                      meta.certValidBefore != null)
-                    _certDetailLine(
-                      tokens,
-                      'Validity Window',
-                      '${_fmtEpoch(meta.certValidAfter!)} → ${_fmtEpoch(meta.certValidBefore!)}',
-                    ),
+                  for (var i = 0; i < certRows.length; i++) ...<Widget>[
+                    if (i > 0)
+                      Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 5),
+                        child: Divider(height: 1, color: tokens.borderHairline),
+                      ),
+                    _certDetailLine(tokens, certRows[i].$1, certRows[i].$2),
+                  ],
                 ],
               ),
             ),
           ],
-          const SizedBox(height: 10),
+          const SizedBox(height: 12),
           Wrap(
             spacing: 8,
             runSpacing: 8,
             children: <Widget>[
               OutlinedButton.icon(
                 key: ValueKey<String>('cred-copy-pub-${meta.slotId}'),
-                style: OutlinedButton.styleFrom(
-                  minimumSize: const Size(48, 48),
-                  foregroundColor: tokens.fgPrimary,
-                  side: BorderSide(color: tokens.borderHairline),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                ),
+                style: instrumentSecondaryButtonStyle(context),
                 onPressed: () async {
                   await widget.controller.platform.mediaAndClipboard
                       .writeClipboardText(meta.publicKeyOpenssh);
@@ -507,14 +515,7 @@ class _CredentialsManagerSectionState extends State<CredentialsManagerSection> {
               ),
               OutlinedButton.icon(
                 key: ValueKey<String>('cred-copy-ssh-copy-id-${meta.slotId}'),
-                style: OutlinedButton.styleFrom(
-                  minimumSize: const Size(48, 48),
-                  foregroundColor: tokens.fgPrimary,
-                  side: BorderSide(color: tokens.borderHairline),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                ),
+                style: instrumentSecondaryButtonStyle(context),
                 onPressed: () async {
                   await widget.controller.platform.mediaAndClipboard
                       .writeClipboardText(_buildSshCopyIdCommand(meta));
@@ -530,15 +531,10 @@ class _CredentialsManagerSectionState extends State<CredentialsManagerSection> {
               ),
               OutlinedButton.icon(
                 key: ValueKey<String>('cred-replace-cert-${meta.slotId}'),
-                style: OutlinedButton.styleFrom(
-                  minimumSize: const Size(48, 48),
-                  foregroundColor: tokens.signalDone,
-                  side: BorderSide(
-                    color: tokens.signalDone.withValues(alpha: 0.45),
-                  ),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(10),
-                  ),
+                style: instrumentSecondaryButtonStyle(
+                  context,
+                  foreground: tokens.signalDone,
+                  borderColor: tokens.signalDone.withValues(alpha: 0.42),
                 ),
                 onPressed: () => _openReplaceCertDialog(meta),
                 icon: const Icon(LucideIcons300.badgeCheck, size: 15),
@@ -546,13 +542,9 @@ class _CredentialsManagerSectionState extends State<CredentialsManagerSection> {
               ),
               if (hasCert)
                 OutlinedButton.icon(
-                  style: OutlinedButton.styleFrom(
-                    minimumSize: const Size(48, 48),
-                    foregroundColor: tokens.fgSecondary,
-                    side: BorderSide(color: tokens.borderHairline),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(10),
-                    ),
+                  style: instrumentSecondaryButtonStyle(
+                    context,
+                    foreground: tokens.fgSecondary,
                   ),
                   onPressed: () => _inspectCertificate(meta),
                   icon: const Icon(LucideIcons300.info, size: 15),
@@ -679,6 +671,8 @@ class _KeygenDialogState extends State<_KeygenDialog> {
     final tokens = AnywhereTokens.of(context);
     return AlertDialog(
       backgroundColor: tokens.bgSurface,
+      surfaceTintColor: Colors.transparent,
+      shape: instrumentDialogShape(tokens),
       title: Text(
         'Generate SSH Keypair',
         style: AnywhereTypography.cardPrimary(tokens),
@@ -699,21 +693,20 @@ class _KeygenDialogState extends State<_KeygenDialog> {
                 ),
                 const SizedBox(height: 10),
               ],
-              SegmentedButton<FfiKeyAlgorithm>(
-                showSelectedIcon: false,
-                segments: const <ButtonSegment<FfiKeyAlgorithm>>[
-                  ButtonSegment<FfiKeyAlgorithm>(
+              InstrumentSegmentedControl<FfiKeyAlgorithm>(
+                selected: _algorithm,
+                onChanged: (FfiKeyAlgorithm next) =>
+                    setState(() => _algorithm = next),
+                segments: const <InstrumentSegment<FfiKeyAlgorithm>>[
+                  InstrumentSegment<FfiKeyAlgorithm>(
                     value: FfiKeyAlgorithm.ed25519,
-                    label: Text('Ed25519'),
+                    label: 'Ed25519',
                   ),
-                  ButtonSegment<FfiKeyAlgorithm>(
+                  InstrumentSegment<FfiKeyAlgorithm>(
                     value: FfiKeyAlgorithm.ecdsaP256,
-                    label: Text('ECDSA P-256'),
+                    label: 'ECDSA P-256',
                   ),
                 ],
-                selected: <FfiKeyAlgorithm>{_algorithm},
-                onSelectionChanged: (Set<FfiKeyAlgorithm> next) =>
-                    setState(() => _algorithm = next.first),
               ),
               const SizedBox(height: 10),
               TextFormField(
@@ -773,11 +766,7 @@ class _KeygenDialogState extends State<_KeygenDialog> {
         ),
         FilledButton(
           key: const ValueKey<String>('keygen-submit-btn'),
-          style: FilledButton.styleFrom(
-            minimumSize: const Size(48, 48),
-            backgroundColor: tokens.signalDone,
-            foregroundColor: tokens.bgCanvas,
-          ),
+          style: instrumentPrimaryButtonStyle(context),
           onPressed: _working
               ? null
               : () async {
@@ -894,6 +883,8 @@ class _ImportCredentialDialogState extends State<_ImportCredentialDialog> {
     final tokens = AnywhereTokens.of(context);
     return AlertDialog(
       backgroundColor: tokens.bgSurface,
+      surfaceTintColor: Colors.transparent,
+      shape: instrumentDialogShape(tokens),
       title: Text(
         'Import SSH Key / CA Cert',
         style: AnywhereTypography.cardPrimary(tokens),
@@ -1023,11 +1014,7 @@ class _ImportCredentialDialogState extends State<_ImportCredentialDialog> {
           child: const Text('Cancel'),
         ),
         FilledButton(
-          style: FilledButton.styleFrom(
-            minimumSize: const Size(48, 48),
-            backgroundColor: tokens.signalDone,
-            foregroundColor: tokens.bgCanvas,
-          ),
+          style: instrumentPrimaryButtonStyle(context),
           onPressed: _saving
               ? null
               : () async {
@@ -1127,6 +1114,8 @@ class _ReplaceCertificateDialogState extends State<_ReplaceCertificateDialog> {
     final tokens = AnywhereTokens.of(context);
     return AlertDialog(
       backgroundColor: tokens.bgSurface,
+      surfaceTintColor: Colors.transparent,
+      shape: instrumentDialogShape(tokens),
       title: Text(
         'Replace OpenSSH CA Certificate',
         style: AnywhereTypography.cardPrimary(tokens),
@@ -1215,11 +1204,7 @@ class _ReplaceCertificateDialogState extends State<_ReplaceCertificateDialog> {
         ),
         FilledButton(
           key: const ValueKey<String>('replace-cert-submit'),
-          style: FilledButton.styleFrom(
-            minimumSize: const Size(48, 48),
-            backgroundColor: tokens.signalDone,
-            foregroundColor: tokens.bgCanvas,
-          ),
+          style: instrumentPrimaryButtonStyle(context),
           onPressed: _saving
               ? null
               : () async {

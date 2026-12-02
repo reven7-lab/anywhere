@@ -94,16 +94,29 @@ class _AuthPromptDialogState extends State<AuthPromptDialog> {
 
     return AlertDialog(
       backgroundColor: tokens.bgSurface,
+      surfaceTintColor: Colors.transparent,
+      shape: instrumentDialogShape(tokens),
       title: Row(
         children: <Widget>[
-          ExcludeSemantics(
-            child: Icon(
-              LucideIcons300.keyRound,
-              size: 18,
-              color: tokens.signalDone,
+          Container(
+            width: 32,
+            height: 32,
+            decoration: BoxDecoration(
+              color: tokens.signalDone.withValues(alpha: 0.14),
+              borderRadius: BorderRadius.circular(9),
+              border: Border.all(
+                color: tokens.signalDone.withValues(alpha: 0.35),
+              ),
+            ),
+            child: ExcludeSemantics(
+              child: Icon(
+                LucideIcons300.keyRound,
+                size: 16,
+                color: tokens.signalDone,
+              ),
             ),
           ),
-          const SizedBox(width: 8),
+          const SizedBox(width: 10),
           Expanded(
             child: Text(
               prompt.title.isEmpty ? 'SSH Authentication' : prompt.title,
@@ -122,23 +135,33 @@ class _AuthPromptDialogState extends State<AuthPromptDialog> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: <Widget>[
-            Row(
-              children: <Widget>[
-                Expanded(
-                  child: Text(
-                    '${prompt.username}@${prompt.host}',
-                    style: AnywhereTypography.terminalMono(
-                      color: tokens.fgSecondary,
-                      fontSize: 12,
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+              decoration: BoxDecoration(
+                color: tokens.bgSurfaceRaised.withValues(alpha: 0.72),
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: tokens.borderHairline),
+              ),
+              child: Row(
+                children: <Widget>[
+                  Expanded(
+                    child: Text(
+                      '${prompt.username}@${prompt.host}',
+                      style: AnywhereTypography.terminalMono(
+                        color: tokens.fgPrimary,
+                        fontSize: 12,
+                      ),
                     ),
                   ),
-                ),
-                InstrumentBadge(
-                  label: kindLabel,
-                  foreground: tokens.fgSecondary,
-                  background: tokens.bgSurfaceRaised,
-                ),
-              ],
+                  const SizedBox(width: 8),
+                  InstrumentBadge(
+                    label: kindLabel,
+                    foreground: tokens.fgSecondary,
+                    background: tokens.bgSurface,
+                    borderColor: tokens.borderHairline,
+                  ),
+                ],
+              ),
             ),
             if (prompt.instructions.isNotEmpty) ...<Widget>[
               const SizedBox(height: 10),
@@ -201,11 +224,7 @@ class _AuthPromptDialogState extends State<AuthPromptDialog> {
         FilledButton(
           key: const ValueKey<String>('auth-submit'),
           onPressed: _submitting ? null : () => _submit(cancelled: false),
-          style: FilledButton.styleFrom(
-            minimumSize: const Size(48, 48),
-            backgroundColor: tokens.signalDone,
-            foregroundColor: tokens.bgCanvas,
-          ),
+          style: instrumentPrimaryButtonStyle(context),
           child: const Text('Authenticate'),
         ),
       ],

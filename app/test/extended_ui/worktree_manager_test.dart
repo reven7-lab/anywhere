@@ -194,9 +194,12 @@ void main() {
       await tester.pumpAndSettle();
 
       // 1. Locked worktree strictly blocks BOTH Remove and Force Remove.
-      await tester.tap(
-        find.byKey(const ValueKey<String>('wt-remove-$lockedPath')),
+      final lockedRemoveBtn = find.byKey(
+        const ValueKey<String>('wt-remove-$lockedPath'),
       );
+      await tester.ensureVisible(lockedRemoveBtn);
+      await tester.pumpAndSettle();
+      await tester.tap(lockedRemoveBtn);
       await tester.pumpAndSettle();
 
       final lockedDialog = find.byType(AlertDialog);
@@ -234,9 +237,12 @@ void main() {
       expect(client.recordedWorktreeRemovals, isEmpty);
 
       // 2. Dirty + unpushed submodule (unlocked) allows Force Remove after second-step toggle.
-      await tester.tap(
-        find.byKey(const ValueKey<String>('wt-remove-$dirtyPath')),
+      final dirtyRemoveBtn = find.byKey(
+        const ValueKey<String>('wt-remove-$dirtyPath'),
       );
+      await tester.ensureVisible(dirtyRemoveBtn);
+      await tester.pumpAndSettle();
+      await tester.tap(dirtyRemoveBtn);
       await tester.pumpAndSettle();
 
       final dialog = find.byType(AlertDialog);

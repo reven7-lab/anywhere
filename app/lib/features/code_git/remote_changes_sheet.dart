@@ -340,18 +340,15 @@ class _RemoteChangesSheetState extends State<RemoteChangesSheet> {
           if (file.untracked) 'untracked',
         ].join(' · ');
 
-        return Material(
+        return InstrumentCard(
           key: ValueKey<String>('changed-file-${file.path}'),
+          radius: 12,
+          elevated: false,
           color: tokens.bgSurface,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(12),
-            side: BorderSide(color: tokens.borderHairline),
-          ),
-          clipBehavior: Clip.antiAlias,
           child: InkWell(
             onTap: () => _openDiff(file),
             child: ConstrainedBox(
-              constraints: const BoxConstraints(minHeight: 52),
+              constraints: const BoxConstraints(minHeight: 54),
               child: Padding(
                 padding: const EdgeInsets.symmetric(
                   horizontal: 12,
@@ -360,12 +357,12 @@ class _RemoteChangesSheetState extends State<RemoteChangesSheet> {
                 child: Row(
                   children: <Widget>[
                     Container(
-                      width: 26,
-                      height: 26,
+                      width: 28,
+                      height: 28,
                       alignment: Alignment.center,
                       decoration: BoxDecoration(
                         color: badgeColor.withValues(alpha: 0.14),
-                        borderRadius: BorderRadius.circular(7),
+                        borderRadius: BorderRadius.circular(8),
                         border: Border.all(
                           color: badgeColor.withValues(alpha: 0.35),
                         ),
@@ -468,20 +465,37 @@ class _RemoteChangesSheetState extends State<RemoteChangesSheet> {
     final diff = _diff;
     if (diff == null) return const SizedBox.shrink();
 
+    final isLight = Theme.of(context).brightness == Brightness.light;
     final numberedRows = _annotateDiffLineNumbers(diff.lines);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
         Padding(
-          padding: EdgeInsets.fromLTRB(gutter, 8, gutter, 6),
-          child: Text(
-            diff.path,
-            style: AnywhereTypography.terminalMono(
-              color: tokens.fgPrimary,
-              fontSize: 12.5,
-              fontWeight: FontWeight.w600,
-            ),
+          padding: EdgeInsets.fromLTRB(gutter, 10, gutter, 8),
+          child: Row(
+            children: <Widget>[
+              ExcludeSemantics(
+                child: Icon(
+                  LucideIcons300.fileDiff,
+                  size: 14,
+                  color: tokens.signalDone,
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  diff.path,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: AnywhereTypography.terminalMono(
+                    color: tokens.fgPrimary,
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+            ],
           ),
         ),
         if (diff.truncated)
@@ -509,11 +523,12 @@ class _RemoteChangesSheetState extends State<RemoteChangesSheet> {
                   margin: EdgeInsets.fromLTRB(gutter, 0, gutter, 10),
                   decoration: BoxDecoration(
                     color: tokens.bgTerminal,
-                    borderRadius: BorderRadius.circular(12),
+                    borderRadius: BorderRadius.circular(14),
                     border: Border.all(color: tokens.borderHairline),
                   ),
+                  clipBehavior: Clip.antiAlias,
                   child: ListView.builder(
-                    padding: const EdgeInsets.symmetric(vertical: 8),
+                    padding: const EdgeInsets.symmetric(vertical: 6),
                     itemCount: numberedRows.length,
                     itemBuilder: (BuildContext context, int index) {
                       final row = numberedRows[index];
@@ -522,78 +537,161 @@ class _RemoteChangesSheetState extends State<RemoteChangesSheet> {
                       final isDel = kind == '-';
                       final isHunk = kind == '@';
 
-                      final bg = isHunk
-                          ? tokens.bgSurfaceRaised
-                          : isAdd
-                          ? tokens.signalPositive.withValues(alpha: 0.12)
+                      if (isHunk) {
+                        return Container(
+                          margin: EdgeInsets.only(top: index == 0 ? 0 : 4, bottom: 2),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 5,
+                          ),
+                          decoration: BoxDecoration(
+                            color: tokens.signalDone.withValues(
+                              alpha: isLight ? 0.09 : 0.14,
+                            ),
+                            border: Border.symmetric(
+                              horizontal: BorderSide(
+                                color: tokens.signalDone.withValues(alpha: 0.22),
+                                width: 1,
+                              ),
+                            ),
+                          ),
+                          child: Row(
+                            children: <Widget>[
+                              InstrumentAccentPill(
+                                color: tokens.signalDone,
+                                width: 2.5,
+                                height: 14,
+                              ),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: Text(
+                                  row.line.text,
+                                  style: AnywhereTypography.terminalMono(
+                                    color: tokens.signalDone,
+                                    fontSize: 11.5,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        );
+                      }
+
+                      final bg = isAdd
+                          ? tokens.signalPositive.withValues(
+                              alpha: isLight ? 0.10 : 0.12,
+                            )
                           : isDel
-                          ? tokens.signalDanger.withValues(alpha: 0.12)
+                          ? tokens.signalDanger.withValues(
+                              alpha: isLight ? 0.10 : 0.12,
+                            )
                           : null;
-                      final fg = isHunk
-                          ? tokens.signalDone
-                          : isAdd
+                      final fg = isAdd
                           ? tokens.signalPositive
                           : isDel
                           ? tokens.signalDanger
                           : tokens.fgPrimary;
+                      final stripColor = isAdd
+                          ? tokens.signalPositive
+                          : isDel
+                          ? tokens.signalDanger
+                          : Colors.transparent;
+                      final gutterBg = isAdd
+                          ? tokens.signalPositive.withValues(
+                              alpha: isLight ? 0.06 : 0.08,
+                            )
+                          : isDel
+                          ? tokens.signalDanger.withValues(
+                              alpha: isLight ? 0.06 : 0.08,
+                            )
+                          : tokens.bgSurface.withValues(
+                              alpha: isLight ? 0.55 : 0.42,
+                            );
 
                       return Container(
                         color: bg,
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 8,
-                          vertical: 2,
-                        ),
-                        child: Row(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: <Widget>[
-                            SizedBox(
-                              width: 34,
-                              child: Text(
-                                row.oldLine?.toString() ?? '',
-                                textAlign: TextAlign.right,
-                                style: AnywhereTypography.terminalMono(
-                                  color: tokens.fgMuted,
-                                  fontSize: 11,
+                        child: IntrinsicHeight(
+                          child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: <Widget>[
+                              Container(width: 2.5, color: stripColor),
+                              Container(
+                                color: gutterBg,
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 6,
+                                  vertical: 2,
+                                ),
+                                child: Row(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: <Widget>[
+                                    SizedBox(
+                                      width: 30,
+                                      child: Text(
+                                        row.oldLine?.toString() ?? '',
+                                        textAlign: TextAlign.right,
+                                        style: AnywhereTypography.terminalMono(
+                                          color: tokens.fgMuted,
+                                          fontSize: 11,
+                                        ),
+                                      ),
+                                    ),
+                                    const SizedBox(width: 6),
+                                    SizedBox(
+                                      width: 30,
+                                      child: Text(
+                                        row.newLine?.toString() ?? '',
+                                        textAlign: TextAlign.right,
+                                        style: AnywhereTypography.terminalMono(
+                                          color: tokens.fgMuted,
+                                          fontSize: 11,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
                                 ),
                               ),
-                            ),
-                            const SizedBox(width: 6),
-                            SizedBox(
-                              width: 34,
-                              child: Text(
-                                row.newLine?.toString() ?? '',
-                                textAlign: TextAlign.right,
-                                style: AnywhereTypography.terminalMono(
-                                  color: tokens.fgMuted,
-                                  fontSize: 11,
+                              Container(
+                                key: ValueKey<String>(
+                                  'diff-gutter-divider-$index',
+                                ),
+                                width: 1,
+                                color: tokens.borderHairline,
+                              ),
+                              const SizedBox(width: 8),
+                              Padding(
+                                padding: const EdgeInsets.symmetric(vertical: 2),
+                                child: SizedBox(
+                                  width: 14,
+                                  child: Text(
+                                    kind,
+                                    style: AnywhereTypography.terminalMono(
+                                      color: fg,
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
                                 ),
                               ),
-                            ),
-                            const SizedBox(width: 8),
-                            SizedBox(
-                              width: 14,
-                              child: Text(
-                                isHunk ? '' : kind,
-                                style: AnywhereTypography.terminalMono(
-                                  color: fg,
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.w700,
+                              Expanded(
+                                child: Padding(
+                                  padding: const EdgeInsets.fromLTRB(
+                                    0,
+                                    2,
+                                    10,
+                                    2,
+                                  ),
+                                  child: Text(
+                                    row.line.text,
+                                    style: AnywhereTypography.terminalMono(
+                                      color: fg,
+                                      fontSize: 12,
+                                    ),
+                                  ),
                                 ),
                               ),
-                            ),
-                            Expanded(
-                              child: Text(
-                                row.line.text,
-                                style: AnywhereTypography.terminalMono(
-                                  color: fg,
-                                  fontSize: 12,
-                                  fontWeight: isHunk
-                                      ? FontWeight.w600
-                                      : FontWeight.w400,
-                                ),
-                              ),
-                            ),
-                          ],
+                            ],
+                          ),
                         ),
                       );
                     },
@@ -628,14 +726,7 @@ class _RemoteChangesSheetState extends State<RemoteChangesSheet> {
           const SizedBox(width: 8),
           FilledButton.icon(
             key: const ValueKey<String>('git-commit-submit'),
-            style: FilledButton.styleFrom(
-              minimumSize: const Size(48, 48),
-              backgroundColor: tokens.signalDone,
-              foregroundColor: tokens.bgCanvas,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(10),
-              ),
-            ),
+            style: instrumentPrimaryButtonStyle(context),
             onPressed: canCommit ? _commitAll : null,
             icon: const Icon(LucideIcons300.gitCommitHorizontal, size: 16),
             label: Text(_committing ? 'Committing...' : 'Stage all & Commit'),

@@ -53,22 +53,35 @@ class _HostKeyPromptDialogState extends State<HostKeyPromptDialog> {
     final hopLabel = prompt.hop == FfiHopKind.jumpHost ? 'Jump Host' : 'Target';
     final cert = prompt.certDetails;
 
+    final reasonColor = _reasonColor(prompt.failureReason, tokens);
+
     return AlertDialog(
       backgroundColor: tokens.bgSurface,
+      surfaceTintColor: Colors.transparent,
+      shape: instrumentDialogShape(tokens),
       title: Row(
         children: <Widget>[
-          ExcludeSemantics(
-            child: Icon(
-              _isRevoked
-                  ? LucideIcons300.shieldX
-                  : prompt.failureReason == FfiHostKeyFailureReason.keyChanged
-                  ? LucideIcons300.shieldAlert
-                  : LucideIcons300.shield,
-              size: 18,
-              color: _reasonColor(prompt.failureReason, tokens),
+          Container(
+            width: 32,
+            height: 32,
+            decoration: BoxDecoration(
+              color: reasonColor.withValues(alpha: 0.14),
+              borderRadius: BorderRadius.circular(9),
+              border: Border.all(color: reasonColor.withValues(alpha: 0.35)),
+            ),
+            child: ExcludeSemantics(
+              child: Icon(
+                _isRevoked
+                    ? LucideIcons300.shieldX
+                    : prompt.failureReason == FfiHostKeyFailureReason.keyChanged
+                    ? LucideIcons300.shieldAlert
+                    : LucideIcons300.shield,
+                size: 16,
+                color: reasonColor,
+              ),
             ),
           ),
-          const SizedBox(width: 8),
+          const SizedBox(width: 10),
           Expanded(
             child: Text(
               'Verify Host Key',
@@ -90,7 +103,9 @@ class _HostKeyPromptDialogState extends State<HostKeyPromptDialog> {
             _buildBanner(prompt, tokens),
             const SizedBox(height: 12),
             InstrumentCard(
-              color: tokens.bgSurfaceRaised,
+              radius: 12,
+              elevated: false,
+              color: tokens.bgSurfaceRaised.withValues(alpha: 0.8),
               padding: const EdgeInsets.all(12),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -136,7 +151,9 @@ class _HostKeyPromptDialogState extends State<HostKeyPromptDialog> {
             if (cert != null) ...<Widget>[
               const SizedBox(height: 10),
               InstrumentCard(
-                color: tokens.bgSurfaceRaised,
+                radius: 12,
+                elevated: false,
+                color: tokens.bgSurfaceRaised.withValues(alpha: 0.8),
                 padding: const EdgeInsets.all(12),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -204,11 +221,7 @@ class _HostKeyPromptDialogState extends State<HostKeyPromptDialog> {
             onPressed: (_submitting || _isRevoked)
                 ? null
                 : () => _resolve(FfiHostKeyDecision.acceptOnce),
-            style: OutlinedButton.styleFrom(
-              minimumSize: const Size(48, 48),
-              foregroundColor: tokens.fgPrimary,
-              side: BorderSide(color: tokens.borderHairline),
-            ),
+            style: instrumentSecondaryButtonStyle(context),
             child: const Text('Accept Once'),
           ),
         FilledButton(
@@ -216,13 +229,9 @@ class _HostKeyPromptDialogState extends State<HostKeyPromptDialog> {
           onPressed: (_submitting || _isRevoked)
               ? null
               : () => _resolve(FfiHostKeyDecision.acceptAndTrust),
-          style: FilledButton.styleFrom(
-            minimumSize: const Size(48, 48),
-            backgroundColor:
-                _isKeyChanged ? tokens.signalDanger : tokens.signalDone,
-            foregroundColor:
-                _isKeyChanged ? tokens.bgSurface : tokens.bgCanvas,
-          ),
+          style: _isKeyChanged
+              ? instrumentDangerButtonStyle(context)
+              : instrumentPrimaryButtonStyle(context),
           child: Text(_isKeyChanged ? 'Replace & Trust Key' : 'Accept & Trust'),
         ),
       ],

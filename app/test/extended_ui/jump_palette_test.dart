@@ -1,6 +1,7 @@
 import 'package:anywhere/core/anywhere_client.dart';
 import 'package:anywhere/core/app_routes.dart';
 import 'package:anywhere/features/jump_palette/jump_palette_sheet.dart';
+import 'package:anywhere/features/settings/instrument_chrome.dart';
 import 'package:anywhere/features/shell/instrument_widgets.dart';
 import 'package:anywhere/theme/anywhere_theme.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -51,14 +52,20 @@ void main() {
       expect(find.text('Codex'), findsWidgets);
       expect(find.text('regression-check'), findsOneWidget);
 
-      // SegmentedButton uses restrained bgSurfaceRaised selection styling (never amber signalNeedsYou).
-      final segFinder = find.byWidgetPredicate((w) => w is SegmentedButton);
-      final seg = tester.widget<SegmentedButton<dynamic>>(segFinder);
-      final selectedBg = seg.style?.backgroundColor?.resolve(
-        const <WidgetState>{WidgetState.selected},
+      // Uses bespoke Fluent InstrumentSegmentedControl (never clunky Material SegmentedButton).
+      expect(
+        find.byWidgetPredicate((w) => w is InstrumentSegmentedControl),
+        findsOneWidget,
       );
-      expect(selectedBg, AnywhereTokens.graphite.bgSurfaceRaised);
-      expect(selectedBg, isNot(AnywhereTokens.graphite.signalNeedsYou));
+      expect(find.byWidgetPredicate((w) => w is SegmentedButton), findsNothing);
+
+      // Tapping Commands and Jump switches modes cleanly with restrained selection styling.
+      await tester.tap(find.byKey(const ValueKey<String>('palette-mode-commands')));
+      await tester.pumpAndSettle();
+      expect(find.text('Command Palette'), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey<String>('palette-mode-jump')));
+      await tester.pumpAndSettle();
+      expect(find.text('Global Jump'), findsOneWidget);
 
       // Machine state color mapping is unified on AnywhereTokens.
       for (final state in FfiMachineConnectionState.values) {

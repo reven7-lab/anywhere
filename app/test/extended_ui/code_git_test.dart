@@ -114,9 +114,17 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      // 400 KiB truncation notice and line numbers shown
+      // 400 KiB truncation notice, line numbers, and vertical gutter divider shown
       expect(find.text('Preview truncated at 400 KiB'), findsOneWidget);
       expect(find.byKey(const ValueKey<String>('preview-line-2')), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey<String>('preview-gutter-divider-2')),
+        findsOneWidget,
+      );
+      final rootCrumbRect = tester.getRect(
+        find.byKey(const ValueKey<String>('breadcrumb-root')),
+      );
+      expect(rootCrumbRect.height, greaterThanOrEqualTo(48));
 
       // Copy path writes to clipboard
       await tester.tap(find.byKey(const ValueKey<String>('preview-copy-path')));
@@ -276,6 +284,10 @@ void main() {
       expect(find.text('@@ -10,2 +10,3 @@'), findsOneWidget);
       expect(find.textContaining('return jitter()'), findsOneWidget);
       expect(find.text('Diff truncated at 1500 lines'), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey<String>('diff-gutter-divider-1')),
+        findsOneWidget,
+      );
 
       // Stage all & Commit via pinned bottom bar
       await tester.enterText(

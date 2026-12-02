@@ -173,7 +173,7 @@ void main() {
   );
 
   testWidgets(
-    'settings and machines render cleanly across all four theme presets on compact and expanded layouts',
+    'settings, machines, and extended sheets render cleanly across all four theme presets on compact and expanded layouts',
     (WidgetTester tester) async {
       await controller.initialize(dbPath: ':memory:');
       await tester.pump();
@@ -187,6 +187,9 @@ void main() {
         await tester.pump();
 
         for (final size in const <Size>[Size(390, 844), Size(840, 900)]) {
+          tester.view.physicalSize = size;
+          tester.view.devicePixelRatio = 1.0;
+
           await tester.pumpWidget(
             buildTestHost(
               controller: controller,
@@ -200,8 +203,38 @@ void main() {
           );
           await tester.pumpAndSettle();
           expect(find.text('Settings'), findsOneWidget);
+
+          await tester.pumpWidget(
+            buildTestHost(
+              controller: controller,
+              mediaSize: size,
+              disableAnimations: true,
+              child: MachinesManagerScreen(
+                key: ValueKey<String>('m-${preset.name}-${size.width}'),
+                controller: controller,
+              ),
+            ),
+          );
+          await tester.pumpAndSettle();
+          expect(find.text('Machines & SSH'), findsOneWidget);
+
+          await tester.pumpWidget(
+            buildTestHost(
+              controller: controller,
+              mediaSize: size,
+              disableAnimations: true,
+              child: JumpPaletteSheet(
+                key: ValueKey<String>('j-${preset.name}-${size.width}'),
+                controller: controller,
+              ),
+            ),
+          );
+          await tester.pumpAndSettle();
+          expect(find.text('Global Jump'), findsOneWidget);
         }
       }
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
     },
   );
 }

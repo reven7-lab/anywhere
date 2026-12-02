@@ -262,22 +262,14 @@ class _SshImportDiscoverSectionState extends State<SshImportDiscoverSection> {
                 children: <Widget>[
                   OutlinedButton.icon(
                     key: const ValueKey<String>('ssh-config-pick-btn'),
-                    style: OutlinedButton.styleFrom(
-                      minimumSize: const Size(48, 48),
-                      foregroundColor: tokens.fgPrimary,
-                      side: BorderSide(color: tokens.borderHairline),
-                    ),
+                    style: instrumentSecondaryButtonStyle(context),
                     onPressed: _pickSshConfigFile,
                     icon: const Icon(LucideIcons300.folderOpen, size: 15),
                     label: const Text('Pick File'),
                   ),
                   FilledButton.icon(
                     key: const ValueKey<String>('ssh-config-parse-btn'),
-                    style: FilledButton.styleFrom(
-                      minimumSize: const Size(48, 48),
-                      backgroundColor: tokens.signalDone,
-                      foregroundColor: tokens.bgCanvas,
-                    ),
+                    style: instrumentPrimaryButtonStyle(context),
                     onPressed: _parsing ? null : _parseConfig,
                     icon: const Icon(LucideIcons300.search, size: 15),
                     label: Text(_parsing ? 'Parsing...' : 'Parse Config'),
@@ -371,10 +363,10 @@ class _SshImportDiscoverSectionState extends State<SshImportDiscoverSection> {
                 const SizedBox(height: 10),
                 FilledButton.icon(
                   key: const ValueKey<String>('ssh-config-import-all-btn'),
-                  style: FilledButton.styleFrom(
+                  style: instrumentPrimaryButtonStyle(
+                    context,
+                    accent: tokens.signalPositive,
                     minimumSize: const Size.fromHeight(48),
-                    backgroundColor: tokens.signalPositive,
-                    foregroundColor: tokens.bgCanvas,
                   ),
                   onPressed:
                       (_importing ||
@@ -432,10 +424,9 @@ class _SshImportDiscoverSectionState extends State<SshImportDiscoverSection> {
               const SizedBox(height: 10),
               FilledButton.icon(
                 key: const ValueKey<String>('cascade-discover-btn'),
-                style: FilledButton.styleFrom(
+                style: instrumentPrimaryButtonStyle(
+                  context,
                   minimumSize: const Size.fromHeight(48),
-                  backgroundColor: tokens.signalDone,
-                  foregroundColor: tokens.bgCanvas,
                 ),
                 onPressed: _discovering ? null : _runDiscovery,
                 icon: const Icon(LucideIcons300.network, size: 16),
@@ -450,18 +441,26 @@ class _SshImportDiscoverSectionState extends State<SshImportDiscoverSection> {
           const SizedBox(height: 10),
           ..._discovered.map(
             (m) => Padding(
-              padding: const EdgeInsets.only(bottom: 8),
+              padding: const EdgeInsets.only(bottom: 10),
               child: InstrumentCard(
-                padding: const EdgeInsets.all(12),
+                padding: const EdgeInsets.all(14),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: <Widget>[
                     Row(
                       children: <Widget>[
+                        InstrumentAccentPill(
+                          color: m.online == true
+                              ? tokens.signalPositive
+                              : tokens.fgMuted,
+                          height: 18,
+                        ),
+                        const SizedBox(width: 8),
                         InstrumentStatusDot(
                           color: m.online == true
                               ? tokens.signalPositive
                               : tokens.fgMuted,
+                          glow: m.online == true,
                         ),
                         const SizedBox(width: 8),
                         Expanded(
@@ -472,7 +471,7 @@ class _SshImportDiscoverSectionState extends State<SshImportDiscoverSection> {
                         ),
                       ],
                     ),
-                    const SizedBox(height: 4),
+                    const SizedBox(height: 6),
                     Text(
                       '${m.username ?? 'user'}@${m.host}:${m.port}',
                       style: AnywhereTypography.terminalMono(
@@ -500,11 +499,7 @@ class _SshImportDiscoverSectionState extends State<SshImportDiscoverSection> {
                     const SizedBox(height: 10),
                     OutlinedButton.icon(
                       key: ValueKey<String>('discover-add-${m.name}'),
-                      style: OutlinedButton.styleFrom(
-                        minimumSize: const Size(48, 48),
-                        foregroundColor: tokens.fgPrimary,
-                        side: BorderSide(color: tokens.borderHairline),
-                      ),
+                      style: instrumentSecondaryButtonStyle(context),
                       onPressed: () => _addDiscoveredMachine(m),
                       icon: const Icon(LucideIcons300.plus, size: 15),
                       label: const Text('Add as SSH Profile'),
