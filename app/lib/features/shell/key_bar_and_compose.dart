@@ -9,57 +9,10 @@ import '../../core/anywhere_client.dart';
 import '../../theme/anywhere_theme.dart';
 import 'instrument_widgets.dart';
 
-class _ControlKeySpec {
-  const _ControlKeySpec({
-    required this.label,
-    required this.keys,
-    required this.tooltip,
-    this.icon,
-  });
-
-  final String label;
-  final List<String> keys;
-  final String tooltip;
-  final IconData? icon;
-}
-
-const List<_ControlKeySpec> _controlKeys = <_ControlKeySpec>[
-  _ControlKeySpec(label: 'esc', keys: <String>['escape'], tooltip: 'Escape'),
-  _ControlKeySpec(label: '^C', keys: <String>['ctrl+c'], tooltip: 'Ctrl+C'),
-  _ControlKeySpec(label: 'tab', keys: <String>['tab'], tooltip: 'Tab'),
-  _ControlKeySpec(
-    label: '⇧tab',
-    keys: <String>['shift+tab'],
-    tooltip: 'Shift+Tab',
-  ),
-  _ControlKeySpec(
-    label: '←',
-    keys: <String>['left'],
-    tooltip: 'Left arrow',
-    icon: LucideIcons300.arrowLeft,
-  ),
-  _ControlKeySpec(
-    label: '↓',
-    keys: <String>['down'],
-    tooltip: 'Down arrow',
-    icon: LucideIcons300.arrowDown,
-  ),
-  _ControlKeySpec(
-    label: '↑',
-    keys: <String>['up'],
-    tooltip: 'Up arrow',
-    icon: LucideIcons300.arrowUp,
-  ),
-  _ControlKeySpec(
-    label: '→',
-    keys: <String>['right'],
-    tooltip: 'Right arrow',
-    icon: LucideIcons300.arrowRight,
-  ),
-];
-
 const Set<String> _controlLabels = <String>{
   'esc',
+  'ctrl',
+  'alt',
   '^c',
   'tab',
   '⇧tab',
@@ -69,15 +22,16 @@ const Set<String> _controlLabels = <String>{
   '→',
 };
 
-const List<FfiKeyBarMacro> _defaultAccentMacros = <FfiKeyBarMacro>[
+const List<FfiKeyBarMacro> _defaultMacros = <FfiKeyBarMacro>[
   FfiKeyBarMacro(label: '1', sendText: '1', keys: <String>[]),
   FfiKeyBarMacro(label: 'yes', sendText: 'yes', keys: <String>[]),
-  FfiKeyBarMacro(label: '/new', sendText: '/new', keys: <String>[]),
+  FfiKeyBarMacro(label: '/clear', sendText: '/clear', keys: <String>[]),
 ];
 
-/// Flush bottom tactile key bar with crisp control keycaps, accent-tinted user
-/// macros, and Direct Keyboard / Floating Compose toggle buttons.
-class TactileKeyBar extends StatelessWidget {
+/// Unified matte pill Key Bar sitting seamlessly on the terminal background,
+/// with swipeable pages, sticky Ctrl/Alt modifiers, and circular Direct
+/// Keyboard + Compose buttons.
+class TactileKeyBar extends StatefulWidget {
   const TactileKeyBar({
     super.key,
     required this.controller,
@@ -97,22 +51,55 @@ class TactileKeyBar extends StatelessWidget {
   final VoidCallback onToggleDirectKeyboard;
   final VoidCallback onToggleCompose;
 
+  @override
+  State<TactileKeyBar> createState() => _TactileKeyBarState();
+}
+
+class _TactileKeyBarState extends State<TactileKeyBar> {
+  final PageController _pageCtrl = PageController();
+  int _pageIndex = 0;
+  bool _ctrlArmed = false;
+  bool _altArmed = false;
+
+  @override
+  void dispose() {
+    _pageCtrl.dispose();
+    super.dispose();
+  }
+
   List<FfiKeyBarMacro> _resolveMacros() {
-    final configured =
-        controller.snapshot?.preferences.keyBarMacros ?? const <FfiKeyBarMacro>[];
+    final configured = widget.controller.snapshot?.preferences.keyBarMacros ??
+        const <FfiKeyBarMacro>[];
     final custom = configured
         .where((m) => !_controlLabels.contains(m.label.trim().toLowerCase()))
         .toList(growable: false);
-    if (custom.isNotEmpty) return custom;
-    return _defaultAccentMacros;
+    if (custom.isNotEmpty) return custom.take(3).toList(growable: false);
+    return _defaultMacros;
+  }
+
+  String _applyStickyMods(String key) {
+    if (key.contains('+')) return key;
+    final mods = <String>[
+      if (_ctrlArmed) 'ctrl',
+      if (_altArmed) 'alt',
+    ];
+    if (mods.isEmpty) return key;
+    return '${mods.join('+')}+$key';
   }
 
   Future<void> _sendKeys(List<String> keys) async {
     HapticFeedback.lightImpact();
-    await controller.client.sendTerminalKeys(
-      machineId: machineId,
-      terminalAddr: terminalAddr,
-      keys: keys,
+    final mapped = keys.map(_applyStickyMods).toList(growable: false);
+    if (_ctrlArmed || _altArmed) {
+      setState(() {
+        _ctrlArmed = false;
+        _altArmed = false;
+      });
+    }
+    await widget.controller.client.sendTerminalKeys(
+      machineId: widget.machineId,
+      terminalAddr: widget.terminalAddr,
+      keys: mapped,
     );
   }
 
@@ -120,238 +107,328 @@ class TactileKeyBar extends StatelessWidget {
     HapticFeedback.lightImpact();
     final text = macro.sendText;
     if (text != null && text.isNotEmpty) {
-      await controller.client.sendTerminalText(
-        machineId: machineId,
-        terminalAddr: terminalAddr,
+      await widget.controller.client.sendTerminalText(
+        machineId: widget.machineId,
+        terminalAddr: widget.terminalAddr,
         text: text,
       );
       if (macro.keys.isNotEmpty) {
-        await controller.client.sendTerminalKeys(
-          machineId: machineId,
-          terminalAddr: terminalAddr,
+        await widget.controller.client.sendTerminalKeys(
+          machineId: widget.machineId,
+          terminalAddr: widget.terminalAddr,
           keys: macro.keys,
         );
       }
       return;
     }
     if (macro.keys.isNotEmpty) {
-      await controller.client.sendTerminalKeys(
-        machineId: machineId,
-        terminalAddr: terminalAddr,
+      await widget.controller.client.sendTerminalKeys(
+        machineId: widget.machineId,
+        terminalAddr: widget.terminalAddr,
         keys: macro.keys,
       );
+    }
+  }
+
+  void _goToPage(int index) {
+    final clamped = index.clamp(0, 1);
+    setState(() => _pageIndex = clamped);
+    if (_pageCtrl.hasClients) {
+      final duration = AnywhereMotion.resolve(context, AnywhereMotion.fluent);
+      if (duration == Duration.zero) {
+        _pageCtrl.jumpToPage(clamped);
+      } else {
+        unawaited(
+          _pageCtrl.animateToPage(
+            clamped,
+            duration: duration,
+            curve: AnywhereMotion.enterCurve,
+          ),
+        );
+      }
     }
   }
 
   @override
   Widget build(BuildContext context) {
     final tokens = AnywhereTokens.of(context);
+    final isLight = Theme.of(context).brightness == Brightness.light;
     final macros = _resolveMacros();
 
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: tokens.bgSurface,
-        border: Border(
-          top: BorderSide(color: tokens.borderHairline, width: 1),
-        ),
-      ),
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(10, 2, 10, 6),
       child: SizedBox(
-        height: 50,
+        height: 48,
         child: Row(
           children: <Widget>[
             Expanded(
-              child: SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                padding: const EdgeInsets.only(left: 8, right: 4),
-                child: Row(
-                  children: <Widget>[
-                    for (final key in _controlKeys)
-                      _KeycapButton(
-                        label: key.label,
-                        tooltip: key.tooltip,
-                        icon: key.icon,
-                        accent: false,
-                        onTap: () => unawaited(_sendKeys(key.keys)),
-                      ),
-                    Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 6),
-                      child: Container(
-                        width: 1,
-                        height: 22,
-                        color: tokens.borderHairline,
-                      ),
+              child: LayoutBuilder(
+                builder: (context, constraints) {
+                  final showDpadShortcut = constraints.maxWidth >= 360;
+                  return Container(
+                    key: const Key('keybar-pill'),
+                    height: 44,
+                    decoration: BoxDecoration(
+                      color: tokens.bgSurface,
+                      borderRadius: BorderRadius.circular(999),
+                      border: isLight
+                          ? Border.all(color: tokens.borderHairline, width: 1)
+                          : null,
                     ),
-                    for (final macro in macros)
-                      _KeycapButton(
-                        label: macro.label,
-                        tooltip: 'Run macro ${macro.label}',
-                        accent: true,
-                        onTap: () => unawaited(_runMacro(macro)),
-                      ),
-                    _KeycapButton(
-                      label: '↵',
-                      tooltip: 'Return',
-                      icon: LucideIcons300.cornerDownLeft,
-                      accent: true,
-                      primaryReturn: true,
-                      onTap: () => unawaited(_sendKeys(const <String>['enter'])),
+                    clipBehavior: Clip.antiAlias,
+                    child: Stack(
+                      children: <Widget>[
+                        PageView(
+                          key: const Key('keybar-pageview'),
+                          controller: _pageCtrl,
+                          onPageChanged: (index) =>
+                              setState(() => _pageIndex = index),
+                          children: <Widget>[
+                            _buildPageOne(
+                              tokens,
+                              showDpadShortcut: showDpadShortcut,
+                            ),
+                            _buildPageTwo(tokens, macros),
+                          ],
+                        ),
+                        Positioned(
+                          left: 0,
+                          right: 0,
+                          bottom: 3.5,
+                          child: GestureDetector(
+                            behavior: HitTestBehavior.translucent,
+                            onTap: () => _goToPage(_pageIndex == 0 ? 1 : 0),
+                            child: Row(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: List<Widget>.generate(2, (i) {
+                                final active = i == _pageIndex;
+                                return Container(
+                                  width: 3.5,
+                                  height: 3.5,
+                                  margin: const EdgeInsets.symmetric(
+                                    horizontal: 2,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: active
+                                        ? tokens.fgPrimary
+                                        : tokens.fgMuted.withValues(alpha: 0.4),
+                                    shape: BoxShape.circle,
+                                  ),
+                                );
+                              }),
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
-                  ],
-                ),
+                  );
+                },
               ),
             ),
-            Container(width: 1, height: 26, color: tokens.borderHairline),
+            const SizedBox(width: 6),
             InstrumentIconButton(
+              key: const Key('keybar-keyboard-btn'),
               icon: LucideIcons300.keyboard,
               tooltip: 'Direct keyboard',
-              onPressed: onToggleDirectKeyboard,
-              active: directKeyboardActive,
+              onPressed: widget.onToggleDirectKeyboard,
+              active: widget.directKeyboardActive,
+              accentColor: tokens.signalDone,
               filled: true,
-              visualSize: 36,
+              fillColor: tokens.bgSurface,
+              visualSize: 44,
+              iconSize: 19,
             ),
+            const SizedBox(width: 2),
             InstrumentIconButton(
-              icon: LucideIcons300.squarePen,
-              tooltip: 'Compose prompt',
-              onPressed: onToggleCompose,
-              active: composeOpen,
+              key: const Key('keybar-compose-btn'),
+              icon: LucideIcons300.pencil,
+              tooltip: widget.composeOpen ? 'Close compose' : 'Compose prompt',
+              onPressed: widget.onToggleCompose,
+              active: widget.composeOpen,
+              accentColor: tokens.signalNeedsYou,
               filled: true,
-              visualSize: 36,
+              fillColor: tokens.bgSurface,
+              visualSize: 44,
+              iconSize: 19,
             ),
           ],
         ),
       ),
     );
   }
+
+  Widget _buildPageOne(
+    AnywhereTokens tokens, {
+    required bool showDpadShortcut,
+  }) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 6),
+      child: Row(
+        children: <Widget>[
+          _PillKeyItem(
+            label: 'esc',
+            tooltip: 'Escape',
+            onTap: () => unawaited(_sendKeys(const <String>['escape'])),
+          ),
+          _PillKeyItem(
+            label: 'ctrl',
+            tooltip: 'Control modifier',
+            active: _ctrlArmed,
+            onTap: () {
+              HapticFeedback.selectionClick();
+              setState(() => _ctrlArmed = !_ctrlArmed);
+            },
+          ),
+          _PillKeyItem(
+            label: 'alt',
+            tooltip: 'Alt modifier',
+            active: _altArmed,
+            onTap: () {
+              HapticFeedback.selectionClick();
+              setState(() => _altArmed = !_altArmed);
+            },
+          ),
+          _PillKeyItem(
+            label: 'tab',
+            tooltip: 'Tab',
+            onTap: () => unawaited(_sendKeys(const <String>['tab'])),
+          ),
+          _PillKeyItem(
+            label: '⇧tab',
+            tooltip: 'Shift+Tab',
+            onTap: () => unawaited(_sendKeys(const <String>['shift+tab'])),
+          ),
+          if (showDpadShortcut)
+            _PillKeyItem(
+              label: 'arrows',
+              tooltip: 'Arrow keys and macros',
+              icon: LucideIcons300.move,
+              onTap: () => _goToPage(1),
+            ),
+          _PillKeyItem(
+            label: '^C',
+            tooltip: 'Ctrl+C',
+            onTap: () => unawaited(_sendKeys(const <String>['ctrl+c'])),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildPageTwo(AnywhereTokens tokens, List<FfiKeyBarMacro> macros) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 6),
+      child: Row(
+        children: <Widget>[
+          _PillKeyItem(
+            label: '←',
+            tooltip: 'Left arrow',
+            icon: LucideIcons300.arrowLeft,
+            onTap: () => unawaited(_sendKeys(const <String>['left'])),
+          ),
+          _PillKeyItem(
+            label: '↓',
+            tooltip: 'Down arrow',
+            icon: LucideIcons300.arrowDown,
+            onTap: () => unawaited(_sendKeys(const <String>['down'])),
+          ),
+          _PillKeyItem(
+            label: '↑',
+            tooltip: 'Up arrow',
+            icon: LucideIcons300.arrowUp,
+            onTap: () => unawaited(_sendKeys(const <String>['up'])),
+          ),
+          _PillKeyItem(
+            label: '→',
+            tooltip: 'Right arrow',
+            icon: LucideIcons300.arrowRight,
+            onTap: () => unawaited(_sendKeys(const <String>['right'])),
+          ),
+          for (final macro in macros)
+            _PillKeyItem(
+              label: macro.label,
+              tooltip: 'Run macro ${macro.label}',
+              onTap: () => unawaited(_runMacro(macro)),
+            ),
+          _PillKeyItem(
+            label: '↵',
+            tooltip: 'Return',
+            icon: LucideIcons300.cornerDownLeft,
+            accent: true,
+            onTap: () => unawaited(_sendKeys(const <String>['enter'])),
+          ),
+        ],
+      ),
+    );
+  }
 }
 
-class _KeycapButton extends StatefulWidget {
-  const _KeycapButton({
+class _PillKeyItem extends StatelessWidget {
+  const _PillKeyItem({
     required this.label,
     required this.tooltip,
-    required this.accent,
     required this.onTap,
     this.icon,
-    this.primaryReturn = false,
+    this.active = false,
+    this.accent = false,
   });
 
   final String label;
   final String tooltip;
-  final bool accent;
-  final bool primaryReturn;
   final VoidCallback onTap;
   final IconData? icon;
-
-  @override
-  State<_KeycapButton> createState() => _KeycapButtonState();
-}
-
-class _KeycapButtonState extends State<_KeycapButton> {
-  bool _pressed = false;
+  final bool active;
+  final bool accent;
 
   @override
   Widget build(BuildContext context) {
     final tokens = AnywhereTokens.of(context);
-    final isLight = FluentElevation.isLight(context);
-    final baseBg = widget.primaryReturn
-        ? tokens.signalDone.withValues(alpha: isLight ? 0.18 : 0.24)
-        : (widget.accent
-            ? tokens.signalDone.withValues(alpha: isLight ? 0.11 : 0.14)
-            : tokens.bgSurfaceRaised);
-    final topColor = _pressed
-        ? tokens.bgSurfaceHover
-        : Color.lerp(
-            baseBg,
-            Colors.white,
-            isLight ? 0.32 : (widget.primaryReturn ? 0.14 : 0.07),
-          )!;
-    final bottomColor = _pressed
-        ? baseBg
-        : Color.lerp(baseBg, Colors.black, isLight ? 0.04 : 0.14)!;
-    final borderColor = widget.primaryReturn
-        ? tokens.signalDone.withValues(alpha: 0.58)
-        : (widget.accent
-            ? tokens.signalDone.withValues(alpha: 0.38)
-            : tokens.borderHairline);
-    final fgColor = widget.accent ? tokens.signalDone : tokens.fgPrimary;
-    final lipColor = isLight
-        ? tokens.fgPrimary.withValues(alpha: 0.16)
-        : tokens.bgCanvas.withValues(alpha: 0.88);
+    final fg = (active || accent) ? tokens.signalDone : tokens.fgPrimary;
 
-    return Semantics(
-      button: true,
-      label: widget.tooltip,
-      child: Tooltip(
-        message: widget.tooltip,
-        child: Material(
-          color: Colors.transparent,
-          child: InkWell(
-            onTap: widget.onTap,
-            onHighlightChanged: (v) {
-              if (_pressed != v) setState(() => _pressed = v);
-            },
-            borderRadius: BorderRadius.circular(8),
-            hoverColor: tokens.bgSurfaceHover.withValues(alpha: 0.5),
-            splashColor: tokens.bgSurfaceHover.withValues(alpha: 0.6),
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
-              child: Center(
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 3),
-                  child: AnimatedContainer(
-                    duration: AnywhereMotion.resolve(
-                      context,
-                      AnywhereMotion.press,
+    return Expanded(
+      child: Semantics(
+        button: true,
+        selected: active,
+        label: tooltip,
+        child: Tooltip(
+          message: tooltip,
+          child: Material(
+            color: Colors.transparent,
+            child: InkWell(
+              onTap: onTap,
+              borderRadius: BorderRadius.circular(999),
+              hoverColor: tokens.bgSurfaceHover,
+              splashColor: tokens.bgSurfaceHover,
+              child: SizedBox(
+                height: 44,
+                child: Center(
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 4,
+                      vertical: 4,
                     ),
-                    curve: AnywhereMotion.enterCurve,
-                    height: 34,
-                    constraints: const BoxConstraints(minWidth: 38),
-                    padding: const EdgeInsets.symmetric(horizontal: 10),
-                    decoration: BoxDecoration(
-                      gradient: LinearGradient(
-                        begin: Alignment.topCenter,
-                        end: Alignment.bottomCenter,
-                        colors: <Color>[topColor, bottomColor],
-                      ),
-                      borderRadius: BorderRadius.circular(8),
-                      border: Border.all(color: borderColor, width: 1),
-                      boxShadow: <BoxShadow>[
-                        BoxShadow(
-                          color: tokens.borderTopHighlight.withValues(
-                            alpha: isLight ? 0.85 : 0.35,
-                          ),
-                          offset: const Offset(0, -0.5),
-                          blurRadius: 0,
-                        ),
-                        BoxShadow(
-                          color: lipColor,
-                          offset: Offset(0, _pressed ? 0.5 : 1.5),
-                          blurRadius: 0,
-                        ),
-                        if (widget.primaryReturn && !isLight)
-                          BoxShadow(
-                            color: tokens.signalDone.withValues(alpha: 0.22),
-                            blurRadius: 8,
-                            offset: const Offset(0, 1),
-                          ),
-                      ],
-                    ),
-                    alignment: Alignment.center,
-                    child: widget.icon != null
-                        ? Icon(
-                            widget.icon,
-                            size: 15,
-                            color: fgColor,
-                            semanticLabel: '',
+                    decoration: active
+                        ? BoxDecoration(
+                            color: tokens.signalDone.withValues(alpha: 0.16),
+                            borderRadius: BorderRadius.circular(8),
                           )
-                        : Text(
-                            widget.label,
-                            style: AnywhereTypography.terminalMono(
-                              color: fgColor,
-                              fontSize: 12.5,
-                              fontWeight: FontWeight.w600,
-                              height: 1.0,
+                        : null,
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: icon != null
+                          ? Icon(icon, size: 15, color: fg, semanticLabel: '')
+                          : Text(
+                              label,
+                              style: AnywhereTypography.terminalMono(
+                                color: fg,
+                                fontSize: 13,
+                                fontWeight: FontWeight.w500,
+                                height: 1.0,
+                              ),
+                              maxLines: 1,
+                              softWrap: false,
                             ),
-                          ),
+                    ),
                   ),
                 ),
               ),
@@ -363,8 +440,9 @@ class _KeycapButtonState extends State<_KeycapButton> {
   }
 }
 
-/// Frosted floating compose card leaving ~50% of the terminal visible above,
-/// with draft persistence, photo attachments, and live Voice Dictation waveform.
+/// Matte floating compose card sitting directly above the Key Bar with
+/// attachment thumbnails, borderless editor, clipboard paste, paperclip attach,
+/// amber listening indicator + Mic circle, and periwinkle Send circle.
 class FloatingComposeCard extends StatefulWidget {
   const FloatingComposeCard({
     super.key,
@@ -384,6 +462,8 @@ class FloatingComposeCard extends StatefulWidget {
 }
 
 class _FloatingComposeCardState extends State<FloatingComposeCard> {
+  static const Color _listeningAmber = Color(0xFFF2A33C);
+
   final TextEditingController _textCtrl = TextEditingController();
   final FocusNode _focusNode = FocusNode();
   final List<PickedFile> _attachments = <PickedFile>[];
@@ -396,7 +476,6 @@ class _FloatingComposeCardState extends State<FloatingComposeCard> {
   StreamSubscription<SpeechDictationEvent>? _speechSub;
   SpeechDictationState _speechState = SpeechDictationState.idle;
   String _partialTranscript = '';
-  double _rmsDb = 0.0;
   String? _speechError;
 
   @override
@@ -454,16 +533,15 @@ class _FloatingComposeCardState extends State<FloatingComposeCard> {
     if (!mounted) return;
     setState(() {
       _speechState = event.state;
-      _rmsDb = event.rmsDb;
       _partialTranscript = event.partialText;
       _speechError = event.errorMessage;
     });
     if (event.finalText.trim().isNotEmpty) {
-      _appendTranscript(event.finalText.trim());
+      _appendText(event.finalText.trim());
     }
   }
 
-  void _appendTranscript(String snippet) {
+  void _appendText(String snippet) {
     final current = _textCtrl.text;
     final spacer =
         current.isEmpty || current.endsWith(' ') || current.endsWith('\n')
@@ -475,6 +553,15 @@ class _FloatingComposeCardState extends State<FloatingComposeCard> {
       selection: TextSelection.collapsed(offset: updated.length),
     );
     _onTextChanged(updated);
+  }
+
+  Future<void> _pasteClipboard() async {
+    HapticFeedback.selectionClick();
+    final clip = await widget.controller.platform.mediaAndClipboard
+        .readClipboardText();
+    if (clip != null && clip.isNotEmpty && mounted) {
+      _appendText(clip);
+    }
   }
 
   Future<void> _toggleVoiceDictation() async {
@@ -575,163 +662,95 @@ class _FloatingComposeCardState extends State<FloatingComposeCard> {
   @override
   Widget build(BuildContext context) {
     final tokens = AnywhereTokens.of(context);
-    final isLight = FluentElevation.isLight(context);
+    final isLight = Theme.of(context).brightness == Brightness.light;
     final onPrimary = Theme.of(context).colorScheme.onPrimary;
     final screenH = MediaQuery.sizeOf(context).height;
-    final maxCardHeight = math.max(180.0, screenH * 0.44);
+    final maxCardHeight = math.max(176.0, screenH * 0.44);
     final isListening = _speechState == SpeechDictationState.listening;
-    final disableAnimations = MediaQuery.disableAnimationsOf(context);
+    final listeningColor = isLight ? tokens.signalNeedsYou : _listeningAmber;
 
     return ConstrainedBox(
       constraints: BoxConstraints(maxHeight: maxCardHeight),
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
-        child: GlassPillContainer(
-          borderRadius: BorderRadius.circular(18),
-          elevated: true,
-          borderColor: isListening
-              ? tokens.signalDone.withValues(alpha: 0.65)
-              : tokens.borderHairline,
-          padding: const EdgeInsets.fromLTRB(14, 8, 8, 10),
+        padding: const EdgeInsets.fromLTRB(10, 6, 10, 6),
+        child: Container(
+          key: const Key('floating-compose-card'),
+          decoration: BoxDecoration(
+            color: tokens.bgSurface,
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(color: tokens.borderHairline, width: 1),
+          ),
+          clipBehavior: Clip.antiAlias,
           child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(14, 12, 10, 8),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[
-                Row(
-                  children: <Widget>[
-                    Expanded(
-                      child: Row(
-                        children: <Widget>[
-                          Text(
-                            'Compose',
-                            style: AnywhereTypography.sectionKicker(tokens),
-                          ),
-                          if (_draftSaved) ...<Widget>[
-                            const SizedBox(width: 8),
-                            Flexible(
-                              child: Container(
-                                key: const Key('draft-saved-pill'),
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 7,
-                                  vertical: 2.5,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: tokens.signalPositive.withValues(
-                                    alpha: 0.14,
-                                  ),
-                                  borderRadius: BorderRadius.circular(999),
-                                  border: Border.all(
-                                    color: tokens.signalPositive.withValues(
-                                      alpha: 0.35,
-                                    ),
-                                  ),
-                                ),
-                                child: Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: <Widget>[
-                                    Icon(
-                                      LucideIcons300.check,
-                                      size: 11,
-                                      color: tokens.signalPositive,
-                                    ),
-                                    const SizedBox(width: 4),
-                                    Flexible(
-                                      child: Text(
-                                        'Draft saved',
-                                        style: AnywhereTypography.microMeta(
-                                          tokens,
-                                        ).copyWith(
-                                          fontSize: 10.5,
-                                          color: tokens.signalPositive,
-                                          fontWeight: FontWeight.w600,
-                                        ),
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ),
-                          ],
-                        ],
-                      ),
-                    ),
-                    InstrumentIconButton(
-                      icon: LucideIcons300.x,
-                      tooltip: 'Close compose',
-                      onPressed: widget.onClose,
-                      filled: true,
-                      visualSize: 32,
-                      iconSize: 16,
-                    ),
-                  ],
-                ),
                 if (_attachments.isNotEmpty) ...<Widget>[
-                  const SizedBox(height: 6),
                   SizedBox(
-                    height: 48,
+                    height: 60,
                     child: ListView.separated(
                       scrollDirection: Axis.horizontal,
                       itemCount: _attachments.length,
                       separatorBuilder: (_, _) => const SizedBox(width: 8),
                       itemBuilder: (context, index) {
                         final item = _attachments[index];
-                        return Container(
-                          padding: const EdgeInsets.only(left: 6),
-                          decoration: BoxDecoration(
-                            color: tokens.bgSurfaceRaised,
-                            borderRadius: BorderRadius.circular(10),
-                            border: Border.all(color: tokens.borderHairline),
-                          ),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
+                        return SizedBox(
+                          width: 56,
+                          height: 56,
+                          child: Stack(
+                            clipBehavior: Clip.none,
                             children: <Widget>[
                               ClipRRect(
-                                borderRadius: BorderRadius.circular(6),
+                                borderRadius: BorderRadius.circular(10),
                                 child: Image.memory(
                                   item.bytes,
-                                  width: 28,
-                                  height: 28,
+                                  width: 56,
+                                  height: 56,
                                   fit: BoxFit.cover,
                                   errorBuilder: (_, _, _) => Container(
-                                    width: 28,
-                                    height: 28,
-                                    color: tokens.bgSurface,
+                                    width: 56,
+                                    height: 56,
+                                    color: tokens.bgSurfaceRaised,
+                                    alignment: Alignment.center,
                                     child: Icon(
                                       LucideIcons300.image,
-                                      size: 14,
+                                      size: 20,
                                       color: tokens.fgSecondary,
                                     ),
                                   ),
                                 ),
                               ),
-                              const SizedBox(width: 6),
-                              ConstrainedBox(
-                                constraints: const BoxConstraints(maxWidth: 110),
-                                child: Text(
-                                  item.filename,
-                                  style: AnywhereTypography.microMeta(tokens)
-                                      .copyWith(color: tokens.fgPrimary),
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                ),
-                              ),
-                              IconButton(
-                                tooltip: 'Remove ${item.filename}',
-                                constraints: const BoxConstraints(
-                                  minWidth: 48,
-                                  minHeight: 48,
-                                ),
-                                padding: EdgeInsets.zero,
-                                iconSize: 14,
-                                onPressed: () => setState(
-                                  () => _attachments.removeAt(index),
-                                ),
-                                icon: Icon(
-                                  LucideIcons300.x,
-                                  color: tokens.fgMuted,
+                              Positioned(
+                                top: 3,
+                                right: 3,
+                                child: Semantics(
+                                  button: true,
+                                  label: 'Remove ${item.filename}',
+                                  child: Tooltip(
+                                    message: 'Remove ${item.filename}',
+                                    child: GestureDetector(
+                                      onTap: () => setState(
+                                        () => _attachments.removeAt(index),
+                                      ),
+                                      child: Container(
+                                        width: 20,
+                                        height: 20,
+                                        decoration: BoxDecoration(
+                                          color: const Color(0xFF111214)
+                                              .withValues(alpha: 0.8),
+                                          shape: BoxShape.circle,
+                                        ),
+                                        alignment: Alignment.center,
+                                        child: const Icon(
+                                          LucideIcons300.x,
+                                          size: 12,
+                                          color: Colors.white,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
                                 ),
                               ),
                             ],
@@ -740,173 +759,74 @@ class _FloatingComposeCardState extends State<FloatingComposeCard> {
                       },
                     ),
                   ),
+                  const SizedBox(height: 10),
                 ],
                 TextField(
                   controller: _textCtrl,
                   focusNode: _focusNode,
-                  minLines: 2,
+                  minLines: 1,
                   maxLines: 5,
                   style: AnywhereTypography.cardSecondary(tokens).copyWith(
+                    fontSize: 15,
                     color: tokens.fgPrimary,
                   ),
                   decoration: InputDecoration(
-                    hintText: 'Write a prompt or reply…',
+                    hintText: 'Write a message...',
                     hintStyle: AnywhereTypography.cardSecondary(tokens).copyWith(
+                      fontSize: 15,
                       color: tokens.fgMuted,
                     ),
                     border: InputBorder.none,
                     isDense: true,
-                    contentPadding: const EdgeInsets.symmetric(vertical: 8),
+                    contentPadding: const EdgeInsets.symmetric(vertical: 6),
                   ),
                   onChanged: _onTextChanged,
                 ),
-                if (isListening || _partialTranscript.isNotEmpty) ...<Widget>[
-                  const SizedBox(height: 6),
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 10,
-                      vertical: 6,
-                    ),
-                    decoration: BoxDecoration(
-                      color: tokens.signalDone.withValues(alpha: 0.12),
-                      borderRadius: BorderRadius.circular(999),
-                      border: Border.all(
-                        color: tokens.signalDone.withValues(alpha: 0.35),
-                      ),
-                    ),
-                    child: Row(
-                      children: <Widget>[
-                        _VoiceWaveformBars(
-                          rmsDb: _rmsDb,
-                          color: tokens.signalDone,
-                          staticMode: disableAnimations,
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: Text(
-                            _partialTranscript.isNotEmpty
-                                ? _partialTranscript
-                                : 'Listening…',
-                            style: AnywhereTypography.microMeta(tokens).copyWith(
-                              color: tokens.fgPrimary,
-                            ),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-                if (_speechError != null) ...<Widget>[
-                  const SizedBox(height: 4),
-                  Text(
-                    _speechError!,
-                    style: AnywhereTypography.microMeta(tokens).copyWith(
-                      color: tokens.signalDanger,
-                    ),
-                  ),
-                ],
                 const SizedBox(height: 6),
                 Row(
                   children: <Widget>[
                     InstrumentIconButton(
-                      icon: LucideIcons300.image,
-                      tooltip: 'Attach photo',
-                      onPressed: () => unawaited(_pickPhoto()),
-                      filled: true,
-                      visualSize: 36,
+                      icon: LucideIcons300.clipboard,
+                      tooltip: 'Paste clipboard',
+                      onPressed: () => unawaited(_pasteClipboard()),
+                      iconColor: tokens.fgSecondary,
+                      iconSize: 19,
                     ),
                     InstrumentIconButton(
-                      icon: isListening ? LucideIcons300.micOff : LucideIcons300.mic,
-                      tooltip: 'Voice dictation',
-                      onPressed: () => unawaited(_toggleVoiceDictation()),
-                      active: isListening,
-                      filled: true,
-                      visualSize: 36,
+                      icon: LucideIcons300.paperclip,
+                      tooltip: 'Attach image',
+                      onPressed: () => unawaited(_pickPhoto()),
+                      iconColor: tokens.fgSecondary,
+                      iconSize: 19,
                     ),
-                    const Spacer(),
-                    Semantics(
-                      button: true,
-                      label: 'Send prompt',
-                      child: Tooltip(
-                        message: 'Send prompt',
-                        child: Material(
-                          color: Colors.transparent,
-                          child: InkWell(
-                            onTap: _sending ? null : () => unawaited(_submit()),
-                            borderRadius: BorderRadius.circular(999),
-                            child: ConstrainedBox(
-                              constraints: const BoxConstraints(
-                                minWidth: 48,
-                                minHeight: 48,
-                              ),
-                              child: Center(
-                                child: Container(
-                                  height: 36,
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 15,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    gradient: LinearGradient(
-                                      begin: Alignment.topCenter,
-                                      end: Alignment.bottomCenter,
-                                      colors: <Color>[
-                                        Color.lerp(
-                                          tokens.signalDone,
-                                          Colors.white,
-                                          isLight ? 0.08 : 0.14,
-                                        )!,
-                                        tokens.signalDone,
-                                        Color.lerp(
-                                          tokens.signalDone,
-                                          Colors.black,
-                                          0.12,
-                                        )!,
-                                      ],
-                                    ),
-                                    borderRadius: BorderRadius.circular(999),
-                                    border: Border.all(
-                                      color: Colors.white.withValues(
-                                        alpha: 0.22,
-                                      ),
-                                    ),
-                                    boxShadow: <BoxShadow>[
-                                      BoxShadow(
-                                        color: tokens.signalDone.withValues(
-                                          alpha: isLight ? 0.24 : 0.34,
-                                        ),
-                                        blurRadius: 12,
-                                        offset: const Offset(0, 3),
-                                      ),
-                                    ],
-                                  ),
-                                  child: Row(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: <Widget>[
-                                      Icon(
-                                        LucideIcons300.sendHorizontal,
-                                        size: 15,
-                                        color: onPrimary,
-                                      ),
-                                      const SizedBox(width: 6),
-                                      Text(
-                                        'Send',
-                                        style: AnywhereTypography.microMeta(
-                                          tokens,
-                                        ).copyWith(
-                                          color: onPrimary,
-                                          fontWeight: FontWeight.w600,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ),
+                    Expanded(
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 4),
+                        child: _buildInlineStatus(
+                          tokens,
+                          isListening: isListening,
+                          listeningColor: listeningColor,
                         ),
                       ),
+                    ),
+                    _CircleActionButton(
+                      key: const Key('compose-mic-btn'),
+                      icon: LucideIcons300.mic,
+                      tooltip: 'Voice dictation',
+                      backgroundColor:
+                          isListening ? _listeningAmber : tokens.bgSurfaceRaised,
+                      foregroundColor: isListening
+                          ? const Color(0xFF111214)
+                          : tokens.fgPrimary,
+                      onTap: () => unawaited(_toggleVoiceDictation()),
+                    ),
+                    _CircleActionButton(
+                      key: const Key('compose-send-btn'),
+                      icon: LucideIcons300.cornerDownLeft,
+                      tooltip: 'Send prompt',
+                      backgroundColor: tokens.signalDone,
+                      foregroundColor: onPrimary,
+                      onTap: _sending ? null : () => unawaited(_submit()),
                     ),
                   ],
                 ),
@@ -917,50 +837,110 @@ class _FloatingComposeCardState extends State<FloatingComposeCard> {
       ),
     );
   }
+
+  Widget _buildInlineStatus(
+    AnywhereTokens tokens, {
+    required bool isListening,
+    required Color listeningColor,
+  }) {
+    if (isListening || _partialTranscript.isNotEmpty) {
+      return Text(
+        _partialTranscript.isNotEmpty ? _partialTranscript : 'Listening...',
+        style: AnywhereTypography.microMeta(tokens).copyWith(
+          fontSize: 13.5,
+          fontWeight: FontWeight.w500,
+          color: listeningColor,
+        ),
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+      );
+    }
+    if (_speechError != null) {
+      return Text(
+        _speechError!,
+        style: AnywhereTypography.microMeta(tokens).copyWith(
+          color: tokens.signalDanger,
+        ),
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+      );
+    }
+    if (_draftSaved) {
+      return Text(
+        'Draft saved',
+        key: const Key('draft-saved-label'),
+        style: AnywhereTypography.microMeta(tokens),
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+      );
+    }
+    return const SizedBox.shrink();
+  }
 }
 
-class _VoiceWaveformBars extends StatelessWidget {
-  const _VoiceWaveformBars({
-    required this.rmsDb,
-    required this.color,
-    required this.staticMode,
+class _CircleActionButton extends StatelessWidget {
+  const _CircleActionButton({
+    super.key,
+    required this.icon,
+    required this.tooltip,
+    required this.backgroundColor,
+    required this.foregroundColor,
+    required this.onTap,
   });
 
-  final double rmsDb;
-  final Color color;
-  final bool staticMode;
+  final IconData icon;
+  final String tooltip;
+  final Color backgroundColor;
+  final Color foregroundColor;
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
-    final normalized = ((rmsDb + 2.0) / 24.0).clamp(0.15, 1.0);
-    const multipliers = <double>[0.45, 0.85, 1.0, 0.72, 0.5];
-    final duration =
-        staticMode ? Duration.zero : const Duration(milliseconds: 90);
-    return RepaintBoundary(
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: <Widget>[
-          for (final mult in multipliers)
-            AnimatedContainer(
-              duration: duration,
-              width: 3,
-              height: staticMode
-                  ? (6.0 + 10.0 * mult)
-                  : (4.0 + 14.0 * normalized * mult),
-              margin: const EdgeInsets.symmetric(horizontal: 1.5),
-              decoration: BoxDecoration(
-                color: color,
-                borderRadius: BorderRadius.circular(999),
+    return Semantics(
+      button: true,
+      enabled: onTap != null,
+      label: tooltip,
+      child: Tooltip(
+        message: tooltip,
+        child: Material(
+          color: Colors.transparent,
+          child: InkWell(
+            onTap: onTap != null
+                ? () {
+                    HapticFeedback.selectionClick();
+                    onTap?.call();
+                  }
+                : null,
+            borderRadius: BorderRadius.circular(999),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+              child: Center(
+                child: Container(
+                  width: 40,
+                  height: 40,
+                  decoration: BoxDecoration(
+                    color: backgroundColor,
+                    shape: BoxShape.circle,
+                  ),
+                  alignment: Alignment.center,
+                  child: Icon(
+                    icon,
+                    size: 18,
+                    color: foregroundColor,
+                    semanticLabel: '',
+                  ),
+                ),
               ),
             ),
-        ],
+          ),
+        ),
       ),
     );
   }
 }
 
 /// Composed bottom deck for `TerminalScreen`: optional `FloatingComposeCard`
-/// floating above the flush `TactileKeyBar`.
+/// floating above the unified pill `TactileKeyBar`.
 class TerminalBottomDeck extends StatelessWidget {
   const TerminalBottomDeck({
     super.key,

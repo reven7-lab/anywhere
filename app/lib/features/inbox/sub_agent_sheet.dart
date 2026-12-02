@@ -21,7 +21,7 @@ Future<void> showSubAgentPeekSheet(
     backgroundColor: Colors.transparent,
     elevation: 0,
     shape: const RoundedRectangleBorder(
-      borderRadius: BorderRadius.vertical(top: Radius.circular(18)),
+      borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
     ),
     builder: (sheetCtx) => SubAgentPeekSheet(
       controller: controller,
@@ -34,8 +34,8 @@ Future<void> showSubAgentPeekSheet(
   });
 }
 
-/// Bottom sheet displaying child Sub-agents with live Peek output preview and
-/// one-tap Keep / Park controls.
+/// Matte bottom sheet displaying child Sub-agents with live Peek output preview
+/// and one-tap Keep / Park controls.
 class SubAgentPeekSheet extends StatefulWidget {
   const SubAgentPeekSheet({
     super.key,
@@ -103,12 +103,16 @@ class _SubAgentPeekSheetState extends State<SubAgentPeekSheet> {
   @override
   Widget build(BuildContext context) {
     final tokens = AnywhereTokens.of(context);
-    final isLight = FluentElevation.isLight(context);
     final subs = widget.parentItem.subAgents;
 
-    return GlassPillContainer(
-      borderRadius: const BorderRadius.vertical(top: Radius.circular(18)),
-      elevated: false,
+    return Container(
+      decoration: BoxDecoration(
+        color: tokens.bgSidebar,
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
+        border: Border(
+          top: BorderSide(color: tokens.borderHairline, width: 1),
+        ),
+      ),
       child: SafeArea(
         top: false,
         child: ConstrainedBox(
@@ -116,7 +120,7 @@ class _SubAgentPeekSheetState extends State<SubAgentPeekSheet> {
             maxHeight: MediaQuery.sizeOf(context).height * 0.78,
           ),
           child: Padding(
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
+            padding: const EdgeInsets.fromLTRB(16, 10, 16, 16),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -127,30 +131,28 @@ class _SubAgentPeekSheetState extends State<SubAgentPeekSheet> {
                     height: 4,
                     margin: const EdgeInsets.only(bottom: 12),
                     decoration: BoxDecoration(
-                      color: tokens.fgMuted.withValues(alpha: 0.45),
+                      color: tokens.fgMuted.withValues(alpha: 0.4),
                       borderRadius: BorderRadius.circular(999),
                     ),
                   ),
                 ),
                 Row(
                   children: <Widget>[
-                    Icon(
-                      LucideIcons300.bot,
-                      size: 18,
-                      color: tokens.signalDone,
-                    ),
-                    const SizedBox(width: 8),
                     Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: <Widget>[
                           Text(
-                            'Sub-agents (${subs.length})',
+                            subs.length == 1
+                                ? '1 helper'
+                                : '${subs.length} helpers',
                             style: AnywhereTypography.cardPrimary(tokens)
                                 .copyWith(
+                              fontSize: 17,
                               fontFeatures: AnywhereTypography.tabular,
                             ),
                           ),
+                          const SizedBox(height: 2),
                           Text(
                             widget.parentItem.title,
                             style: AnywhereTypography.microMeta(tokens),
@@ -164,8 +166,7 @@ class _SubAgentPeekSheetState extends State<SubAgentPeekSheet> {
                       icon: LucideIcons300.x,
                       tooltip: 'Close sub-agents',
                       onPressed: () => Navigator.of(context).pop(),
-                      filled: true,
-                      visualSize: 34,
+                      iconSize: 18,
                     ),
                   ],
                 ),
@@ -184,14 +185,11 @@ class _SubAgentPeekSheetState extends State<SubAgentPeekSheet> {
                       final isParked = _parked.contains(sub.qualifiedTerminal);
                       final needsYou = sub.bucket == FfiInboxBucket.needsYou;
 
-                      return FluentSurfaceCard(
-                        borderRadius: BorderRadius.circular(14),
-                        backgroundColor: tokens.bgSurfaceRaised.withValues(
-                          alpha: isLight ? 0.85 : 0.92,
-                        ),
+                      return HerdrGroupCard(
                         borderColor: needsYou
-                            ? tokens.signalNeedsYou.withValues(alpha: 0.45)
+                            ? tokens.signalNeedsYou
                             : tokens.borderHairline,
+                        borderWidth: needsYou ? 1.5 : 1.0,
                         child: Padding(
                           padding: const EdgeInsets.all(12),
                           child: Column(
@@ -199,14 +197,20 @@ class _SubAgentPeekSheetState extends State<SubAgentPeekSheet> {
                             children: <Widget>[
                               Row(
                                 children: <Widget>[
-                                  if (needsYou) ...<Widget>[
-                                    FluentAccentPill(
-                                      color: tokens.signalNeedsYou,
-                                      height: 18,
+                                  Container(
+                                    width: 28,
+                                    height: 28,
+                                    decoration: BoxDecoration(
+                                      color: tokens.bgSurfaceRaised,
+                                      borderRadius: BorderRadius.circular(7),
                                     ),
-                                    const SizedBox(width: 8),
-                                  ],
-                                  StatusGlyph(bucket: sub.bucket, size: 14),
+                                    alignment: Alignment.center,
+                                    child: Icon(
+                                      LucideIcons300.bot,
+                                      size: 15,
+                                      color: tokens.fgSecondary,
+                                    ),
+                                  ),
                                   const SizedBox(width: 10),
                                   Expanded(
                                     child: Column(
@@ -217,12 +221,12 @@ class _SubAgentPeekSheetState extends State<SubAgentPeekSheet> {
                                           sub.name,
                                           style: AnywhereTypography.cardPrimary(
                                             tokens,
-                                          ),
+                                          ).copyWith(fontSize: 14.5),
                                           maxLines: 1,
                                           overflow: TextOverflow.ellipsis,
                                         ),
                                         Text(
-                                          '${sub.program.name} · ${sub.terminalAddr} · ${sub.status}',
+                                          '${sub.program.name} · ${sub.terminalAddr}',
                                           style: AnywhereTypography.microMeta(
                                             tokens,
                                           ),
@@ -232,18 +236,21 @@ class _SubAgentPeekSheetState extends State<SubAgentPeekSheet> {
                                       ],
                                     ),
                                   ),
+                                  const SizedBox(width: 8),
                                   if (isKept)
-                                    _statusChip(
+                                    _statusBadge(
                                       tokens,
                                       'Kept',
                                       tokens.signalPositive,
-                                    ),
-                                  if (isParked)
-                                    _statusChip(
+                                    )
+                                  else if (isParked)
+                                    _statusBadge(
                                       tokens,
                                       'Parked',
                                       tokens.fgMuted,
-                                    ),
+                                    )
+                                  else
+                                    _helperTrailingStatus(tokens, sub.bucket),
                                 ],
                               ),
                               if (isPeeking) ...<Widget>[
@@ -316,19 +323,38 @@ class _SubAgentPeekSheetState extends State<SubAgentPeekSheet> {
     );
   }
 
-  Widget _statusChip(AnywhereTokens tokens, String text, Color color) {
+  Widget _helperTrailingStatus(AnywhereTokens tokens, FfiInboxBucket bucket) {
+    return switch (bucket) {
+      FfiInboxBucket.needsYou => const NeedsYouPill(compact: true),
+      FfiInboxBucket.done => Container(
+          width: 7,
+          height: 7,
+          decoration: BoxDecoration(
+            color: tokens.signalDone,
+            shape: BoxShape.circle,
+          ),
+        ),
+      FfiInboxBucket.working => WorkingArcSpinner(
+          size: 14,
+          color: tokens.signalWorking,
+        ),
+      FfiInboxBucket.idle => const SizedBox.shrink(),
+    };
+  }
+
+  Widget _statusBadge(AnywhereTokens tokens, String text, Color color) {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
       decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.14),
-        borderRadius: BorderRadius.circular(999),
-        border: Border.all(color: color.withValues(alpha: 0.4)),
+        color: tokens.bgSurfaceRaised,
+        borderRadius: BorderRadius.circular(7),
       ),
       child: Text(
         text,
         style: AnywhereTypography.microMeta(tokens).copyWith(
           color: color,
-          fontSize: 11,
+          fontSize: 11.5,
+          fontWeight: FontWeight.w600,
         ),
       ),
     );
@@ -352,12 +378,7 @@ class _SubAgentActionButton extends StatelessWidget {
   Widget build(BuildContext context) {
     final tokens = AnywhereTokens.of(context);
     final fg = active ? tokens.signalDone : tokens.fgPrimary;
-    final bg = active
-        ? tokens.signalDone.withValues(alpha: 0.14)
-        : tokens.bgSurface;
-    final border = active
-        ? tokens.signalDone.withValues(alpha: 0.45)
-        : tokens.borderHairline;
+    final bg = active ? tokens.navIndicator : tokens.bgSurfaceRaised;
 
     return Expanded(
       child: Material(
@@ -374,7 +395,9 @@ class _SubAgentActionButton extends StatelessWidget {
                 decoration: BoxDecoration(
                   color: bg,
                   borderRadius: BorderRadius.circular(10),
-                  border: Border.all(color: border),
+                  border: Border.all(
+                    color: active ? tokens.signalDone : tokens.borderHairline,
+                  ),
                 ),
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.center,

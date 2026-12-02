@@ -54,7 +54,7 @@ class _RecordingComposeClient extends FakeAnywhereClient {
 
 void main() {
   testWidgets(
-    'TactileKeyBar sends control keys and user macros via sendTerminalKeys without resizing PTY',
+    'TactileKeyBar renders unified matte pill with swipeable pages, sticky modifiers, and trailing keyboard/compose circles without resizing PTY',
     (WidgetTester tester) async {
       final client = _RecordingComposeClient();
       final platform = PlatformServices.fake();
@@ -64,9 +64,17 @@ void main() {
       var directToggled = 0;
       var composeToggled = 0;
 
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
       await tester.pumpWidget(
         MaterialApp(
           theme: buildAnywhereTheme(AnywhereThemePreset.graphite),
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context).copyWith(disableAnimations: true),
+            child: child!,
+          ),
           home: Scaffold(
             body: Align(
               alignment: Alignment.bottomCenter,
@@ -85,31 +93,47 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      // Control key: esc
+      expect(find.byKey(const Key('keybar-pill')), findsOneWidget);
+      expect(find.byType(BackdropFilter), findsNothing);
+
+      // Page 1: esc and ^C.
       await tester.tap(find.text('esc').first);
       await tester.pump();
       expect(client.recordedSentKeys.last, <String>['escape']);
 
-      // Control key: ^C
       await tester.tap(find.text('^C').first);
       await tester.pump();
       expect(client.recordedSentKeys.last, <String>['ctrl+c']);
 
-      // Macro key: yes (from default accent macro set)
-      final yesFinder = find.text('yes');
-      await tester.ensureVisible(yesFinder);
-      await tester.tap(yesFinder);
+      // Sticky ctrl modifier combines with tab and disarms.
+      await tester.tap(find.text('ctrl').first);
+      await tester.pump();
+      await tester.tap(find.text('tab').first);
+      await tester.pump();
+      expect(client.recordedSentKeys.last, <String>['ctrl+tab']);
+
+      // Swipe pill to Page 2 for arrows, macros, and Return.
+      await tester.drag(
+        find.byKey(const Key('keybar-pageview')),
+        const Offset(-240, 0),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('yes'));
       await tester.pump();
       expect(client.recordedSentTexts, contains('yes'));
 
-      // Trailing toggles (keyboard + compose)
+      await tester.tap(find.byTooltip('Return'));
+      await tester.pump();
+      expect(client.recordedSentKeys.last, <String>['enter']);
+
+      // Trailing circular keyboard and compose buttons.
       await tester.tap(find.byTooltip('Direct keyboard'));
       await tester.tap(find.byTooltip('Compose prompt'));
       await tester.pump();
       expect(directToggled, 1);
       expect(composeToggled, 1);
 
-      // Zero remote PTY resize.
       expect(client.recordedResizes, isEmpty);
 
       controller.dispose();
@@ -119,14 +143,13 @@ void main() {
   );
 
   testWidgets(
-    'FloatingComposeCard restores/auto-saves drafts, uploads photo attachments, and inserts live voice transcripts',
+    'FloatingComposeCard restores/auto-saves drafts, pastes clipboard, uploads image thumbnails, and inserts live voice transcripts',
     (WidgetTester tester) async {
       final client = _RecordingComposeClient();
       final platform = PlatformServices.fake();
       final controller = AnywhereController(client: client, platform: platform);
       await controller.initialize(dbPath: ':memory:');
 
-      // Pre-seed a saved draft for this terminal.
       await client.saveComposeDraft(
         machineId: FakeAnywhereClient.demoMachineId,
         terminalAddr: 't1',
@@ -135,6 +158,7 @@ void main() {
 
       final fakeMedia =
           platform.mediaAndClipboard as FakeMediaAndClipboardBridge;
+      fakeMedia.clipboardText = 'now';
       fakeMedia.nextImage = PickedFile(
         filename: 'trace.png',
         bytes: Uint8List.fromList(<int>[137, 80, 78, 71, 13, 10, 26, 10]),
@@ -162,10 +186,18 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      // Draft was restored.
+      // Draft restored and matte card has no blur filter.
+      expect(find.byKey(const Key('floating-compose-card')), findsOneWidget);
+      expect(find.byType(BackdropFilter), findsNothing);
       expect(find.text('Check retry backoff'), findsOneWidget);
 
-      // Typing triggers debounced auto-save and displays "Draft saved".
+      // Paste clipboard appends clipboard text.
+      await tester.tap(find.byTooltip('Paste clipboard'));
+      await tester.pump(const Duration(milliseconds: 450));
+      expect(find.text('Check retry backoff now'), findsOneWidget);
+      expect(find.byKey(const Key('draft-saved-label')), findsOneWidget);
+
+      // Typing triggers debounced auto-save.
       await tester.enterText(
         find.byType(TextField),
         'Check retry backoff please',
@@ -178,12 +210,11 @@ void main() {
         ),
         'Check retry backoff please',
       );
-      expect(find.text('Draft saved'), findsOneWidget);
 
-      // Attach a photo -> renders attachment chip with filename.
-      await tester.tap(find.byTooltip('Attach photo'));
+      // Attach image -> renders 56x56 thumbnail with remove badge.
+      await tester.tap(find.byTooltip('Attach image'));
       await tester.pumpAndSettle();
-      expect(find.text('trace.png'), findsOneWidget);
+      expect(find.byTooltip('Remove trace.png'), findsOneWidget);
 
       // Start Voice Dictation -> live partial & final transcript inserted.
       await tester.tap(find.byTooltip('Voice dictation'));
@@ -209,7 +240,7 @@ void main() {
       );
       await tester.pump();
 
-      // Submit uploads photo + sends composed text without resizing PTY.
+      // Submit uploads image + sends composed text without resizing PTY.
       await tester.tap(find.byTooltip('Send prompt'));
       await tester.pumpAndSettle();
 
@@ -228,7 +259,7 @@ void main() {
   );
 
   testWidgets(
-    'FloatingComposeCard uses Acrylic blur with Draft saved micro-pill and TactileKeyBar enforces 48dp touch targets across themes',
+    'TerminalBottomDeck renders matte Compose card and unified pill KeyBar with 48dp touch targets across dark and light themes at 360dp 1.3x scale',
     (WidgetTester tester) async {
       tester.view.physicalSize = const Size(360, 740);
       tester.view.devicePixelRatio = 1.0;
@@ -245,7 +276,7 @@ void main() {
         await client.saveComposeDraft(
           machineId: FakeAnywhereClient.demoMachineId,
           terminalAddr: 't1',
-          text: 'Ship Fluent polish',
+          text: 'Draft prompt',
         );
 
         await tester.pumpWidget(
@@ -277,16 +308,18 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        expect(find.byKey(const Key('draft-saved-pill')), findsOneWidget);
+        expect(find.byKey(const Key('draft-saved-label')), findsOneWidget);
+        expect(find.byType(BackdropFilter), findsNothing);
         expect(
-          find.descendant(
-            of: find.byType(FloatingComposeCard),
-            matching: find.byType(BackdropFilter),
-          ),
-          findsOneWidget,
+          tester.getSize(find.byKey(const Key('keybar-keyboard-btn'))).height,
+          greaterThanOrEqualTo(48.0),
         );
         expect(
-          tester.getSize(find.byTooltip('Return')).height,
+          tester.getSize(find.byKey(const Key('keybar-compose-btn'))).height,
+          greaterThanOrEqualTo(48.0),
+        );
+        expect(
+          tester.getSize(find.byKey(const Key('compose-send-btn'))).height,
           greaterThanOrEqualTo(48.0),
         );
         expect(tester.takeException(), isNull);

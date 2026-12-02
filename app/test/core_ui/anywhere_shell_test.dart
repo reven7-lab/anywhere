@@ -3,6 +3,7 @@ import 'package:anywhere/core/app_routes.dart';
 import 'package:anywhere/core/fake_anywhere_client.dart';
 import 'package:anywhere/features/overview/pane_overview_view.dart';
 import 'package:anywhere/features/shell/anywhere_shell.dart';
+import 'package:anywhere/features/shell/instrument_widgets.dart';
 import 'package:anywhere/terminal/terminal_canvas.dart';
 import 'package:anywhere/terminal/terminal_screen.dart';
 import 'package:anywhere/theme/anywhere_theme.dart';
@@ -11,7 +12,7 @@ import 'package:material_ui/material_ui.dart';
 
 void main() {
   testWidgets(
-    'AnywhereShell renders empty welcome onboarding, Try the demo, and Demo Mode exit',
+    'AnywhereShell renders matte welcome onboarding, Try the demo, and Demo mode exit',
     (WidgetTester tester) async {
       final client = FakeAnywhereClient(startWithDemoData: false);
       final platform = PlatformServices.fake();
@@ -41,9 +42,13 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      // Empty welcome state offers Connect a machine & Try the demo.
+      // Matte welcome screen with 56dp emblem and clean primary/secondary CTAs.
+      expect(find.byKey(const Key('welcome-emblem')), findsOneWidget);
+      expect(tester.getSize(find.byKey(const Key('welcome-emblem'))), const Size(56, 56));
+      expect(find.text('anywhere'), findsOneWidget);
       expect(find.text('Connect a machine'), findsOneWidget);
       expect(find.text('Try the demo'), findsOneWidget);
+      expect(find.byType(BackdropFilter), findsNothing);
 
       await tester.tap(find.text('Connect a machine'));
       await tester.pump();
@@ -52,7 +57,8 @@ void main() {
       await tester.tap(find.text('Try the demo'));
       await tester.pumpAndSettle();
       expect(controller.snapshot!.demoMode, isTrue);
-      expect(find.text('Demo Mode'), findsOneWidget);
+      expect(find.byKey(const Key('demo-mode-banner')), findsOneWidget);
+      expect(find.text('Demo mode'), findsOneWidget);
       expect(find.text('Exit demo'), findsOneWidget);
 
       await tester.tap(find.text('Exit demo'));
@@ -67,7 +73,7 @@ void main() {
   );
 
   testWidgets(
-    'Compact Portrait (<720dp) shows Twin-Pill nav, enters full-bleed Terminal (>=78% height), and handles Floating Alert Banner',
+    'Compact Portrait (<720dp) shows docked M3 bottom nav, opens Space Overview and full-bleed Terminal (>=78% height), and handles Floating Alert Banner',
     (WidgetTester tester) async {
       final client = FakeAnywhereClient(startWithDemoData: true);
       final platform = PlatformServices.fake();
@@ -90,13 +96,25 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      // Floating Twin-Pill nav switches between Inbox and Spaces.
-      expect(find.byKey(const Key('twin-pill-nav')), findsOneWidget);
-      await tester.tap(find.byKey(const Key('nav-pill-spaces')));
+      // Docked edge-to-edge bottom navigation bar without blur filter.
+      final navFinder = find.byKey(const Key('bottom-nav-bar'));
+      expect(navFinder, findsOneWidget);
+      expect(tester.getSize(navFinder).width, closeTo(390.0, 0.5));
+      expect(find.byType(BackdropFilter), findsNothing);
+
+      await tester.tap(find.byKey(const Key('nav-tab-spaces')));
       await tester.pumpAndSettle();
       expect(find.text('lumen-api'), findsOneWidget);
 
-      // Emit a live Alert -> Floating Glass Alert Banner slides in and jumps to terminal on tap.
+      // Tapping a Space opens Space Pane Overview with live pane cards.
+      await tester.tap(find.text('lumen-api'));
+      await tester.pumpAndSettle();
+      expect(find.byType(PaneOverviewView), findsOneWidget);
+      await tester.tap(find.byTooltip('Close overview'));
+      await tester.pumpAndSettle();
+      expect(find.byType(PaneOverviewView), findsNothing);
+
+      // Emit a live Alert -> Floating capsule alert pill jumps to terminal on tap.
       client.emitAlert(
         FfiAlertEvent(
           kind: FfiAlertKind.blocked,
@@ -106,24 +124,28 @@ void main() {
           terminalAddr: 't1',
           qualifiedTerminal: '${FakeAnywhereClient.demoMachineId}/t1',
           turn: BigInt.from(2),
-          title: 'Approve edit to src/retry.py',
+          title: 'Flaky test',
           body: 'Waiting for permission',
           timestampMs: BigInt.from(5_000),
         ),
       );
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('floating-alert-banner')), findsOneWidget);
+      expect(
+        find.textContaining('needs you', findRichText: true),
+        findsOneWidget,
+      );
 
       await tester.tap(find.byKey(const Key('floating-alert-banner')));
       await tester.pumpAndSettle();
 
-      // Now in full-bleed Terminal view: Twin-Pill hidden, canvas >= 78% of screen height.
+      // Now in full-bleed Terminal view: bottom nav hidden, canvas >= 78% height.
       expect(find.byType(TerminalScreen), findsOneWidget);
-      expect(find.byKey(const Key('twin-pill-nav')), findsNothing);
+      expect(find.byKey(const Key('bottom-nav-bar')), findsNothing);
       final canvasSize = tester.getSize(find.byType(TerminalCanvasLeaf));
       expect(canvasSize.height / 844.0, greaterThanOrEqualTo(0.78));
 
-      // Open Multi-Pane Overview from Terminal Header map button.
+      // Open Multi-Pane Overview from Terminal Header PaneMapIcon button.
       await tester.tap(find.byTooltip('Multi-pane overview'));
       await tester.pumpAndSettle();
       expect(find.byType(PaneOverviewView), findsOneWidget);
@@ -132,10 +154,10 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byType(TerminalScreen), findsOneWidget);
 
-      // Back button returns cleanly to Inbox/Spaces with Twin-Pill nav.
+      // Back button returns cleanly to Inbox/Spaces with docked bottom nav.
       await tester.tap(find.byTooltip('Back'));
       await tester.pumpAndSettle();
-      expect(find.byKey(const Key('twin-pill-nav')), findsOneWidget);
+      expect(find.byKey(const Key('bottom-nav-bar')), findsOneWidget);
 
       controller.dispose();
       await platform.dispose();
@@ -144,7 +166,7 @@ void main() {
   );
 
   testWidgets(
-    'Expanded Foldable/Tablet (>=720dp) renders persistent 304dp dual-zone rail beside Terminal canvas and handles HostKey/Auth modals',
+    'Expanded Foldable/Tablet (>=720dp) renders toggleable 272dp sidebar beside Terminal/Overview and handles HostKey/Auth modals',
     (WidgetTester tester) async {
       final client = FakeAnywhereClient(startWithDemoData: true);
       final platform = PlatformServices.fake();
@@ -176,15 +198,29 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      // Persistent 304dp left dual-zone rail + right active TerminalScreen.
+      // Persistent 272dp left sidebar + right active TerminalScreen.
       final railFinder = find.byKey(const Key('expanded-left-rail'));
       expect(railFinder, findsOneWidget);
-      expect(tester.getSize(railFinder).width, 304.0);
-      expect(find.byKey(const Key('rail-active-accent')), findsAtLeastNWidgets(1));
+      expect(tester.getSize(railFinder).width, 272.0);
       expect(find.byType(TerminalScreen), findsOneWidget);
-      expect(find.byKey(const Key('twin-pill-nav')), findsNothing);
+      expect(find.byKey(const Key('bottom-nav-bar')), findsNothing);
+      expect(find.byType(SpaceIdentityTile), findsWidgets);
 
-      // Footer buttons open Settings and Machines.
+      // Tapping a Space in sidebar opens Space Overview in the right canvas.
+      await tester.tap(find.text('lumen-api').first);
+      await tester.pumpAndSettle();
+      expect(find.byType(PaneOverviewView), findsOneWidget);
+
+      // Toggle sidebar collapses and restores the 272dp sidebar.
+      await tester.tap(find.byTooltip('Toggle sidebar'));
+      await tester.pumpAndSettle();
+      expect(railFinder, findsNothing);
+
+      await tester.tap(find.byTooltip('Toggle sidebar'));
+      await tester.pumpAndSettle();
+      expect(railFinder, findsOneWidget);
+
+      // Flat footer rows open Settings and Machines.
       await tester.tap(find.text('Settings'));
       await tester.tap(find.text('Add machine'));
       await tester.pump();
@@ -284,50 +320,7 @@ void main() {
   );
 
   testWidgets(
-    'Small phone (360dp) with 1.3x system text scale renders Inbox, Spaces, and Terminal without overflow',
-    (WidgetTester tester) async {
-      final client = FakeAnywhereClient(startWithDemoData: true);
-      final platform = PlatformServices.fake();
-      final controller = AnywhereController(client: client, platform: platform);
-      await controller.initialize(dbPath: ':memory:');
-
-      tester.view.physicalSize = const Size(360, 740);
-      tester.view.devicePixelRatio = 1.0;
-      addTearDown(tester.view.reset);
-
-      await tester.pumpWidget(
-        MaterialApp(
-          theme: buildAnywhereTheme(AnywhereThemePreset.paper),
-          builder: (context, child) => MediaQuery(
-            data: MediaQuery.of(context).copyWith(
-              disableAnimations: true,
-              textScaler: const TextScaler.linear(1.3),
-            ),
-            child: child!,
-          ),
-          home: AnywhereShell(controller: controller),
-        ),
-      );
-      await tester.pumpAndSettle();
-      expect(tester.takeException(), isNull);
-
-      await tester.tap(find.byKey(const Key('nav-pill-spaces')));
-      await tester.pumpAndSettle();
-      expect(tester.takeException(), isNull);
-
-      await tester.tap(find.text('lumen-api'));
-      await tester.pumpAndSettle();
-      expect(find.byType(TerminalScreen), findsOneWidget);
-      expect(tester.takeException(), isNull);
-
-      controller.dispose();
-      await platform.dispose();
-      await client.dispose();
-    },
-  );
-
-  testWidgets(
-    'Welcome onboarding shows capability strip and Mica backdrop across dark and light themes at 360dp 1.3x scale, and Twin-Pill nav uses Acrylic blur',
+    'Small phone (360dp) with 1.3x system text scale renders Welcome, Inbox, Spaces, Overview, and Terminal without overflow across dark and light themes',
     (WidgetTester tester) async {
       tester.view.physicalSize = const Size(360, 740);
       tester.view.devicePixelRatio = 1.0;
@@ -356,42 +349,25 @@ void main() {
           ),
         );
         await tester.pumpAndSettle();
-
-        expect(find.text('Direct & 1-Hop SSH'), findsOneWidget);
-        expect(find.text('OpenSSH CA'), findsOneWidget);
-        expect(find.text('libghostty-vt'), findsOneWidget);
-        expect(find.byKey(const Key('mica-ambient-backdrop')), findsOneWidget);
-        expect(
-          find.descendant(
-            of: find.byKey(const Key('mica-ambient-backdrop')),
-            matching: find.byType(DecoratedBox),
-          ),
-          findsWidgets,
-        );
-        expect(
-          find.descendant(
-            of: find.byKey(const Key('mica-ambient-backdrop')),
-            matching: find.byType(RepaintBoundary),
-          ),
-          findsNothing,
-        );
         expect(tester.takeException(), isNull);
 
         await tester.tap(find.text('Try the demo'));
         await tester.pumpAndSettle();
+        expect(find.byKey(const Key('bottom-nav-bar')), findsOneWidget);
+        expect(tester.takeException(), isNull);
 
-        expect(find.byKey(const Key('demo-mode-banner')), findsOneWidget);
-        expect(
-          tester.getSize(find.byKey(const Key('demo-mode-banner'))).height,
-          inInclusiveRange(48.0, 52.0),
-        );
-        expect(
-          find.descendant(
-            of: find.byKey(const Key('twin-pill-nav')),
-            matching: find.byType(BackdropFilter),
-          ),
-          findsOneWidget,
-        );
+        await tester.tap(find.byKey(const Key('nav-tab-spaces')));
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+
+        await tester.tap(find.text('lumen-api'));
+        await tester.pumpAndSettle();
+        expect(find.byType(PaneOverviewView), findsOneWidget);
+        expect(tester.takeException(), isNull);
+
+        await tester.tap(find.text('Claude Code'));
+        await tester.pumpAndSettle();
+        expect(find.byType(TerminalScreen), findsOneWidget);
         expect(tester.takeException(), isNull);
 
         controller.dispose();

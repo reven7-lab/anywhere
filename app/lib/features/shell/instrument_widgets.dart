@@ -1,5 +1,3 @@
-import 'dart:ui';
-
 import 'package:flutter/services.dart';
 import 'package:lucide_icons_flutter/lucide_icons_300.dart';
 import 'package:material_ui/material_ui.dart';
@@ -23,197 +21,16 @@ abstract final class AnywhereMotion {
   }
 }
 
-/// Calibrated Fluent 2 depth shadow helpers derived strictly from `AnywhereTokens`.
-abstract final class FluentElevation {
-  static bool isLight(BuildContext context) =>
-      Theme.of(context).brightness == Brightness.light;
-
-  static List<BoxShadow> card(AnywhereTokens tokens, {required bool isLight}) {
-    final shadowBase = isLight ? tokens.fgPrimary : tokens.bgCanvas;
-    return <BoxShadow>[
-      BoxShadow(
-        color: shadowBase.withValues(alpha: isLight ? 0.06 : 0.42),
-        blurRadius: isLight ? 12 : 10,
-        offset: const Offset(0, 3),
-      ),
-      BoxShadow(
-        color: shadowBase.withValues(alpha: isLight ? 0.03 : 0.24),
-        blurRadius: 2,
-        offset: const Offset(0, 1),
-      ),
-    ];
-  }
-
-  static List<BoxShadow> acrylic(
-    AnywhereTokens tokens, {
-    required bool isLight,
-  }) {
-    final shadowBase = isLight ? tokens.fgPrimary : tokens.bgCanvas;
-    return <BoxShadow>[
-      BoxShadow(
-        color: shadowBase.withValues(alpha: isLight ? 0.11 : 0.56),
-        blurRadius: 24,
-        offset: const Offset(0, 10),
-      ),
-      BoxShadow(
-        color: shadowBase.withValues(alpha: isLight ? 0.05 : 0.34),
-        blurRadius: 6,
-        offset: const Offset(0, 2),
-      ),
-    ];
-  }
-}
-
-/// Atmospheric Fluent 2 Mica top-ambient luminous wash.
-class MicaAmbientBackdrop extends StatelessWidget {
-  const MicaAmbientBackdrop({
-    super.key = const Key('mica-ambient-backdrop'),
-    this.showMicroGrid = false,
-  });
-
-  final bool showMicroGrid;
-
-  @override
-  Widget build(BuildContext context) {
-    final tokens = AnywhereTokens.of(context);
-    final isLight = FluentElevation.isLight(context);
-    final Widget bloom = showMicroGrid
-        ? Stack(
-            fit: StackFit.expand,
-            children: <Widget>[
-              DecoratedBox(
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    begin: Alignment.topCenter,
-                    end: Alignment.bottomCenter,
-                    stops: const <double>[0.0, 0.36, 0.72],
-                    colors: <Color>[
-                      (isLight ? tokens.bgSurface : tokens.bgSurfaceRaised)
-                          .withValues(alpha: isLight ? 0.65 : 0.32),
-                      tokens.signalDone.withValues(
-                        alpha: isLight ? 0.025 : 0.03,
-                      ),
-                      Colors.transparent,
-                    ],
-                  ),
-                ),
-              ),
-              DecoratedBox(
-                decoration: BoxDecoration(
-                  gradient: RadialGradient(
-                    center: const Alignment(0.0, -0.44),
-                    radius: 0.95,
-                    stops: const <double>[0.0, 0.48, 1.0],
-                    colors: <Color>[
-                      tokens.signalDone.withValues(
-                        alpha: isLight ? 0.10 : 0.14,
-                      ),
-                      tokens.signalDone.withValues(
-                        alpha: isLight ? 0.02 : 0.03,
-                      ),
-                      Colors.transparent,
-                    ],
-                  ),
-                ),
-              ),
-              DecoratedBox(
-                decoration: BoxDecoration(
-                  gradient: RadialGradient(
-                    center: const Alignment(0.64, 0.36),
-                    radius: 0.75,
-                    colors: <Color>[
-                      tokens.signalPositive.withValues(
-                        alpha: isLight ? 0.05 : 0.065,
-                      ),
-                      Colors.transparent,
-                    ],
-                  ),
-                ),
-              ),
-            ],
-          )
-        : Align(
-            alignment: Alignment.topCenter,
-            child: SizedBox(
-              width: double.infinity,
-              height: 360,
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                    stops: const <double>[0.0, 0.46, 1.0],
-                    colors: <Color>[
-                      tokens.signalDone.withValues(
-                        alpha: isLight ? 0.07 : 0.10,
-                      ),
-                      (isLight ? tokens.bgSurface : tokens.bgSurfaceRaised)
-                          .withValues(alpha: isLight ? 0.45 : 0.24),
-                      Colors.transparent,
-                    ],
-                  ),
-                ),
-              ),
-            ),
-          );
-
-    return IgnorePointer(
-      child: ExcludeSemantics(
-        child: bloom,
-      ),
-    );
-  }
-}
-
-/// Fluent 2 signature short rounded vertical accent indicator pill (`3×18dp`).
-class FluentAccentPill extends StatelessWidget {
-  const FluentAccentPill({
-    super.key,
-    required this.color,
-    this.width = 3.0,
-    this.height = 18.0,
-  });
-
-  final Color color;
-  final double width;
-  final double height;
-
-  @override
-  Widget build(BuildContext context) {
-    final isLight = FluentElevation.isLight(context);
-    return ExcludeSemantics(
-      child: Container(
-        width: width,
-        height: height,
-        decoration: BoxDecoration(
-          color: color,
-          borderRadius: BorderRadius.circular(999),
-          boxShadow: isLight
-              ? null
-              : <BoxShadow>[
-                  BoxShadow(
-                    color: color.withValues(alpha: 0.45),
-                    blurRadius: 6,
-                    spreadRadius: 0.5,
-                  ),
-                ],
-        ),
-      ),
-    );
-  }
-}
-
-/// Fluent 2 elevated glass-bevel surface card with calibrated shadow and
-/// subtle `1px` top specular rim.
-class FluentSurfaceCard extends StatelessWidget {
-  const FluentSurfaceCard({
+/// Flat matte grouped container with a crisp 1px hairline border and zero drop
+/// shadows or glossy highlights.
+class HerdrGroupCard extends StatelessWidget {
+  const HerdrGroupCard({
     super.key,
     required this.child,
-    this.borderRadius = const BorderRadius.all(Radius.circular(16)),
+    this.borderRadius = const BorderRadius.all(Radius.circular(14)),
     this.borderColor,
     this.borderWidth = 1.0,
     this.backgroundColor,
-    this.extraShadows,
   });
 
   final Widget child;
@@ -221,58 +38,94 @@ class FluentSurfaceCard extends StatelessWidget {
   final Color? borderColor;
   final double borderWidth;
   final Color? backgroundColor;
-  final List<BoxShadow>? extraShadows;
 
   @override
   Widget build(BuildContext context) {
     final tokens = AnywhereTokens.of(context);
-    final isLight = FluentElevation.isLight(context);
-    final shadows = <BoxShadow>[
-      ...FluentElevation.card(tokens, isLight: isLight),
-      ...?extraShadows,
-    ];
-
     return DecoratedBox(
       decoration: BoxDecoration(
+        color: backgroundColor ?? tokens.bgSurface,
         borderRadius: borderRadius,
-        boxShadow: shadows,
+        border: Border.all(
+          color: borderColor ?? tokens.borderHairline,
+          width: borderWidth,
+        ),
       ),
       child: ClipRRect(
         borderRadius: borderRadius,
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-            color: backgroundColor ?? tokens.bgSurface,
-            borderRadius: borderRadius,
-            border: Border.all(
-              color: borderColor ?? tokens.borderHairline,
-              width: borderWidth,
-            ),
-          ),
-          child: Stack(
-            children: <Widget>[
-              child,
-              Positioned(
-                top: 0,
-                left: 0,
-                right: 0,
-                height: 1.0,
-                child: IgnorePointer(
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      gradient: LinearGradient(
-                        colors: <Color>[
-                          Colors.transparent,
-                          tokens.borderTopHighlight.withValues(
-                            alpha: isLight ? 0.9 : 0.75,
-                          ),
-                          Colors.transparent,
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ],
+        child: child,
+      ),
+    );
+  }
+}
+
+/// Matte amber pill signaling that an agent needs human attention.
+class NeedsYouPill extends StatelessWidget {
+  const NeedsYouPill({
+    super.key,
+    this.label = 'Needs you',
+    this.compact = false,
+  });
+
+  final String label;
+  final bool compact;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = AnywhereTokens.of(context);
+    return Container(
+      padding: compact
+          ? const EdgeInsets.symmetric(horizontal: 7, vertical: 2.5)
+          : const EdgeInsets.symmetric(horizontal: 9, vertical: 3.5),
+      decoration: BoxDecoration(
+        color: tokens.signalNeedsYouBg,
+        borderRadius: BorderRadius.circular(7),
+      ),
+      child: Text(
+        label,
+        style: AnywhereTypography.microMeta(tokens).copyWith(
+          fontSize: compact ? 11 : 12,
+          fontWeight: FontWeight.w600,
+          color: tokens.signalNeedsYou,
+          height: 1.15,
+        ),
+        maxLines: 1,
+        softWrap: false,
+        overflow: TextOverflow.ellipsis,
+      ),
+    );
+  }
+}
+
+/// Compact rounded amber pill showing the count of panes needing attention.
+class AttentionCountPill extends StatelessWidget {
+  const AttentionCountPill({
+    super.key,
+    required this.count,
+  });
+
+  final int count;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = AnywhereTokens.of(context);
+    return Semantics(
+      label: '$count needs attention',
+      child: Container(
+        constraints: const BoxConstraints(minWidth: 22),
+        padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+        decoration: BoxDecoration(
+          color: tokens.signalNeedsYouBg,
+          borderRadius: BorderRadius.circular(7),
+        ),
+        alignment: Alignment.center,
+        child: Text(
+          count > 99 ? '99+' : '$count',
+          style: AnywhereTypography.microMeta(tokens).copyWith(
+            fontSize: 11.5,
+            fontWeight: FontWeight.w700,
+            color: tokens.signalNeedsYou,
+            height: 1.1,
           ),
         ),
       ),
@@ -280,19 +133,196 @@ class FluentSurfaceCard extends StatelessWidget {
   }
 }
 
-/// Interactive icon control enforcing a minimum 48x48dp hit target while keeping
-/// visual chrome compact (32–36dp).
+/// Miniature wireframe icon depicting a tab's real pane split tree.
+///
+/// When [filledFocused] is true (terminal header), the focused pane fills with
+/// solid periwinkle while sibling panes draw clean hollow outlines. When false
+/// (Spaces tab maps), the focused pane draws a subtle periwinkle tint. Any pane
+/// awaiting attention renders a small amber corner dot.
+class PaneMapIcon extends StatelessWidget {
+  const PaneMapIcon({
+    super.key,
+    required this.tab,
+    this.width = 24,
+    this.height = 22,
+    this.filledFocused = true,
+    this.activeTab = true,
+  });
+
+  final FfiTabSnapshot? tab;
+  final double width;
+  final double height;
+  final bool filledFocused;
+  final bool activeTab;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = AnywhereTokens.of(context);
+    final t = tab;
+    final paneById = <String, FfiPaneSnapshot>{
+      if (t != null)
+        for (final p in t.panes) p.id: p,
+    };
+
+    return RepaintBoundary(
+      child: ExcludeSemantics(
+        child: SizedBox(
+          width: width,
+          height: height,
+          child: CustomPaint(
+            size: Size(width, height),
+            painter: _PaneMapPainter(
+              root: t?.root,
+              paneById: paneById,
+              focusedPaneId: t?.focusedPane,
+              tokens: tokens,
+              filledFocused: filledFocused,
+              activeTab: activeTab,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _PaneMapPainter extends CustomPainter {
+  const _PaneMapPainter({
+    required this.root,
+    required this.paneById,
+    required this.focusedPaneId,
+    required this.tokens,
+    required this.filledFocused,
+    required this.activeTab,
+  });
+
+  final FfiLayoutNode? root;
+  final Map<String, FfiPaneSnapshot> paneById;
+  final String? focusedPaneId;
+  final AnywhereTokens tokens;
+  final bool filledFocused;
+  final bool activeTab;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final node = root;
+    if (node == null) {
+      final inset = (Offset.zero & size).deflate(1.0);
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(inset, const Radius.circular(3.5)),
+        Paint()
+          ..color = tokens.fgMuted.withValues(alpha: 0.55)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.2,
+      );
+      return;
+    }
+    _paintNode(canvas, node, Offset.zero & size);
+  }
+
+  void _paintNode(Canvas canvas, FfiLayoutNode node, Rect rect) {
+    if (rect.width <= 1 || rect.height <= 1) return;
+    if (node.kind == FfiLayoutNodeKind.block || node.children.isEmpty) {
+      final pane = paneById[node.id];
+      final needs = pane != null && paneNeedsAttention(pane);
+      final focused =
+          activeTab && (pane?.id == focusedPaneId || (pane?.focused ?? false));
+      final inset = rect.deflate(1.0);
+      if (inset.width <= 1 || inset.height <= 1) return;
+      final rrect = RRect.fromRectAndRadius(inset, const Radius.circular(3.0));
+
+      if (focused) {
+        if (filledFocused) {
+          canvas.drawRRect(rrect, Paint()..color = tokens.signalDone);
+        } else {
+          canvas.drawRRect(
+            rrect,
+            Paint()..color = tokens.signalDone.withValues(alpha: 0.22),
+          );
+          canvas.drawRRect(
+            rrect,
+            Paint()
+              ..color = tokens.signalDone
+              ..style = PaintingStyle.stroke
+              ..strokeWidth = 1.25,
+          );
+        }
+      } else {
+        canvas.drawRRect(
+          rrect,
+          Paint()
+            ..color = tokens.fgMuted.withValues(alpha: activeTab ? 0.65 : 0.45)
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 1.2,
+        );
+      }
+
+      if (needs && inset.width >= 6 && inset.height >= 6) {
+        final dotRadius = inset.width >= 10 ? 2.1 : 1.6;
+        final center = Offset(
+          inset.right - dotRadius - 1.5,
+          inset.top + dotRadius + 1.5,
+        );
+        canvas.drawCircle(center, dotRadius, Paint()..color = tokens.signalNeedsYou);
+      }
+      return;
+    }
+
+    if (node.kind == FfiLayoutNodeKind.stack) {
+      final active =
+          node.children.where((c) => c.id == node.activeChild).firstOrNull ??
+              node.children.first;
+      _paintNode(canvas, active, rect);
+      return;
+    }
+
+    final count = node.children.length;
+    if (node.kind == FfiLayoutNodeKind.row) {
+      final childW = rect.width / count;
+      for (var i = 0; i < count; i++) {
+        _paintNode(
+          canvas,
+          node.children[i],
+          Rect.fromLTWH(rect.left + i * childW, rect.top, childW, rect.height),
+        );
+      }
+    } else {
+      final childH = rect.height / count;
+      for (var i = 0; i < count; i++) {
+        _paintNode(
+          canvas,
+          node.children[i],
+          Rect.fromLTWH(rect.left, rect.top + i * childH, rect.width, childH),
+        );
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(_PaneMapPainter oldDelegate) {
+    return oldDelegate.root != root ||
+        oldDelegate.focusedPaneId != focusedPaneId ||
+        oldDelegate.tokens != tokens ||
+        oldDelegate.filledFocused != filledFocused ||
+        oldDelegate.activeTab != activeTab;
+  }
+}
+
+/// Interactive icon control enforcing a minimum 48x48dp hit target with clean
+/// flat matte styling and zero drop shadows or specular highlights.
 class InstrumentIconButton extends StatelessWidget {
   const InstrumentIconButton({
     super.key,
     required this.icon,
     required this.tooltip,
     required this.onPressed,
-    this.iconSize = 18,
+    this.iconSize = 20,
     this.visualSize = 36,
     this.active = false,
     this.accentColor,
+    this.iconColor,
     this.filled = false,
+    this.fillColor,
     this.circular = true,
     this.badgeDotColor,
   });
@@ -304,25 +334,28 @@ class InstrumentIconButton extends StatelessWidget {
   final double visualSize;
   final bool active;
   final Color? accentColor;
+  final Color? iconColor;
   final bool filled;
+  final Color? fillColor;
   final bool circular;
   final Color? badgeDotColor;
 
   @override
   Widget build(BuildContext context) {
     final tokens = AnywhereTokens.of(context);
+    final isLight = Theme.of(context).brightness == Brightness.light;
     final enabled = onPressed != null;
-    final radius = BorderRadius.circular(circular ? 999 : 8);
+    final radius = BorderRadius.circular(circular ? 999 : 10);
     final resolvedAccent = accentColor ?? tokens.signalDone;
-    final bgColor = active
-        ? resolvedAccent.withValues(alpha: 0.16)
-        : (filled ? tokens.bgSurfaceRaised : Colors.transparent);
-    final borderColor = active
-        ? resolvedAccent.withValues(alpha: 0.45)
-        : (filled ? tokens.borderHairline : Colors.transparent);
+    final bgColor = filled
+        ? (fillColor ?? tokens.bgSurface)
+        : (active ? tokens.bgSurfaceRaised : Colors.transparent);
+    final borderColor = (filled && isLight)
+        ? tokens.borderHairline
+        : Colors.transparent;
     final fgColor = !enabled
         ? tokens.fgMuted.withValues(alpha: 0.5)
-        : (active ? resolvedAccent : tokens.fgPrimary);
+        : (active ? resolvedAccent : (iconColor ?? tokens.fgPrimary));
 
     return Semantics(
       button: true,
@@ -361,31 +394,8 @@ class InstrumentIconButton extends StatelessWidget {
                       decoration: BoxDecoration(
                         color: bgColor,
                         borderRadius: radius,
-                        border: Border.all(color: borderColor, width: 1),
-                        gradient: (filled && !active)
-                            ? LinearGradient(
-                                begin: Alignment.topCenter,
-                                end: Alignment.bottomCenter,
-                                colors: <Color>[
-                                  Color.lerp(
-                                    tokens.bgSurfaceRaised,
-                                    tokens.borderTopHighlight,
-                                    0.12,
-                                  )!,
-                                  tokens.bgSurfaceRaised,
-                                ],
-                              )
-                            : null,
-                        boxShadow: (filled || active)
-                            ? <BoxShadow>[
-                                BoxShadow(
-                                  color: tokens.borderTopHighlight.withValues(
-                                    alpha: 0.25,
-                                  ),
-                                  offset: const Offset(0, -0.5),
-                                  blurRadius: 0,
-                                ),
-                              ]
+                        border: borderColor != Colors.transparent
+                            ? Border.all(color: borderColor, width: 1)
                             : null,
                       ),
                       child: Center(
@@ -427,77 +437,54 @@ class InstrumentIconButton extends StatelessWidget {
   }
 }
 
-/// Frosted Fluent 2 Acrylic glass container with 16px blur, dual-layer soft
-/// shadow, hairline rim, and crisp top specular bevel highlight.
+/// Matte flat pill container with a 1px hairline border and no blur filter.
 class GlassPillContainer extends StatelessWidget {
   const GlassPillContainer({
     super.key,
     required this.child,
     this.borderRadius = const BorderRadius.all(Radius.circular(999)),
+    this.backgroundColor,
     this.borderColor,
     this.padding,
-    this.blurSigma = 16.0,
-    this.elevated = true,
+    this.elevated = false,
   });
 
   final Widget child;
   final BorderRadius borderRadius;
+  final Color? backgroundColor;
   final Color? borderColor;
   final EdgeInsetsGeometry? padding;
-  final double blurSigma;
   final bool elevated;
 
   @override
   Widget build(BuildContext context) {
     final tokens = AnywhereTokens.of(context);
-    final isLight = FluentElevation.isLight(context);
-    final Widget surface = ClipRRect(
-      borderRadius: borderRadius,
-      child: BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: blurSigma, sigmaY: blurSigma),
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-            color: tokens.bgGlass,
-            borderRadius: borderRadius,
-            border: Border.all(
-              color: borderColor ?? tokens.borderHairline,
-              width: 1,
-            ),
-          ),
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              borderRadius: borderRadius,
-              gradient: LinearGradient(
-                begin: Alignment.topCenter,
-                end: Alignment.bottomCenter,
-                stops: const <double>[0.0, 0.08, 1.0],
-                colors: <Color>[
-                  tokens.borderTopHighlight.withValues(
-                    alpha: isLight ? 0.55 : 0.28,
-                  ),
-                  tokens.borderTopHighlight.withValues(
-                    alpha: isLight ? 0.10 : 0.04,
-                  ),
-                  Colors.transparent,
-                ],
-              ),
-            ),
-            child: padding != null
-                ? Padding(padding: padding!, child: child)
-                : child,
-          ),
-        ),
-      ),
-    );
-
-    if (!elevated) return surface;
+    final isLight = Theme.of(context).brightness == Brightness.light;
+    final body = padding != null ? Padding(padding: padding!, child: child) : child;
 
     return DecoratedBox(
       decoration: BoxDecoration(
+        color: backgroundColor ?? tokens.bgSurface,
         borderRadius: borderRadius,
-        boxShadow: FluentElevation.acrylic(tokens, isLight: isLight),
+        border: Border.all(
+          color: borderColor ?? tokens.borderHairline,
+          width: 1,
+        ),
+        boxShadow: elevated
+            ? <BoxShadow>[
+                BoxShadow(
+                  color: (isLight ? tokens.fgPrimary : Colors.black)
+                      .withValues(alpha: isLight ? 0.08 : 0.28),
+                  blurRadius: 14,
+                  offset: const Offset(0, 5),
+                ),
+              ]
+            : null,
       ),
-      child: surface,
+      child: ClipRRect(
+        borderRadius: borderRadius,
+        child: body,
+      ),
     );
   }
 }
@@ -541,36 +528,22 @@ class StatusGlyph extends StatelessWidget {
     final label = semanticLabelForBucket(bucket);
     final Widget glyph = switch (bucket) {
       FfiInboxBucket.needsYou => Container(
-          width: size,
-          height: size,
+          width: size * 0.56,
+          height: size * 0.56,
           decoration: BoxDecoration(
-            color: tokens.signalNeedsYouBg,
+            color: tokens.signalNeedsYou,
             shape: BoxShape.circle,
-            border: Border.all(color: tokens.signalNeedsYou, width: 1.5),
-          ),
-          child: Center(
-            child: Container(
-              width: size * 0.45,
-              height: size * 0.45,
-              decoration: BoxDecoration(
-                color: tokens.signalNeedsYou,
-                shape: BoxShape.circle,
-              ),
-            ),
           ),
         ),
       FfiInboxBucket.done => Container(
-          width: size,
-          height: size,
-          alignment: Alignment.center,
-          child: Container(
-            width: unread ? size * 0.68 : size * 0.56,
-            height: unread ? size * 0.68 : size * 0.56,
-            decoration: BoxDecoration(
-              color: unread ? tokens.signalDone : Colors.transparent,
-              shape: BoxShape.circle,
-              border: Border.all(color: tokens.signalDone, width: 1.5),
-            ),
+          width: size * 0.5,
+          height: size * 0.5,
+          decoration: BoxDecoration(
+            color: unread ? tokens.signalDone : Colors.transparent,
+            shape: BoxShape.circle,
+            border: unread
+                ? null
+                : Border.all(color: tokens.signalDone, width: 1.5),
           ),
         ),
       FfiInboxBucket.working => WorkingArcSpinner(
@@ -578,16 +551,11 @@ class StatusGlyph extends StatelessWidget {
           color: tokens.signalWorking,
         ),
       FfiInboxBucket.idle => Container(
-          width: size,
-          height: size,
-          alignment: Alignment.center,
-          child: Container(
-            width: size * 0.56,
-            height: size * 0.56,
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              border: Border.all(color: tokens.fgMuted, width: 1.5),
-            ),
+          width: size * 0.5,
+          height: size * 0.5,
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            border: Border.all(color: tokens.fgMuted, width: 1.5),
           ),
         ),
     };
@@ -616,16 +584,16 @@ class WorkingArcSpinner extends StatelessWidget {
   }
 }
 
-/// 36x36dp Space identity tile displaying a user-chosen Leading Emoji when
-/// explicitly present or a crisp bold 1–2 character monogram otherwise.
+/// Flat solid Space identity tile displaying a user-chosen emoji when present
+/// or a bold single-letter uppercase monogram otherwise.
 class SpaceIdentityTile extends StatelessWidget {
   const SpaceIdentityTile({
     super.key,
     required this.name,
     required this.color,
     this.emoji,
-    this.size = 36,
-    this.radius = 10,
+    this.size = 34,
+    this.radius = 8,
   });
 
   final String name;
@@ -637,27 +605,15 @@ class SpaceIdentityTile extends StatelessWidget {
   static String monogramFor(String name) {
     final trimmed = name.trim();
     if (trimmed.isEmpty) return '?';
-    final parts = trimmed
-        .split(RegExp(r'[\s\-_/]+'))
-        .where((p) => p.isNotEmpty)
-        .toList();
-    if (parts.length >= 2) {
-      return '${parts[0][0]}${parts[1][0]}'.toUpperCase();
-    }
-    return trimmed.length >= 2
-        ? trimmed.substring(0, 2).toUpperCase()
-        : trimmed.toUpperCase();
+    return String.fromCharCode(trimmed.runes.first).toUpperCase();
   }
 
   @override
   Widget build(BuildContext context) {
     final bg = AnywhereTokens.resolveSpaceColor(color);
-    final isLight = FluentElevation.isLight(context);
-    final topSheen = Color.lerp(bg, Colors.white, 0.18)!;
-    final bottomTone = Color.lerp(bg, Colors.black, 0.18)!;
-    final onTileColor = bg.computeLuminance() > 0.42
+    final onTileColor = bg.computeLuminance() > 0.62
         ? AnywhereTokens.paper.fgPrimary
-        : AnywhereTokens.graphite.fgPrimary;
+        : Colors.white;
     final customEmoji = emoji?.trim();
     final hasEmoji = customEmoji != null && customEmoji.isNotEmpty;
 
@@ -666,24 +622,8 @@ class SpaceIdentityTile extends StatelessWidget {
         width: size,
         height: size,
         decoration: BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            stops: const <double>[0.0, 0.48, 1.0],
-            colors: <Color>[topSheen, bg, bottomTone],
-          ),
+          color: bg,
           borderRadius: BorderRadius.circular(radius),
-          border: Border.all(
-            color: Colors.white.withValues(alpha: 0.16),
-            width: 1,
-          ),
-          boxShadow: <BoxShadow>[
-            BoxShadow(
-              color: bg.withValues(alpha: isLight ? 0.24 : 0.34),
-              blurRadius: 7,
-              offset: const Offset(0, 2),
-            ),
-          ],
         ),
         alignment: Alignment.center,
         child: Text(
@@ -691,9 +631,8 @@ class SpaceIdentityTile extends StatelessWidget {
           style: TextStyle(
             fontFamily: AnywhereTypography.uiFontFamily,
             fontFamilyFallback: AnywhereTypography.uiFontFallback,
-            fontSize: hasEmoji ? size * 0.48 : size * 0.36,
+            fontSize: hasEmoji ? size * 0.50 : size * 0.46,
             fontWeight: FontWeight.w700,
-            letterSpacing: hasEmoji ? 0 : -0.3,
             color: onTileColor,
             height: 1.0,
           ),
@@ -703,6 +642,19 @@ class SpaceIdentityTile extends StatelessWidget {
       ),
     );
   }
+}
+
+bool paneNeedsAttention(FfiPaneSnapshot pane) =>
+    pane.status == 'blocked' || pane.status == 'error';
+
+bool isShellPaneName(String? name) {
+  final lower = (name ?? '').trim().toLowerCase();
+  return lower == 'zsh' ||
+      lower == 'bash' ||
+      lower == 'sh' ||
+      lower == 'fish' ||
+      lower == 'shell' ||
+      lower == 'terminal';
 }
 
 /// Formats relative elapsed time using crisp compact tabular labels.
@@ -771,6 +723,14 @@ ResolvedPaneContext? resolvePaneByTerminal(
   return null;
 }
 
+FfiSpaceSnapshot? resolveSpaceById(FfiAppSnapshot? snapshot, String? spaceId) {
+  if (snapshot == null || spaceId == null) return null;
+  for (final space in snapshot.spaces) {
+    if (space.id == spaceId) return space;
+  }
+  return null;
+}
+
 ResolvedPaneContext? resolveActivePane(FfiAppSnapshot? snapshot) {
   if (snapshot == null) return null;
   final direct = resolvePaneById(snapshot, snapshot.focusedPaneId);
@@ -801,7 +761,7 @@ ResolvedPaneContext? resolveActivePane(FfiAppSnapshot? snapshot) {
 
 IconData machineStateIcon(FfiMachineConnectionState state) {
   return switch (state) {
-    FfiMachineConnectionState.connected => LucideIcons300.server,
+    FfiMachineConnectionState.connected => LucideIcons300.monitor,
     FfiMachineConnectionState.degraded => LucideIcons300.triangleAlert,
     FfiMachineConnectionState.disconnected ||
     FfiMachineConnectionState.suspended =>

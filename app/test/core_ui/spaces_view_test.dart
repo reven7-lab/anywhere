@@ -1,6 +1,7 @@
 import 'package:anywhere/core/anywhere_client.dart';
 import 'package:anywhere/core/app_routes.dart';
 import 'package:anywhere/core/fake_anywhere_client.dart';
+import 'package:anywhere/features/shell/instrument_widgets.dart';
 import 'package:anywhere/features/spaces/spaces_view.dart';
 import 'package:anywhere/theme/anywhere_theme.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -36,7 +37,7 @@ class _SpacesTestClient extends FakeAnywhereClient {
 
 void main() {
   testWidgets(
-    'SpacesView displays machine groups, git branch pills, worktree nesting, micro pane topology, and space actions',
+    'SpacesView displays machine grouped cards, single-letter tiles, miniature tab maps, attention counts, worktree indentation, and long-press actions',
     (WidgetTester tester) async {
       final client = _SpacesTestClient()
         ..readinessIssues = const <FfiHostReadinessIssue>[
@@ -53,8 +54,9 @@ void main() {
       // Seed a closed recent tab so Recent sheet can restore it.
       await client.tabClose(tabId: 'old-tab');
 
-      String? openedTerminal;
+      String? openedOverviewSpace;
       var newMenuOpened = false;
+      var settingsOpened = false;
       var filesOpened = false;
       var changesOpened = false;
       var worktreesOpened = false;
@@ -62,6 +64,10 @@ void main() {
       await tester.pumpWidget(
         MaterialApp(
           theme: buildAnywhereTheme(AnywhereThemePreset.graphite),
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context).copyWith(disableAnimations: true),
+            child: child!,
+          ),
           home: Scaffold(
             body: SpacesView(
               controller: controller,
@@ -69,6 +75,7 @@ void main() {
                 openNewMenu: (context, {machineId, spaceId, cwd}) async {
                   newMenuOpened = true;
                 },
+                openSettings: (_) async => settingsOpened = true,
                 openFiles: (
                   context, {
                   required machineId,
@@ -92,8 +99,9 @@ void main() {
                   worktreesOpened = true;
                 },
               ),
-              onOpenTerminal: (machineId, terminalAddr, paneId) {
-                openedTerminal = '$machineId/$terminalAddr';
+              onOpenTerminal: (_, _, _) {},
+              onOpenSpaceOverview: (space, {tabId}) {
+                openedOverviewSpace = space.id;
               },
             ),
           ),
@@ -101,25 +109,28 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      // Machine group + host readiness warning chip.
+      // Machine group header, readiness badge, grouped HerdrGroupCard, and single-letter tiles.
       expect(find.text('Spaces'), findsOneWidget);
       expect(find.text(FakeAnywhereClient.demoMachineId), findsOneWidget);
       expect(find.textContaining('Linger disabled'), findsOneWidget);
+      expect(find.byType(HerdrGroupCard), findsAtLeastNWidgets(1));
+      expect(find.byType(AttentionCountPill), findsOneWidget);
+      expect(find.text('L'), findsOneWidget);
+      expect(find.text('J'), findsOneWidget);
 
-      // Space cards, git branch/ahead/dirty pills, worktree child, and PaneTopologyMiniMap.
+      // Space rows, worktree branch text, and miniature tab wireframe maps.
       expect(find.text('lumen-api'), findsOneWidget);
       expect(find.text('jitter'), findsOneWidget);
-      expect(find.textContaining('main'), findsOneWidget);
-      expect(find.textContaining('feat/jitter'), findsOneWidget);
+      expect(find.text('feat/jitter'), findsOneWidget);
       expect(find.byType(PaneTopologyMiniMap), findsNWidgets(2));
 
-      // Verify worktree child card is visually indented relative to parent card.
+      // Verify worktree child row is visually indented relative to parent row.
       final parentX = tester.getTopLeft(find.text('lumen-api')).dx;
       final childX = tester.getTopLeft(find.text('jitter')).dx;
       expect(childX, greaterThan(parentX));
 
-      // Open Recent sheet and restore a closed tab.
-      await tester.tap(find.byTooltip('Recent tabs'));
+      // Open Recent closed tabs sheet and restore a tab.
+      await tester.tap(find.textContaining('Recent closed tabs'));
       await tester.pumpAndSettle();
       expect(find.text('Recent Closed Tabs'), findsOneWidget);
       expect(find.text('old-tab'), findsOneWidget);
@@ -127,36 +138,38 @@ void main() {
       await tester.pumpAndSettle();
       expect(client.reopenCalls, 1);
 
-      // Tap + New button.
-      await tester.tap(find.byTooltip('New space or agent'));
+      // Header + New & Settings buttons invoke delegates.
+      await tester.tap(find.byTooltip('New'));
+      await tester.tap(find.byTooltip('Settings'));
       await tester.pump();
       expect(newMenuOpened, isTrue);
+      expect(settingsOpened, isTrue);
 
-      // Overflow menu triggers Files, Changes, Worktrees, Rename, Recolor, Move.
-      await tester.tap(find.byTooltip('Actions for lumen-api'));
+      // Long-press on Space row opens Space actions sheet.
+      await tester.longPress(find.text('lumen-api'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Files'));
       await tester.pumpAndSettle();
       expect(filesOpened, isTrue);
 
-      await tester.tap(find.byTooltip('Actions for lumen-api'));
+      await tester.longPress(find.text('lumen-api'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Changes'));
       await tester.pumpAndSettle();
       expect(changesOpened, isTrue);
 
-      await tester.tap(find.byTooltip('Actions for lumen-api'));
+      await tester.longPress(find.text('lumen-api'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Worktrees'));
       await tester.pumpAndSettle();
       expect(worktreesOpened, isTrue);
 
-      // Tap a space card -> opens its active terminal.
+      // Tapping a Space row opens Space Pane Overview.
       await tester.tap(find.text('lumen-api'));
       await tester.pumpAndSettle();
-      expect(openedTerminal, '${FakeAnywhereClient.demoMachineId}/t1');
+      expect(openedOverviewSpace, '${FakeAnywhereClient.demoMachineId}/s-lumen');
 
-      // Rebuilt machine state shows inline "rebuilt · Connect" button.
+      // Rebuilt machine state shows inline "rebuilt · Connect" pill.
       await client.disconnectMachine(
         machineId: FakeAnywhereClient.demoMachineId,
         rebuilt: true,
@@ -171,7 +184,7 @@ void main() {
   );
 
   testWidgets(
-    'SpacesView isolates worktree L-branch connector in RepaintBoundary and renders cleanly across all themes at 360dp 1.3x text scale',
+    'SpacesView isolates worktree connector in RepaintBoundary and renders cleanly across all themes at 360dp 1.3x text scale',
     (WidgetTester tester) async {
       tester.view.physicalSize = const Size(360, 740);
       tester.view.devicePixelRatio = 1.0;
@@ -213,6 +226,7 @@ void main() {
           findsWidgets,
         );
         expect(find.byType(PaneTopologyMiniMap), findsNWidgets(2));
+        expect(find.byType(BackdropFilter), findsNothing);
         expect(tester.takeException(), isNull);
 
         controller.dispose();

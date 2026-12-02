@@ -24,9 +24,9 @@ typedef TerminalBottomControlsBuilder = Widget Function(
   required VoidCallback onCloseCompose,
 });
 
-/// Full-bleed single-Pane Terminal view with compact 48dp header, Observer vs
-/// Fit Phone mode, horizontal pan & pinch zoom, in-terminal search, Copy Mode
-/// selection handles, clickable link hit-testing, and direct IME input.
+/// Seamless full-bleed single-Pane Terminal view with centered matte header,
+/// Observer vs Fit Phone mode, horizontal pan & pinch zoom, in-terminal search,
+/// Copy Mode selection handles, clickable link hit-testing, and direct IME.
 class TerminalScreen extends StatefulWidget {
   const TerminalScreen({
     super.key,
@@ -38,6 +38,8 @@ class TerminalScreen extends StatefulWidget {
     this.onBack,
     this.onOpenOverview,
     this.onSwitchTerminal,
+    this.onToggleSidebar,
+    this.sidebarVisible = true,
     this.bottomControlsBuilder,
   });
 
@@ -50,6 +52,8 @@ class TerminalScreen extends StatefulWidget {
   final VoidCallback? onOpenOverview;
   final void Function(String machineId, String terminalAddr, String? paneId)?
       onSwitchTerminal;
+  final VoidCallback? onToggleSidebar;
+  final bool sidebarVisible;
   final TerminalBottomControlsBuilder? bottomControlsBuilder;
 
   @override
@@ -338,7 +342,10 @@ class _TerminalScreenState extends State<TerminalScreen> {
     final tokens = AnywhereTokens.of(context);
     await showModalBottomSheet<void>(
       context: context,
-      backgroundColor: tokens.bgSurface,
+      backgroundColor: tokens.bgSidebar,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
       builder: (sheetCtx) {
         return SafeArea(
           top: false,
@@ -367,7 +374,7 @@ class _TerminalScreenState extends State<TerminalScreen> {
                   width: double.infinity,
                   padding: const EdgeInsets.all(12),
                   decoration: BoxDecoration(
-                    color: tokens.bgSurfaceRaised,
+                    color: tokens.bgSurface,
                     borderRadius: BorderRadius.circular(10),
                     border: Border.all(color: tokens.borderHairline),
                   ),
@@ -512,7 +519,8 @@ class _TerminalScreenState extends State<TerminalScreen> {
     // Observer mode allows smooth horizontal panning across wide desktop columns.
     if (_attachMode == FfiAttachMode.observer && delta.dx.abs() > 0.5) {
       final box = _renderBox;
-      final maxPan = math.max(0.0, (box?.contentWidth ?? 0.0) - _viewportSize.width);
+      final maxPan =
+          math.max(0.0, (box?.contentWidth ?? 0.0) - _viewportSize.width);
       if (maxPan > 0) {
         setState(() {
           _panOffsetX = (_panOffsetX - delta.dx).clamp(0.0, maxPan);
@@ -594,9 +602,13 @@ class _TerminalScreenState extends State<TerminalScreen> {
   ) async {
     final folder = paneCtx?.space.folder ?? '/';
     switch (action) {
+      case 'attach_mode':
+        await _toggleAttachMode();
       case 'search':
         setState(() => _searchOpen = true);
         _searchFocus.requestFocus();
+      case 'copy_mode':
+        await _enterCopyModeAt(Offset.zero);
       case 'files':
         await widget.delegates.openFiles?.call(
           context,
@@ -633,6 +645,8 @@ class _TerminalScreenState extends State<TerminalScreen> {
             pastePath: true,
           );
         }
+      case 'reconnect':
+        await widget.controller.connectMachineWithVault(widget.machineId);
       case 'scroll_bottom':
         await widget.controller.client.scrollTerminal(
           machineId: widget.machineId,
@@ -665,21 +679,10 @@ class _TerminalScreenState extends State<TerminalScreen> {
     final activePaneIndex = panes.indexWhere(
       (p) => p.terminalAddr == widget.terminalAddr,
     );
-    final siblingNeedsAttention = panes.any(
-      (p) =>
-          p.terminalAddr != widget.terminalAddr &&
-          (p.status == 'blocked' || p.status == 'error'),
-    );
     final title = paneCtx?.pane.name ?? widget.terminalAddr;
     final subtitle = paneCtx != null
         ? '${paneCtx.space.name} · ${widget.machineId}'
         : widget.machineId;
-
-    final machineStatus = snapshot?.machines
-        .where((m) => m.machineId == widget.machineId)
-        .firstOrNull;
-    final connectionState =
-        machineStatus?.state ?? FfiMachineConnectionState.connected;
 
     final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
     final prefs = snapshot?.preferences;
@@ -691,6 +694,13 @@ class _TerminalScreenState extends State<TerminalScreen> {
       tokens: tokens,
       preset: preset,
     );
+    final isLightCanvas = terminalPalette.background.computeLuminance() > 0.5;
+    final headerFg = isLightCanvas
+        ? AnywhereTokens.paper.fgPrimary
+        : AnywhereTokens.graphite.fgPrimary;
+    final headerMuted = isLightCanvas
+        ? AnywhereTokens.paper.fgMuted
+        : AnywhereTokens.graphite.fgMuted;
 
     return Material(
       color: terminalPalette.background,
@@ -703,12 +713,12 @@ class _TerminalScreenState extends State<TerminalScreen> {
               _buildHeader(
                 context,
                 tokens: tokens,
+                headerFg: headerFg,
+                headerMuted: headerMuted,
                 title: title,
                 subtitle: subtitle,
                 panes: panes,
                 activePaneIndex: activePaneIndex,
-                siblingNeedsAttention: siblingNeedsAttention,
-                connectionState: connectionState,
                 paneCtx: paneCtx,
               ),
               Expanded(
@@ -800,7 +810,8 @@ class _TerminalScreenState extends State<TerminalScreen> {
                 widget.bottomControlsBuilder!(
                   context,
                   directKeyboardActive: _directKeyboardActive,
-                  onToggleDirectKeyboard: () => unawaited(_toggleDirectKeyboard()),
+                  onToggleDirectKeyboard: () =>
+                      unawaited(_toggleDirectKeyboard()),
                   composeOpen: _composeOpen,
                   onToggleCompose: () => unawaited(_toggleCompose()),
                   onCloseCompose: () => setState(() => _composeOpen = false),
@@ -812,7 +823,8 @@ class _TerminalScreenState extends State<TerminalScreen> {
                   terminalAddr: widget.terminalAddr,
                   directKeyboardActive: _directKeyboardActive,
                   composeOpen: _composeOpen,
-                  onToggleDirectKeyboard: () => unawaited(_toggleDirectKeyboard()),
+                  onToggleDirectKeyboard: () =>
+                      unawaited(_toggleDirectKeyboard()),
                   onToggleCompose: () => unawaited(_toggleCompose()),
                 ),
             ],
@@ -825,288 +837,213 @@ class _TerminalScreenState extends State<TerminalScreen> {
   Widget _buildHeader(
     BuildContext context, {
     required AnywhereTokens tokens,
+    required Color headerFg,
+    required Color headerMuted,
     required String title,
     required String subtitle,
     required List<FfiPaneSnapshot> panes,
     required int activePaneIndex,
-    required bool siblingNeedsAttention,
-    required FfiMachineConnectionState connectionState,
     required ResolvedPaneContext? paneCtx,
   }) {
-    final isLight = FluentElevation.isLight(context);
-    final animDuration = AnywhereMotion.resolve(context, AnywhereMotion.fluent);
-    final connColor = machineStateColor(connectionState, tokens);
     final isFitPhone = _attachMode == FfiAttachMode.fitPhone;
 
-    return DecoratedBox(
-      key: const Key('terminal-acrylic-header'),
-      decoration: BoxDecoration(
-        color: tokens.bgSurface.withValues(alpha: isLight ? 0.94 : 0.90),
-        border: Border(
-          top: BorderSide(
-            color: isLight
-                ? tokens.borderHairline
-                : tokens.borderTopHighlight.withValues(alpha: 0.65),
-            width: 1,
-          ),
-          bottom: BorderSide(color: tokens.borderHairline, width: 1),
-        ),
-      ),
-      child: SizedBox(
-            height: 48,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 4),
-              child: Row(
-                children: <Widget>[
-                  if (widget.compactMode)
-                    InstrumentIconButton(
-                      icon: LucideIcons300.chevronLeft,
-                      tooltip: 'Back',
-                      onPressed: widget.onBack,
-                      filled: true,
-                      visualSize: 34,
-                    )
-                  else
-                    const SizedBox(width: 8),
-                  Expanded(
-                    child: GestureDetector(
-                      behavior: HitTestBehavior.opaque,
-                      onHorizontalDragEnd: (details) {
-                        final v = details.primaryVelocity ?? 0;
-                        if (v < -120) {
-                          unawaited(_switchSiblingPane(panes, 1));
-                        } else if (v > 120) {
-                          unawaited(_switchSiblingPane(panes, -1));
-                        }
-                      },
-                      child: Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        crossAxisAlignment: CrossAxisAlignment.center,
-                        children: <Widget>[
-                          Text(
-                            title,
-                            style: AnywhereTypography.cardPrimary(tokens)
-                                .copyWith(
-                              fontSize: 13.5,
-                              height: 1.15,
-                            ),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                          Text(
-                            subtitle,
-                            style: AnywhereTypography.microMeta(tokens)
-                                .copyWith(
-                              fontSize: 11,
-                              height: 1.15,
-                            ),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                          if (panes.length > 1) ...<Widget>[
-                            const SizedBox(height: 3),
-                            Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: List<Widget>.generate(panes.length, (i) {
-                                final active = i == activePaneIndex;
-                                final needs = panes[i].status == 'blocked' ||
-                                    panes[i].status == 'error';
-                                final dotColor = needs
-                                    ? tokens.signalNeedsYou
-                                    : (active
-                                        ? tokens.signalDone
-                                        : tokens.fgMuted.withValues(alpha: 0.5));
-                                return AnimatedContainer(
-                                  duration: animDuration,
-                                  curve: AnywhereMotion.enterCurve,
-                                  margin:
-                                      const EdgeInsets.symmetric(horizontal: 2),
-                                  width: active ? 16 : 5,
-                                  height: 4,
-                                  decoration: BoxDecoration(
-                                    color: dotColor,
-                                    borderRadius: BorderRadius.circular(999),
-                                    boxShadow: (active || needs) && !isLight
-                                        ? <BoxShadow>[
-                                            BoxShadow(
-                                              color: dotColor.withValues(
-                                                alpha: 0.45,
-                                              ),
-                                              blurRadius: 4,
-                                            ),
-                                          ]
-                                        : null,
-                                  ),
-                                );
-                              }),
-                            ),
-                          ],
-                        ],
+    return SizedBox(
+      key: const Key('terminal-header'),
+      height: 52,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 4),
+        child: Row(
+          children: <Widget>[
+            if (widget.compactMode)
+              InstrumentIconButton(
+                icon: LucideIcons300.arrowLeft,
+                tooltip: 'Back',
+                onPressed: widget.onBack,
+                iconSize: 21,
+                iconColor: headerFg,
+              )
+            else if (widget.onToggleSidebar != null)
+              InstrumentIconButton(
+                icon: LucideIcons300.panelLeft,
+                tooltip: 'Toggle sidebar',
+                onPressed: widget.onToggleSidebar,
+                iconSize: 20,
+                iconColor: headerFg,
+              )
+            else
+              const SizedBox(width: 48),
+            Expanded(
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onHorizontalDragEnd: (details) {
+                  final v = details.primaryVelocity ?? 0;
+                  if (v < -120) {
+                    unawaited(_switchSiblingPane(panes, 1));
+                  } else if (v > 120) {
+                    unawaited(_switchSiblingPane(panes, -1));
+                  }
+                },
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  crossAxisAlignment: CrossAxisAlignment.center,
+                  children: <Widget>[
+                    Text(
+                      title,
+                      style: AnywhereTypography.cardPrimary(tokens).copyWith(
+                        fontSize: 15.5,
+                        color: headerFg,
+                        height: 1.15,
                       ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                     ),
-                  ),
-                  // Observer / Fit Phone status pill with live connection beacon.
-                  Semantics(
-                    button: true,
-                    label: isFitPhone
-                        ? 'Switch to Observe mode'
-                        : 'Switch to Fit Phone mode',
-                    child: InkWell(
-                      onTap: () {
-                        HapticFeedback.selectionClick();
-                        unawaited(_toggleAttachMode());
-                      },
-                      borderRadius: BorderRadius.circular(999),
-                      child: ConstrainedBox(
-                        constraints: const BoxConstraints(
-                          minHeight: 48,
-                          minWidth: 48,
-                        ),
-                        child: Center(
-                          child: AnimatedContainer(
-                            duration: animDuration,
-                            curve: AnywhereMotion.enterCurve,
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 8,
-                              vertical: 5,
-                            ),
+                    const SizedBox(height: 1),
+                    Text(
+                      subtitle,
+                      style: AnywhereTypography.microMeta(tokens).copyWith(
+                        fontSize: 12,
+                        color: headerMuted,
+                        height: 1.15,
+                      ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    if (panes.length > 1) ...<Widget>[
+                      const SizedBox(height: 4),
+                      Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: List<Widget>.generate(panes.length, (i) {
+                          final active = i == activePaneIndex;
+                          return Container(
+                            margin: const EdgeInsets.symmetric(horizontal: 2),
+                            width: 4,
+                            height: 4,
                             decoration: BoxDecoration(
-                              color: isFitPhone
-                                  ? tokens.signalDone.withValues(alpha: 0.16)
-                                  : tokens.bgSurfaceRaised.withValues(
-                                      alpha: isLight ? 0.92 : 0.85,
-                                    ),
-                              borderRadius: BorderRadius.circular(999),
-                              border: Border.all(
-                                color: isFitPhone
-                                    ? tokens.signalDone.withValues(alpha: 0.5)
-                                    : tokens.borderHairline,
-                              ),
+                              color: active
+                                  ? headerFg
+                                  : headerMuted.withValues(alpha: 0.45),
+                              shape: BoxShape.circle,
                             ),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: <Widget>[
-                                Container(
-                                  key: const Key('terminal-connection-dot'),
-                                  width: 6,
-                                  height: 6,
-                                  decoration: BoxDecoration(
-                                    color: connColor,
-                                    shape: BoxShape.circle,
-                                    boxShadow: !isLight
-                                        ? <BoxShadow>[
-                                            BoxShadow(
-                                              color: connColor.withValues(
-                                                alpha: 0.55,
-                                              ),
-                                              blurRadius: 4,
-                                            ),
-                                          ]
-                                        : null,
-                                  ),
-                                ),
-                                const SizedBox(width: 5),
-                                Icon(
-                                  isFitPhone
-                                      ? LucideIcons300.smartphone
-                                      : LucideIcons300.monitor,
-                                  size: 12,
-                                  color: isFitPhone
-                                      ? tokens.signalDone
-                                      : tokens.fgSecondary,
-                                ),
-                                const SizedBox(width: 4),
-                                Text(
-                                  isFitPhone ? 'Fit Phone' : 'Observe',
-                                  style: AnywhereTypography.microMeta(tokens)
-                                      .copyWith(
-                                    fontSize: 11,
-                                    fontWeight: FontWeight.w600,
-                                    color: isFitPhone
-                                        ? tokens.signalDone
-                                        : tokens.fgSecondary,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                  InstrumentIconButton(
-                    icon: LucideIcons300.layoutGrid,
-                    tooltip: 'Multi-pane overview',
-                    onPressed: widget.onOpenOverview,
-                    visualSize: 34,
-                    active: siblingNeedsAttention,
-                    accentColor: siblingNeedsAttention
-                        ? tokens.signalNeedsYou
-                        : tokens.signalDone,
-                    badgeDotColor:
-                        siblingNeedsAttention ? tokens.signalNeedsYou : null,
-                  ),
-                  PopupMenuButton<String>(
-                    tooltip: 'Terminal actions',
-                    color: tokens.bgSurface,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(12),
-                      side: BorderSide(color: tokens.borderHairline),
-                    ),
-                    onSelected: (value) =>
-                        unawaited(_handleOverflowAction(value, paneCtx)),
-                    itemBuilder: (context) => <PopupMenuEntry<String>>[
-                      _menuItem(tokens, 'search', LucideIcons300.search, 'Search'),
-                      _menuItem(tokens, 'files', LucideIcons300.folder, 'Files'),
-                      _menuItem(
-                        tokens,
-                        'changes',
-                        LucideIcons300.fileDiff,
-                        'Changes',
-                      ),
-                      _menuItem(
-                        tokens,
-                        'worktrees',
-                        LucideIcons300.gitBranch,
-                        'Worktrees',
-                      ),
-                      _menuItem(
-                        tokens,
-                        'palette',
-                        LucideIcons300.command,
-                        'Command Palette',
-                      ),
-                      _menuItem(
-                        tokens,
-                        'paste_image',
-                        LucideIcons300.image,
-                        'Paste Image',
-                      ),
-                      _menuItem(
-                        tokens,
-                        'scroll_bottom',
-                        LucideIcons300.arrowDownToLine,
-                        'Scroll to Bottom',
+                          );
+                        }),
                       ),
                     ],
+                  ],
+                ),
+              ),
+            ),
+            Semantics(
+              button: true,
+              label: 'Multi-pane overview',
+              child: Tooltip(
+                message: 'Multi-pane overview',
+                child: Material(
+                  color: Colors.transparent,
+                  child: InkWell(
+                    key: const Key('terminal-pane-map-button'),
+                    onTap: widget.onOpenOverview != null
+                        ? () {
+                            HapticFeedback.selectionClick();
+                            widget.onOpenOverview?.call();
+                          }
+                        : null,
+                    borderRadius: BorderRadius.circular(10),
                     child: ConstrainedBox(
                       constraints: const BoxConstraints(
                         minWidth: 48,
                         minHeight: 48,
                       ),
                       child: Center(
-                        child: Icon(
-                          LucideIcons300.ellipsisVertical,
-                          size: 18,
-                          color: tokens.fgPrimary,
+                        child: PaneMapIcon(
+                          tab: paneCtx?.tab,
+                          width: 24,
+                          height: 22,
+                          filledFocused: true,
                         ),
                       ),
                     ),
                   ),
-                ],
+                ),
               ),
             ),
-          ),
+            PopupMenuButton<String>(
+              tooltip: 'Terminal actions',
+              color: tokens.bgSurface,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(14),
+                side: BorderSide(color: tokens.borderHairline),
+              ),
+              onSelected: (value) =>
+                  unawaited(_handleOverflowAction(value, paneCtx)),
+              itemBuilder: (context) => <PopupMenuEntry<String>>[
+                _menuItem(
+                  tokens,
+                  'attach_mode',
+                  isFitPhone ? LucideIcons300.monitor : LucideIcons300.smartphone,
+                  isFitPhone ? 'Switch to Observe' : 'Switch to Fit Phone',
+                ),
+                _menuItem(tokens, 'search', LucideIcons300.search, 'Search'),
+                _menuItem(
+                  tokens,
+                  'copy_mode',
+                  LucideIcons300.copy,
+                  'Copy Mode',
+                ),
+                _menuItem(tokens, 'files', LucideIcons300.folder, 'Files'),
+                _menuItem(
+                  tokens,
+                  'changes',
+                  LucideIcons300.fileDiff,
+                  'Changes',
+                ),
+                _menuItem(
+                  tokens,
+                  'worktrees',
+                  LucideIcons300.gitBranch,
+                  'Worktrees',
+                ),
+                _menuItem(
+                  tokens,
+                  'palette',
+                  LucideIcons300.command,
+                  'Command Palette',
+                ),
+                _menuItem(
+                  tokens,
+                  'paste_image',
+                  LucideIcons300.image,
+                  'Paste Image',
+                ),
+                _menuItem(
+                  tokens,
+                  'reconnect',
+                  LucideIcons300.refreshCw,
+                  'Reconnect',
+                ),
+                _menuItem(
+                  tokens,
+                  'scroll_bottom',
+                  LucideIcons300.arrowDownToLine,
+                  'Scroll to Bottom',
+                ),
+              ],
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(
+                  minWidth: 48,
+                  minHeight: 48,
+                ),
+                child: Center(
+                  child: Icon(
+                    LucideIcons300.ellipsisVertical,
+                    size: 18,
+                    color: headerMuted,
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 
@@ -1122,9 +1059,16 @@ class _TerminalScreenState extends State<TerminalScreen> {
         children: <Widget>[
           Icon(icon, size: 16, color: tokens.fgSecondary),
           const SizedBox(width: 10),
-          Text(label, style: AnywhereTypography.cardSecondary(tokens).copyWith(
-            color: tokens.fgPrimary,
-          )),
+          Flexible(
+            child: Text(
+              label,
+              style: AnywhereTypography.cardSecondary(tokens).copyWith(
+                color: tokens.fgPrimary,
+              ),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
         ],
       ),
     );
