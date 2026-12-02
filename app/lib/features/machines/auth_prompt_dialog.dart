@@ -1,4 +1,4 @@
-import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:lucide_icons_flutter/lucide_icons_300.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/anywhere_client.dart';
@@ -98,7 +98,7 @@ class _AuthPromptDialogState extends State<AuthPromptDialog> {
         children: <Widget>[
           ExcludeSemantics(
             child: Icon(
-              LucideIcons.keyRound,
+              LucideIcons300.keyRound,
               size: 18,
               color: tokens.signalDone,
             ),
@@ -173,8 +173,8 @@ class _AuthPromptDialogState extends State<AuthPromptDialog> {
                   suffixIcon: !_fields[i].echo
                       ? InstrumentIconButton(
                           icon: _obscured[i]
-                              ? LucideIcons.eye
-                              : LucideIcons.eyeOff,
+                              ? LucideIcons300.eye
+                              : LucideIcons300.eyeOff,
                           tooltip: _obscured[i] ? 'Show value' : 'Hide value',
                           onPressed: () =>
                               setState(() => _obscured[i] = !_obscured[i]),

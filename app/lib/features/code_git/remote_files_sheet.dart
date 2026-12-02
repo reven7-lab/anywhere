@@ -1,8 +1,9 @@
-import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:lucide_icons_flutter/lucide_icons_300.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/anywhere_client.dart';
 import '../../theme/anywhere_theme.dart';
+import '../../theme/instrument_spinner.dart';
 import '../settings/instrument_chrome.dart';
 
 /// Lazy remote directory explorer and read-only syntax-tinted file preview sheet.
@@ -256,12 +257,12 @@ class _RemoteFilesSheetState extends State<RemoteFilesSheet> {
       title: _preview != null ? 'File Preview' : 'Remote Files',
       subtitle: '${widget.machineId} · ${widget.rootPath}',
       leadingIcon:
-          _preview != null ? LucideIcons.fileCode : LucideIcons.folderTree,
+          _preview != null ? LucideIcons300.fileCode : LucideIcons300.folderTree,
       actions: <Widget>[
         if (_preview != null)
           InstrumentIconButton(
             key: const ValueKey<String>('preview-back-to-tree'),
-            icon: LucideIcons.chevronLeft,
+            icon: LucideIcons300.chevronLeft,
             tooltip: 'Back to file tree',
             onPressed: () {
               setState(() {
@@ -281,7 +282,7 @@ class _RemoteFilesSheetState extends State<RemoteFilesSheet> {
               minimumSize: const Size(48, 48),
               foregroundColor: tokens.signalNeedsYou,
             ),
-            icon: const Icon(LucideIcons.ban, size: 15),
+            icon: const Icon(LucideIcons300.ban, size: 15),
             label: const Text('Cancel'),
           ),
       ],
@@ -293,7 +294,7 @@ class _RemoteFilesSheetState extends State<RemoteFilesSheet> {
             Padding(
               padding: EdgeInsets.fromLTRB(gutter, 8, gutter, 0),
               child: InstrumentCallout(
-                icon: LucideIcons.triangleAlert,
+                icon: LucideIcons300.triangleAlert,
                 title: 'Remote file error',
                 body: _error,
                 accentColor: tokens.signalDanger,
@@ -303,7 +304,7 @@ class _RemoteFilesSheetState extends State<RemoteFilesSheet> {
             Padding(
               padding: EdgeInsets.fromLTRB(gutter, 8, gutter, 0),
               child: InstrumentCallout(
-                icon: LucideIcons.check,
+                icon: LucideIcons300.check,
                 title: _feedbackMessage!,
                 accentColor: tokens.signalPositive,
               ),
@@ -347,33 +348,42 @@ class _RemoteFilesSheetState extends State<RemoteFilesSheet> {
                   _loadDirectory('');
                 }
               },
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: <Widget>[
-                    ExcludeSemantics(
-                      child: Icon(
-                        LucideIcons.hardDrive,
-                        size: 13,
-                        color: tokens.fgMuted,
-                      ),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 48, minWidth: 48),
+                child: Center(
+                  widthFactor: 1,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 6,
+                      vertical: 4,
                     ),
-                    const SizedBox(width: 6),
-                    Text(
-                      rootLabel,
-                      style: AnywhereTypography.microMeta(
-                        tokens,
-                      ).copyWith(color: tokens.fgPrimary),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: <Widget>[
+                        ExcludeSemantics(
+                          child: Icon(
+                            LucideIcons300.hardDrive,
+                            size: 13,
+                            color: tokens.fgMuted,
+                          ),
+                        ),
+                        const SizedBox(width: 6),
+                        Text(
+                          rootLabel,
+                          style: AnywhereTypography.microMeta(
+                            tokens,
+                          ).copyWith(color: tokens.fgPrimary),
+                        ),
+                      ],
                     ),
-                  ],
+                  ),
                 ),
               ),
             ),
             for (final seg in segments) ...<Widget>[
               ExcludeSemantics(
                 child: Icon(
-                  LucideIcons.chevronRight,
+                  LucideIcons300.chevronRight,
                   size: 13,
                   color: tokens.fgMuted,
                 ),
@@ -398,13 +408,9 @@ class _RemoteFilesSheetState extends State<RemoteFilesSheet> {
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: <Widget>[
-            SizedBox(
-              width: 16,
-              height: 16,
-              child: CircularProgressIndicator(
-                strokeWidth: 2,
-                color: tokens.signalDone,
-              ),
+            InstrumentSpinner(
+              size: 16,
+              color: tokens.signalDone,
             ),
             const SizedBox(width: 10),
             Text(
@@ -422,7 +428,7 @@ class _RemoteFilesSheetState extends State<RemoteFilesSheet> {
       children: <Widget>[
         if (_anyLimited) ...<Widget>[
           InstrumentCallout(
-            icon: LucideIcons.triangleAlert,
+            icon: LucideIcons300.triangleAlert,
             title: 'Directory listing truncated',
             body:
                 'Showing up to 500 entries per folder (5,000 total cap). Open a subdirectory to inspect deeper paths.',
@@ -445,8 +451,8 @@ class _RemoteFilesSheetState extends State<RemoteFilesSheet> {
             final isLoadingDir = _loadingDirs.contains(entry.relPath);
             final isSymlink = entry.name.endsWith('@');
             final icon = entry.isDir
-                ? (isExpanded ? LucideIcons.folderOpen : LucideIcons.folder)
-                : (isSymlink ? LucideIcons.link : _iconForFile(entry.name));
+                ? (isExpanded ? LucideIcons300.folderOpen : LucideIcons300.folder)
+                : (isSymlink ? LucideIcons300.link : _iconForFile(entry.name));
 
             return Padding(
               padding: EdgeInsets.only(left: node.depth * 18.0, bottom: 4),
@@ -482,8 +488,8 @@ class _RemoteFilesSheetState extends State<RemoteFilesSheet> {
                             ExcludeSemantics(
                               child: Icon(
                                 isExpanded
-                                    ? LucideIcons.chevronDown
-                                    : LucideIcons.chevronRight,
+                                    ? LucideIcons300.chevronDown
+                                    : LucideIcons300.chevronRight,
                                 size: 15,
                                 color: tokens.fgMuted,
                               ),
@@ -515,13 +521,9 @@ class _RemoteFilesSheetState extends State<RemoteFilesSheet> {
                             ),
                           ),
                           if (isLoadingDir)
-                            SizedBox(
-                              width: 14,
-                              height: 14,
-                              child: CircularProgressIndicator(
-                                strokeWidth: 2,
-                                color: tokens.signalDone,
-                              ),
+                            InstrumentSpinner(
+                              size: 14,
+                              color: tokens.signalDone,
                             )
                           else if (entry.isDir &&
                               _childrenByRelPath.containsKey(entry.relPath))
@@ -547,13 +549,9 @@ class _RemoteFilesSheetState extends State<RemoteFilesSheet> {
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: <Widget>[
-            SizedBox(
-              width: 16,
-              height: 16,
-              child: CircularProgressIndicator(
-                strokeWidth: 2,
-                color: tokens.signalDone,
-              ),
+            InstrumentSpinner(
+              size: 16,
+              color: tokens.signalDone,
             ),
             const SizedBox(width: 10),
             Text(
@@ -639,7 +637,7 @@ class _RemoteFilesSheetState extends State<RemoteFilesSheet> {
                   ),
                 ),
                 onPressed: () => _insertPath(preview.path),
-                icon: const Icon(LucideIcons.cornerDownLeft, size: 15),
+                icon: const Icon(LucideIcons300.cornerDownLeft, size: 15),
                 label: const Text('Insert path into terminal'),
               ),
               OutlinedButton.icon(
@@ -653,7 +651,7 @@ class _RemoteFilesSheetState extends State<RemoteFilesSheet> {
                   ),
                 ),
                 onPressed: () => _copyPath(preview.path),
-                icon: const Icon(LucideIcons.copy, size: 15),
+                icon: const Icon(LucideIcons300.copy, size: 15),
                 label: const Text('Copy Path'),
               ),
             ],
@@ -663,7 +661,7 @@ class _RemoteFilesSheetState extends State<RemoteFilesSheet> {
           Padding(
             padding: EdgeInsets.fromLTRB(gutter, 0, gutter, 8),
             child: InstrumentCallout(
-              icon: LucideIcons.triangleAlert,
+              icon: LucideIcons300.triangleAlert,
               title: 'Preview truncated at 400 KiB',
               body: 'Read-only preview displays the first 400 KiB of the file.',
               accentColor: tokens.signalNeedsYou,
@@ -674,7 +672,7 @@ class _RemoteFilesSheetState extends State<RemoteFilesSheet> {
               ? Padding(
                   padding: EdgeInsets.all(gutter),
                   child: InstrumentCallout(
-                    icon: LucideIcons.fileQuestion,
+                    icon: LucideIcons300.fileQuestion,
                     title: 'Binary file cannot be previewed',
                     body: 'You can still copy or insert its remote path into the terminal.',
                     accentColor: tokens.fgSecondary,
@@ -763,7 +761,7 @@ class _RemoteFilesSheetState extends State<RemoteFilesSheet> {
   IconData _iconForFile(String name) {
     final lower = name.toLowerCase();
     if (lower.endsWith('.md') || lower.endsWith('.txt')) {
-      return LucideIcons.fileText;
+      return LucideIcons300.fileText;
     }
     if (lower.endsWith('.dart') ||
         lower.endsWith('.rs') ||
@@ -774,9 +772,9 @@ class _RemoteFilesSheetState extends State<RemoteFilesSheet> {
         lower.endsWith('.json') ||
         lower.endsWith('.yaml') ||
         lower.endsWith('.toml')) {
-      return LucideIcons.fileCode;
+      return LucideIcons300.fileCode;
     }
-    return LucideIcons.file;
+    return LucideIcons300.file;
   }
 }
 

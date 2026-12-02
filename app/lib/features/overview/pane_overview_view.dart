@@ -1,7 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/services.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:lucide_icons_flutter/lucide_icons_300.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/anywhere_client.dart';
@@ -71,7 +71,7 @@ class _PaneOverviewViewState extends State<PaneOverviewView> {
     if (signature == _lastAttachedSignature) return;
     _lastAttachedSignature = signature;
     unawaited(
-      widget.controller.client.attachOverviewThumbnails(
+      widget.controller.attachOverviewThumbnails(
         machineId: active.space.machineId,
         terminalAddrs: addrs,
         cols: 60,
@@ -184,7 +184,7 @@ class _PaneOverviewViewState extends State<PaneOverviewView> {
                           ),
                         ),
                         InstrumentIconButton(
-                          icon: LucideIcons.layoutGrid,
+                          icon: LucideIcons300.layoutGrid,
                           tooltip: 'Grid view',
                           active: _layout == PaneOverviewLayout.grid,
                           visualSize: 34,
@@ -193,7 +193,7 @@ class _PaneOverviewViewState extends State<PaneOverviewView> {
                           ),
                         ),
                         InstrumentIconButton(
-                          icon: LucideIcons.layoutList,
+                          icon: LucideIcons300.layoutList,
                           tooltip: 'List view',
                           active: _layout == PaneOverviewLayout.list,
                           visualSize: 34,
@@ -203,7 +203,7 @@ class _PaneOverviewViewState extends State<PaneOverviewView> {
                         ),
                         if (active != null) ...<Widget>[
                           InstrumentIconButton(
-                            icon: LucideIcons.squareSplitHorizontal,
+                            icon: LucideIcons300.squareSplitHorizontal,
                             tooltip: 'Split horizontal',
                             visualSize: 34,
                             onPressed: () => unawaited(
@@ -211,7 +211,7 @@ class _PaneOverviewViewState extends State<PaneOverviewView> {
                             ),
                           ),
                           InstrumentIconButton(
-                            icon: LucideIcons.squareSplitVertical,
+                            icon: LucideIcons300.squareSplitVertical,
                             tooltip: 'Split vertical',
                             visualSize: 34,
                             onPressed: () => unawaited(
@@ -220,7 +220,7 @@ class _PaneOverviewViewState extends State<PaneOverviewView> {
                           ),
                         ],
                         InstrumentIconButton(
-                          icon: LucideIcons.x,
+                          icon: LucideIcons300.x,
                           tooltip: 'Close overview',
                           visualSize: 34,
                           onPressed: widget.onClose,
@@ -347,7 +347,7 @@ class _PaneOverviewViewState extends State<PaneOverviewView> {
                             ),
                             child: Center(
                               child: Icon(
-                                LucideIcons.ellipsisVertical,
+                                LucideIcons300.ellipsisVertical,
                                 size: 15,
                                 color: tokens.fgMuted,
                               ),
@@ -455,7 +455,7 @@ class _PaneOverviewViewState extends State<PaneOverviewView> {
                 ),
               ),
               InstrumentIconButton(
-                icon: LucideIcons.arrowLeftRight,
+                icon: LucideIcons300.arrowLeftRight,
                 tooltip: 'Swap $label',
                 visualSize: 32,
                 iconSize: 15,
@@ -464,14 +464,14 @@ class _PaneOverviewViewState extends State<PaneOverviewView> {
                     : null,
               ),
               InstrumentIconButton(
-                icon: LucideIcons.pencil,
+                icon: LucideIcons300.pencil,
                 tooltip: 'Rename $label',
                 visualSize: 32,
                 iconSize: 15,
                 onPressed: () => unawaited(_renamePane(context, pane)),
               ),
               InstrumentIconButton(
-                icon: LucideIcons.trash2,
+                icon: LucideIcons300.trash2,
                 tooltip: 'Close $label',
                 visualSize: 32,
                 iconSize: 15,

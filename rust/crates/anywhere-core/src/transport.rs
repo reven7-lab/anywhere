@@ -1117,6 +1117,10 @@ impl FakeCoreTransport {
     pub fn recorded_puts(&self) -> Vec<FakeRecordedPut> {
         self.inner.lock().unwrap().recorded_puts.clone()
     }
+
+    pub fn live_terminal_addresses(&self) -> Vec<String> {
+        self.inner.lock().unwrap().terminals.keys().cloned().collect()
+    }
 }
 
 pub fn make_test_terminal(address: &str, cwd: &str, argv: Vec<&str>) -> Terminal {

@@ -215,6 +215,121 @@ fn herdr_seen_distinguishes_missing_from_zero_handles_mark_unread_and_wakes_sett
 }
 
 #[test]
+fn missing_herdr_seen_label_is_not_treated_as_zero_for_idle_agents() {
+    let clock = Arc::new(FakeClock::new(10_000));
+    let mut model = AppModel::new(clock);
+
+    model.create_space(
+        "m1",
+        Some("m1/s1".into()),
+        "api",
+        "/work/api",
+        "m1/tb1",
+        "t1",
+        "m1/p1",
+        "m1/t1",
+    );
+    model
+        .create_tab("m1/s1", Some("m1/tb2".into()), "t2", "m1/p2", "m1/t2")
+        .unwrap();
+    model.select_tab("m1/tb1");
+    model.set_app_foreground(true);
+
+    // Idle agent with turn > 0 and NO herdr.seen label must stay idle, not falsely unread "done".
+    let mut t_idle = make_test_terminal("t1", "/work/api", vec!["codex"]);
+    t_idle.status = Some(status(StatusState::Idle, "codex"));
+    t_idle.reported = true;
+    t_idle.turn = 4;
+
+    // Working agent with NO herdr.seen label that later finishes while unfocused becomes unread "done".
+    let mut t_work = make_test_terminal("t2", "/work/api", vec!["pi"]);
+    t_work.status = Some(status(StatusState::Working, "pi"));
+    t_work.reported = true;
+    t_work.turn = 0;
+
+    model.apply_terminal_snapshot("m1", vec![t_idle, t_work]);
+    assert_eq!(model.agent_effective_status("m1/t1"), Some("idle"));
+    assert_eq!(model.agent_effective_status("m1/t2"), Some("working"));
+
+    let ev_done = EventNotification::Event(CoreEvent {
+        seq: 2,
+        terminal: Some("t2".into()),
+        machine: None,
+        kind: EventKind::Status(StatusEventData {
+            status: Some(status(StatusState::Done, "pi")),
+            records: BTreeMap::new(),
+            reported: true,
+            status_ms: Some(11_000),
+        }),
+    });
+    model.apply_event_notification("m1", ev_done);
+    assert_eq!(model.agent_effective_status("m1/t2"), Some("done"));
+}
+
+#[tokio::test]
+async fn rapid_pane_switching_debounces_auto_seen_for_300ms_while_explicit_mark_seen_is_immediate() {
+    use anywhere_core::{AnywhereCore, DEMO_MACHINE_ID, LocalStore, TerminalKey};
+
+    let clock = Arc::new(FakeClock::new(20_000));
+    let store = LocalStore::open_in_memory().unwrap();
+    let core = AnywhereCore::with_clock(store, clock.clone()).unwrap();
+    core.enable_demo_mode().await.unwrap();
+
+    let status_of = |c: &AnywhereCore, qaddr: &str| -> Option<String> {
+        c.snapshot()
+            .spaces
+            .into_iter()
+            .flat_map(|s| s.tabs)
+            .flat_map(|t| t.panes)
+            .find(|p| p.qualified_terminal.as_deref() == Some(qaddr))
+            .and_then(|p| p.status)
+    };
+
+    let t2_q = format!("{DEMO_MACHINE_ID}/t2");
+    let t1_key = TerminalKey::new(DEMO_MACHINE_ID, "t1");
+    let t2_key = TerminalKey::new(DEMO_MACHINE_ID, "t2");
+
+    // Demo t2 starts unread ("done", turn 3 > seen 2).
+    assert_eq!(status_of(&core, &t2_q).as_deref(), Some("done"));
+
+    // Show t2 and advance only 200ms -> still unread.
+    core.terminal_show(&t2_key, 80, 24).await.unwrap();
+    clock.advance_ms(200);
+    core.terminal_poll_all().await.unwrap();
+    assert_eq!(
+        status_of(&core, &t2_q).as_deref(),
+        Some("done"),
+        "brief focus under 300ms must not prematurely clear unread badge"
+    );
+
+    // Switch away to t1 before 300ms and wait 500ms -> t2 must remain unread.
+    core.terminal_show(&t1_key, 80, 24).await.unwrap();
+    clock.advance_ms(500);
+    core.terminal_poll_all().await.unwrap();
+    assert_eq!(
+        status_of(&core, &t2_q).as_deref(),
+        Some("done"),
+        "switching away before 300ms must keep prior pane unread"
+    );
+
+    // Focus t2 again and dwell for 300ms -> marked seen ("idle").
+    core.terminal_show(&t2_key, 80, 24).await.unwrap();
+    clock.advance_ms(300);
+    core.terminal_poll_all().await.unwrap();
+    assert_eq!(
+        status_of(&core, &t2_q).as_deref(),
+        Some("idle"),
+        "dwelling >= 300ms must mark pane seen"
+    );
+
+    // Explicit mark_terminal_unread / mark_terminal_seen take effect immediately with 0ms dwell.
+    core.mark_terminal_unread(&t2_q).await.unwrap();
+    assert_eq!(status_of(&core, &t2_q).as_deref(), Some("done"));
+    core.mark_terminal_seen(&t2_q).await.unwrap();
+    assert_eq!(status_of(&core, &t2_q).as_deref(), Some("idle"));
+}
+
+#[test]
 fn reconcile_adopts_orphans_prunes_dead_panes_bounds_recent_to_20_and_supports_sub_agent_ops() {
     let clock = Arc::new(FakeClock::new(1_000));
     let mut model = AppModel::new(clock);

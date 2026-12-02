@@ -1,6 +1,6 @@
 import 'dart:ui';
 
-import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:lucide_icons_flutter/lucide_icons_300.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../theme/anywhere_theme.dart';
@@ -104,7 +104,7 @@ class InstrumentSheetFrame extends StatelessWidget {
                 ),
                 ...actions,
                 InstrumentIconButton(
-                  icon: LucideIcons.x,
+                  icon: LucideIcons300.x,
                   tooltip: 'Close',
                   onPressed: () => Navigator.of(context).maybePop(),
                 ),

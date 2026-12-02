@@ -10,6 +10,7 @@ import 'core/frb_anywhere_client.dart';
 import 'features/extended_delegates.dart';
 import 'features/shell/anywhere_shell.dart';
 import 'theme/anywhere_theme.dart';
+import 'theme/instrument_spinner.dart';
 
 const MethodChannel _appPathsChannel = MethodChannel('dev.anywhere/app_paths');
 
@@ -208,13 +209,9 @@ class _AnywhereAppState extends State<AnywhereApp> {
                   style: AnywhereTypography.screenTitle(tokens),
                 ),
                 const SizedBox(height: 16),
-                SizedBox(
-                  width: 24,
-                  height: 24,
-                  child: CircularProgressIndicator(
-                    strokeWidth: 2,
-                    color: tokens.signalDone,
-                  ),
+                InstrumentSpinner(
+                  size: 24,
+                  color: tokens.signalDone,
                 ),
               ],
             ),

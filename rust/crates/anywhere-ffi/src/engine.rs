@@ -254,6 +254,7 @@ impl AnywhereEngine {
             task.abort();
         }
         self.ssh.disconnect_all().await;
+        self.ssh.clear_all_session_credentials();
     }
 }
 

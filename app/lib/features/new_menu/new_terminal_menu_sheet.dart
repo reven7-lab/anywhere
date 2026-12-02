@@ -1,8 +1,9 @@
-import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:lucide_icons_flutter/lucide_icons_300.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/anywhere_client.dart';
 import '../../theme/anywhere_theme.dart';
+import '../../theme/instrument_spinner.dart';
 import '../settings/instrument_chrome.dart';
 
 /// Modal launcher for installed Agents, Templates, custom commands, new Spaces,
@@ -145,7 +146,7 @@ class _NewTerminalMenuSheetState extends State<NewTerminalMenuSheet> {
     String? cwdOverride,
   }) async {
     final machineId = _effectiveMachineId;
-    if (machineId == null || argv.isEmpty || _launching) return;
+    if (machineId == null || _launching) return;
     setState(() {
       _launching = true;
       _error = null;
@@ -208,7 +209,7 @@ class _NewTerminalMenuSheetState extends State<NewTerminalMenuSheet> {
     return InstrumentSheetFrame(
       title: 'New Terminal / Agent',
       subtitle: machineId == null ? 'No connected Machine' : '$machineId · $_effectiveCwd',
-      leadingIcon: LucideIcons.plus,
+      leadingIcon: LucideIcons300.plus,
       actions: <Widget>[
         if (bundle != null && (bundle.fromCache || bundle.stale))
           Padding(
@@ -223,7 +224,7 @@ class _NewTerminalMenuSheetState extends State<NewTerminalMenuSheet> {
           ),
         InstrumentIconButton(
           key: const ValueKey<String>('new-menu-refresh-btn'),
-          icon: LucideIcons.refreshCw,
+          icon: LucideIcons300.refreshCw,
           tooltip: 'Refresh installed agents and templates',
           onPressed: _refreshing
               ? null
@@ -235,7 +236,7 @@ class _NewTerminalMenuSheetState extends State<NewTerminalMenuSheet> {
         children: <Widget>[
           if (_error != null) ...<Widget>[
             InstrumentCallout(
-              icon: LucideIcons.triangleAlert,
+              icon: LucideIcons300.triangleAlert,
               title: 'Action failed',
               body: _error,
               accentColor: tokens.signalDanger,
@@ -247,13 +248,9 @@ class _NewTerminalMenuSheetState extends State<NewTerminalMenuSheet> {
               padding: const EdgeInsets.symmetric(vertical: 20),
               child: Row(
                 children: <Widget>[
-                  SizedBox(
-                    width: 16,
-                    height: 16,
-                    child: CircularProgressIndicator(
-                      strokeWidth: 2,
-                      color: tokens.signalDone,
-                    ),
+                  InstrumentSpinner(
+                    size: 16,
+                    color: tokens.signalDone,
                   ),
                   const SizedBox(width: 12),
                   Text(
@@ -263,6 +260,82 @@ class _NewTerminalMenuSheetState extends State<NewTerminalMenuSheet> {
                 ],
               ),
             ),
+
+          // 0. Default Shell (Terminal)
+          if (machineId != null) ...<Widget>[
+            Padding(
+              padding: const EdgeInsets.only(bottom: 10),
+              child: InstrumentCard(
+                padding: EdgeInsets.zero,
+                child: InkWell(
+                  key: const ValueKey<String>('new-menu-default-shell'),
+                  borderRadius: BorderRadius.circular(14),
+                  onTap: _launching
+                      ? null
+                      : () => _launchArgv(
+                            argv: const <String>[],
+                            name: 'Terminal',
+                          ),
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(minHeight: 56),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 10,
+                      ),
+                      child: Row(
+                        children: <Widget>[
+                          Container(
+                            width: 34,
+                            height: 34,
+                            decoration: BoxDecoration(
+                              color: tokens.bgSurfaceRaised,
+                              borderRadius: BorderRadius.circular(10),
+                              border: Border.all(color: tokens.borderHairline),
+                            ),
+                            child: Center(
+                              child: ExcludeSemantics(
+                                child: Icon(
+                                  LucideIcons300.terminal,
+                                  size: 16,
+                                  color: tokens.fgPrimary,
+                                ),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: <Widget>[
+                                Text(
+                                  'Default Shell (Terminal)',
+                                  style: AnywhereTypography.cardPrimary(tokens),
+                                ),
+                                Text(
+                                  'Open default login shell in $_effectiveCwd',
+                                  style: AnywhereTypography.microMeta(tokens),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ],
+                            ),
+                          ),
+                          ExcludeSemantics(
+                            child: Icon(
+                              LucideIcons300.chevronRight,
+                              size: 16,
+                              color: tokens.fgMuted,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ],
 
           // 1. Installed Agents
           if (!_loading) ...<Widget>[
@@ -363,7 +436,7 @@ class _NewTerminalMenuSheetState extends State<NewTerminalMenuSheet> {
                             children: <Widget>[
                               ExcludeSemantics(
                                 child: Icon(
-                                  LucideIcons.sparkles,
+                                  LucideIcons300.sparkles,
                                   size: 16,
                                   color: tokens.signalDone,
                                 ),
@@ -413,7 +486,7 @@ class _NewTerminalMenuSheetState extends State<NewTerminalMenuSheet> {
                               ),
                               ExcludeSemantics(
                                 child: Icon(
-                                  LucideIcons.play,
+                                  LucideIcons300.play,
                                   size: 16,
                                   color: tokens.fgMuted,
                                 ),
@@ -450,7 +523,7 @@ class _NewTerminalMenuSheetState extends State<NewTerminalMenuSheet> {
                       hintText: 'e.g. zsh, claude, or cargo test',
                       prefixIcon: ExcludeSemantics(
                         child: Icon(
-                          LucideIcons.terminal,
+                          LucideIcons300.terminal,
                           size: 16,
                           color: tokens.fgMuted,
                         ),
@@ -477,7 +550,7 @@ class _NewTerminalMenuSheetState extends State<NewTerminalMenuSheet> {
                       hintText: '/path/to/repo',
                       prefixIcon: ExcludeSemantics(
                         child: Icon(
-                          LucideIcons.folder,
+                          LucideIcons300.folder,
                           size: 16,
                           color: tokens.fgMuted,
                         ),
@@ -511,7 +584,7 @@ class _NewTerminalMenuSheetState extends State<NewTerminalMenuSheet> {
                               cwdOverride: _cwdController.text,
                             );
                           },
-                    icon: const Icon(LucideIcons.play, size: 16),
+                    icon: const Icon(LucideIcons300.play, size: 16),
                     label: const Text('Launch Terminal'),
                   ),
                 ],
@@ -527,13 +600,13 @@ class _NewTerminalMenuSheetState extends State<NewTerminalMenuSheet> {
             children: <Widget>[
               _WorkspaceActionChip(
                 key: const ValueKey<String>('action-new-space'),
-                icon: LucideIcons.folderPlus,
+                icon: LucideIcons300.folderPlus,
                 label: 'New Space',
                 onTap: machineId == null ? null : _openNewSpaceDialog,
               ),
               _WorkspaceActionChip(
                 key: const ValueKey<String>('action-new-worktree'),
-                icon: LucideIcons.gitBranch,
+                icon: LucideIcons300.gitBranch,
                 label: 'New Worktree',
                 onTap: widget.onOpenNewWorktree == null
                     ? null
@@ -544,7 +617,7 @@ class _NewTerminalMenuSheetState extends State<NewTerminalMenuSheet> {
               ),
               _WorkspaceActionChip(
                 key: const ValueKey<String>('action-open-worktree'),
-                icon: LucideIcons.folderGit2,
+                icon: LucideIcons300.folderGit2,
                 label: 'Open Worktree',
                 onTap: widget.onOpenExistingWorktree == null
                     ? null
@@ -601,7 +674,7 @@ class _AgentLaunchTile extends StatelessWidget {
                   ),
                   child: ExcludeSemantics(
                     child: Icon(
-                      LucideIcons.bot,
+                      LucideIcons300.bot,
                       size: 17,
                       color: agent.installed
                           ? tokens.signalDone
@@ -660,7 +733,7 @@ class _AgentLaunchTile extends StatelessWidget {
                 if (agent.installed)
                   ExcludeSemantics(
                     child: Icon(
-                      LucideIcons.play,
+                      LucideIcons300.play,
                       size: 16,
                       color: tokens.fgSecondary,
                     ),
@@ -879,7 +952,7 @@ class _NewSpaceDialogState extends State<_NewSpaceDialog> {
                             ),
                             child: selected
                                 ? Icon(
-                                    LucideIcons.check,
+                                    LucideIcons300.check,
                                     size: 16,
                                     color: tokens.bgCanvas,
                                   )

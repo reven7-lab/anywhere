@@ -1,7 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/services.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:lucide_icons_flutter/lucide_icons_300.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/anywhere_client.dart';
@@ -130,7 +130,7 @@ class _SubAgentPeekSheetState extends State<SubAgentPeekSheet> {
               ),
               Row(
                 children: <Widget>[
-                  Icon(LucideIcons.bot, size: 18, color: tokens.signalDone),
+                  Icon(LucideIcons300.bot, size: 18, color: tokens.signalDone),
                   const SizedBox(width: 8),
                   Expanded(
                     child: Column(
@@ -151,7 +151,7 @@ class _SubAgentPeekSheetState extends State<SubAgentPeekSheet> {
                     ),
                   ),
                   InstrumentIconButton(
-                    icon: LucideIcons.x,
+                    icon: LucideIcons300.x,
                     tooltip: 'Close sub-agents',
                     onPressed: () => Navigator.of(context).pop(),
                     visualSize: 34,
@@ -244,22 +244,22 @@ class _SubAgentPeekSheetState extends State<SubAgentPeekSheet> {
                             children: <Widget>[
                               _SubAgentActionButton(
                                 icon: isPeeking
-                                    ? LucideIcons.eyeOff
-                                    : LucideIcons.eye,
+                                    ? LucideIcons300.eyeOff
+                                    : LucideIcons300.eye,
                                 label: 'Peek',
                                 active: isPeeking,
                                 onTap: () => unawaited(_peek(sub)),
                               ),
                               const SizedBox(width: 8),
                               _SubAgentActionButton(
-                                icon: LucideIcons.squareSplitHorizontal,
+                                icon: LucideIcons300.squareSplitHorizontal,
                                 label: 'Keep',
                                 active: isKept,
                                 onTap: () => unawaited(_keep(sub)),
                               ),
                               const SizedBox(width: 8),
                               _SubAgentActionButton(
-                                icon: LucideIcons.archive,
+                                icon: LucideIcons300.archive,
                                 label: 'Park',
                                 active: isParked,
                                 onTap: () => unawaited(_park(sub)),

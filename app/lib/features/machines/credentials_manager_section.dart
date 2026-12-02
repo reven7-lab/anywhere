@@ -1,6 +1,6 @@
 import 'dart:convert';
 
-import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:lucide_icons_flutter/lucide_icons_300.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/anywhere_client.dart';
@@ -58,7 +58,7 @@ class _CredentialsManagerSectionState extends State<CredentialsManagerSection> {
             children: <Widget>[
               ExcludeSemantics(
                 child: Icon(
-                  LucideIcons.keyRound,
+                  LucideIcons300.keyRound,
                   size: 18,
                   color: tokens.signalPositive,
                 ),
@@ -134,7 +134,7 @@ class _CredentialsManagerSectionState extends State<CredentialsManagerSection> {
                   Navigator.of(dialogContext).pop();
                 }
               },
-              icon: const Icon(LucideIcons.copy, size: 15),
+              icon: const Icon(LucideIcons300.copy, size: 15),
               label: const Text('Copy Public Key'),
             ),
           ],
@@ -163,6 +163,11 @@ class _CredentialsManagerSectionState extends State<CredentialsManagerSection> {
     }
   }
 
+  String _buildSshCopyIdCommand(FfiSshCredentialMetaRecord meta) {
+    final escapedPub = meta.publicKeyOpenssh.trim().replaceAll("'", "'\\''");
+    return "mkdir -p ~/.ssh && chmod 700 ~/.ssh && printf '%s\\n' '$escapedPub' >> ~/.ssh/authorized_keys && chmod 600 ~/.ssh/authorized_keys";
+  }
+
   Future<void> _openReplaceCertDialog(FfiSshCredentialMetaRecord meta) async {
     final replaced = await showDialog<bool>(
       context: context,
@@ -172,13 +177,49 @@ class _CredentialsManagerSectionState extends State<CredentialsManagerSection> {
       ),
     );
     if (replaced == true && mounted) {
+      final reconnectedCount = await _reconnectAuthPausedForSlot(meta.slotId);
+      if (!mounted) return;
       setState(() {
-        _feedback =
-            'Replaced OpenSSH CA certificate in-place (private key untouched).';
+        _feedback = reconnectedCount > 0
+            ? 'Replaced OpenSSH CA certificate in-place and reconnecting $reconnectedCount paused Machine${reconnectedCount == 1 ? '' : 's'}.'
+            : 'Replaced OpenSSH CA certificate in-place (private key untouched).';
         _error = null;
       });
       await widget.onChanged();
     }
+  }
+
+  Future<int> _reconnectAuthPausedForSlot(String slotId) async {
+    final snapshot = widget.controller.snapshot;
+    if (snapshot == null) return 0;
+    final authPausedIds = snapshot.machines
+        .where((m) => m.state == FfiMachineConnectionState.authPaused)
+        .map((m) => m.machineId)
+        .toSet();
+    if (authPausedIds.isEmpty) return 0;
+
+    final profiles = await widget.controller.client.listSshProfiles();
+    final jumps = await widget.controller.client.listJumpHosts();
+    final matchingJumpIds = jumps
+        .where((j) => j.credentialSlotId == slotId)
+        .map((j) => j.id)
+        .toSet();
+
+    var triggered = 0;
+    for (final profile in profiles) {
+      if (!authPausedIds.contains(profile.id)) continue;
+      final usesSlot = profile.credentialSlotId == slotId ||
+          (profile.jumpHostId != null &&
+              matchingJumpIds.contains(profile.jumpHostId));
+      if (!usesSlot) continue;
+      try {
+        await widget.controller.connectMachineWithVault(profile.id);
+        triggered++;
+      } catch (_) {
+        // Leave machine diagnostics updated by connectMachineWithVault.
+      }
+    }
+    return triggered;
   }
 
   Future<void> _inspectCertificate(FfiSshCredentialMetaRecord meta) async {
@@ -287,7 +328,7 @@ class _CredentialsManagerSectionState extends State<CredentialsManagerSection> {
                 ),
               ),
               onPressed: _openKeygenDialog,
-              icon: const Icon(LucideIcons.keyRound, size: 16),
+              icon: const Icon(LucideIcons300.keyRound, size: 16),
               label: const Text('Generate Keypair'),
             ),
             OutlinedButton.icon(
@@ -301,7 +342,7 @@ class _CredentialsManagerSectionState extends State<CredentialsManagerSection> {
                 ),
               ),
               onPressed: _openImportKeyDialog,
-              icon: const Icon(LucideIcons.upload, size: 16),
+              icon: const Icon(LucideIcons300.upload, size: 16),
               label: const Text('Import Key / Cert'),
             ),
           ],
@@ -309,7 +350,7 @@ class _CredentialsManagerSectionState extends State<CredentialsManagerSection> {
         if (_error != null) ...<Widget>[
           const SizedBox(height: 12),
           InstrumentCallout(
-            icon: LucideIcons.triangleAlert,
+            icon: LucideIcons300.triangleAlert,
             title: 'Credential error',
             body: _error,
             accentColor: tokens.signalDanger,
@@ -318,7 +359,7 @@ class _CredentialsManagerSectionState extends State<CredentialsManagerSection> {
         if (_feedback != null) ...<Widget>[
           const SizedBox(height: 12),
           InstrumentCallout(
-            icon: LucideIcons.check,
+            icon: LucideIcons300.check,
             title: _feedback!,
             accentColor: tokens.signalPositive,
           ),
@@ -369,7 +410,7 @@ class _CredentialsManagerSectionState extends State<CredentialsManagerSection> {
             children: <Widget>[
               ExcludeSemantics(
                 child: Icon(
-                  LucideIcons.key,
+                  LucideIcons300.key,
                   size: 16,
                   color: tokens.signalDone,
                 ),
@@ -389,7 +430,7 @@ class _CredentialsManagerSectionState extends State<CredentialsManagerSection> {
               if (hasCert && expiry != null) ...<Widget>[
                 const SizedBox(width: 6),
                 InstrumentBadge(
-                  icon: LucideIcons.clock,
+                  icon: LucideIcons300.clock,
                   label: expiry.label,
                   foreground: expiry.color,
                   background: expiry.color.withValues(alpha: 0.14),
@@ -461,8 +502,31 @@ class _CredentialsManagerSectionState extends State<CredentialsManagerSection> {
                     );
                   }
                 },
-                icon: const Icon(LucideIcons.copy, size: 15),
+                icon: const Icon(LucideIcons300.copy, size: 15),
                 label: const Text('Copy Public Key'),
+              ),
+              OutlinedButton.icon(
+                key: ValueKey<String>('cred-copy-ssh-copy-id-${meta.slotId}'),
+                style: OutlinedButton.styleFrom(
+                  minimumSize: const Size(48, 48),
+                  foregroundColor: tokens.fgPrimary,
+                  side: BorderSide(color: tokens.borderHairline),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                ),
+                onPressed: () async {
+                  await widget.controller.platform.mediaAndClipboard
+                      .writeClipboardText(_buildSshCopyIdCommand(meta));
+                  if (mounted) {
+                    setState(
+                      () => _feedback =
+                          'Copied ssh-copy-id / authorized_keys command for ${meta.label}.',
+                    );
+                  }
+                },
+                icon: const Icon(LucideIcons300.terminal, size: 15),
+                label: const Text('Copy ssh-copy-id'),
               ),
               OutlinedButton.icon(
                 key: ValueKey<String>('cred-replace-cert-${meta.slotId}'),
@@ -477,7 +541,7 @@ class _CredentialsManagerSectionState extends State<CredentialsManagerSection> {
                   ),
                 ),
                 onPressed: () => _openReplaceCertDialog(meta),
-                icon: const Icon(LucideIcons.badgeCheck, size: 15),
+                icon: const Icon(LucideIcons300.badgeCheck, size: 15),
                 label: Text(hasCert ? 'Replace CA Cert' : 'Attach CA Cert'),
               ),
               if (hasCert)
@@ -491,12 +555,12 @@ class _CredentialsManagerSectionState extends State<CredentialsManagerSection> {
                     ),
                   ),
                   onPressed: () => _inspectCertificate(meta),
-                  icon: const Icon(LucideIcons.info, size: 15),
+                  icon: const Icon(LucideIcons300.info, size: 15),
                   label: const Text('Inspect Cert'),
                 ),
               InstrumentIconButton(
                 key: ValueKey<String>('cred-delete-${meta.slotId}'),
-                icon: LucideIcons.trash2,
+                icon: LucideIcons300.trash2,
                 tooltip: 'Delete credential',
                 color: tokens.signalDanger,
                 onPressed: () => _deleteCredential(meta),
@@ -628,7 +692,7 @@ class _KeygenDialogState extends State<_KeygenDialog> {
             children: <Widget>[
               if (_error != null) ...<Widget>[
                 InstrumentCallout(
-                  icon: LucideIcons.triangleAlert,
+                  icon: LucideIcons300.triangleAlert,
                   title: 'Keygen failed',
                   body: _error,
                   accentColor: tokens.signalDanger,
@@ -843,7 +907,7 @@ class _ImportCredentialDialogState extends State<_ImportCredentialDialog> {
             children: <Widget>[
               if (_error != null) ...<Widget>[
                 InstrumentCallout(
-                  icon: LucideIcons.triangleAlert,
+                  icon: LucideIcons300.triangleAlert,
                   title: 'Import failed',
                   body: _error,
                   accentColor: tokens.signalDanger,
@@ -870,7 +934,7 @@ class _ImportCredentialDialogState extends State<_ImportCredentialDialog> {
                     style: OutlinedButton.styleFrom(
                       minimumSize: const Size(48, 48),
                     ),
-                    icon: const Icon(LucideIcons.folderOpen, size: 15),
+                    icon: const Icon(LucideIcons300.folderOpen, size: 15),
                     label: const Text('Pick Key File'),
                   ),
                   OutlinedButton.icon(
@@ -878,7 +942,7 @@ class _ImportCredentialDialogState extends State<_ImportCredentialDialog> {
                     style: OutlinedButton.styleFrom(
                       minimumSize: const Size(48, 48),
                     ),
-                    icon: const Icon(LucideIcons.copy, size: 15),
+                    icon: const Icon(LucideIcons300.copy, size: 15),
                     label: const Text('Paste Clipboard'),
                   ),
                 ],
@@ -1079,7 +1143,7 @@ class _ReplaceCertificateDialogState extends State<_ReplaceCertificateDialog> {
             const SizedBox(height: 10),
             if (_error != null) ...<Widget>[
               InstrumentCallout(
-                icon: LucideIcons.triangleAlert,
+                icon: LucideIcons300.triangleAlert,
                 title: 'Certificate rejected',
                 body: _error,
                 accentColor: tokens.signalDanger,
@@ -1104,7 +1168,7 @@ class _ReplaceCertificateDialogState extends State<_ReplaceCertificateDialog> {
                   style: OutlinedButton.styleFrom(
                     minimumSize: const Size(48, 48),
                   ),
-                  icon: const Icon(LucideIcons.folderOpen, size: 15),
+                  icon: const Icon(LucideIcons300.folderOpen, size: 15),
                   label: const Text('Pick Cert File'),
                 ),
                 OutlinedButton.icon(
@@ -1120,7 +1184,7 @@ class _ReplaceCertificateDialogState extends State<_ReplaceCertificateDialog> {
                   style: OutlinedButton.styleFrom(
                     minimumSize: const Size(48, 48),
                   ),
-                  icon: const Icon(LucideIcons.copy, size: 15),
+                  icon: const Icon(LucideIcons300.copy, size: 15),
                   label: const Text('Paste'),
                 ),
               ],

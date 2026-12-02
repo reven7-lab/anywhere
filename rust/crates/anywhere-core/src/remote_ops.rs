@@ -15,7 +15,7 @@ use crate::transport::CoreTransport;
 use anywhere_protocol::{
     FileReadParams, FileReadResult, MachineExecParams, TemplateInfo,
 };
-use anywhere_ssh::parse_ssh_config_text;
+use anywhere_ssh::{MAX_INCLUDE_DEPTH, parse_ssh_config_text};
 use base64::Engine;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -1071,12 +1071,17 @@ pub async fn worktree_new<T: CoreTransport + ?Sized>(
     let resolved_root = expand_remote_tilde(scheduler, transport, worktree_root).await?;
     validate_safe_remote_path(&resolved_root)?;
 
-    let target_path = format!(
-        "{}/{}/{}",
-        resolved_root.trim_end_matches('/'),
-        repo.name,
-        slugify_branch(branch)
-    );
+    let slug = slugify_branch(branch);
+    let trimmed_root = resolved_root.trim_end_matches('/');
+    let full_suffix = format!("/{}/{slug}", repo.name);
+    let repo_suffix = format!("/{}", repo.name);
+    let target_path = if trimmed_root.ends_with(&full_suffix) {
+        trimmed_root.to_owned()
+    } else if trimmed_root.ends_with(&repo_suffix) {
+        format!("{trimmed_root}/{slug}")
+    } else {
+        format!("{trimmed_root}/{}/{slug}", repo.name)
+    };
 
     let exists = run_git(
         scheduler,
@@ -1242,15 +1247,12 @@ pub async fn worktree_inspect_removal<T: CoreTransport + ?Sized>(
     })
 }
 
-/// Safely removes a linked Git worktree, refusing locked worktrees and refusing dirty trees or
-/// unpushed nested submodules unless `force` is explicitly confirmed.
-pub async fn worktree_remove<T: CoreTransport + ?Sized>(
-    scheduler: &RemoteOpScheduler,
-    transport: &T,
-    worktree_path: &str,
+/// Validates safety guards before closing Spaces or running `git worktree remove`.
+/// Locked worktrees are strictly refused even when `force` is true.
+pub(crate) fn validate_worktree_removal(
+    check: &WorktreeRemovalCheck,
     force: bool,
 ) -> Result<(), CoreError> {
-    let check = worktree_inspect_removal(scheduler, transport, worktree_path).await?;
     if !check.is_linked {
         return Err(CoreError::InvalidOperation(
             "cannot remove the repository's main checkout as a worktree".into(),
@@ -1262,9 +1264,13 @@ pub async fn worktree_remove<T: CoreTransport + ?Sized>(
         let mut reasons = Vec::new();
         if let Some(ref reason) = check.locked {
             if reason == "locked" || reason.is_empty() {
-                reasons.push("worktree is locked".to_owned());
+                reasons.push(
+                    "worktree is locked; unlock it with `git worktree unlock` first".to_owned(),
+                );
             } else {
-                reasons.push(format!("worktree is locked: {reason}"));
+                reasons.push(format!(
+                    "worktree is locked ({reason}); unlock it with `git worktree unlock` first"
+                ));
             }
         }
         if check.dirty {
@@ -1279,16 +1285,25 @@ pub async fn worktree_remove<T: CoreTransport + ?Sized>(
         return Err(CoreError::UnsafeWorktreeRemoval {
             reason: reasons.join("; "),
             dirty: check.dirty,
-            unpushed_submodules: check.unpushed_submodules,
-            locked: check.locked,
+            unpushed_submodules: check.unpushed_submodules.clone(),
+            locked: check.locked.clone(),
         });
     }
+    Ok(())
+}
 
+/// Runs `git worktree remove` after validation and any Space/terminal teardown have completed.
+pub(crate) async fn execute_worktree_remove<T: CoreTransport + ?Sized>(
+    scheduler: &RemoteOpScheduler,
+    transport: &T,
+    check: &WorktreeRemovalCheck,
+    force: bool,
+) -> Result<(), CoreError> {
     let mut args = vec!["worktree".into(), "remove".into()];
     if force || check.dirty || check.has_submodules {
         args.push("--force".into());
     }
-    args.push(check.worktree_top);
+    args.push(check.worktree_top.clone());
     let res = run_git(scheduler, transport, &check.repo_main, args, Some(120.0)).await?;
     if res.code != 0 {
         return Err(CoreError::RemoteCommand(if res.stderr.trim().is_empty() {
@@ -1298,6 +1313,19 @@ pub async fn worktree_remove<T: CoreTransport + ?Sized>(
         }));
     }
     Ok(())
+}
+
+/// Safely removes a linked Git worktree, refusing locked worktrees and refusing dirty trees or
+/// unpushed nested submodules unless `force` is explicitly confirmed.
+pub async fn worktree_remove<T: CoreTransport + ?Sized>(
+    scheduler: &RemoteOpScheduler,
+    transport: &T,
+    worktree_path: &str,
+    force: bool,
+) -> Result<(), CoreError> {
+    let check = worktree_inspect_removal(scheduler, transport, worktree_path).await?;
+    validate_worktree_removal(&check, force)?;
+    execute_worktree_remove(scheduler, transport, &check, force).await
 }
 
 struct SubmoduleRecord {
@@ -1691,23 +1719,9 @@ pub async fn discover_machines<T: CoreTransport + ?Sized>(
         }
     }
 
-    // Source 2: Remote `~/.ssh/config` parsed with `anywhere_ssh::parse_ssh_config_text`
-    if let Ok(exec) = scheduler
-        .exec_decoded(
-            transport,
-            &MachineExecParams {
-                argv: vec![
-                    "sh".into(),
-                    "-c".into(),
-                    "cat \"$HOME/.ssh/config\" 2>/dev/null || true".into(),
-                ],
-                ..Default::default()
-            },
-        )
-        .await
-        && exec.code == 0
-        && !exec.stdout.trim().is_empty()
-        && let Ok(parsed) = parse_ssh_config_text(&exec.stdout)
+    // Source 2: Remote `~/.ssh/config` (with recursive `Include` expansion up to depth 16)
+    if let Some(ssh_cfg_text) = read_expanded_remote_ssh_config(scheduler, transport).await
+        && let Ok(parsed) = parse_ssh_config_text(&ssh_cfg_text)
     {
         for profile in parsed.profiles {
             merge_discovered(
@@ -1800,6 +1814,207 @@ pub async fn discover_machines<T: CoreTransport + ?Sized>(
     Ok(results)
 }
 
+fn extract_include_patterns(raw_line: &str) -> Option<Vec<String>> {
+    let without_comment = raw_line.split('#').next().unwrap_or(raw_line).trim();
+    if without_comment.is_empty() {
+        return None;
+    }
+    let split_idx = without_comment
+        .find(|c: char| c.is_whitespace() || c == '=')
+        .unwrap_or(without_comment.len());
+    let key = &without_comment[..split_idx];
+    if !key.eq_ignore_ascii_case("include") {
+        return None;
+    }
+    let rest = without_comment[split_idx..]
+        .trim_start_matches(|c: char| c.is_whitespace() || c == '=');
+    let patterns: Vec<String> = rest
+        .split_whitespace()
+        .map(|s| s.trim_matches('"').to_owned())
+        .filter(|s| !s.is_empty() && !s.contains('\0') && !s.contains('\n') && !s.contains('\r'))
+        .collect();
+    (!patterns.is_empty()).then_some(patterns)
+}
+
+async fn read_remote_text_file<T: CoreTransport + ?Sized>(
+    scheduler: &RemoteOpScheduler,
+    transport: &T,
+    path: &str,
+) -> Option<String> {
+    if validate_safe_remote_path(path).is_err() {
+        return None;
+    }
+    if let Ok(res) = scheduler
+        .read_file(
+            transport,
+            &FileReadParams {
+                path: path.to_owned(),
+                on: None,
+                cwd: None,
+                offset: None,
+                limit: None,
+            },
+        )
+        .await
+    {
+        return Some(res.text);
+    }
+    if let Ok(exec) = scheduler
+        .exec_decoded(
+            transport,
+            &MachineExecParams {
+                argv: vec!["cat".into(), "--".into(), path.to_owned()],
+                ..Default::default()
+            },
+        )
+        .await
+        && exec.code == 0
+    {
+        return Some(exec.stdout);
+    }
+    None
+}
+
+async fn resolve_remote_include_pattern<T: CoreTransport + ?Sized>(
+    scheduler: &RemoteOpScheduler,
+    transport: &T,
+    home: &str,
+    pattern: &str,
+) -> Vec<String> {
+    let abs_pattern = if pattern == "~" {
+        home.to_owned()
+    } else if let Some(rest) = pattern.strip_prefix("~/") {
+        format!("{home}/{rest}")
+    } else if pattern.starts_with('/') {
+        pattern.to_owned()
+    } else {
+        format!("{home}/.ssh/{pattern}")
+    };
+
+    if !abs_pattern.contains(['*', '?', '[']) {
+        return vec![abs_pattern];
+    }
+
+    let Ok(exec) = scheduler
+        .exec_decoded(
+            transport,
+            &MachineExecParams {
+                argv: vec![
+                    "sh".into(),
+                    "-c".into(),
+                    "for p in $1; do [ -f \"$p\" ] && printf '%s\\n' \"$p\"; done".into(),
+                    "_".into(),
+                    abs_pattern,
+                ],
+                ..Default::default()
+            },
+        )
+        .await
+    else {
+        return Vec::new();
+    };
+    if exec.code != 0 {
+        return Vec::new();
+    }
+    let mut matched: Vec<String> = exec
+        .stdout
+        .lines()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(str::to_owned)
+        .collect();
+    matched.sort();
+    matched.dedup();
+    matched
+}
+
+fn expand_ssh_config_recursive<'a, T: CoreTransport + ?Sized>(
+    scheduler: &'a RemoteOpScheduler,
+    transport: &'a T,
+    home: &'a str,
+    text: &'a str,
+    depth: usize,
+    visited: &'a mut HashSet<String>,
+) -> std::pin::Pin<Box<dyn std::future::Future<Output = String> + Send + 'a>> {
+    Box::pin(async move {
+        let mut out = String::with_capacity(text.len());
+        for line in text.lines() {
+            if let Some(patterns) = extract_include_patterns(line) {
+                if depth < MAX_INCLUDE_DEPTH {
+                    for pat in patterns {
+                        let paths =
+                            resolve_remote_include_pattern(scheduler, transport, home, &pat).await;
+                        for path in paths {
+                            if !visited.insert(path.clone()) {
+                                continue;
+                            }
+                            if let Some(child_text) =
+                                read_remote_text_file(scheduler, transport, &path).await
+                            {
+                                let expanded = expand_ssh_config_recursive(
+                                    scheduler,
+                                    transport,
+                                    home,
+                                    &child_text,
+                                    depth + 1,
+                                    visited,
+                                )
+                                .await;
+                                out.push_str(&expanded);
+                                if !expanded.ends_with('\n') {
+                                    out.push('\n');
+                                }
+                            }
+                        }
+                    }
+                }
+            } else {
+                out.push_str(line);
+                out.push('\n');
+            }
+        }
+        out
+    })
+}
+
+async fn read_expanded_remote_ssh_config<T: CoreTransport + ?Sized>(
+    scheduler: &RemoteOpScheduler,
+    transport: &T,
+) -> Option<String> {
+    let exec = scheduler
+        .exec_decoded(
+            transport,
+            &MachineExecParams {
+                argv: vec![
+                    "sh".into(),
+                    "-c".into(),
+                    "cat \"$HOME/.ssh/config\" 2>/dev/null || true".into(),
+                ],
+                ..Default::default()
+            },
+        )
+        .await
+        .ok()?;
+    if exec.code != 0 || exec.stdout.trim().is_empty() {
+        return None;
+    }
+    let has_include = exec
+        .stdout
+        .lines()
+        .any(|line| extract_include_patterns(line).is_some());
+    if !has_include {
+        return Some(exec.stdout);
+    }
+    let home = expand_remote_tilde(scheduler, transport, "~")
+        .await
+        .ok()?
+        .trim_end_matches('/')
+        .to_owned();
+    let mut visited = HashSet::new();
+    visited.insert(format!("{home}/.ssh/config"));
+    Some(expand_ssh_config_recursive(scheduler, transport, &home, &exec.stdout, 0, &mut visited).await)
+}
+
 fn split_user_host(target: &str, fallback_host: &str) -> (Option<String>, String) {
     if let Some((u, h)) = target.split_once('@') {
         (Some(u.to_owned()), h.to_owned())
@@ -1881,7 +2096,7 @@ pub async fn check_host_readiness<T: CoreTransport + ?Sized>(
                 argv: vec![
                     "sh".into(),
                     "-c".into(),
-                    "uname; command -v herdr-core || echo \"$HOME/.local/bin/herdr-core\"".into(),
+                    "os=\"$(uname)\"; echo \"$os\"; command -v herdr-core || echo \"$HOME/.local/bin/herdr-core\"; if [ \"$os\" = \"Darwin\" ]; then test -r \"$HOME/Library/Application Support/com.apple.TCC/TCC.db\" && echo FDA_OK || echo FDA_MISSING; fi".into(),
                 ],
                 ..Default::default()
             },
@@ -1896,7 +2111,8 @@ pub async fn check_host_readiness<T: CoreTransport + ?Sized>(
             .map(str::trim)
             .filter(|s| !s.is_empty())
             .unwrap_or("~/.local/bin/herdr-core");
-        if os == "Darwin" {
+        let fda_status = lines.next().unwrap_or_default().trim();
+        if os == "Darwin" && fda_status == "FDA_MISSING" {
             issues.push(HostReadinessIssue::MacOsFullDiskAccess {
                 binary_path: bin.to_owned(),
                 settings_url:

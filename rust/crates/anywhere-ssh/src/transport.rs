@@ -981,7 +981,6 @@ async fn authenticate_session(
     cred: PreparedCredential,
     callbacks: &dyn AuthCallbacks,
 ) -> Result<(), SshError> {
-    let allow_interactive_fallback;
     let mut remaining_methods: Option<MethodSet> = None;
 
     match cred {
@@ -1001,10 +1000,9 @@ async fn authenticate_session(
             match res {
                 AuthResult::Success => return Ok(()),
                 AuthResult::Failure {
-                    partial_success,
                     remaining_methods: rem,
+                    ..
                 } => {
-                    allow_interactive_fallback = partial_success;
                     remaining_methods = Some(rem);
                 }
             }
@@ -1033,57 +1031,52 @@ async fn authenticate_session(
             match res {
                 AuthResult::Success => return Ok(()),
                 AuthResult::Failure {
-                    partial_success,
                     remaining_methods: rem,
+                    ..
                 } => {
-                    allow_interactive_fallback = partial_success;
                     remaining_methods = Some(rem);
                 }
             }
         }
-        PreparedCredential::Interactive => {
-            allow_interactive_fallback = true;
-        }
+        PreparedCredential::Interactive => {}
     }
 
-    if allow_interactive_fallback {
-        let can_kb = remaining_methods
-            .as_ref()
-            .is_none_or(|m| m.contains(&MethodKind::KeyboardInteractive));
-        if can_kb
-            && let Some(rem) =
-                try_keyboard_interactive(handle, hop, host, username, callbacks).await?
-        {
-            remaining_methods = Some(rem);
-        } else if can_kb {
-            return Ok(());
-        }
+    let can_kb = remaining_methods
+        .as_ref()
+        .is_none_or(|m| m.contains(&MethodKind::KeyboardInteractive));
+    if can_kb
+        && let Some(rem) =
+            try_keyboard_interactive(handle, hop, host, username, callbacks).await?
+    {
+        remaining_methods = Some(rem);
+    } else if can_kb {
+        return Ok(());
+    }
 
-        let can_pw = remaining_methods
-            .as_ref()
-            .is_none_or(|m| m.contains(&MethodKind::Password));
-        if can_pw
-            && let Some(secret) = callbacks
-                .password(PasswordPrompt {
-                    hop,
-                    host: host.to_owned(),
-                    username: username.to_owned(),
-                })
-                .await?
-        {
-            let pw = Zeroizing::new(secret.expose().to_owned());
-            let res = handle
-                .authenticate_password(username, pw.as_str())
-                .await
-                .map_err(|e| SshError::Auth {
-                    hop,
-                    message: format!("password authentication error: {e}"),
-                })?;
-            drop(pw);
-            drop(secret);
-            if res.success() {
-                return Ok(());
-            }
+    let can_pw = remaining_methods
+        .as_ref()
+        .is_none_or(|m| m.contains(&MethodKind::Password));
+    if can_pw
+        && let Some(secret) = callbacks
+            .password(PasswordPrompt {
+                hop,
+                host: host.to_owned(),
+                username: username.to_owned(),
+            })
+            .await?
+    {
+        let pw = Zeroizing::new(secret.expose().to_owned());
+        let res = handle
+            .authenticate_password(username, pw.as_str())
+            .await
+            .map_err(|e| SshError::Auth {
+                hop,
+                message: format!("password authentication error: {e}"),
+            })?;
+        drop(pw);
+        drop(secret);
+        if res.success() {
+            return Ok(());
         }
     }
 

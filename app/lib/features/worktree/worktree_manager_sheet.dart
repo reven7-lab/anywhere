@@ -1,8 +1,9 @@
-import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:lucide_icons_flutter/lucide_icons_300.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/anywhere_client.dart';
 import '../../theme/anywhere_theme.dart';
+import '../../theme/instrument_spinner.dart';
 import '../settings/instrument_chrome.dart';
 
 /// Optional initial sub-flow when launching `WorktreeManagerSheet` from another menu.
@@ -178,10 +179,10 @@ class _WorktreeManagerSheetState extends State<WorktreeManagerSheet> {
     return InstrumentSheetFrame(
       title: 'Git Worktrees',
       subtitle: '${widget.machineId} · ${widget.repoPath}',
-      leadingIcon: LucideIcons.gitBranch,
+      leadingIcon: LucideIcons300.gitBranch,
       actions: <Widget>[
         InstrumentIconButton(
-          icon: LucideIcons.refreshCw,
+          icon: LucideIcons300.refreshCw,
           tooltip: 'Refresh worktrees',
           onPressed: _loadWorktrees,
         ),
@@ -204,7 +205,7 @@ class _WorktreeManagerSheetState extends State<WorktreeManagerSheet> {
                   ),
                 ),
                 onPressed: _showCreateWorktreeDialog,
-                icon: const Icon(LucideIcons.plus, size: 16),
+                icon: const Icon(LucideIcons300.plus, size: 16),
                 label: const Text('New Worktree'),
               ),
               OutlinedButton.icon(
@@ -218,7 +219,7 @@ class _WorktreeManagerSheetState extends State<WorktreeManagerSheet> {
                   ),
                 ),
                 onPressed: _showOpenCustomWorktreeDialog,
-                icon: const Icon(LucideIcons.folderGit2, size: 16),
+                icon: const Icon(LucideIcons300.folderGit2, size: 16),
                 label: const Text('Open by Path'),
               ),
             ],
@@ -226,7 +227,7 @@ class _WorktreeManagerSheetState extends State<WorktreeManagerSheet> {
           if (_error != null) ...<Widget>[
             const SizedBox(height: 12),
             InstrumentCallout(
-              icon: LucideIcons.triangleAlert,
+              icon: LucideIcons300.triangleAlert,
               title: 'Worktree operation failed',
               body: _error,
               accentColor: tokens.signalDanger,
@@ -235,7 +236,7 @@ class _WorktreeManagerSheetState extends State<WorktreeManagerSheet> {
           if (_feedback != null) ...<Widget>[
             const SizedBox(height: 12),
             InstrumentCallout(
-              icon: LucideIcons.check,
+              icon: LucideIcons300.check,
               title: _feedback!,
               accentColor: tokens.signalPositive,
             ),
@@ -252,13 +253,9 @@ class _WorktreeManagerSheetState extends State<WorktreeManagerSheet> {
               padding: const EdgeInsets.symmetric(vertical: 20),
               child: Row(
                 children: <Widget>[
-                  SizedBox(
-                    width: 16,
-                    height: 16,
-                    child: CircularProgressIndicator(
-                      strokeWidth: 2,
-                      color: tokens.signalDone,
-                    ),
+                  InstrumentSpinner(
+                    size: 16,
+                    color: tokens.signalDone,
                   ),
                   const SizedBox(width: 10),
                   Text(
@@ -290,7 +287,7 @@ class _WorktreeManagerSheetState extends State<WorktreeManagerSheet> {
                         children: <Widget>[
                           ExcludeSemantics(
                             child: Icon(
-                              LucideIcons.gitBranch,
+                              LucideIcons300.gitBranch,
                               size: 16,
                               color: wt.isMain
                                   ? tokens.signalDone
@@ -320,7 +317,7 @@ class _WorktreeManagerSheetState extends State<WorktreeManagerSheet> {
                           if (isLocked) ...<Widget>[
                             const SizedBox(width: 6),
                             InstrumentBadge(
-                              icon: LucideIcons.lock,
+                              icon: LucideIcons300.lock,
                               label: 'Locked',
                               foreground: tokens.signalNeedsYou,
                               background: tokens.signalNeedsYouBg,
@@ -362,7 +359,7 @@ class _WorktreeManagerSheetState extends State<WorktreeManagerSheet> {
                                 ),
                               ),
                               onPressed: () => _openExistingWorktree(wt.path),
-                              icon: const Icon(LucideIcons.folderOpen, size: 15),
+                              icon: const Icon(LucideIcons300.folderOpen, size: 15),
                               label: const Text('Open as Space'),
                             ),
                             OutlinedButton.icon(
@@ -379,7 +376,7 @@ class _WorktreeManagerSheetState extends State<WorktreeManagerSheet> {
                                 ),
                               ),
                               onPressed: () => _startRemoveFlow(wt),
-                              icon: const Icon(LucideIcons.trash2, size: 15),
+                              icon: const Icon(LucideIcons300.trash2, size: 15),
                               label: const Text('Remove'),
                             ),
                           ],
@@ -547,7 +544,7 @@ class _CreateWorktreeDialogState extends State<_CreateWorktreeDialog> {
             children: <Widget>[
               if (_error != null) ...<Widget>[
                 InstrumentCallout(
-                  icon: LucideIcons.triangleAlert,
+                  icon: LucideIcons300.triangleAlert,
                   title: 'Create failed',
                   body: _error,
                   accentColor: tokens.signalDanger,
@@ -623,7 +620,9 @@ class _CreateWorktreeDialogState extends State<_CreateWorktreeDialog> {
                   try {
                     final branch = _branchCtrl.text.trim();
                     final baseRef = _baseRefCtrl.text.trim();
-                    final dirOverride = _targetDirCtrl.text.trim();
+                    final dirOverride = _userEditedTargetDir
+                        ? _targetDirCtrl.text.trim()
+                        : widget.defaultWorktreeDir;
                     final created =
                         await widget.controller.client.createWorktree(
                       machineId: widget.machineId,
@@ -686,10 +685,10 @@ class _RemoveWorktreeDialogState extends State<_RemoveWorktreeDialog> {
   bool get _hasLocked =>
       widget.check.locked != null && widget.check.locked!.trim().isNotEmpty;
 
-  bool get _hasGuards =>
-      widget.check.dirty ||
-      widget.check.unpushedSubmodules.isNotEmpty ||
-      _hasLocked;
+  bool get _hasForceableGuards =>
+      widget.check.dirty || widget.check.unpushedSubmodules.isNotEmpty;
+
+  bool get _hasGuards => _hasForceableGuards || _hasLocked;
 
   Future<void> _executeRemove({required bool force}) async {
     setState(() {
@@ -725,7 +724,7 @@ class _RemoveWorktreeDialogState extends State<_RemoveWorktreeDialog> {
         children: <Widget>[
           ExcludeSemantics(
             child: Icon(
-              _hasGuards ? LucideIcons.shieldAlert : LucideIcons.trash2,
+              _hasGuards ? LucideIcons300.shieldAlert : LucideIcons300.trash2,
               size: 18,
               color: _hasGuards ? tokens.signalDanger : tokens.fgSecondary,
             ),
@@ -754,7 +753,7 @@ class _RemoveWorktreeDialogState extends State<_RemoveWorktreeDialog> {
             const SizedBox(height: 12),
             if (_error != null) ...<Widget>[
               InstrumentCallout(
-                icon: LucideIcons.triangleAlert,
+                icon: LucideIcons300.triangleAlert,
                 title: 'Removal failed',
                 body: _error,
                 accentColor: tokens.signalDanger,
@@ -763,7 +762,7 @@ class _RemoveWorktreeDialogState extends State<_RemoveWorktreeDialog> {
             ],
             if (!check.isLinked) ...<Widget>[
               InstrumentCallout(
-                icon: LucideIcons.ban,
+                icon: LucideIcons300.ban,
                 title: 'Main worktree cannot be removed',
                 body: 'Only linked worktrees can be deleted.',
                 accentColor: tokens.signalDanger,
@@ -772,7 +771,7 @@ class _RemoveWorktreeDialogState extends State<_RemoveWorktreeDialog> {
             ],
             if (check.dirty) ...<Widget>[
               InstrumentCallout(
-                icon: LucideIcons.triangleAlert,
+                icon: LucideIcons300.triangleAlert,
                 title: 'Dirty working tree',
                 body:
                     'Uncommitted changes or untracked files exist and will be permanently lost.',
@@ -782,7 +781,7 @@ class _RemoveWorktreeDialogState extends State<_RemoveWorktreeDialog> {
             ],
             if (check.unpushedSubmodules.isNotEmpty) ...<Widget>[
               InstrumentCallout(
-                icon: LucideIcons.shieldAlert,
+                icon: LucideIcons300.shieldAlert,
                 title: 'Unpushed nested submodules',
                 body:
                     'Submodules have unpushed commits: ${check.unpushedSubmodules.join(', ')}',
@@ -792,14 +791,15 @@ class _RemoveWorktreeDialogState extends State<_RemoveWorktreeDialog> {
             ],
             if (_hasLocked) ...<Widget>[
               InstrumentCallout(
-                icon: LucideIcons.lock,
-                title: 'Worktree is locked',
-                body: 'Lock reason: ${check.locked}',
+                icon: LucideIcons300.lock,
+                title: 'Worktree is locked — unlock first',
+                body:
+                    'Lock reason: ${check.locked}. Run `git worktree unlock` before removing; Force Remove is disabled while locked.',
                 accentColor: tokens.signalNeedsYou,
               ),
               const SizedBox(height: 8),
             ],
-            if (_hasGuards) ...<Widget>[
+            if (_hasForceableGuards && !_hasLocked) ...<Widget>[
               const SizedBox(height: 4),
               InstrumentCard(
                 color: tokens.bgSurfaceRaised,
@@ -824,9 +824,9 @@ class _RemoveWorktreeDialogState extends State<_RemoveWorktreeDialog> {
                   ),
                 ),
               ),
-            ] else
+            ] else if (!_hasGuards)
               InstrumentCallout(
-                icon: LucideIcons.shieldCheck,
+                icon: LucideIcons300.shieldCheck,
                 title: 'Worktree is clean',
                 body: 'No dirty files, unpushed submodules, or locks detected.',
                 accentColor: tokens.signalPositive,
@@ -852,7 +852,7 @@ class _RemoveWorktreeDialogState extends State<_RemoveWorktreeDialog> {
               : null,
           child: const Text('Remove'),
         ),
-        if (_hasGuards)
+        if (_hasForceableGuards && !_hasLocked)
           FilledButton(
             key: const ValueKey<String>('wt-confirm-remove-force'),
             style: FilledButton.styleFrom(

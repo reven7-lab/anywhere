@@ -72,9 +72,46 @@ void main() {
       await tester.pumpAndSettle();
       expect(client.resolvedHostKeys['hk-1'], FfiHostKeyDecision.acceptAndTrust);
 
-      // Test Accept Once
-      const prompt2 = FfiHostKeyPrompt(
-        requestId: 'hk-2',
+      // Test Accept Once on unknown host key
+      const promptUnknown = FfiHostKeyPrompt(
+        requestId: 'hk-unknown-once',
+        machineId: 'prod-2',
+        hop: FfiHopKind.target,
+        host: 'ephemeral.internal',
+        port: 22,
+        keyType: 'ssh-ed25519',
+        fingerprintSha256: 'SHA256:UnknownOnceKey',
+        publicKeyOpenssh: 'ssh-ed25519 AAAAC3...',
+        failureReason: FfiHostKeyFailureReason.unknown,
+        expectedFingerprints: <String>[],
+      );
+      await tester.pumpWidget(
+        buildTestHost(
+          controller: controller,
+          child: HostKeyPromptDialog(
+            key: const ValueKey<String>('hk-dlg-unknown-once'),
+            controller: controller,
+            prompt: promptUnknown,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const ValueKey<String>('hk-accept-once')));
+      await tester.pumpAndSettle();
+      expect(
+        client.resolvedHostKeys['hk-unknown-once'],
+        FfiHostKeyDecision.acceptOnce,
+      );
+    },
+  );
+
+  testWidgets(
+    'HostKeyPromptDialog hard-blocks Accept Once on KeyChanged and labels explicit action Replace & Trust Key',
+    (WidgetTester tester) async {
+      await initController(tester);
+      const changedPrompt = FfiHostKeyPrompt(
+        requestId: 'hk-changed',
         machineId: 'prod-2',
         hop: FfiHopKind.target,
         host: 'gpu.internal',
@@ -89,9 +126,9 @@ void main() {
         buildTestHost(
           controller: controller,
           child: HostKeyPromptDialog(
-            key: const ValueKey<String>('hk-dlg-2'),
+            key: const ValueKey<String>('hk-dlg-changed'),
             controller: controller,
-            prompt: prompt2,
+            prompt: changedPrompt,
           ),
         ),
       );
@@ -99,10 +136,22 @@ void main() {
 
       expect(find.textContaining('Host key changed'), findsOneWidget);
       expect(find.text('SHA256:OldTrustedKey'), findsOneWidget);
+      // Accept Once must be hidden or disabled when host key changed.
+      final acceptOnceFinder = find.byKey(
+        const ValueKey<String>('hk-accept-once'),
+      );
+      if (acceptOnceFinder.evaluate().isNotEmpty) {
+        final btn = tester.widget<OutlinedButton>(acceptOnceFinder);
+        expect(btn.onPressed, isNull);
+      }
+      expect(find.text('Replace & Trust Key'), findsOneWidget);
 
-      await tester.tap(find.byKey(const ValueKey<String>('hk-accept-once')));
+      await tester.tap(find.byKey(const ValueKey<String>('hk-accept-trust')));
       await tester.pumpAndSettle();
-      expect(client.resolvedHostKeys['hk-2'], FfiHostKeyDecision.acceptOnce);
+      expect(
+        client.resolvedHostKeys['hk-changed'],
+        FfiHostKeyDecision.acceptAndTrust,
+      );
     },
   );
 

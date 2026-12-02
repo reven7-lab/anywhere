@@ -592,10 +592,16 @@ class AnywhereController extends ChangeNotifier {
 
   void _handleTerminalFrame(FfiTerminalFrame frame) {
     final key = _termKey(frame.machineId, frame.terminalAddr);
+    final isEmptyNoOp =
+        frame.delta.dirty == FfiDirtyKind.clean && frame.delta.dirtyRows.isEmpty;
     if (frame.isThumbnail) {
-      _thumbnailFrames[key] = frame;
+      if (!isEmptyNoOp || !_thumbnailFrames.containsKey(key)) {
+        _thumbnailFrames[key] = frame;
+      }
     } else {
-      _activeFrames[key] = frame;
+      if (!isEmptyNoOp || !_activeFrames.containsKey(key)) {
+        _activeFrames[key] = frame;
+      }
     }
 
     // Update Kitty RGBA8888 decoded frame cache and evict removed IDs.
@@ -762,6 +768,25 @@ class AnywhereController extends ChangeNotifier {
     );
     _handleTerminalFrame(frame);
     return frame;
+  }
+
+  /// Attaches live overview thumbnail streams and immediately ingests returned frames.
+  Future<List<FfiTerminalFrame>> attachOverviewThumbnails({
+    required String machineId,
+    required List<String> terminalAddrs,
+    required int cols,
+    required int rows,
+  }) async {
+    final frames = await client.attachOverviewThumbnails(
+      machineId: machineId,
+      terminalAddrs: terminalAddrs,
+      cols: cols,
+      rows: rows,
+    );
+    for (final frame in frames) {
+      _handleTerminalFrame(frame);
+    }
+    return frames;
   }
 
   Future<void> shutdown() async {

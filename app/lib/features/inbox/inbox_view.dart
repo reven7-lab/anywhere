@@ -1,7 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/services.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:lucide_icons_flutter/lucide_icons_300.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/anywhere_client.dart';
@@ -96,7 +96,7 @@ class InboxView extends StatelessWidget {
                   ),
                 ),
                 _ActionSheetTile(
-                  icon: item.pinned ? LucideIcons.pinOff : LucideIcons.pin,
+                  icon: item.pinned ? LucideIcons300.pinOff : LucideIcons300.pin,
                   label: item.pinned ? 'Unpin' : 'Pin',
                   onTap: () async {
                     Navigator.of(sheetCtx).pop();
@@ -107,7 +107,7 @@ class InboxView extends StatelessWidget {
                   },
                 ),
                 _ActionSheetTile(
-                  icon: item.unread ? LucideIcons.mailOpen : LucideIcons.mail,
+                  icon: item.unread ? LucideIcons300.mailOpen : LucideIcons300.mail,
                   label: item.unread ? 'Mark Read' : 'Mark Unread',
                   onTap: () async {
                     Navigator.of(sheetCtx).pop();
@@ -124,8 +124,8 @@ class InboxView extends StatelessWidget {
                 ),
                 _ActionSheetTile(
                   icon: isSettled
-                      ? LucideIcons.archiveRestore
-                      : LucideIcons.archive,
+                      ? LucideIcons300.archiveRestore
+                      : LucideIcons300.archive,
                   label: isSettled ? 'Wake Tab' : 'Settle Tab',
                   onTap: () async {
                     Navigator.of(sheetCtx).pop();
@@ -133,7 +133,7 @@ class InboxView extends StatelessWidget {
                   },
                 ),
                 _ActionSheetTile(
-                  icon: LucideIcons.octagonX,
+                  icon: LucideIcons300.octagonX,
                   label: 'Interrupt (Esc)',
                   accentColor: tokens.signalNeedsYou,
                   onTap: () async {
@@ -147,7 +147,7 @@ class InboxView extends StatelessWidget {
                 ),
                 if (item.subAgents.isNotEmpty)
                   _ActionSheetTile(
-                    icon: LucideIcons.bot,
+                    icon: LucideIcons300.bot,
                     label: 'Peek Sub-agents (${item.subAgents.length})',
                     accentColor: tokens.signalDone,
                     onTap: () {
@@ -207,7 +207,7 @@ class InboxView extends StatelessWidget {
                         ),
                         if (showHeaderActions) ...<Widget>[
                           InstrumentIconButton(
-                            icon: LucideIcons.search,
+                            icon: LucideIcons300.search,
                             tooltip: 'Jump and search',
                             onPressed: () => unawaited(
                               delegates.openJumpAndPalette?.call(context) ??
@@ -216,7 +216,7 @@ class InboxView extends StatelessWidget {
                             filled: true,
                           ),
                           InstrumentIconButton(
-                            icon: LucideIcons.server,
+                            icon: LucideIcons300.server,
                             tooltip: 'Machines',
                             onPressed: () => unawaited(
                               delegates.openMachines?.call(context) ??
@@ -224,7 +224,7 @@ class InboxView extends StatelessWidget {
                             ),
                           ),
                           InstrumentIconButton(
-                            icon: LucideIcons.settings,
+                            icon: LucideIcons300.settings,
                             tooltip: 'Settings',
                             onPressed: () => unawaited(
                               delegates.openSettings?.call(context) ??
@@ -252,7 +252,7 @@ class InboxView extends StatelessWidget {
                         const SizedBox(width: 8),
                         if ((inbox?.order.isNotEmpty ?? false)) ...<Widget>[
                           InstrumentIconButton(
-                            icon: LucideIcons.chevronUp,
+                            icon: LucideIcons300.chevronUp,
                             tooltip: 'Previous agent',
                             onPressed: () => unawaited(_jumpAdjacent(false)),
                             filled: true,
@@ -260,7 +260,7 @@ class InboxView extends StatelessWidget {
                             iconSize: 16,
                           ),
                           InstrumentIconButton(
-                            icon: LucideIcons.chevronDown,
+                            icon: LucideIcons300.chevronDown,
                             tooltip: 'Next agent',
                             onPressed: () => unawaited(_jumpAdjacent(true)),
                             filled: true,
@@ -290,7 +290,7 @@ class InboxView extends StatelessWidget {
                       mainAxisSize: MainAxisSize.min,
                       children: <Widget>[
                         Icon(
-                          LucideIcons.inbox,
+                          LucideIcons300.inbox,
                           size: 32,
                           color: tokens.fgMuted,
                         ),
@@ -388,8 +388,8 @@ class InboxView extends StatelessWidget {
                     const Spacer(),
                     Icon(
                       collapsed
-                          ? LucideIcons.chevronRight
-                          : LucideIcons.chevronDown,
+                          ? LucideIcons300.chevronRight
+                          : LucideIcons300.chevronDown,
                       size: 16,
                       color: tokens.fgMuted,
                     ),
@@ -615,7 +615,7 @@ class _InboxItemRow extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           children: <Widget>[
             Icon(
-              item.pinned ? LucideIcons.pinOff : LucideIcons.pin,
+              item.pinned ? LucideIcons300.pinOff : LucideIcons300.pin,
               size: 18,
               color: tokens.signalDone,
             ),
@@ -646,7 +646,7 @@ class _InboxItemRow extends StatelessWidget {
             ),
             const SizedBox(width: 8),
             Icon(
-              LucideIcons.octagonX,
+              LucideIcons300.octagonX,
               size: 18,
               color: tokens.signalNeedsYou,
             ),
@@ -709,7 +709,7 @@ class _InboxItemRow extends StatelessWidget {
                           if (item.pinned) ...<Widget>[
                             const SizedBox(width: 4),
                             Icon(
-                              LucideIcons.pin,
+                              LucideIcons300.pin,
                               size: 12,
                               color: tokens.fgMuted,
                             ),
@@ -734,38 +734,47 @@ class _InboxItemRow extends StatelessWidget {
                         InkWell(
                           onTap: onOpenSubAgents,
                           borderRadius: BorderRadius.circular(999),
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 9,
-                              vertical: 4,
-                            ),
-                            decoration: BoxDecoration(
-                              color: tokens.bgSurfaceRaised,
-                              borderRadius: BorderRadius.circular(999),
-                              border: Border.all(color: tokens.borderHairline),
-                            ),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: <Widget>[
-                                Icon(
-                                  LucideIcons.bot,
-                                  size: 12,
-                                  color: tokens.signalDone,
+                          child: ConstrainedBox(
+                            constraints: const BoxConstraints(minHeight: 48),
+                            child: Center(
+                              widthFactor: 1,
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 9,
+                                  vertical: 4,
                                 ),
-                                const SizedBox(width: 5),
-                                Flexible(
-                                  child: Text(
-                                    _subAgentSummary(),
-                                    style: AnywhereTypography.microMeta(tokens)
-                                        .copyWith(
-                                      color: tokens.fgSecondary,
-                                      fontSize: 11.5,
-                                    ),
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
+                                decoration: BoxDecoration(
+                                  color: tokens.bgSurfaceRaised,
+                                  borderRadius: BorderRadius.circular(999),
+                                  border: Border.all(
+                                    color: tokens.borderHairline,
                                   ),
                                 ),
-                              ],
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: <Widget>[
+                                    Icon(
+                                      LucideIcons300.bot,
+                                      size: 12,
+                                      color: tokens.signalDone,
+                                    ),
+                                    const SizedBox(width: 5),
+                                    Flexible(
+                                      child: Text(
+                                        _subAgentSummary(),
+                                        style: AnywhereTypography.microMeta(
+                                          tokens,
+                                        ).copyWith(
+                                          color: tokens.fgSecondary,
+                                          fontSize: 11.5,
+                                        ),
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
                             ),
                           ),
                         ),
@@ -774,7 +783,7 @@ class _InboxItemRow extends StatelessWidget {
                   ),
                 ),
                 InstrumentIconButton(
-                  icon: LucideIcons.ellipsisVertical,
+                  icon: LucideIcons300.ellipsisVertical,
                   tooltip: 'Actions for ${item.title}',
                   onPressed: onOpenMenu,
                   visualSize: 32,

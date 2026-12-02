@@ -211,6 +211,25 @@ class AnywhereTokens extends ThemeExtension<AnywhereTokens> {
     return Theme.of(context).extension<AnywhereTokens>() ?? graphite;
   }
 
+  /// Unified semantic color mapping for Machine connection states across shell & manager views.
+  Color colorForMachineState(FfiMachineConnectionState state) {
+    return switch (state) {
+      FfiMachineConnectionState.connected => signalPositive,
+      FfiMachineConnectionState.degraded ||
+      FfiMachineConnectionState.authPaused ||
+      FfiMachineConnectionState.verifyingHostKey =>
+        signalNeedsYou,
+      FfiMachineConnectionState.connectingJump ||
+      FfiMachineConnectionState.connectingTarget ||
+      FfiMachineConnectionState.authenticating ||
+      FfiMachineConnectionState.handshaking =>
+        signalDone,
+      FfiMachineConnectionState.disconnected ||
+      FfiMachineConnectionState.suspended =>
+        fgMuted,
+    };
+  }
+
   @override
   AnywhereTokens copyWith({
     Color? bgCanvas,

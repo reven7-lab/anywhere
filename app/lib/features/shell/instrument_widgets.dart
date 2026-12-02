@@ -1,12 +1,12 @@
-import 'dart:math' as math;
 import 'dart:ui';
 
 import 'package:flutter/services.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:lucide_icons_flutter/lucide_icons_300.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/anywhere_client.dart';
 import '../../theme/anywhere_theme.dart';
+import '../../theme/instrument_spinner.dart';
 
 /// Shared timing tokens for quiet, tactile motion.
 abstract final class AnywhereMotion {
@@ -296,7 +296,7 @@ class StatusGlyph extends StatelessWidget {
 }
 
 /// Quiet rotating arc spinner isolated in a `RepaintBoundary`.
-class WorkingArcSpinner extends StatefulWidget {
+class WorkingArcSpinner extends StatelessWidget {
   const WorkingArcSpinner({
     super.key,
     required this.size,
@@ -307,102 +307,8 @@ class WorkingArcSpinner extends StatefulWidget {
   final Color color;
 
   @override
-  State<WorkingArcSpinner> createState() => _WorkingArcSpinnerState();
-}
-
-class _WorkingArcSpinnerState extends State<WorkingArcSpinner>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _controller;
-
-  @override
-  void initState() {
-    super.initState();
-    _controller = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 1200),
-    );
-  }
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    final disableAnimations = MediaQuery.disableAnimationsOf(context);
-    if (disableAnimations) {
-      _controller.stop();
-      _controller.value = 0.25;
-    } else if (!_controller.isAnimating) {
-      _controller.repeat();
-    }
-  }
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  @override
   Widget build(BuildContext context) {
-    final disableAnimations = MediaQuery.disableAnimationsOf(context);
-    return RepaintBoundary(
-      child: AnimatedBuilder(
-        animation: _controller,
-        builder: (context, _) {
-          return CustomPaint(
-            size: Size.square(widget.size),
-            painter: _WorkingArcPainter(
-              progress: disableAnimations ? 0.25 : _controller.value,
-              color: widget.color,
-              staticIndicator: disableAnimations,
-            ),
-          );
-        },
-      ),
-    );
-  }
-}
-
-class _WorkingArcPainter extends CustomPainter {
-  const _WorkingArcPainter({
-    required this.progress,
-    required this.color,
-    required this.staticIndicator,
-  });
-
-  final double progress;
-  final Color color;
-  final bool staticIndicator;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final center = Offset(size.width / 2, size.height / 2);
-    final radius = (math.min(size.width, size.height) - 2) / 2;
-    final trackPaint = Paint()
-      ..color = color.withValues(alpha: 0.22)
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.6;
-    canvas.drawCircle(center, radius, trackPaint);
-
-    final arcPaint = Paint()
-      ..color = color
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.8
-      ..strokeCap = StrokeCap.round;
-    final rect = Rect.fromCircle(center: center, radius: radius);
-    if (staticIndicator) {
-      canvas.drawArc(rect, -math.pi * 0.5, math.pi * 0.85, false, arcPaint);
-      canvas.drawArc(rect, math.pi * 0.65, math.pi * 0.45, false, arcPaint);
-    } else {
-      final start = progress * math.pi * 2 - math.pi / 2;
-      canvas.drawArc(rect, start, math.pi * 1.15, false, arcPaint);
-    }
-  }
-
-  @override
-  bool shouldRepaint(_WorkingArcPainter oldDelegate) {
-    return oldDelegate.progress != progress ||
-        oldDelegate.color != color ||
-        oldDelegate.staticIndicator != staticIndicator;
+    return InstrumentSpinner(size: size, color: color);
   }
 }
 
@@ -577,35 +483,21 @@ ResolvedPaneContext? resolveActivePane(FfiAppSnapshot? snapshot) {
 
 IconData machineStateIcon(FfiMachineConnectionState state) {
   return switch (state) {
-    FfiMachineConnectionState.connected => LucideIcons.server,
-    FfiMachineConnectionState.degraded => LucideIcons.triangleAlert,
+    FfiMachineConnectionState.connected => LucideIcons300.server,
+    FfiMachineConnectionState.degraded => LucideIcons300.triangleAlert,
     FfiMachineConnectionState.disconnected ||
     FfiMachineConnectionState.suspended =>
-      LucideIcons.wifiOff,
+      LucideIcons300.wifiOff,
     FfiMachineConnectionState.authPaused ||
     FfiMachineConnectionState.verifyingHostKey ||
     FfiMachineConnectionState.authenticating =>
-      LucideIcons.shieldAlert,
+      LucideIcons300.shieldAlert,
     FfiMachineConnectionState.connectingJump ||
     FfiMachineConnectionState.connectingTarget ||
     FfiMachineConnectionState.handshaking =>
-      LucideIcons.plugZap,
+      LucideIcons300.plugZap,
   };
 }
 
-Color machineStateColor(FfiMachineConnectionState state, AnywhereTokens tokens) {
-  return switch (state) {
-    FfiMachineConnectionState.connected => tokens.signalPositive,
-    FfiMachineConnectionState.degraded ||
-    FfiMachineConnectionState.connectingJump ||
-    FfiMachineConnectionState.connectingTarget ||
-    FfiMachineConnectionState.handshaking =>
-      tokens.signalNeedsYou,
-    FfiMachineConnectionState.disconnected ||
-    FfiMachineConnectionState.suspended ||
-    FfiMachineConnectionState.authPaused ||
-    FfiMachineConnectionState.verifyingHostKey ||
-    FfiMachineConnectionState.authenticating =>
-      tokens.signalDanger,
-  };
-}
+Color machineStateColor(FfiMachineConnectionState state, AnywhereTokens tokens) =>
+    tokens.colorForMachineState(state);

@@ -351,15 +351,16 @@ impl HostKeyVerifier for DriverHostKeyVerifier {
                             let _ = self.store.save_known_hosts_store(&snapshot, now_unix_ms());
                             Ok(())
                         }
-                        FfiHostKeyDecision::AcceptOnce => Ok(()),
-                        FfiHostKeyDecision::Reject => Err(SshError::HostKey {
-                            host,
-                            port,
-                            reason: HostKeyFailure::KeyChanged {
-                                expected_fingerprints,
-                                actual_fingerprint,
-                            },
-                        }),
+                        FfiHostKeyDecision::AcceptOnce | FfiHostKeyDecision::Reject => {
+                            Err(SshError::HostKey {
+                                host,
+                                port,
+                                reason: HostKeyFailure::KeyChanged {
+                                    expected_fingerprints,
+                                    actual_fingerprint,
+                                },
+                            })
+                        }
                     }
                 }
             }
@@ -533,6 +534,30 @@ impl SshDialDriver {
         Ok(())
     }
 
+    async fn unlock_private_key(
+        &self,
+        machine_id: &str,
+        hop: HopKind,
+        host: &str,
+        username: &str,
+        private_key_pem: &SecretText,
+        passphrase: Option<SecretText>,
+    ) -> Result<Option<SecretText>, SshError> {
+        if decode_private_key(
+            private_key_pem.expose(),
+            passphrase.as_ref().map(|p| p.expose()),
+        )
+        .is_ok()
+        {
+            return Ok(passphrase);
+        }
+        let supplied = self
+            .prompt_passphrase(machine_id, hop, host, username)
+            .await?;
+        decode_private_key(private_key_pem.expose(), Some(supplied.expose()))?;
+        Ok(Some(supplied))
+    }
+
     /// Prompts for a transient key passphrase when an encrypted private key has no passphrase supplied.
     pub async fn ensure_key_unlocked(
         &self,
@@ -548,24 +573,19 @@ impl SshDialDriver {
                 private_key_pem,
                 passphrase,
             } => {
-                if decode_private_key(
-                    private_key_pem.expose(),
-                    passphrase.as_ref().map(|p| p.expose()),
-                )
-                .is_ok()
-                {
-                    return Ok(SshCredential::PrivateKey {
-                        private_key_pem,
+                let passphrase = self
+                    .unlock_private_key(
+                        machine_id,
+                        hop,
+                        host,
+                        username,
+                        &private_key_pem,
                         passphrase,
-                    });
-                }
-                let supplied = self
-                    .prompt_passphrase(machine_id, hop, host, username)
+                    )
                     .await?;
-                decode_private_key(private_key_pem.expose(), Some(supplied.expose()))?;
                 Ok(SshCredential::PrivateKey {
                     private_key_pem,
-                    passphrase: Some(supplied),
+                    passphrase,
                 })
             }
             SshCredential::Certificate {
@@ -573,25 +593,19 @@ impl SshDialDriver {
                 passphrase,
                 certificate_openssh,
             } => {
-                if decode_private_key(
-                    private_key_pem.expose(),
-                    passphrase.as_ref().map(|p| p.expose()),
-                )
-                .is_ok()
-                {
-                    return Ok(SshCredential::Certificate {
-                        private_key_pem,
+                let passphrase = self
+                    .unlock_private_key(
+                        machine_id,
+                        hop,
+                        host,
+                        username,
+                        &private_key_pem,
                         passphrase,
-                        certificate_openssh,
-                    });
-                }
-                let supplied = self
-                    .prompt_passphrase(machine_id, hop, host, username)
+                    )
                     .await?;
-                decode_private_key(private_key_pem.expose(), Some(supplied.expose()))?;
                 Ok(SshCredential::Certificate {
                     private_key_pem,
-                    passphrase: Some(supplied),
+                    passphrase,
                     certificate_openssh,
                 })
             }
@@ -677,7 +691,7 @@ impl SshDialDriver {
             .resolve_jump_host(&profile, machine_id, raw_jump_cred)
             .await
             .map_err(|err| {
-                core.record_connect_error(machine_id, &err);
+                self.record_error_and_prune_creds(core, machine_id, &err);
                 FfiError::from(err)
             })?;
 
@@ -691,9 +705,24 @@ impl SshDialDriver {
             )
             .await
             .map_err(|err| {
-                core.record_connect_error(machine_id, &err);
+                self.record_error_and_prune_creds(core, machine_id, &err);
                 FfiError::from(err)
             })?;
+
+        // Retain unlocked credentials in memory for seamless transient reconnects.
+        if !matches!(target_cred, SshCredential::Interactive)
+            || jump_spec
+                .as_ref()
+                .is_some_and(|j| !matches!(j.credential, SshCredential::Interactive))
+        {
+            self.session_creds.lock().unwrap().insert(
+                machine_id.to_owned(),
+                SessionCredentials {
+                    target: target_cred.clone(),
+                    jump_host: jump_spec.as_ref().map(|j| j.credential.clone()),
+                },
+            );
+        }
 
         if jump_spec.is_some() {
             core.transition_machine(machine_id, MachineConnectionState::ConnectingJump);
@@ -762,7 +791,7 @@ impl SshDialDriver {
         let conn = match dial_result {
             Ok(c) => Arc::new(c),
             Err(err) => {
-                core.record_connect_error(machine_id, &err);
+                self.record_error_and_prune_creds(core, machine_id, &err);
                 return Err(err.into());
             }
         };
@@ -779,9 +808,10 @@ impl SshDialDriver {
             Err(err) => {
                 conn.disconnect().await;
                 if let anywhere_core::CoreError::Ssh(ref ssh_err) = err {
-                    core.record_connect_error(machine_id, ssh_err);
+                    self.record_error_and_prune_creds(core, machine_id, ssh_err);
                 } else {
-                    core.record_connect_error(
+                    self.record_error_and_prune_creds(
+                        core,
                         machine_id,
                         &SshError::Channel {
                             message: err.to_string(),
@@ -857,8 +887,29 @@ impl SshDialDriver {
         }))
     }
 
-    pub async fn disconnect_machine(&self, machine_id: &str) {
+    fn record_error_and_prune_creds(
+        &self,
+        core: &AnywhereCore,
+        machine_id: &str,
+        err: &SshError,
+    ) {
+        if err.should_pause_retry() {
+            self.clear_session_credentials(machine_id);
+        }
+        core.record_connect_error(machine_id, err);
+    }
+
+    /// Zeroizes and removes cached in-memory credentials for one Machine.
+    pub fn clear_session_credentials(&self, machine_id: &str) {
         self.session_creds.lock().unwrap().remove(machine_id);
+    }
+
+    /// Zeroizes and removes all cached in-memory credentials across all Machines.
+    pub fn clear_all_session_credentials(&self) {
+        self.session_creds.lock().unwrap().clear();
+    }
+
+    pub async fn disconnect_machine(&self, machine_id: &str) {
         let entry = self.connections.lock().unwrap().remove(machine_id);
         if let Some(entry) = entry {
             entry.disconnect_watch.abort();
@@ -868,7 +919,6 @@ impl SshDialDriver {
 
     pub async fn disconnect_all(&self) {
         self.broker.cancel_all_pending();
-        self.session_creds.lock().unwrap().clear();
         let entries: Vec<LiveConnectionEntry> = self
             .connections
             .lock()

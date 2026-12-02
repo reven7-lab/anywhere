@@ -99,6 +99,38 @@ void main() {
     },
   );
 
+  testWidgets('launches Default Shell (Terminal) with empty argv', (
+    WidgetTester tester,
+  ) async {
+    await initController(tester);
+    var openedTerminal = 0;
+
+    await tester.pumpWidget(
+      buildTestHost(
+        controller: controller,
+        child: NewTerminalMenuSheet(
+          controller: controller,
+          machineId: 'demo-studio',
+          spaceId: 'demo-studio/s-lumen',
+          cwd: '/home/demo/lumen-api',
+          onOpenTerminalView: () => openedTerminal++,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Default Shell (Terminal)'), findsOneWidget);
+    await tester.tap(
+      find.byKey(const ValueKey<String>('new-menu-default-shell')),
+    );
+    await tester.pumpAndSettle();
+
+    expect(client.recordedLaunchedRuns, hasLength(1));
+    expect(client.recordedLaunchedRuns.single.argv, isEmpty);
+    expect(client.recordedLaunchedRuns.single.cwd, '/home/demo/lumen-api');
+    expect(openedTerminal, 1);
+  });
+
   testWidgets('launches template and custom command with optional cwd', (
     WidgetTester tester,
   ) async {

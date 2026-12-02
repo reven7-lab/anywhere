@@ -30,7 +30,7 @@ All colors are consumed exclusively through semantic tokens (never hardcoded hex
 | `border.topHighlight` | `rgba(255,255,255,0.12)` | `rgba(255,255,255,0.10)` | `rgba(255,255,255,0.10)` | `rgba(255,255,255,0.85)` | Subtle top-edge specular highlight on floating glass pills |
 | `fg.primary` | `#F2F4F7` | `#F8FAFC` | `#ECF3EE` | `#16171A` | Titles, Space names, primary labels (`>13:1`) |
 | `fg.secondary` | `#A0A7B4` | `#94A3B8` | `#96A89E` | `#52555E` | Agent task titles, subtitles, body metadata (`>6.5:1`) |
-| `fg.muted` | `#747C8B` | `#6D7D94` | `#6F8077` | `#636771` | Section kickers, timestamps, idle state (`>=4.5:1`) |
+| `fg.muted` | `#7A8291` | `#7688A0` | `#76897F` | `#636771` | Section kickers, timestamps, idle state (`>=4.5:1`) |
 | `signal.needsYou` | `#F59E0B` | `#FBBF24` | `#F59E0B` | `#B45309` | `blocked` / `error` status, CA cert <24h warning, linger alert |
 | `signal.needsYouBg` | `rgba(245,158,11,0.14)` | `rgba(251,191,36,0.15)` | `rgba(245,158,11,0.14)` | `rgba(180,83,9,0.12)` | Amber pill fill & blocked pane overview outline glow |
 | `signal.done` | `#3B82F6` | `#60A5FA` | `#38BDF8` | `#2563EB` | Unseen `Done` (`turn > herdr.seen`) dot, active tab indicator, primary CTA |

@@ -456,7 +456,9 @@ impl TerminalManager {
         if self.thumbnails.contains_key(key) {
             self.touch_thumbnail(key);
             let session = self.thumbnails.get_mut(key).unwrap();
-            let _ = session.drain_stream()?;
+            if let Some(out) = session.drain_stream()? {
+                return Ok(out.delta);
+            }
             return Ok(session.vt.extract_frame_delta()?);
         }
 
@@ -490,8 +492,10 @@ impl TerminalManager {
             // Thumbnails are strictly read-only observers and never send automatic replies.
             automatic_input_enabled: false,
         };
-        let _ = session.drain_stream()?;
-        let delta = session.vt.extract_frame_delta()?;
+        let delta = match session.drain_stream()? {
+            Some(out) => out.delta,
+            None => session.vt.extract_frame_delta()?,
+        };
         self.thumbnails.insert(key.clone(), session);
         self.thumbnail_lru.push_back(key.clone());
         Ok(delta)

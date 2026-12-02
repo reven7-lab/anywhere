@@ -15,7 +15,29 @@ use anywhere_ssh::{
 };
 use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
 
-const HERDR_CORE_BIN: &str = "/home/loki/.local/bin/herdr-core";
+fn resolve_herdr_core_bin() -> Option<PathBuf> {
+    if let Ok(explicit) = std::env::var("HERDR_CORE_BIN") {
+        let p = PathBuf::from(explicit.trim());
+        if !explicit.trim().is_empty() && p.is_file() {
+            return Some(p);
+        }
+    }
+    if let Ok(home) = std::env::var("HOME") {
+        let local = PathBuf::from(home).join(".local/bin/herdr-core");
+        if local.is_file() {
+            return Some(local);
+        }
+    }
+    if let Some(paths) = std::env::var_os("PATH") {
+        for dir in std::env::split_paths(&paths) {
+            let candidate = dir.join("herdr-core");
+            if candidate.is_file() {
+                return Some(candidate);
+            }
+        }
+    }
+    None
+}
 
 struct SshdHarness {
     root: PathBuf,
@@ -43,8 +65,8 @@ struct SshdHarness {
 impl Drop for SshdHarness {
     fn drop(&mut self) {
         // 1. Stop any isolated herdr-core instance spawned inside this temporary directory.
-        if Path::new(HERDR_CORE_BIN).exists() {
-            let _ = Command::new(HERDR_CORE_BIN)
+        if let Some(bin) = resolve_herdr_core_bin() {
+            let _ = Command::new(bin)
                 .arg("stop")
                 .env("HC_SESSION", &self.hc_session)
                 .env("HC_SOCKET", &self.hc_socket)
@@ -325,9 +347,11 @@ impl SshdHarness {
     }
 
     fn target_bootstrap(&self) -> BootstrapOptions {
+        let bin = resolve_herdr_core_bin()
+            .expect("herdr-core binary not found via HERDR_CORE_BIN, $HOME/.local/bin/herdr-core, or PATH");
         BootstrapOptions::unix()
             .with_session(&self.hc_session)
-            .with_binary_path(HERDR_CORE_BIN)
+            .with_binary_path(bin.to_string_lossy().into_owned())
             .with_env("HC_SOCKET", self.hc_socket.to_string_lossy().into_owned())
             .with_env(
                 "XDG_STATE_HOME",
