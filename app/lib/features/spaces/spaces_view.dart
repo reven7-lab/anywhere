@@ -33,13 +33,13 @@ String spaceTabDisplayLabel(
   }
   if (tab.panes.length == 1) {
     final pane = tab.panes.first;
-    final resolved = _paneDisplayLabel(pane, inboxByPane[pane.id]);
+    final resolved = paneDisplayLabel(pane, inboxByPane[pane.id]);
     if (resolved.isNotEmpty) return resolved;
   }
   return rawName.isNotEmpty ? 'Tab $rawName' : 'Terminal';
 }
 
-String _paneDisplayLabel(FfiPaneSnapshot pane, FfiInboxItem? inbox) {
+String paneDisplayLabel(FfiPaneSnapshot pane, FfiInboxItem? inbox) {
   final name = pane.name?.trim() ?? '';
   if (name.isNotEmpty && !_autoTerminalNameRe.hasMatch(name)) {
     return name;
@@ -53,15 +53,17 @@ String _paneDisplayLabel(FfiPaneSnapshot pane, FfiInboxItem? inbox) {
   return addr.isNotEmpty ? addr : 'shell';
 }
 
-/// Matte machine-grouped Spaces screen with flat grouped cards, single-letter
-/// tiles, miniature per-tab wireframe layout maps, worktree indentation, and
-/// long-press Space CRUD actions.
+/// Matte machine-grouped Spaces screen using clean layer-by-layer drill-down:
+/// Level 1 shows flat Space rows, tapping a Space switches to Level 2 (its Tabs
+/// and linked Worktrees), and tapping a Tab enters Pane Overview.
 class SpacesView extends StatefulWidget {
   const SpacesView({
     super.key,
     required this.controller,
     required this.onOpenTerminal,
     this.onOpenSpaceOverview,
+    this.selectedSpaceId,
+    this.onSelectedSpaceChanged,
     this.horizontalGutter = 16.0,
     this.bottomClearance = 24.0,
   });
@@ -69,6 +71,8 @@ class SpacesView extends StatefulWidget {
   final AnywhereController controller;
   final OpenTerminalCallback onOpenTerminal;
   final OpenSpaceOverviewCallback? onOpenSpaceOverview;
+  final String? selectedSpaceId;
+  final ValueChanged<String?>? onSelectedSpaceChanged;
   final double horizontalGutter;
   final double bottomClearance;
 
@@ -80,6 +84,20 @@ class _SpacesViewState extends State<SpacesView> {
   final Map<String, List<FfiHostReadinessIssue>> _readinessByMachine =
       <String, List<FfiHostReadinessIssue>>{};
   final Set<String> _checkedReadiness = <String>{};
+  String? _localSelectedSpaceId;
+
+  String? get _effectiveSelectedSpaceId => widget.onSelectedSpaceChanged != null
+      ? widget.selectedSpaceId
+      : _localSelectedSpaceId;
+
+  void _setSelectedSpaceId(String? spaceId) {
+    HapticFeedback.selectionClick();
+    if (widget.onSelectedSpaceChanged != null) {
+      widget.onSelectedSpaceChanged!(spaceId);
+    } else {
+      setState(() => _localSelectedSpaceId = spaceId);
+    }
+  }
 
   @override
   void initState() {
@@ -133,25 +151,18 @@ class _SpacesViewState extends State<SpacesView> {
     }
   }
 
-  Future<void> _openSpace(FfiSpaceSnapshot space, {String? tabId}) async {
+  Future<void> _openTab(FfiSpaceSnapshot space, FfiTabSnapshot tab) async {
     HapticFeedback.selectionClick();
-    final targetTab = (tabId != null
-            ? space.tabs.where((t) => t.id == tabId).firstOrNull
-            : null) ??
-        space.tabs.where((t) => t.id == space.activeTab).firstOrNull ??
-        space.tabs.firstOrNull;
-    if (targetTab != null && tabId != null) {
-      await widget.controller.client.tabSelect(tabId: targetTab.id);
-    }
-    final pane = targetTab?.panes
-            .where((p) => p.id == targetTab.focusedPane)
+    await widget.controller.client.tabSelect(tabId: tab.id);
+    final pane = tab.panes
+            .where((p) => p.id == tab.focusedPane)
             .firstOrNull ??
-        targetTab?.panes.firstOrNull;
+        tab.panes.firstOrNull;
     if (pane != null) {
       await widget.controller.client.setActivePane(paneId: pane.id);
     }
     if (widget.onOpenSpaceOverview != null) {
-      widget.onOpenSpaceOverview!(space, tabId: targetTab?.id);
+      widget.onOpenSpaceOverview!(space, tabId: tab.id);
       return;
     }
     if (pane != null && pane.terminalAddr != null) {
@@ -530,125 +541,379 @@ class _SpacesViewState extends State<SpacesView> {
           }
         }
 
-        return CustomScrollView(
-          slivers: <Widget>[
-            SliverToBoxAdapter(
-              child: Padding(
-                padding: EdgeInsets.fromLTRB(
-                  widget.horizontalGutter,
-                  10,
-                  widget.horizontalGutter - 6,
-                  4,
-                ),
-                child: Row(
-                  children: <Widget>[
-                    Expanded(
-                      child: Text(
-                        'Spaces',
-                        style: AnywhereTypography.screenTitle(tokens),
-                      ),
-                    ),
-                    InstrumentIconButton(
-                      icon: LucideIcons300.plus,
-                      tooltip: 'New',
-                      iconSize: 20,
-                      filled: true,
-                      visualSize: 38,
-                      iconColor: tokens.signalDone,
-                      onPressed: () => unawaited(
-                        AnywhereRouter.maybeOf(context)?.openNewMenu(context) ??
-                            Future<void>.value(),
-                      ),
-                    ),
-                    InstrumentIconButton(
-                      icon: LucideIcons300.settings,
-                      tooltip: 'Settings',
-                      iconSize: 20,
-                      filled: true,
-                      visualSize: 38,
-                      onPressed: () => unawaited(
-                        AnywhereRouter.maybeOf(context)
-                                ?.openSettings(context) ??
-                            Future<void>.value(),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
+        final selectedId = _effectiveSelectedSpaceId;
+        final selectedSpace = selectedId != null
+            ? spaces.where((s) => s.id == selectedId).firstOrNull
+            : null;
+        final spacesById = <String, FfiSpaceSnapshot>{
+          for (final s in spaces) s.id: s,
+        };
+
+        final Widget activeLevel = selectedSpace != null
+            ? _buildSpaceTabsLevel(
+                context,
+                tokens: tokens,
+                space: selectedSpace,
+                machineSpaces: spacesByMachine[selectedSpace.machineId] ??
+                    const <FfiSpaceSnapshot>[],
+                allSpaces: spaces,
+                inboxByPane: inboxByPane,
+              )
+            : _buildSpacesRootLevel(
+                context,
+                tokens: tokens,
+                machines: machines,
+                machineIds: machineIds,
+                spacesByMachine: spacesByMachine,
+                spacesById: spacesById,
+                recent: recent,
+              );
+
+        final duration = AnywhereMotion.resolve(context, AnywhereMotion.fluent);
+        if (duration == Duration.zero) {
+          return activeLevel;
+        }
+        return AnimatedSwitcher(
+          duration: duration,
+          switchInCurve: AnywhereMotion.enterCurve,
+          switchOutCurve: AnywhereMotion.exitCurve,
+          child: KeyedSubtree(
+            key: ValueKey<String>(selectedSpace?.id ?? 'spaces-root'),
+            child: activeLevel,
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _buildSpacesRootLevel(
+    BuildContext context, {
+    required AnywhereTokens tokens,
+    required List<FfiMachineStatus> machines,
+    required List<String> machineIds,
+    required Map<String, List<FfiSpaceSnapshot>> spacesByMachine,
+    required Map<String, FfiSpaceSnapshot> spacesById,
+    required List<FfiRecentEntry> recent,
+  }) {
+    return CustomScrollView(
+      slivers: <Widget>[
+        SliverToBoxAdapter(
+          child: Padding(
+            padding: EdgeInsets.fromLTRB(
+              widget.horizontalGutter,
+              10,
+              widget.horizontalGutter - 6,
+              4,
             ),
-            for (final machineId in machineIds)
-              SliverToBoxAdapter(
-                child: _buildMachineGroup(
-                  context,
-                  tokens: tokens,
-                  machineId: machineId,
-                  status: machines
-                      .where((m) => m.machineId == machineId)
-                      .firstOrNull,
-                  spaces: _orderWithWorktrees(
-                    spacesByMachine[machineId] ?? const <FfiSpaceSnapshot>[],
+            child: Row(
+              children: <Widget>[
+                Expanded(
+                  child: Text(
+                    'Spaces',
+                    style: AnywhereTypography.screenTitle(tokens),
                   ),
-                  inboxByPane: inboxByPane,
                 ),
-              ),
-            if (recent.isNotEmpty)
-              SliverToBoxAdapter(
-                child: Padding(
-                  padding: EdgeInsets.fromLTRB(
-                    widget.horizontalGutter,
-                    16,
-                    widget.horizontalGutter,
-                    0,
+                InstrumentIconButton(
+                  icon: LucideIcons300.plus,
+                  tooltip: 'New',
+                  iconSize: 20,
+                  filled: true,
+                  visualSize: 38,
+                  iconColor: tokens.signalDone,
+                  onPressed: () => unawaited(
+                    AnywhereRouter.maybeOf(context)?.openNewMenu(context) ??
+                        Future<void>.value(),
                   ),
-                  child: HerdrGroupCard(
-                    child: Material(
-                      color: Colors.transparent,
-                      child: InkWell(
-                        onTap: () => unawaited(_openRecentSheet(context)),
-                        hoverColor: tokens.bgSurfaceHover,
-                        child: ConstrainedBox(
-                          constraints: const BoxConstraints(minHeight: 48),
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 14,
-                              vertical: 12,
+                ),
+                InstrumentIconButton(
+                  icon: LucideIcons300.settings,
+                  tooltip: 'Settings',
+                  iconSize: 20,
+                  filled: true,
+                  visualSize: 38,
+                  onPressed: () => unawaited(
+                    AnywhereRouter.maybeOf(context)?.openSettings(context) ??
+                        Future<void>.value(),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+        for (final machineId in machineIds)
+          SliverToBoxAdapter(
+            child: _buildMachineGroup(
+              context,
+              tokens: tokens,
+              machineId: machineId,
+              status: machines
+                  .where((m) => m.machineId == machineId)
+                  .firstOrNull,
+              spaces: _orderWithWorktrees(
+                spacesByMachine[machineId] ?? const <FfiSpaceSnapshot>[],
+              ),
+              spacesById: spacesById,
+            ),
+          ),
+        if (recent.isNotEmpty)
+          SliverToBoxAdapter(
+            child: Padding(
+              padding: EdgeInsets.fromLTRB(
+                widget.horizontalGutter,
+                16,
+                widget.horizontalGutter,
+                0,
+              ),
+              child: HerdrGroupCard(
+                child: Material(
+                  color: Colors.transparent,
+                  child: InkWell(
+                    onTap: () => unawaited(_openRecentSheet(context)),
+                    hoverColor: tokens.bgSurfaceHover,
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(minHeight: 48),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 14,
+                          vertical: 12,
+                        ),
+                        child: Row(
+                          children: <Widget>[
+                            Icon(
+                              LucideIcons300.history,
+                              size: 16,
+                              color: tokens.fgMuted,
                             ),
-                            child: Row(
-                              children: <Widget>[
-                                Icon(
-                                  LucideIcons300.history,
-                                  size: 16,
-                                  color: tokens.fgMuted,
-                                ),
-                                const SizedBox(width: 10),
-                                Expanded(
-                                  child: Text(
-                                    'Recent closed tabs (${recent.length})',
-                                    style: AnywhereTypography.cardSecondary(
-                                      tokens,
-                                    ).copyWith(color: tokens.fgPrimary),
-                                  ),
-                                ),
-                                Icon(
-                                  LucideIcons300.chevronRight,
-                                  size: 16,
-                                  color: tokens.fgMuted,
-                                ),
-                              ],
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: Text(
+                                'Recent closed tabs (${recent.length})',
+                                style: AnywhereTypography.cardSecondary(
+                                  tokens,
+                                ).copyWith(color: tokens.fgPrimary),
+                              ),
                             ),
-                          ),
+                            Icon(
+                              LucideIcons300.chevronRight,
+                              size: 16,
+                              color: tokens.fgMuted,
+                            ),
+                          ],
                         ),
                       ),
                     ),
                   ),
                 ),
               ),
-            SliverToBoxAdapter(
-              child: SizedBox(height: widget.bottomClearance),
             ),
-          ],
-        );
-      },
+          ),
+        SliverToBoxAdapter(
+          child: SizedBox(height: widget.bottomClearance),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildSpaceTabsLevel(
+    BuildContext context, {
+    required AnywhereTokens tokens,
+    required FfiSpaceSnapshot space,
+    required List<FfiSpaceSnapshot> machineSpaces,
+    required List<FfiSpaceSnapshot> allSpaces,
+    required Map<String, FfiInboxItem> inboxByPane,
+  }) {
+    final activeTabId = space.activeTab ?? space.tabs.firstOrNull?.id;
+    final worktrees = allSpaces
+        .where((s) => s.worktreeParentId == space.id)
+        .toList(growable: false);
+    final idxInMachine = machineSpaces.indexWhere((s) => s.id == space.id);
+    final subtitleParts = <String>[
+      if (space.gitBranch != null && space.gitBranch!.isNotEmpty)
+        space.gitBranch!,
+      space.machineId,
+    ];
+
+    return CustomScrollView(
+      key: Key('space-tabs-level-${space.id}'),
+      slivers: <Widget>[
+        SliverToBoxAdapter(
+          child: Padding(
+            padding: EdgeInsets.fromLTRB(
+              widget.horizontalGutter - 10,
+              6,
+              widget.horizontalGutter - 6,
+              6,
+            ),
+            child: Row(
+              children: <Widget>[
+                InstrumentIconButton(
+                  icon: LucideIcons300.arrowLeft,
+                  tooltip: 'Back to Spaces',
+                  iconSize: 20,
+                  iconColor: tokens.fgPrimary,
+                  onPressed: () => _setSelectedSpaceId(null),
+                ),
+                SpaceIdentityTile(
+                  name: space.name,
+                  color: space.color,
+                  emoji: space.emoji,
+                  size: 32,
+                  radius: 9,
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: <Widget>[
+                      Text(
+                        space.name,
+                        style: AnywhereTypography.cardPrimary(tokens).copyWith(
+                          fontSize: 18,
+                          fontWeight: FontWeight.w700,
+                          letterSpacing: -0.3,
+                        ),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      Text(
+                        subtitleParts.join(' · '),
+                        style: AnywhereTypography.microMeta(tokens),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ],
+                  ),
+                ),
+                InstrumentIconButton(
+                  icon: LucideIcons300.plus,
+                  tooltip: 'New Tab',
+                  iconSize: 19,
+                  filled: true,
+                  visualSize: 36,
+                  iconColor: tokens.signalDone,
+                  onPressed: () => unawaited(
+                    AnywhereRouter.maybeOf(context)?.openNewMenu(
+                          context,
+                          machineId: space.machineId,
+                          spaceId: space.id,
+                          cwd: space.folder,
+                        ) ??
+                        Future<void>.value(),
+                  ),
+                ),
+                InstrumentIconButton(
+                  icon: LucideIcons300.ellipsisVertical,
+                  tooltip: 'Space actions',
+                  iconSize: 18,
+                  filled: true,
+                  visualSize: 36,
+                  onPressed: () => unawaited(
+                    _showSpaceMenu(
+                      context,
+                      space,
+                      idxInMachine >= 0 ? idxInMachine : 0,
+                      machineSpaces.length,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+        SliverToBoxAdapter(
+          child: Padding(
+            padding: EdgeInsets.fromLTRB(
+              widget.horizontalGutter,
+              8,
+              widget.horizontalGutter,
+              0,
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                InstrumentSectionHeader(
+                  'Tabs',
+                  padding: const EdgeInsets.fromLTRB(2, 4, 2, 8),
+                  trailing: Text(
+                    '${space.tabs.length}',
+                    style: AnywhereTypography.microMeta(tokens),
+                  ),
+                ),
+                if (space.tabs.isEmpty)
+                  HerdrGroupCard(
+                    padding: const EdgeInsets.all(16),
+                    child: Text(
+                      'No tabs in this Space yet. Tap + to launch a terminal or agent.',
+                      style: AnywhereTypography.cardSecondary(tokens),
+                    ),
+                  )
+                else
+                  HerdrGroupCard.list(
+                    dividerIndent: 64,
+                    children: <Widget>[
+                      for (final tab in space.tabs)
+                        _SpaceTabListRow(
+                          tab: tab,
+                          isActive: tab.id == activeTabId,
+                          showActivePill:
+                              tab.id == activeTabId && space.tabs.length > 1,
+                          inboxByPane: inboxByPane,
+                          onTap: () => unawaited(_openTab(space, tab)),
+                        ),
+                    ],
+                  ),
+              ],
+            ),
+          ),
+        ),
+        if (worktrees.isNotEmpty)
+          SliverToBoxAdapter(
+            child: Padding(
+              padding: EdgeInsets.fromLTRB(
+                widget.horizontalGutter,
+                16,
+                widget.horizontalGutter,
+                0,
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  InstrumentSectionHeader(
+                    'Worktrees',
+                    padding: const EdgeInsets.fromLTRB(2, 4, 2, 8),
+                    trailing: Text(
+                      '${worktrees.length}',
+                      style: AnywhereTypography.microMeta(tokens),
+                    ),
+                  ),
+                  HerdrGroupCard.list(
+                    dividerIndent: 64,
+                    children: <Widget>[
+                      for (final wt in worktrees)
+                        _SpaceListRow(
+                          space: wt,
+                          showWorktreePrefix: false,
+                          onTap: () => _setSelectedSpaceId(wt.id),
+                          onLongPress: () => unawaited(
+                            _showSpaceMenu(
+                              context,
+                              wt,
+                              machineSpaces.indexWhere((s) => s.id == wt.id),
+                              machineSpaces.length,
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ),
+        SliverToBoxAdapter(
+          child: SizedBox(height: widget.bottomClearance),
+        ),
+      ],
     );
   }
 
@@ -658,7 +923,7 @@ class _SpacesViewState extends State<SpacesView> {
     required String machineId,
     required FfiMachineStatus? status,
     required List<FfiSpaceSnapshot> spaces,
-    required Map<String, FfiInboxItem> inboxByPane,
+    required Map<String, FfiSpaceSnapshot> spacesById,
   }) {
     final isRebuilt = status?.hintKind == FfiDisconnectHintKind.rebuiltConnect;
     final readiness =
@@ -773,16 +1038,15 @@ class _SpacesViewState extends State<SpacesView> {
           ),
           if (spaces.isNotEmpty)
             HerdrGroupCard.list(
-              dividerIndent: 58,
+              dividerIndent: 64,
               children: <Widget>[
                 for (var i = 0; i < spaces.length; i++)
-                  _SpaceRow(
+                  _SpaceListRow(
                     space: spaces[i],
-                    isWorktreeChild: spaces[i].worktreeParentId != null,
-                    inboxByPane: inboxByPane,
-                    onTapSpace: () => unawaited(_openSpace(spaces[i])),
-                    onTapTab: (tabId) =>
-                        unawaited(_openSpace(spaces[i], tabId: tabId)),
+                    worktreeParentName: spaces[i].worktreeParentId != null
+                        ? spacesById[spaces[i].worktreeParentId!]?.name
+                        : null,
+                    onTap: () => _setSelectedSpaceId(spaces[i].id),
                     onLongPress: () => unawaited(
                       _showSpaceMenu(context, spaces[i], i, spaces.length),
                     ),
@@ -795,27 +1059,42 @@ class _SpacesViewState extends State<SpacesView> {
   }
 }
 
-class _SpaceRow extends StatelessWidget {
-  const _SpaceRow({
+class _SpaceListRow extends StatelessWidget {
+  const _SpaceListRow({
     required this.space,
-    required this.isWorktreeChild,
-    required this.inboxByPane,
-    required this.onTapSpace,
-    required this.onTapTab,
+    required this.onTap,
     required this.onLongPress,
+    this.worktreeParentName,
+    this.showWorktreePrefix = true,
   });
 
   final FfiSpaceSnapshot space;
-  final bool isWorktreeChild;
-  final Map<String, FfiInboxItem> inboxByPane;
-  final VoidCallback onTapSpace;
-  final ValueChanged<String> onTapTab;
+  final VoidCallback onTap;
   final VoidCallback onLongPress;
+  final String? worktreeParentName;
+  final bool showWorktreePrefix;
 
   bool _hasDone() {
     return space.tabs.any(
       (t) => t.panes.any((p) => p.status == 'done') || t.status == 'done',
     );
+  }
+
+  String _summarySubtitle() {
+    final tabCount = space.tabs.length;
+    final paneCount = space.tabs.fold<int>(
+      0,
+      (sum, t) => sum + t.panes.length,
+    );
+    final parts = <String>[
+      if (showWorktreePrefix && space.worktreeParentId != null)
+        worktreeParentName != null
+            ? 'worktree · $worktreeParentName'
+            : 'worktree',
+      '$tabCount ${tabCount == 1 ? 'tab' : 'tabs'}',
+      if (paneCount > 0) '$paneCount ${paneCount == 1 ? 'pane' : 'panes'}',
+    ];
+    return parts.join(' · ');
   }
 
   @override
@@ -824,447 +1103,160 @@ class _SpaceRow extends StatelessWidget {
     final attentionCount = spaceAttentionCount(space);
     final working = spaceIsWorking(space);
     final done = _hasDone();
-    final activeTabId = space.activeTab ?? space.tabs.firstOrNull?.id;
 
     return Material(
       color: Colors.transparent,
       child: InkWell(
         key: Key('space-row-${space.id}'),
-        onTap: onTapSpace,
+        onTap: onTap,
         onLongPress: onLongPress,
         hoverColor: tokens.bgSurfaceHover,
         splashColor: tokens.bgSurfaceHover,
-        child: Padding(
-          padding: EdgeInsets.fromLTRB(
-            isWorktreeChild ? 12 : 14,
-            13,
-            14,
-            13,
-          ),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: <Widget>[
-              if (isWorktreeChild) ...<Widget>[
-                RepaintBoundary(
-                  child: ExcludeSemantics(
-                    child: SizedBox(
-                      key: const Key('worktree-connector'),
-                      width: 18,
-                      height: 36,
-                      child: CustomPaint(
-                        painter: _WorktreeLinePainter(
-                          color: tokens.borderTopHighlight,
-                        ),
-                      ),
-                    ),
-                  ),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 64),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+            child: Row(
+              children: <Widget>[
+                SpaceIdentityTile(
+                  name: space.name,
+                  color: space.color,
+                  emoji: space.emoji,
+                  size: 38,
+                  radius: 10,
                 ),
-                const SizedBox(width: 4),
-              ],
-              SpaceIdentityTile(
-                name: space.name,
-                color: space.color,
-                emoji: space.emoji,
-                size: 36,
-                radius: 10,
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: <Widget>[
-                    Row(
-                      crossAxisAlignment: CrossAxisAlignment.center,
-                      children: <Widget>[
-                        Expanded(
-                          child: Row(
-                            children: <Widget>[
-                              Flexible(
-                                child: Text(
-                                  space.name,
-                                  style: AnywhereTypography.cardPrimary(tokens),
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: <Widget>[
+                      Row(
+                        children: <Widget>[
+                          Flexible(
+                            child: Text(
+                              space.name,
+                              style: AnywhereTypography.cardPrimary(tokens),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                          if (space.gitBranch != null &&
+                              space.gitBranch!.isNotEmpty) ...<Widget>[
+                            const SizedBox(width: 8),
+                            Flexible(
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 7,
+                                  vertical: 2,
                                 ),
-                              ),
-                              if (space.gitBranch != null &&
-                                  space.gitBranch!.isNotEmpty) ...<Widget>[
-                                const SizedBox(width: 8),
-                                Flexible(
-                                  child: Container(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 7,
-                                      vertical: 2,
-                                    ),
-                                    decoration: BoxDecoration(
-                                      color: tokens.bgSurfaceRaised,
-                                      borderRadius: BorderRadius.circular(6),
-                                      border: Border.all(
-                                        color: tokens.borderHairline,
-                                      ),
-                                    ),
-                                    child: Row(
-                                      mainAxisSize: MainAxisSize.min,
-                                      children: <Widget>[
-                                        ExcludeSemantics(
-                                          child: Icon(
-                                            LucideIcons300.gitBranch,
-                                            size: 11,
-                                            color: tokens.fgMuted,
-                                          ),
-                                        ),
-                                        const SizedBox(width: 4),
-                                        Flexible(
-                                          child: Text(
-                                            space.gitBranch!,
-                                            style:
-                                                AnywhereTypography.terminalMono(
-                                              color: tokens.fgSecondary,
-                                              fontSize: 11,
-                                              height: 1.2,
-                                            ),
-                                            maxLines: 1,
-                                            overflow: TextOverflow.ellipsis,
-                                          ),
-                                        ),
-                                        if (space.gitDirtyCount > 0) ...<Widget>[
-                                          const SizedBox(width: 5),
-                                          Container(
-                                            width: 5.5,
-                                            height: 5.5,
-                                            decoration: BoxDecoration(
-                                              color: tokens.signalNeedsYou,
-                                              shape: BoxShape.circle,
-                                            ),
-                                          ),
-                                        ],
-                                      ],
-                                    ),
+                                decoration: BoxDecoration(
+                                  color: tokens.bgSurfaceRaised,
+                                  borderRadius: BorderRadius.circular(6),
+                                  border: Border.all(
+                                    color: tokens.borderHairline,
                                   ),
                                 ),
-                              ],
-                            ],
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        if (attentionCount > 0)
-                          AttentionCountPill(count: attentionCount)
-                        else if (working)
-                          InstrumentSpinner(
-                            size: 14,
-                            color: tokens.signalWorking,
-                          )
-                        else if (done)
-                          Container(
-                            width: 7.5,
-                            height: 7.5,
-                            decoration: BoxDecoration(
-                              color: tokens.signalDone,
-                              shape: BoxShape.circle,
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: <Widget>[
+                                    ExcludeSemantics(
+                                      child: Icon(
+                                        LucideIcons300.gitBranch,
+                                        size: 11,
+                                        color: tokens.fgMuted,
+                                      ),
+                                    ),
+                                    const SizedBox(width: 4),
+                                    Flexible(
+                                      child: Text(
+                                        space.gitBranch!,
+                                        style: AnywhereTypography.terminalMono(
+                                          color: tokens.fgSecondary,
+                                          fontSize: 11,
+                                          height: 1.2,
+                                        ),
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                      ),
+                                    ),
+                                    if (space.gitDirtyCount > 0) ...<Widget>[
+                                      const SizedBox(width: 5),
+                                      Container(
+                                        width: 5.5,
+                                        height: 5.5,
+                                        decoration: BoxDecoration(
+                                          color: tokens.signalNeedsYou,
+                                          shape: BoxShape.circle,
+                                        ),
+                                      ),
+                                    ],
+                                  ],
+                                ),
+                              ),
                             ),
-                          )
-                        else
-                          ExcludeSemantics(
-                            child: Icon(
-                              LucideIcons300.chevronRight,
-                              size: 15,
-                              color: tokens.fgMuted.withValues(alpha: 0.65),
-                            ),
-                          ),
-                      ],
-                    ),
-                    if (space.tabs.isNotEmpty) ...<Widget>[
-                      const SizedBox(height: 10),
-                      _SpacePartitionStrip(
-                        tabs: space.tabs,
-                        activeTabId: activeTabId,
-                        inboxByPane: inboxByPane,
-                        onTapTab: onTapTab,
+                          ],
+                        ],
+                      ),
+                      const SizedBox(height: 3),
+                      Text(
+                        _summarySubtitle(),
+                        style: AnywhereTypography.microMeta(tokens),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
                       ),
                     ],
-                  ],
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _SpacePartitionStrip extends StatelessWidget {
-  const _SpacePartitionStrip({
-    required this.tabs,
-    required this.activeTabId,
-    required this.inboxByPane,
-    required this.onTapTab,
-  });
-
-  final List<FfiTabSnapshot> tabs;
-  final String? activeTabId;
-  final Map<String, FfiInboxItem> inboxByPane;
-  final ValueChanged<String> onTapTab;
-
-  @override
-  Widget build(BuildContext context) {
-    final multiPaneTabs =
-        tabs.where((t) => t.panes.length > 1).toList(growable: false);
-    final singlePaneTabs =
-        tabs.where((t) => t.panes.length <= 1).toList(growable: false);
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: <Widget>[
-        for (var i = 0; i < multiPaneTabs.length; i++) ...<Widget>[
-          if (i > 0) const SizedBox(height: 8),
-          _MultiPanePartitionCard(
-            tab: multiPaneTabs[i],
-            active: multiPaneTabs[i].id == activeTabId,
-            inboxByPane: inboxByPane,
-            onTap: () => onTapTab(multiPaneTabs[i].id),
-          ),
-        ],
-        if (singlePaneTabs.isNotEmpty) ...<Widget>[
-          if (multiPaneTabs.isNotEmpty) const SizedBox(height: 8),
-          Wrap(
-            spacing: 7,
-            runSpacing: 7,
-            children: <Widget>[
-              for (final tab in singlePaneTabs)
-                _SinglePaneTabChip(
-                  tab: tab,
-                  active: tab.id == activeTabId,
-                  inboxByPane: inboxByPane,
-                  onTap: () => onTapTab(tab.id),
-                ),
-            ],
-          ),
-        ],
-      ],
-    );
-  }
-}
-
-class _MultiPanePartitionCard extends StatelessWidget {
-  const _MultiPanePartitionCard({
-    required this.tab,
-    required this.active,
-    required this.inboxByPane,
-    required this.onTap,
-  });
-
-  final FfiTabSnapshot tab;
-  final bool active;
-  final Map<String, FfiInboxItem> inboxByPane;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final tokens = AnywhereTokens.of(context);
-    final hasAttention = tab.panes.any(paneNeedsAttention);
-    final label = spaceTabDisplayLabel(tab, inboxByPane: inboxByPane);
-    final trayBg = tokens.isLight
-        ? const Color(0xFFF3F5FA)
-        : const Color(0xFF10141F);
-    final borderColor = hasAttention
-        ? tokens.signalNeedsYou.withValues(alpha: 0.36)
-        : active
-            ? tokens.signalDone.withValues(alpha: 0.30)
-            : tokens.borderHairline;
-    final visiblePanes = tab.panes.take(4).toList(growable: false);
-    final hiddenCount = tab.panes.length - visiblePanes.length;
-
-    return Material(
-      color: trayBg,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(11),
-        side: BorderSide(color: borderColor, width: 1),
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: onTap,
-        hoverColor: tokens.bgSurfaceHover,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: <Widget>[
-            Padding(
-              padding: const EdgeInsets.fromLTRB(10, 7.5, 10, 7),
-              child: Row(
-                children: <Widget>[
-                  PaneMapIcon(
-                    tab: tab,
-                    width: 19,
-                    height: 14,
-                    filledFocused: true,
-                    activeTab: active,
                   ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      label,
-                      style: AnywhereTypography.microMeta(tokens).copyWith(
-                        fontSize: 12.5,
-                        fontWeight: FontWeight.w600,
-                        color: tokens.fgPrimary,
-                      ),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
+                ),
+                const SizedBox(width: 10),
+                if (attentionCount > 0) ...<Widget>[
+                  AttentionCountPill(count: attentionCount),
+                  const SizedBox(width: 6),
+                ] else if (working) ...<Widget>[
+                  InstrumentSpinner(
+                    size: 14,
+                    color: tokens.signalWorking,
+                  ),
+                  const SizedBox(width: 6),
+                ] else if (done) ...<Widget>[
+                  Container(
+                    width: 7.5,
+                    height: 7.5,
+                    decoration: BoxDecoration(
+                      color: tokens.signalDone,
+                      shape: BoxShape.circle,
                     ),
                   ),
                   const SizedBox(width: 6),
-                  Text(
-                    '${tab.panes.length} panes',
-                    style: AnywhereTypography.microMeta(tokens).copyWith(
-                      fontSize: 11.5,
-                      color: tokens.fgMuted,
-                    ),
+                ],
+                ExcludeSemantics(
+                  child: Icon(
+                    LucideIcons300.chevronRight,
+                    size: 16,
+                    color: tokens.fgMuted.withValues(alpha: 0.7),
                   ),
-                ],
-              ),
+                ),
+              ],
             ),
-            Container(
-              height: 1,
-              color: tokens.borderHairline.withValues(alpha: 0.7),
-            ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(9, 7, 9, 8),
-              child: Wrap(
-                spacing: 6,
-                runSpacing: 6,
-                children: <Widget>[
-                  for (final pane in visiblePanes)
-                    _PaneMicroPill(
-                      label: _paneDisplayLabel(pane, inboxByPane[pane.id]),
-                      status: pane.status,
-                      focused: pane.id == tab.focusedPane || pane.focused,
-                    ),
-                  if (hiddenCount > 0)
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 7,
-                        vertical: 3,
-                      ),
-                      decoration: BoxDecoration(
-                        color: tokens.bgSurfaceRaised,
-                        borderRadius: BorderRadius.circular(7),
-                      ),
-                      child: Text(
-                        '+$hiddenCount',
-                        style: AnywhereTypography.microMeta(tokens).copyWith(
-                          fontSize: 11,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ),
-                ],
-              ),
-            ),
-          ],
+          ),
         ),
       ),
     );
   }
 }
 
-class _PaneMicroPill extends StatelessWidget {
-  const _PaneMicroPill({
-    required this.label,
-    required this.status,
-    required this.focused,
-  });
-
-  final String label;
-  final String? status;
-  final bool focused;
-
-  @override
-  Widget build(BuildContext context) {
-    final tokens = AnywhereTokens.of(context);
-    final isBlocked = status == 'blocked' || status == 'error';
-    final isWorking = status == 'working';
-    final isDone = status == 'done';
-
-    final Color dotColor = isBlocked
-        ? tokens.signalNeedsYou
-        : isWorking
-            ? tokens.signalWorking
-            : isDone
-                ? tokens.signalDone
-                : tokens.fgMuted;
-
-    final Color bg = isBlocked
-        ? tokens.signalNeedsYouBg
-        : isWorking
-            ? tokens.signalWorking.withValues(alpha: tokens.isLight ? 0.12 : 0.14)
-            : isDone
-                ? tokens.signalDone.withValues(alpha: tokens.isLight ? 0.11 : 0.14)
-                : tokens.bgSurfaceRaised;
-
-    final Color fg = isBlocked
-        ? tokens.signalNeedsYou
-        : (isWorking || isDone || focused)
-            ? tokens.fgPrimary
-            : tokens.fgSecondary;
-
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 7.5, vertical: 3.5),
-      decoration: BoxDecoration(
-        color: bg,
-        borderRadius: BorderRadius.circular(7),
-        border: Border.all(
-          color: isBlocked
-              ? tokens.signalNeedsYou.withValues(alpha: 0.28)
-              : tokens.borderHairline.withValues(alpha: 0.65),
-          width: 0.75,
-        ),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: <Widget>[
-          Container(
-            width: 5.5,
-            height: 5.5,
-            decoration: BoxDecoration(
-              color: (isBlocked || isWorking || isDone)
-                  ? dotColor
-                  : Colors.transparent,
-              shape: BoxShape.circle,
-              border: (isBlocked || isWorking || isDone)
-                  ? null
-                  : Border.all(color: tokens.fgMuted, width: 1.1),
-            ),
-          ),
-          const SizedBox(width: 5),
-          Flexible(
-            child: Text(
-              label,
-              style: AnywhereTypography.microMeta(tokens).copyWith(
-                fontSize: 11.5,
-                fontWeight: isBlocked ? FontWeight.w600 : FontWeight.w500,
-                color: fg,
-                height: 1.15,
-              ),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _SinglePaneTabChip extends StatelessWidget {
-  const _SinglePaneTabChip({
+class _SpaceTabListRow extends StatelessWidget {
+  const _SpaceTabListRow({
     required this.tab,
-    required this.active,
+    required this.isActive,
+    required this.showActivePill,
     required this.inboxByPane,
     required this.onTap,
   });
 
   final FfiTabSnapshot tab;
-  final bool active;
+  final bool isActive;
+  final bool showActivePill;
   final Map<String, FfiInboxItem> inboxByPane;
   final VoidCallback onTap;
 
@@ -1272,114 +1264,154 @@ class _SinglePaneTabChip extends StatelessWidget {
   Widget build(BuildContext context) {
     final tokens = AnywhereTokens.of(context);
     final label = spaceTabDisplayLabel(tab, inboxByPane: inboxByPane);
-    final onlyPane = tab.panes.length == 1 ? tab.panes.first : null;
-    final paneHint = onlyPane != null
-        ? _paneDisplayLabel(onlyPane, inboxByPane[onlyPane.id])
+    final attentionCount = tab.panes.where(paneNeedsAttention).length;
+    final working =
+        tab.panes.any((p) => p.status == 'working') || tab.status == 'working';
+    final done =
+        tab.panes.any((p) => p.status == 'done') || tab.status == 'done';
+
+    final paneLabels = tab.panes
+        .map((p) => paneDisplayLabel(p, inboxByPane[p.id]))
+        .where((s) => s.isNotEmpty)
+        .toList(growable: false);
+    final paneCountText =
+        '${tab.panes.length} ${tab.panes.length == 1 ? 'pane' : 'panes'}';
+    final detailHint = paneLabels.isNotEmpty &&
+            !(paneLabels.length == 1 &&
+                paneLabels.first.toLowerCase() == label.toLowerCase())
+        ? paneLabels.take(3).join(', ')
         : null;
-    final showHint = paneHint != null &&
-        paneHint.isNotEmpty &&
-        paneHint.toLowerCase() != label.toLowerCase();
-    final hasAttention = tab.panes.any(paneNeedsAttention);
+    final subtitle = detailHint != null
+        ? '$paneCountText · $detailHint'
+        : paneCountText;
 
-    final bg = active
-        ? (tokens.isLight
-            ? const Color(0xFFEEF3FD)
-            : const Color(0xFF1A2233))
-        : (tokens.isLight
-            ? const Color(0xFFF3F5FA)
-            : const Color(0xFF10141F));
-
-    final border = hasAttention
-        ? tokens.signalNeedsYou.withValues(alpha: 0.36)
-        : active
-            ? tokens.signalDone.withValues(alpha: 0.32)
+    final badgeBg = attentionCount > 0
+        ? tokens.signalNeedsYouBg
+        : isActive
+            ? tokens.signalDone.withValues(alpha: tokens.isLight ? 0.11 : 0.14)
+            : tokens.bgSurfaceRaised;
+    final badgeBorder = attentionCount > 0
+        ? tokens.signalNeedsYou.withValues(alpha: 0.34)
+        : isActive
+            ? tokens.signalDone.withValues(alpha: 0.30)
             : tokens.borderHairline;
 
     return Material(
-      color: bg,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(9),
-        side: BorderSide(color: border, width: 0.9),
-      ),
-      clipBehavior: Clip.antiAlias,
+      color: Colors.transparent,
       child: InkWell(
+        key: Key('space-tab-row-${tab.id}'),
         onTap: onTap,
         hoverColor: tokens.bgSurfaceHover,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(8, 6, 10, 6),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: <Widget>[
-              PaneMapIcon(
-                tab: tab,
-                width: 17,
-                height: 12.5,
-                filledFocused: true,
-                activeTab: active,
-              ),
-              const SizedBox(width: 7),
-              Flexible(
-                child: Text(
-                  label,
-                  style: AnywhereTypography.microMeta(tokens).copyWith(
-                    fontSize: 12.5,
-                    fontWeight: active ? FontWeight.w600 : FontWeight.w500,
-                    color: active ? tokens.fgPrimary : tokens.fgSecondary,
+        splashColor: tokens.bgSurfaceHover,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 62),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+            child: Row(
+              children: <Widget>[
+                Container(
+                  width: 38,
+                  height: 34,
+                  decoration: BoxDecoration(
+                    color: badgeBg,
+                    borderRadius: BorderRadius.circular(9),
+                    border: Border.all(color: badgeBorder, width: 0.9),
                   ),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
+                  alignment: Alignment.center,
+                  child: PaneMapIcon(
+                    tab: tab,
+                    width: 22,
+                    height: 16,
+                    filledFocused: true,
+                    activeTab: isActive,
+                  ),
                 ),
-              ),
-              if (showHint) ...<Widget>[
-                const SizedBox(width: 5),
-                Flexible(
-                  child: Text(
-                    '· $paneHint',
-                    style: AnywhereTypography.microMeta(tokens).copyWith(
-                      fontSize: 11.5,
-                      color: tokens.fgMuted,
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: <Widget>[
+                      Row(
+                        children: <Widget>[
+                          Flexible(
+                            child: Text(
+                              label,
+                              style: AnywhereTypography.cardPrimary(tokens)
+                                  .copyWith(fontSize: 15),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                          if (showActivePill) ...<Widget>[
+                            const SizedBox(width: 7),
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 6,
+                                vertical: 1.5,
+                              ),
+                              decoration: BoxDecoration(
+                                color: tokens.signalDone.withValues(alpha: 0.14),
+                                borderRadius: BorderRadius.circular(5),
+                              ),
+                              child: Text(
+                                'Active',
+                                style: AnywhereTypography.microMeta(tokens)
+                                    .copyWith(
+                                  fontSize: 10.5,
+                                  fontWeight: FontWeight.w600,
+                                  color: tokens.signalDone,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
+                      const SizedBox(height: 2.5),
+                      Text(
+                        subtitle,
+                        style: AnywhereTypography.microMeta(tokens),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 10),
+                if (attentionCount > 0) ...<Widget>[
+                  AttentionCountPill(count: attentionCount),
+                  const SizedBox(width: 6),
+                ] else if (working) ...<Widget>[
+                  InstrumentSpinner(
+                    size: 14,
+                    color: tokens.signalWorking,
+                  ),
+                  const SizedBox(width: 6),
+                ] else if (done) ...<Widget>[
+                  Container(
+                    width: 7.5,
+                    height: 7.5,
+                    decoration: BoxDecoration(
+                      color: tokens.signalDone,
+                      shape: BoxShape.circle,
                     ),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
+                  ),
+                  const SizedBox(width: 6),
+                ],
+                ExcludeSemantics(
+                  child: Icon(
+                    LucideIcons300.chevronRight,
+                    size: 16,
+                    color: tokens.fgMuted.withValues(alpha: 0.7),
                   ),
                 ),
               ],
-            ],
+            ),
           ),
         ),
       ),
     );
   }
-}
-
-class _WorktreeLinePainter extends CustomPainter {
-  const _WorktreeLinePainter({required this.color});
-
-  final Color color;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final paint = Paint()
-      ..color = color
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.2
-      ..strokeCap = StrokeCap.round
-      ..strokeJoin = StrokeJoin.round;
-
-    const stemX = 6.0;
-    final midY = size.height * 0.5;
-    const cornerR = 5.0;
-    final path = Path()
-      ..moveTo(stemX, 0)
-      ..lineTo(stemX, midY - cornerR)
-      ..quadraticBezierTo(stemX, midY, stemX + cornerR, midY)
-      ..lineTo(size.width - 2, midY);
-    canvas.drawPath(path, paint);
-  }
-
-  @override
-  bool shouldRepaint(_WorktreeLinePainter oldDelegate) =>
-      oldDelegate.color != color;
 }
 
 class _RecolorSpaceDialog extends StatefulWidget {

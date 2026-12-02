@@ -103,7 +103,7 @@ class _SpacesTestClient extends FakeAnywhereClient {
 
 void main() {
   testWidgets(
-    'SpacesView displays machine grouped cards, single-letter tiles, miniature tab maps, attention counts, worktree indentation, and long-press actions',
+    'SpacesView renders flat machine-grouped Spaces at Level 1 without tree indentation and drills down to Tabs on tap',
     (WidgetTester tester) async {
       final client = _SpacesTestClient()
         ..readinessIssues = const <FfiHostReadinessIssue>[
@@ -121,6 +121,7 @@ void main() {
       await client.tabClose(tabId: 'old-tab');
 
       String? openedOverviewSpace;
+      String? openedOverviewTab;
       var newMenuOpened = false;
       var settingsOpened = false;
       var filesOpened = false;
@@ -151,6 +152,7 @@ void main() {
                 onOpenTerminal: (_, _, _) {},
                 onOpenSpaceOverview: (space, {tabId}) {
                   openedOverviewSpace = space.id;
+                  openedOverviewTab = tabId;
                 },
               ),
             ),
@@ -159,7 +161,7 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      // Machine group header, readiness badge, grouped HerdrGroupCard, and single-letter tiles.
+      // Level 1: flat machine-grouped Space cards, zero tree connector, zero inline PaneMapIcon.
       expect(find.text('Spaces'), findsOneWidget);
       expect(find.text(FakeAnywhereClient.demoMachineId), findsOneWidget);
       expect(find.textContaining('Linger disabled'), findsOneWidget);
@@ -167,17 +169,16 @@ void main() {
       expect(find.byType(AttentionCountPill), findsOneWidget);
       expect(find.text('L'), findsOneWidget);
       expect(find.text('J'), findsOneWidget);
-
-      // Space rows, worktree branch text, and miniature tab wireframe maps.
       expect(find.text('lumen-api'), findsOneWidget);
       expect(find.text('jitter'), findsOneWidget);
       expect(find.text('feat/jitter'), findsOneWidget);
-      expect(find.byType(PaneMapIcon), findsNWidgets(2));
+      expect(find.byKey(const Key('worktree-connector')), findsNothing);
+      expect(find.byType(PaneMapIcon), findsNothing);
 
-      // Verify worktree child row is visually indented relative to parent row.
+      // Worktree Space sits flush at the same horizontal alignment as root Spaces (no tree indentation).
       final parentX = tester.getTopLeft(find.text('lumen-api')).dx;
       final childX = tester.getTopLeft(find.text('jitter')).dx;
-      expect(childX, greaterThan(parentX));
+      expect(childX, closeTo(parentX, 0.5));
 
       // Open Recent closed tabs sheet and restore a tab.
       await tester.tap(find.textContaining('Recent closed tabs'));
@@ -214,10 +215,27 @@ void main() {
       await tester.pumpAndSettle();
       expect(worktreesOpened, isTrue);
 
-      // Tapping a Space row opens Space Pane Overview.
+      // Tapping a Space drills into Level 2 (Space -> Tabs), showing its Tabs and linked Worktrees.
       await tester.tap(find.text('lumen-api'));
       await tester.pumpAndSettle();
+      expect(find.byTooltip('Back to Spaces'), findsOneWidget);
+      expect(find.text('Tabs'), findsOneWidget);
+      expect(find.text('agents'), findsOneWidget);
+      expect(find.byType(PaneMapIcon), findsOneWidget);
+      expect(find.text('Worktrees'), findsOneWidget);
+      expect(find.text('jitter'), findsOneWidget);
+
+      // Tapping a Tab opens Level 3 (Space Pane Overview) for that exact tab.
+      await tester.tap(find.text('agents'));
+      await tester.pumpAndSettle();
       expect(openedOverviewSpace, '${FakeAnywhereClient.demoMachineId}/s-lumen');
+      expect(openedOverviewTab, '${FakeAnywhereClient.demoMachineId}/tb-retry');
+
+      // Tapping Back returns cleanly to Level 1 (Spaces).
+      await tester.tap(find.byTooltip('Back to Spaces'));
+      await tester.pumpAndSettle();
+      expect(find.text('Spaces'), findsOneWidget);
+      expect(find.byTooltip('Back to Spaces'), findsNothing);
 
       // Rebuilt machine state shows inline "rebuilt · Connect" pill.
       await client.disconnectMachine(
@@ -234,7 +252,7 @@ void main() {
   );
 
   testWidgets(
-    'SpacesView isolates worktree connector in RepaintBoundary and renders cleanly across all themes at 360dp 1.3x text scale',
+    'SpacesView renders Level 1 and Level 2 cleanly across all themes at 360dp 1.3x text scale',
     (WidgetTester tester) async {
       tester.view.physicalSize = const Size(360, 740);
       tester.view.devicePixelRatio = 1.0;
@@ -265,17 +283,14 @@ void main() {
           ),
         );
         await tester.pumpAndSettle();
+        expect(find.byType(BackdropFilter), findsNothing);
+        expect(tester.takeException(), isNull);
 
-        final connector = find.byKey(const Key('worktree-connector'));
-        expect(connector, findsOneWidget);
-        expect(
-          find.ancestor(
-            of: connector,
-            matching: find.byType(RepaintBoundary),
-          ),
-          findsWidgets,
-        );
-        expect(find.byType(PaneMapIcon), findsNWidgets(2));
+        // Drill into Level 2 (Space Tabs) and verify zero overflow at 360dp 1.3x.
+        await tester.tap(find.text('lumen-api'));
+        await tester.pumpAndSettle();
+        expect(find.byTooltip('Back to Spaces'), findsOneWidget);
+        expect(find.text('agents'), findsOneWidget);
         expect(find.byType(BackdropFilter), findsNothing);
         expect(tester.takeException(), isNull);
 
@@ -286,96 +301,56 @@ void main() {
     },
   );
 
-  testWidgets(
-    'SpacesView renders multi-pane partition breakdown and smart pane labels for auto-numbered tabs',
-    (WidgetTester tester) async {
-      final client = _SpacesTestClient();
-      final platform = PlatformServices.fake();
-      final controller = AnywhereController(client: client, platform: platform);
-      await controller.initialize(dbPath: ':memory:');
-
-      await tester.pumpWidget(
-        MaterialApp(
-          theme: buildAnywhereTheme(AnywhereThemePreset.graphite),
-          builder: (context, child) => MediaQuery(
-            data: MediaQuery.of(context).copyWith(disableAnimations: true),
-            child: child!,
-          ),
-          home: Scaffold(
-            body: SpacesView(
-              controller: controller,
-              onOpenTerminal: (_, _, _) {},
-            ),
-          ),
-        ),
-      );
-      await tester.pumpAndSettle();
-
-      // Multi-pane tab ('agents') reveals its pane count and live pane chips.
-      expect(find.text('agents'), findsOneWidget);
-      expect(find.text('3 panes'), findsOneWidget);
-      expect(find.text('Claude Code'), findsOneWidget);
-      expect(find.text('Codex'), findsOneWidget);
-      expect(find.text('zsh'), findsOneWidget);
-
-      // Single-pane named tab ('bench') shows its label without redundant pane count.
-      expect(find.text('bench'), findsOneWidget);
-
-      // Auto-numbered unnamed single-pane tabs surface the underlying pane name.
-      expect(
-        spaceTabDisplayLabel(
-          const FfiTabSnapshot(
-            id: 'm/t1',
-            name: '1',
-            named: false,
-            active: true,
-            settled: false,
-            panes: <FfiPaneSnapshot>[
-              FfiPaneSnapshot(
-                id: 'm/p1',
-                name: 'pi-agent',
-                status: 'working',
-                focused: true,
-              ),
-            ],
-            root: FfiLayoutNode(
+  test('spaceTabDisplayLabel surfaces pane names for auto-numbered unnamed tabs', () {
+    expect(
+      spaceTabDisplayLabel(
+        const FfiTabSnapshot(
+          id: 'm/t1',
+          name: '1',
+          named: false,
+          active: true,
+          settled: false,
+          panes: <FfiPaneSnapshot>[
+            FfiPaneSnapshot(
               id: 'm/p1',
-              kind: FfiLayoutNodeKind.block,
-              children: <FfiLayoutNode>[],
+              name: 'pi-agent',
+              status: 'working',
+              focused: true,
             ),
+          ],
+          root: FfiLayoutNode(
+            id: 'm/p1',
+            kind: FfiLayoutNodeKind.block,
+            children: <FfiLayoutNode>[],
           ),
         ),
-        'pi-agent',
-      );
-      expect(
-        spaceTabDisplayLabel(
-          const FfiTabSnapshot(
-            id: 'm/t2',
-            name: 'agents',
-            named: true,
-            active: true,
-            settled: false,
-            panes: <FfiPaneSnapshot>[
-              FfiPaneSnapshot(
-                id: 'm/p2',
-                name: 'Claude Code',
-                status: 'blocked',
-                focused: true,
-              ),
-            ],
-            root: FfiLayoutNode(
+      ),
+      'pi-agent',
+    );
+    expect(
+      spaceTabDisplayLabel(
+        const FfiTabSnapshot(
+          id: 'm/t2',
+          name: 'agents',
+          named: true,
+          active: true,
+          settled: false,
+          panes: <FfiPaneSnapshot>[
+            FfiPaneSnapshot(
               id: 'm/p2',
-              kind: FfiLayoutNodeKind.block,
-              children: <FfiLayoutNode>[],
+              name: 'Claude Code',
+              status: 'blocked',
+              focused: true,
             ),
+          ],
+          root: FfiLayoutNode(
+            id: 'm/p2',
+            kind: FfiLayoutNodeKind.block,
+            children: <FfiLayoutNode>[],
           ),
         ),
-        'agents',
-      );
-
-      controller.dispose();
-      await platform.dispose();
-      await client.dispose();
-    },
-  );
+      ),
+      'agents',
+    );
+  });
 }
