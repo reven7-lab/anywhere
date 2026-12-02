@@ -123,6 +123,16 @@ cargo test
 scripts/flutter-test.sh   # flutter test, temp files kept off /tmp
 ```
 
+### Release APK
+
+Release 构建使用 `app/android/key.properties`（已被 git 忽略，字段为 `storeFile`、`storePassword`、`keyAlias`、`keyPassword`）指定的密钥签名；缺少该文件时退回 debug 密钥。
+
+```bash
+ANDROID_NDK_HOME=~/Android/Sdk/ndk/27.2.12479018 scripts/build-android-rust.sh
+(cd app && flutter build apk --release --split-per-abi --target-platform android-arm64,android-x64 \
+  --obfuscate --split-debug-info=<仓库外的符号目录>)
+```
+
 ### 本地隔离 `herdr-core` 与 Android AVD 端到端测试
 
 集成与端到端测试在独立临时目录中拉起本机 `herdr-core`（覆写 `HC_SESSION`、`HC_SOCKET` 与 `XDG_*` 环境变量），绝不干扰宿主机默认的 `herdr-core` 会话。完整测试分层与隔离细则见 [docs/testing.md](docs/testing.md)。
