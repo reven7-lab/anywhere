@@ -150,4 +150,97 @@ void main() {
       await client.dispose();
     },
   );
+
+  testWidgets(
+    'PaneOverviewView ingests returned thumbnail frames directly even when stream does not push and demo timestamps are recent',
+    (WidgetTester tester) async {
+      final client = _ReturnOnlyThumbnailClient();
+      final platform = PlatformServices.fake();
+      final controller = AnywhereController(client: client, platform: platform);
+      await controller.initialize(dbPath: ':memory:');
+
+      // Demo inbox timestamps must be relative to current wall-clock time (within last 2 hours).
+      final nowMs = DateTime.now().millisecondsSinceEpoch;
+      final items = controller.snapshot!.inbox.sections
+          .expand((s) => s.items)
+          .toList();
+      expect(items, isNotEmpty);
+      for (final item in items) {
+        final ageMs = nowMs - item.sinceMs.toInt();
+        expect(ageMs, lessThan(2 * 60 * 60 * 1000));
+        expect(ageMs, greaterThanOrEqualTo(0));
+      }
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: buildAnywhereTheme(AnywhereThemePreset.graphite),
+          home: Scaffold(
+            body: PaneOverviewView(
+              controller: controller,
+              onSelectPane: (_, _, _) {},
+              onClose: () {},
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Even though _ReturnOnlyThumbnailClient does NOT push thumbnails onto subscribeTerminalFrames,
+      // controller.attachOverviewThumbnails must ingest every returned frame so thumbnails are populated!
+      for (final addr in const <String>['t1', 't2', 't3']) {
+        final frame = controller.thumbnailFrameFor(
+          FakeAnywhereClient.demoMachineId,
+          addr,
+        );
+        expect(
+          frame,
+          isNotNull,
+          reason: 'thumbnail frame for $addr must be ingested from return value',
+        );
+        expect(frame!.delta.dirtyRows, isNotEmpty);
+      }
+
+      controller.dispose();
+      await platform.dispose();
+      await client.dispose();
+    },
+  );
+}
+
+class _ReturnOnlyThumbnailClient extends FakeAnywhereClient {
+  _ReturnOnlyThumbnailClient() : super(startWithDemoData: true);
+
+  @override
+  Future<List<FfiTerminalFrame>> attachOverviewThumbnails({
+    required String machineId,
+    required List<String> terminalAddrs,
+    required int cols,
+    required int rows,
+  }) async {
+    // Mimic real Rust FFI: return populated frames directly without emitting on stream.
+    final frames = <FfiTerminalFrame>[];
+    for (final addr in terminalAddrs) {
+      final delta = await resizeTerminal(
+        machineId: machineId,
+        terminalAddr: addr,
+        cols: cols,
+        rows: rows,
+        cellWidthPx: 8,
+        cellHeightPx: 16,
+      );
+      frames.add(
+        FfiTerminalFrame(
+          machineId: machineId,
+          terminalAddr: addr,
+          isThumbnail: true,
+          delta: delta,
+          clipboardWrites: const <FfiClipboardWriteEvent>[],
+          notifications: const <FfiDesktopNotification>[],
+          bellCount: BigInt.zero,
+          streamClosed: false,
+        ),
+      );
+    }
+    return frames;
+  }
 }

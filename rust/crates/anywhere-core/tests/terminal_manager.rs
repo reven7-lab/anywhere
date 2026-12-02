@@ -193,3 +193,60 @@ async fn paste_image_chunks_over_32kib_compose_keys_osc52_scroll_and_link_hit_te
     let scrolled = mgr.scroll_terminal(&key, ScrollViewport::Top).unwrap();
     assert_eq!(scrolled.cols, 120);
 }
+
+#[tokio::test]
+async fn attach_thumbnail_preview_returns_populated_rows_from_initial_history_and_demo_timestamps_are_recent() {
+    use anywhere_core::demo::{DEMO_MACHINE_ID, DemoTransport};
+    use anywhere_core::transport::CoreTransport;
+    use anywhere_protocol::TerminalListParams;
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    let demo = DemoTransport::new();
+
+    // 1. Demo Mode timestamps are anchored near current wall-clock time (never epoch 1970 / 692mo).
+    let now_ms = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap()
+        .as_millis() as u64;
+    let listed = demo
+        .terminal_list(&TerminalListParams {
+            all: true,
+            ..Default::default()
+        })
+        .await
+        .unwrap();
+    assert!(!listed.terminals.is_empty());
+    for term in &listed.terminals {
+        let ts = term.status_ms.expect("demo terminal must have status_ms");
+        let age_ms = now_ms.saturating_sub(ts);
+        assert!(
+            age_ms < 2 * 60 * 60 * 1000,
+            "demo terminal {} timestamp {}ms is too old (age={}ms)",
+            term.address,
+            ts,
+            age_ms
+        );
+    }
+
+    // 2. Attaching overview thumbnail immediately drains initial history into dirty_rows (non-blank!).
+    let mut mgr = TerminalManager::new(3);
+    for addr in ["t1", "t2", "t3"] {
+        let key = TerminalKey::new(DEMO_MACHINE_ID, addr);
+        let delta = mgr
+            .attach_thumbnail_preview(&demo, &key, 60, 18)
+            .await
+            .unwrap();
+        let non_empty_runs: usize = delta
+            .dirty_rows
+            .iter()
+            .flat_map(|r| &r.runs)
+            .filter(|run| !run.text.trim().is_empty())
+            .count();
+        assert!(
+            !delta.dirty_rows.is_empty() && non_empty_runs > 0,
+            "thumbnail for {addr} must contain populated rows from initial screen history, got {} rows and {} non-empty runs",
+            delta.dirty_rows.len(),
+            non_empty_runs
+        );
+    }
+}

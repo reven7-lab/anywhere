@@ -301,6 +301,7 @@ class FakeAnywhereClient implements AnywhereClient {
       );
     }
 
+    final nowMs = DateTime.now().millisecondsSinceEpoch;
     final items = <FfiInboxItem>[
       FfiInboxItem(
         machineId: demoMachineId,
@@ -318,7 +319,7 @@ class FakeAnywhereClient implements AnywhereClient {
         pinned: _pinnedTerminals.contains('$demoMachineId/t1'),
         unread: _unreadTerminals.contains('$demoMachineId/t1'),
         focused: _focusedTerminal == '$demoMachineId/t1',
-        sinceMs: BigInt.from(2_000),
+        sinceMs: BigInt.from(nowMs - 2 * 60 * 1000),
         seq: BigInt.from(10),
         program: const FfiProgramInfo(
           key: 'claude',
@@ -361,7 +362,7 @@ class FakeAnywhereClient implements AnywhereClient {
         pinned: _pinnedTerminals.contains('$demoMachineId/t2'),
         unread: _unreadTerminals.contains('$demoMachineId/t2'),
         focused: _focusedTerminal == '$demoMachineId/t2',
-        sinceMs: BigInt.from(1_800),
+        sinceMs: BigInt.from(nowMs - 6 * 60 * 1000),
         seq: BigInt.from(9),
         program: const FfiProgramInfo(
           key: 'codex',
@@ -388,7 +389,7 @@ class FakeAnywhereClient implements AnywhereClient {
         pinned: _pinnedTerminals.contains('$demoMachineId/t5'),
         unread: false,
         focused: _focusedTerminal == '$demoMachineId/t5',
-        sinceMs: BigInt.from(1_500),
+        sinceMs: BigInt.from(nowMs - 4 * 60 * 1000),
         seq: BigInt.from(8),
         program: const FfiProgramInfo(
           key: 'pi',
@@ -745,6 +746,28 @@ class FakeAnywhereClient implements AnywhereClient {
       _machines[idx] = connected;
     } else {
       _machines.add(connected);
+    }
+    _emitSnapshot();
+  }
+
+  /// Test helper to force a machine's connection state (e.g. `authPaused`).
+  void setMachineState(String machineId, FfiMachineConnectionState state) {
+    final idx = _machines.indexWhere((m) => m.machineId == machineId);
+    final updated = FfiMachineStatus(
+      machineId: machineId,
+      state: state,
+      hintKind: state == FfiMachineConnectionState.authPaused
+          ? FfiDisconnectHintKind.authRequired
+          : FfiDisconnectHintKind.none,
+      isDirect: true,
+      enabled: true,
+      retryAttempt: 0,
+      lastInboundMs: BigInt.zero,
+    );
+    if (idx >= 0) {
+      _machines[idx] = updated;
+    } else {
+      _machines.add(updated);
     }
     _emitSnapshot();
   }

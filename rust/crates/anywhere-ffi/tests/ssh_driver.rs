@@ -114,6 +114,27 @@ async fn host_key_verifier_emits_tofu_prompt_persists_trust_and_handles_reject_a
         }
     ));
 
+    // Changed host key must hard-block AcceptOnce (only Reject or explicit AcceptAndTrust allowed).
+    let (_pending, mut hk_rx) = broker.subscribe_host_key_prompts();
+    let broker_changed_once = Arc::clone(&broker);
+    let changed_once = tokio::spawn(async move {
+        let prompt = hk_rx.recv().await.unwrap();
+        assert_eq!(prompt.failure_reason, FfiHostKeyFailureReason::KeyChanged);
+        assert!(broker_changed_once.resolve_host_key(&prompt.request_id, FfiHostKeyDecision::AcceptOnce));
+    });
+    let changed_once_err = verifier
+        .verify_server_key("prod.example", 2222, &presented_b)
+        .await
+        .unwrap_err();
+    changed_once.await.unwrap();
+    assert!(matches!(
+        changed_once_err,
+        SshError::HostKey {
+            reason: HostKeyFailure::KeyChanged { .. },
+            ..
+        }
+    ));
+
     let (_pending, mut hk_rx) = broker.subscribe_host_key_prompts();
     let broker_replace = Arc::clone(&broker);
     let replace_responder = tokio::spawn(async move {
@@ -320,4 +341,283 @@ async fn auth_callbacks_and_passphrase_prompt_round_trip_and_pause_machine_on_re
         .find(|m| m.machine_id == "m-auth")
         .unwrap();
     assert_eq!(status.state, MachineConnectionState::AuthPaused);
+}
+
+#[tokio::test]
+async fn session_credentials_survive_transient_disconnect_and_suspend_but_clear_on_auth_pause_and_profile_delete() {
+    use anywhere_ffi::engine::AnywhereEngine;
+    use anywhere_ffi::types::FfiLifecycleInput;
+    use russh::keys::ssh_key::{self, Algorithm, PrivateKey};
+    use russh::server::{self, Auth, ChannelOpenHandle, Msg, Server as _, Session, VerifiedPublicKey};
+    use russh::{Channel, ChannelId, MethodKind, MethodSet};
+    use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+    use std::time::Duration;
+
+    #[derive(Clone)]
+    struct PubkeyProbeServer {
+        expected_key: PublicKey,
+        accept: Arc<AtomicBool>,
+        pubkey_attempts: Arc<AtomicUsize>,
+        pubkey_accepts: Arc<AtomicUsize>,
+    }
+
+    struct PubkeyProbeHandler {
+        expected_key: PublicKey,
+        accept: Arc<AtomicBool>,
+        pubkey_attempts: Arc<AtomicUsize>,
+        pubkey_accepts: Arc<AtomicUsize>,
+    }
+
+    impl server::Server for PubkeyProbeServer {
+        type Handler = PubkeyProbeHandler;
+        fn new_client(&mut self, _peer_addr: Option<std::net::SocketAddr>) -> Self::Handler {
+            PubkeyProbeHandler {
+                expected_key: self.expected_key.clone(),
+                accept: Arc::clone(&self.accept),
+                pubkey_attempts: Arc::clone(&self.pubkey_attempts),
+                pubkey_accepts: Arc::clone(&self.pubkey_accepts),
+            }
+        }
+    }
+
+    impl server::Handler for PubkeyProbeHandler {
+        type Error = russh::Error;
+
+        async fn auth_publickey(
+            &mut self,
+            _user: &str,
+            public_key: VerifiedPublicKey<'_>,
+        ) -> Result<Auth, Self::Error> {
+            self.pubkey_attempts.fetch_add(1, Ordering::SeqCst);
+            if self.accept.load(Ordering::SeqCst)
+                && public_key.public_key.key_data() == self.expected_key.key_data()
+            {
+                self.pubkey_accepts.fetch_add(1, Ordering::SeqCst);
+                return Ok(Auth::Accept);
+            }
+            let mut methods = MethodSet::empty();
+            methods.push(MethodKind::PublicKey);
+            Ok(Auth::Reject {
+                proceed_with_methods: Some(methods),
+                partial_success: false,
+            })
+        }
+
+        async fn auth_keyboard_interactive<'a>(
+            &'a mut self,
+            _user: &str,
+            _submethods: &str,
+            _response: Option<russh::server::Response<'a>>,
+        ) -> Result<Auth, Self::Error> {
+            let mut methods = MethodSet::empty();
+            methods.push(MethodKind::PublicKey);
+            Ok(Auth::Reject {
+                proceed_with_methods: Some(methods),
+                partial_success: false,
+            })
+        }
+
+        async fn auth_password(
+            &mut self,
+            _user: &str,
+            _password: &str,
+        ) -> Result<Auth, Self::Error> {
+            let mut methods = MethodSet::empty();
+            methods.push(MethodKind::PublicKey);
+            Ok(Auth::Reject {
+                proceed_with_methods: Some(methods),
+                partial_success: false,
+            })
+        }
+
+        async fn channel_open_session(
+            &mut self,
+            _channel: Channel<Msg>,
+            reply: ChannelOpenHandle,
+            _session: &mut Session,
+        ) -> Result<(), Self::Error> {
+            reply.accept().await;
+            Ok(())
+        }
+
+        async fn exec_request(
+            &mut self,
+            channel: ChannelId,
+            _data: &[u8],
+            session: &mut Session,
+        ) -> Result<(), Self::Error> {
+            session.channel_success(channel)?;
+            session.exit_status_request(channel, 1)?;
+            session.eof(channel)?;
+            session.close(channel)?;
+            Ok(())
+        }
+    }
+
+    let user_key =
+        PrivateKey::random(&mut russh::keys::key::safe_rng(), Algorithm::Ed25519).unwrap();
+    let user_pem = user_key.to_openssh(ssh_key::LineEnding::LF).unwrap();
+    let host_key =
+        PrivateKey::random(&mut russh::keys::key::safe_rng(), Algorithm::Ed25519).unwrap();
+    let host_pub = host_key.public_key().clone();
+
+    let accept = Arc::new(AtomicBool::new(true));
+    let pubkey_attempts = Arc::new(AtomicUsize::new(0));
+    let pubkey_accepts = Arc::new(AtomicUsize::new(0));
+
+    let mut allowed_methods = MethodSet::empty();
+    allowed_methods.push(MethodKind::PublicKey);
+    let cfg = server::Config {
+        auth_rejection_time: Duration::from_millis(5),
+        auth_rejection_time_initial: Some(Duration::from_millis(0)),
+        methods: allowed_methods,
+        keys: vec![host_key],
+        ..server::Config::default()
+    };
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let srv_accept = Arc::clone(&accept);
+    let srv_attempts = Arc::clone(&pubkey_attempts);
+    let srv_accepts = Arc::clone(&pubkey_accepts);
+    let srv_expected = user_key.public_key().clone();
+    let srv = tokio::spawn(async move {
+        let mut s = PubkeyProbeServer {
+            expected_key: srv_expected,
+            accept: srv_accept,
+            pubkey_attempts: srv_attempts,
+            pubkey_accepts: srv_accepts,
+        };
+        let _ = s.run_on_socket(Arc::new(cfg), &listener).await;
+    });
+
+    let engine = AnywhereEngine::open(":memory:").unwrap();
+    let kh_line = format!("[127.0.0.1]:{port} {}", host_pub.to_openssh().unwrap());
+    engine.core.add_known_host_line(&kh_line).unwrap();
+    engine.ssh.sync_known_hosts().unwrap();
+    engine
+        .core
+        .upsert_ssh_profile(&SshProfileRecord {
+            id: "m-cred".into(),
+            name: "Cred Box".into(),
+            host: "127.0.0.1".into(),
+            port,
+            username: "dev".into(),
+            jump_host_id: None,
+            credential_slot_id: None,
+            hc_session: None,
+            herdr_core_bin: None,
+            remote_os: RemoteOs::Unix,
+            enabled: true,
+            last_core_id: None,
+            created_ms: 1,
+            updated_ms: 1,
+        })
+        .unwrap();
+
+    let creds = FfiConnectCredentials {
+        target: FfiCredentialInput {
+            kind: FfiCredentialKind::PrivateKey,
+            private_key_pem: Some(user_pem.as_str().to_owned()),
+            passphrase: None,
+            certificate_openssh: None,
+        },
+        jump_host: None,
+    };
+
+    // 1. Initial connect authenticates with private key (exec fails non-127 so connection stays transient).
+    let _ = engine
+        .ssh
+        .connect_machine(&engine.core, "m-cred", Some(creds.clone()))
+        .await;
+    assert_eq!(pubkey_accepts.load(Ordering::SeqCst), 1);
+
+    // 2. Transient disconnect_machine keeps cached credentials for reconnect with `credentials: None`.
+    engine.ssh.disconnect_machine("m-cred").await;
+    let _ = engine
+        .ssh
+        .connect_machine(&engine.core, "m-cred", None)
+        .await;
+    assert_eq!(
+        pubkey_accepts.load(Ordering::SeqCst),
+        2,
+        "reconnect after transient disconnect must reuse cached private key"
+    );
+
+    // 3. Background suspend (disconnect_all) keeps cached credentials for foreground reconnect.
+    engine
+        .handle_lifecycle_change(FfiLifecycleInput::Suspended)
+        .await;
+    let _ = engine
+        .ssh
+        .connect_machine(&engine.core, "m-cred", None)
+        .await;
+    assert_eq!(
+        pubkey_accepts.load(Ordering::SeqCst),
+        3,
+        "reconnect after suspend must reuse cached private key"
+    );
+
+    // 4. Auth rejection transitions to AuthPaused and wipes cached credentials.
+    accept.store(false, Ordering::SeqCst);
+    let _ = engine
+        .ssh
+        .connect_machine(&engine.core, "m-cred", None)
+        .await;
+    let snap = engine.core.snapshot();
+    let m = snap
+        .machines
+        .iter()
+        .find(|m| m.machine_id == "m-cred")
+        .unwrap();
+    assert_eq!(m.state, MachineConnectionState::AuthPaused);
+
+    accept.store(true, Ordering::SeqCst);
+    let attempts_before = pubkey_attempts.load(Ordering::SeqCst);
+    let _ = engine
+        .ssh
+        .connect_machine(&engine.core, "m-cred", None)
+        .await;
+    assert_eq!(
+        pubkey_attempts.load(Ordering::SeqCst),
+        attempts_before,
+        "credentials must be cleared after AuthPaused so None does not reuse rejected key"
+    );
+
+    // 5. Re-seed credentials, then explicit per-machine clear (profile delete) removes them.
+    let _ = engine
+        .ssh
+        .connect_machine(&engine.core, "m-cred", Some(creds.clone()))
+        .await;
+    assert_eq!(pubkey_accepts.load(Ordering::SeqCst), 4);
+    engine.ssh.clear_session_credentials("m-cred");
+    let attempts_after_clear = pubkey_attempts.load(Ordering::SeqCst);
+    let _ = engine
+        .ssh
+        .connect_machine(&engine.core, "m-cred", None)
+        .await;
+    assert_eq!(
+        pubkey_attempts.load(Ordering::SeqCst),
+        attempts_after_clear,
+        "clearing credentials on profile delete must remove cached key"
+    );
+
+    // 6. Re-seed credentials, then shutdown clears all cached credentials.
+    let _ = engine
+        .ssh
+        .connect_machine(&engine.core, "m-cred", Some(creds))
+        .await;
+    assert_eq!(pubkey_accepts.load(Ordering::SeqCst), 5);
+    engine.shutdown().await;
+    let attempts_after_shutdown = pubkey_attempts.load(Ordering::SeqCst);
+    let _ = engine
+        .ssh
+        .connect_machine(&engine.core, "m-cred", None)
+        .await;
+    assert_eq!(
+        pubkey_attempts.load(Ordering::SeqCst),
+        attempts_after_shutdown,
+        "shutdown must wipe cached credentials"
+    );
+
+    srv.abort();
 }

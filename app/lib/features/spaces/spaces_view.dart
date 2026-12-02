@@ -1,7 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/services.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:lucide_icons_flutter/lucide_icons_300.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/anywhere_client.dart';
@@ -253,7 +253,7 @@ class _SpacesViewState extends State<SpacesView> {
                   Row(
                     children: <Widget>[
                       Icon(
-                        LucideIcons.history,
+                        LucideIcons300.history,
                         size: 18,
                         color: tokens.signalDone,
                       ),
@@ -265,7 +265,7 @@ class _SpacesViewState extends State<SpacesView> {
                         ),
                       ),
                       InstrumentIconButton(
-                        icon: LucideIcons.x,
+                        icon: LucideIcons300.x,
                         tooltip: 'Close recent tabs',
                         onPressed: () => Navigator.of(sheetCtx).pop(),
                         visualSize: 34,
@@ -409,7 +409,7 @@ class _SpacesViewState extends State<SpacesView> {
                 ),
                 const SizedBox(height: 10),
                 _SpaceActionTile(
-                  icon: LucideIcons.plus,
+                  icon: LucideIcons300.plus,
                   label: 'New Tab',
                   onTap: () {
                     Navigator.of(sheetCtx).pop();
@@ -425,7 +425,7 @@ class _SpacesViewState extends State<SpacesView> {
                   },
                 ),
                 _SpaceActionTile(
-                  icon: LucideIcons.folder,
+                  icon: LucideIcons300.folder,
                   label: 'Files',
                   onTap: () {
                     Navigator.of(sheetCtx).pop();
@@ -440,7 +440,7 @@ class _SpacesViewState extends State<SpacesView> {
                   },
                 ),
                 _SpaceActionTile(
-                  icon: LucideIcons.fileDiff,
+                  icon: LucideIcons300.fileDiff,
                   label: 'Changes',
                   onTap: () {
                     Navigator.of(sheetCtx).pop();
@@ -455,7 +455,7 @@ class _SpacesViewState extends State<SpacesView> {
                   },
                 ),
                 _SpaceActionTile(
-                  icon: LucideIcons.gitBranch,
+                  icon: LucideIcons300.gitBranch,
                   label: 'Worktrees',
                   onTap: () {
                     Navigator.of(sheetCtx).pop();
@@ -472,7 +472,7 @@ class _SpacesViewState extends State<SpacesView> {
                 ),
                 Divider(height: 12, color: tokens.borderHairline),
                 _SpaceActionTile(
-                  icon: LucideIcons.pencil,
+                  icon: LucideIcons300.pencil,
                   label: 'Rename',
                   onTap: () {
                     Navigator.of(sheetCtx).pop();
@@ -480,7 +480,7 @@ class _SpacesViewState extends State<SpacesView> {
                   },
                 ),
                 _SpaceActionTile(
-                  icon: LucideIcons.palette,
+                  icon: LucideIcons300.palette,
                   label: 'Color & Leading Emoji',
                   onTap: () {
                     Navigator.of(sheetCtx).pop();
@@ -489,7 +489,7 @@ class _SpacesViewState extends State<SpacesView> {
                 ),
                 if (indexInMachine > 0)
                   _SpaceActionTile(
-                    icon: LucideIcons.arrowUp,
+                    icon: LucideIcons300.arrowUp,
                     label: 'Move Up',
                     onTap: () {
                       Navigator.of(sheetCtx).pop();
@@ -503,7 +503,7 @@ class _SpacesViewState extends State<SpacesView> {
                   ),
                 if (indexInMachine < machineSpaceCount - 1)
                   _SpaceActionTile(
-                    icon: LucideIcons.arrowDown,
+                    icon: LucideIcons300.arrowDown,
                     label: 'Move Down',
                     onTap: () {
                       Navigator.of(sheetCtx).pop();
@@ -516,7 +516,7 @@ class _SpacesViewState extends State<SpacesView> {
                     },
                   ),
                 _SpaceActionTile(
-                  icon: LucideIcons.trash2,
+                  icon: LucideIcons300.trash2,
                   label: 'Delete Space',
                   accentColor: tokens.signalDanger,
                   onTap: () {
@@ -696,13 +696,13 @@ class _SpacesViewState extends State<SpacesView> {
                           ),
                         ),
                         InstrumentIconButton(
-                          icon: LucideIcons.history,
+                          icon: LucideIcons300.history,
                           tooltip: 'Recent tabs',
                           onPressed: () => unawaited(_openRecentSheet(context)),
                           filled: true,
                         ),
                         InstrumentIconButton(
-                          icon: LucideIcons.plus,
+                          icon: LucideIcons300.plus,
                           tooltip: 'New space or agent',
                           onPressed: () => unawaited(
                             widget.delegates.openNewMenu?.call(context) ??
@@ -744,7 +744,7 @@ class _SpacesViewState extends State<SpacesView> {
                                   child: Row(
                                     children: <Widget>[
                                       Icon(
-                                        LucideIcons.search,
+                                        LucideIcons300.search,
                                         size: 15,
                                         color: tokens.fgMuted,
                                       ),
@@ -780,7 +780,7 @@ class _SpacesViewState extends State<SpacesView> {
                             ),
                             borderRadius: BorderRadius.circular(999),
                             child: ConstrainedBox(
-                              constraints: const BoxConstraints(minHeight: 44),
+                              constraints: const BoxConstraints(minHeight: 48),
                               child: Container(
                                 padding: const EdgeInsets.symmetric(
                                   horizontal: 12,
@@ -939,7 +939,7 @@ class _SpacesViewState extends State<SpacesView> {
                       mainAxisSize: MainAxisSize.min,
                       children: <Widget>[
                         Icon(
-                          LucideIcons.triangleAlert,
+                          LucideIcons300.triangleAlert,
                           size: 12,
                           color: tokens.signalNeedsYou,
                         ),
@@ -1061,7 +1061,7 @@ class _SpaceCard extends StatelessWidget {
                           mainAxisSize: MainAxisSize.min,
                           children: <Widget>[
                             Icon(
-                              LucideIcons.gitBranch,
+                              LucideIcons300.gitBranch,
                               size: 11,
                               color: tokens.fgMuted,
                             ),
@@ -1091,7 +1091,7 @@ class _SpaceCard extends StatelessWidget {
               const SizedBox(width: 8),
               PaneTopologyMiniMap(tab: activeTab),
               InstrumentIconButton(
-                icon: LucideIcons.ellipsisVertical,
+                icon: LucideIcons300.ellipsisVertical,
                 tooltip: 'Actions for ${space.name}',
                 onPressed: onMenu,
                 visualSize: 32,

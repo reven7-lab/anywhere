@@ -178,6 +178,26 @@ void main() {
             remainingSeconds: BigInt.from(86400 * 30),
           );
 
+      // Seed an AuthPaused machine referencing slot-cert-1 so cert replacement auto-reconnects it.
+      await client.upsertSshProfile(
+        record: FfiSshProfileRecord(
+          id: 'm-ca-paused',
+          name: 'CA Paused Box',
+          host: '10.0.9.5',
+          port: 22,
+          username: 'ops',
+          credentialSlotId: 'slot-cert-1',
+          remoteOs: FfiRemoteOs.unix,
+          enabled: true,
+          createdMs: BigInt.from(1_000),
+          updatedMs: BigInt.from(1_000),
+        ),
+      );
+      client.setMachineState(
+        'm-ca-paused',
+        FfiMachineConnectionState.authPaused,
+      );
+
       await tester.pumpWidget(
         buildTestHost(
           controller: controller,
@@ -194,10 +214,24 @@ void main() {
       expect(find.text('prod-ca-key'), findsOneWidget);
       expect(find.textContaining('Expiring'), findsOneWidget);
 
-      // In-place CA Certificate replacement keeps privateKeyPem & passphrase intact
+      // Copy ssh-copy-id / authorized_keys install snippet in one tap
       await tester.tap(
-        find.byKey(const ValueKey<String>('cred-replace-cert-slot-cert-1')),
+        find.byKey(const ValueKey<String>('cred-copy-ssh-copy-id-slot-cert-1')),
       );
+      await tester.pumpAndSettle();
+      final copiedSnippet =
+          (platform.mediaAndClipboard as FakeMediaAndClipboardBridge)
+              .clipboardText;
+      expect(copiedSnippet, contains('ssh-ed25519 AAAAC3Orig'));
+      expect(copiedSnippet, contains('authorized_keys'));
+
+      // In-place CA Certificate replacement keeps privateKeyPem & passphrase intact AND auto-reconnects AuthPaused machine
+      final replaceCertBtn = find.byKey(
+        const ValueKey<String>('cred-replace-cert-slot-cert-1'),
+      );
+      await tester.ensureVisible(replaceCertBtn);
+      await tester.pumpAndSettle();
+      await tester.tap(replaceCertBtn);
       await tester.pumpAndSettle();
       await tester.enterText(
         find.byKey(const ValueKey<String>('replace-cert-pem-field')),
@@ -216,11 +250,28 @@ void main() {
         updatedSecret?.certificateOpenssh,
         'ssh-ed25519-cert-v01@openssh.com NEW_CERT_DATA',
       );
+      expect(
+        client.recordedConnectCredentials['m-ca-paused']?.target.certificateOpenssh,
+        'ssh-ed25519-cert-v01@openssh.com NEW_CERT_DATA',
+      );
+      expect(
+        controller.snapshot!.machines
+            .firstWhere((m) => m.machineId == 'm-ca-paused')
+            .state,
+        FfiMachineConnectionState.connected,
+      );
       expect(find.text('Valid'), findsWidgets);
       expect(find.textContaining('user-renewed-2026'), findsOneWidget);
 
       // Generate a new Ed25519 keypair and copy public key
-      await tester.tap(find.byKey(const ValueKey<String>('cred-keygen-btn')));
+      final credsScroll = find.byType(Scrollable).last;
+      final keygenBtn = find.byKey(const ValueKey<String>('cred-keygen-btn'));
+      await tester.scrollUntilVisible(
+        keygenBtn,
+        -200,
+        scrollable: credsScroll,
+      );
+      await tester.tap(keygenBtn);
       await tester.pumpAndSettle();
       await tester.enterText(
         find.byKey(const ValueKey<String>('keygen-label-field')),

@@ -321,7 +321,7 @@ async fn known_agents_60s_cache_three_source_discovery_and_platform_readiness() 
             ));
         }
         if joined.contains("uname") {
-            return Ok(ok_exec("Darwin\n/Users/alice/.local/bin/herdr-core\n"));
+            return Ok(ok_exec("Darwin\n/Users/alice/.local/bin/herdr-core\nFDA_MISSING\n"));
         }
         Ok(ok_exec(""))
     }));
@@ -370,4 +370,296 @@ async fn known_agents_60s_cache_three_source_discovery_and_platform_readiness() 
         i,
         HostReadinessIssue::MacOsFullDiskAccess { binary_path, .. } if binary_path == "/Users/alice/.local/bin/herdr-core"
     )));
+}
+
+#[tokio::test]
+async fn worktree_new_avoids_path_doubling_locked_refuses_force_and_core_closes_space_before_remove() {
+    use anywhere_core::{AnywhereCore, SpaceColor, worktree_new};
+    use std::sync::Mutex;
+
+    let sched = RemoteOpScheduler::default();
+    let fake = Arc::new(FakeCoreTransport::new("c-wt", "devbox"));
+    let captured_add_paths = Arc::new(Mutex::new(Vec::<String>::new()));
+    let captured_add_c = Arc::clone(&captured_add_paths);
+    let remove_saw_terminal_pruned = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let remove_saw_c = Arc::clone(&remove_saw_terminal_pruned);
+    let fake_for_exec = Arc::clone(&fake);
+    let locked_flag = Arc::new(std::sync::atomic::AtomicBool::new(true));
+    let locked_c = Arc::clone(&locked_flag);
+
+    fake.set_exec_handler(Arc::new(move |params| {
+        let joined = params.argv.join(" ");
+        if joined.contains("printf %s \"$HOME\"") {
+            return Ok(ok_exec("/home/dev"));
+        }
+        if joined.contains("rev-parse --show-toplevel") {
+            let cwd = params.cwd.as_deref().unwrap_or("");
+            if cwd.contains("feat-retry") {
+                return Ok(ok_exec("/home/dev/.herdr/worktrees/lumen-api/feat-retry\n"));
+            }
+            return Ok(ok_exec("/work/lumen-api\n"));
+        }
+        if joined.contains("--git-common-dir") {
+            return Ok(ok_exec("/work/lumen-api/.git\n"));
+        }
+        if joined.contains("show-ref --verify") {
+            return Ok(ExecResult {
+                code: Some(1),
+                signal: None,
+                stdout: String::new(),
+                stderr: String::new(),
+                truncated: false,
+                timed_out: false,
+                ms: 1,
+            });
+        }
+        if joined.contains("worktree add -b") {
+            if let Some(pos) = params.argv.iter().position(|a| a == "-b")
+                && let Some(path) = params.argv.get(pos + 2)
+            {
+                captured_add_c.lock().unwrap().push(path.clone());
+            }
+            return Ok(ok_exec(""));
+        }
+        if joined.contains("status --porcelain") {
+            return Ok(ok_exec(""));
+        }
+        if joined.contains("rev-parse --absolute-git-dir") {
+            return Ok(ok_exec("/work/lumen-api/.git/worktrees/feat-retry\n"));
+        }
+        if joined.contains("cat-file -e HEAD:.gitmodules") {
+            return Ok(ExecResult {
+                code: Some(1),
+                signal: None,
+                stdout: String::new(),
+                stderr: String::new(),
+                truncated: false,
+                timed_out: false,
+                ms: 1,
+            });
+        }
+        if joined.contains("worktree list --porcelain") {
+            let lock_line = if locked_c.load(Ordering::SeqCst) {
+                "locked usb-archive\n"
+            } else {
+                ""
+            };
+            return Ok(ok_exec(&format!(
+                "worktree /work/lumen-api\nHEAD aaa\nbranch refs/heads/main\n\nworktree /home/dev/.herdr/worktrees/lumen-api/feat-retry\nHEAD bbb\nbranch refs/heads/feat/retry\n{lock_line}"
+            )));
+        }
+        if joined.contains("worktree remove") {
+            let remaining = fake_for_exec.live_terminal_addresses();
+            remove_saw_c.store(remaining.is_empty(), Ordering::SeqCst);
+            return Ok(ok_exec(""));
+        }
+        Ok(ok_exec(""))
+    }));
+
+    // 1. Both base dir and already-full path produce ~/.herdr/worktrees/<repo>/<slug> without doubling.
+    let wt1 = worktree_new(
+        &sched,
+        fake.as_ref(),
+        "/work/lumen-api",
+        "feat/retry",
+        Some("main"),
+        "~/.herdr/worktrees",
+    )
+    .await
+    .unwrap();
+    let wt2 = worktree_new(
+        &sched,
+        fake.as_ref(),
+        "/work/lumen-api",
+        "feat/retry",
+        Some("main"),
+        "~/.herdr/worktrees/lumen-api/feat-retry",
+    )
+    .await
+    .unwrap();
+    assert_eq!(wt1.path, "/home/dev/.herdr/worktrees/lumen-api/feat-retry");
+    assert_eq!(wt2.path, "/home/dev/.herdr/worktrees/lumen-api/feat-retry");
+    assert_eq!(
+        *captured_add_paths.lock().unwrap(),
+        vec![
+            "/home/dev/.herdr/worktrees/lumen-api/feat-retry",
+            "/home/dev/.herdr/worktrees/lumen-api/feat-retry",
+        ]
+    );
+
+    // 2. Attach to AnywhereCore with an open Space pointing at that worktree.
+    let core = AnywhereCore::in_memory().unwrap();
+    core.attach_transport("m-wt", fake.clone(), true)
+        .await
+        .unwrap();
+    let wt_space_id = core
+        .create_space(
+            "m-wt",
+            "feat-retry",
+            &wt1.path,
+            vec![],
+            SpaceColor::Teal,
+            None,
+            None,
+        )
+        .await
+        .unwrap();
+    assert!(!fake.live_terminal_addresses().is_empty());
+
+    // 3. Locked worktree MUST refuse even with force=true and MUST NOT close the Space!
+    let locked_err = core
+        .worktree_remove("m-wt", &wt1.path, true)
+        .await
+        .unwrap_err();
+    match locked_err {
+        CoreError::UnsafeWorktreeRemoval { reason, locked, .. } => {
+            assert_eq!(locked.as_deref(), Some("usb-archive"));
+            assert!(
+                reason.to_ascii_lowercase().contains("unlock"),
+                "locked error must instruct user to unlock first: {reason}"
+            );
+        }
+        other => panic!("expected UnsafeWorktreeRemoval for locked worktree, got {other:?}"),
+    }
+    assert!(
+        core.snapshot().spaces.iter().any(|s| s.id == wt_space_id),
+        "refused removal must not close the Space"
+    );
+
+    // 4. Once unlocked, AnywhereCore::worktree_remove closes the Space and prunes its terminal BEFORE git worktree remove.
+    locked_flag.store(false, Ordering::SeqCst);
+    core.worktree_remove("m-wt", &wt1.path, false)
+        .await
+        .unwrap();
+    assert!(
+        !core.snapshot().spaces.iter().any(|s| s.id == wt_space_id),
+        "worktree Space must be closed"
+    );
+    assert!(
+        remove_saw_terminal_pruned.load(Ordering::SeqCst),
+        "worktree terminal must be killed and pruned before git worktree remove runs"
+    );
+}
+
+#[tokio::test]
+async fn macos_readiness_emits_fda_only_when_probe_reports_missing() {
+    let sched = RemoteOpScheduler::default();
+
+    // 1. Darwin with FDA_OK must NOT emit MacOsFullDiskAccess.
+    let darwin_ok = FakeCoreTransport::new("c-mac-ok", "macbook");
+    let saw_tcc_probe = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let saw_tcc_c = Arc::clone(&saw_tcc_probe);
+    darwin_ok.set_exec_handler(Arc::new(move |params| {
+        let joined = params.argv.join(" ");
+        if joined.contains("TCC.db") && joined.contains("FDA_OK") && joined.contains("FDA_MISSING") {
+            saw_tcc_c.store(true, Ordering::SeqCst);
+        }
+        Ok(ok_exec("Darwin\n/opt/homebrew/bin/herdr-core\nFDA_OK\n"))
+    }));
+    let ok_issues = check_host_readiness(&sched, &darwin_ok).await.unwrap();
+    assert!(
+        saw_tcc_probe.load(Ordering::SeqCst),
+        "readiness shell command must actively probe TCC.db for FDA"
+    );
+    assert!(
+        !ok_issues
+            .iter()
+            .any(|i| matches!(i, HostReadinessIssue::MacOsFullDiskAccess { .. })),
+        "Darwin host with FDA_OK must not warn about Full Disk Access"
+    );
+
+    // 2. Darwin with FDA_MISSING emits MacOsFullDiskAccess.
+    let darwin_missing = FakeCoreTransport::new("c-mac-miss", "macmini");
+    darwin_missing.set_exec_handler(Arc::new(|_| {
+        Ok(ok_exec("Darwin\n/Users/bob/.local/bin/herdr-core\nFDA_MISSING\n"))
+    }));
+    let miss_issues = check_host_readiness(&sched, &darwin_missing).await.unwrap();
+    assert!(miss_issues.iter().any(|i| matches!(
+        i,
+        HostReadinessIssue::MacOsFullDiskAccess { binary_path, .. }
+            if binary_path == "/Users/bob/.local/bin/herdr-core"
+    )));
+}
+
+#[tokio::test]
+async fn discover_machines_expands_remote_ssh_config_includes_with_cycle_and_depth_16_guards() {
+    use anywhere_protocol::FileReadResult;
+    use std::collections::HashMap;
+
+    let sched = RemoteOpScheduler::default();
+    let fake = FakeCoreTransport::new("c-inc", "hub");
+
+    let mut files: HashMap<String, String> = HashMap::new();
+    files.insert(
+        "/home/dev/.ssh/config.d/work.conf".into(),
+        "Host work-gpu\n  HostName 10.20.0.5\n  User ml\nInclude /home/dev/.ssh/depth/d1.conf\n"
+            .into(),
+    );
+    files.insert(
+        "/home/dev/.ssh/cycle_a.conf".into(),
+        "Host cycle-a\n  HostName 10.30.0.1\nInclude cycle_b.conf\n".into(),
+    );
+    files.insert(
+        "/home/dev/.ssh/cycle_b.conf".into(),
+        "Host cycle-b\n  HostName 10.30.0.2\nInclude cycle_a.conf\n".into(),
+    );
+    // Build a 17-deep chain from work.conf (depth 1 -> d1 is depth 2, ..., d15 is depth 16, d16 is depth 17 > cap).
+    for d in 1..=16usize {
+        let next = if d < 16 {
+            format!("Include /home/dev/.ssh/depth/d{}.conf\n", d + 1)
+        } else {
+            String::new()
+        };
+        files.insert(
+            format!("/home/dev/.ssh/depth/d{d}.conf"),
+            format!("Host deep-{d}\n  HostName 10.40.0.{d}\n{next}"),
+        );
+    }
+    let files = Arc::new(files);
+    let files_for_read = Arc::clone(&files);
+
+    fake.set_file_read_handler(Arc::new(move |params| {
+        if let Some(content) = files_for_read.get(&params.path) {
+            let line_count = content.lines().count();
+            Ok(FileReadResult {
+                text: content.clone(),
+                first: 1,
+                last: line_count.max(1),
+                lines: line_count.max(1),
+            })
+        } else {
+            Err(CoreError::RemoteCommand(format!(
+                "file not found: {}",
+                params.path
+            )))
+        }
+    }));
+
+    fake.set_exec_handler(Arc::new(|params| {
+        let joined = params.argv.join(" ");
+        if joined.contains("printf %s \"$HOME\"") {
+            return Ok(ok_exec("/home/dev"));
+        }
+        if joined.contains("cat \"$HOME/.ssh/config\"") {
+            return Ok(ok_exec(
+                "Include config.d/*.conf\nInclude cycle_a.conf\n\nHost root-box\n  HostName 10.10.0.1\n",
+            ));
+        }
+        if params.argv.iter().any(|a| a.contains("config.d/*.conf")) {
+            return Ok(ok_exec("/home/dev/.ssh/config.d/work.conf\n"));
+        }
+        Ok(ok_exec(""))
+    }));
+
+    let discovered = discover_machines(&sched, &fake).await.unwrap();
+    let names: Vec<&str> = discovered.iter().map(|d| d.name.as_str()).collect();
+    assert!(names.contains(&"root-box"), "missing root-box in {names:?}");
+    assert!(names.contains(&"work-gpu"), "missing work-gpu from glob Include in {names:?}");
+    assert!(names.contains(&"cycle-a"), "missing cycle-a in {names:?}");
+    assert!(names.contains(&"cycle-b"), "missing cycle-b in {names:?}");
+    assert!(names.contains(&"deep-15"), "depth 16 include must be expanded: {names:?}");
+    assert!(
+        !names.contains(&"deep-16"),
+        "depth > 16 include must be capped: {names:?}"
+    );
 }

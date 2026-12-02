@@ -1,6 +1,8 @@
 import 'package:anywhere/core/anywhere_client.dart';
 import 'package:anywhere/core/app_routes.dart';
 import 'package:anywhere/features/jump_palette/jump_palette_sheet.dart';
+import 'package:anywhere/features/shell/instrument_widgets.dart';
+import 'package:anywhere/theme/anywhere_theme.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -48,6 +50,23 @@ void main() {
       expect(find.text('Claude Code'), findsWidgets);
       expect(find.text('Codex'), findsWidgets);
       expect(find.text('regression-check'), findsOneWidget);
+
+      // SegmentedButton uses restrained bgSurfaceRaised selection styling (never amber signalNeedsYou).
+      final segFinder = find.byWidgetPredicate((w) => w is SegmentedButton);
+      final seg = tester.widget<SegmentedButton<dynamic>>(segFinder);
+      final selectedBg = seg.style?.backgroundColor?.resolve(
+        const <WidgetState>{WidgetState.selected},
+      );
+      expect(selectedBg, AnywhereTokens.graphite.bgSurfaceRaised);
+      expect(selectedBg, isNot(AnywhereTokens.graphite.signalNeedsYou));
+
+      // Machine state color mapping is unified on AnywhereTokens.
+      for (final state in FfiMachineConnectionState.values) {
+        expect(
+          machineStateColor(state, AnywhereTokens.graphite),
+          AnywhereTokens.graphite.colorForMachineState(state),
+        );
+      }
 
       // Verify tree indentation: sub-agent row sits strictly to the right of its parent pane row
       final parentRect = tester.getRect(

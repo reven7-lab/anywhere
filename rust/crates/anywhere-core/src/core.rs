@@ -17,7 +17,7 @@ use crate::remote_ops::{
     KnownAgentsBundle, RemoteOpScheduler, RepoStatus, WorktreeInfo, WorktreeOpenTarget,
     WorktreeRemovalCheck, check_host_readiness, discover_machines, file_diff, git_commit,
     list_directory, preview_file, probe_known_agents, read_cached_known_agents_swr, repo_status,
-    worktree_inspect_removal, worktree_list, worktree_new, worktree_open_target, worktree_remove,
+    worktree_inspect_removal, worktree_list, worktree_new, worktree_open_target,
 };
 use crate::store::{
     ClientViewRecord, InboxSortMode, JumpHostRecord, LocalStore, SshCredentialMetaRecord,
@@ -128,6 +128,15 @@ pub enum CoreUpdateEvent {
     LifecycleActions(Vec<LifecycleAction>),
 }
 
+/// Minimum focus dwell before automatically marking a newly focused terminal as seen.
+pub const FOCUS_SEEN_DEBOUNCE_MS: u64 = 300;
+
+#[derive(Debug, Clone)]
+struct PendingSeenDwell {
+    qualified_addr: String,
+    focused_at_ms: u64,
+}
+
 struct SharedState {
     model: AppModel,
     lifecycle: MachineConnectionManager,
@@ -138,6 +147,7 @@ struct SharedState {
     schedulers: HashMap<String, RemoteOpScheduler>,
     event_tasks: HashMap<String, JoinHandle<()>>,
     repo_git_cache: HashMap<(String, String), CachedRepoGit>,
+    pending_seen_dwell: Option<PendingSeenDwell>,
 }
 
 /// Unified client core facade combining model, persistence, terminal manager, lifecycle, and remote ops.
@@ -189,6 +199,7 @@ impl AnywhereCore {
                 schedulers: HashMap::new(),
                 event_tasks: HashMap::new(),
                 repo_git_cache: HashMap::new(),
+                pending_seen_dwell: None,
             })),
             terminals: Arc::new(AsyncMutex::new(TerminalManager::default())),
             updates_tx,
@@ -1111,12 +1122,17 @@ impl AnywhereCore {
     }
 
     pub async fn mark_terminal_seen(&self, qualified_addr: &str) -> Result<(), CoreError> {
-        let patch = self
-            .state
-            .lock()
-            .unwrap()
-            .model
-            .mark_terminal_seen(qualified_addr);
+        let patch = {
+            let mut guard = self.state.lock().unwrap();
+            if guard
+                .pending_seen_dwell
+                .as_ref()
+                .is_some_and(|p| p.qualified_addr == qualified_addr)
+            {
+                guard.pending_seen_dwell = None;
+            }
+            guard.model.mark_terminal_seen(qualified_addr)
+        };
         if let Some(labels) = patch
             && let Some((machine_id, raw)) = qualified_addr.split_once('/')
             && let Ok(transport) = self.transport_for(machine_id)
@@ -1128,12 +1144,17 @@ impl AnywhereCore {
     }
 
     pub async fn mark_terminal_unread(&self, qualified_addr: &str) -> Result<(), CoreError> {
-        let patch = self
-            .state
-            .lock()
-            .unwrap()
-            .model
-            .mark_terminal_unread(qualified_addr);
+        let patch = {
+            let mut guard = self.state.lock().unwrap();
+            if guard
+                .pending_seen_dwell
+                .as_ref()
+                .is_some_and(|p| p.qualified_addr == qualified_addr)
+            {
+                guard.pending_seen_dwell = None;
+            }
+            guard.model.mark_terminal_unread(qualified_addr)
+        };
         if let Some(labels) = patch
             && let Some((machine_id, raw)) = qualified_addr.split_once('/')
             && let Ok(transport) = self.transport_for(machine_id)
@@ -1142,6 +1163,53 @@ impl AnywhereCore {
         }
         let _ = self.updates_tx.send(CoreUpdateEvent::SnapshotChanged);
         Ok(())
+    }
+
+    async fn schedule_focus_seen_dwell(&self, qualified_addr: &str) {
+        let now_ms = self.clock.now_ms();
+        let ready = {
+            let mut guard = self.state.lock().unwrap();
+            match guard.pending_seen_dwell.as_ref() {
+                Some(p) if p.qualified_addr == qualified_addr => {
+                    if now_ms.saturating_sub(p.focused_at_ms) >= FOCUS_SEEN_DEBOUNCE_MS {
+                        guard.pending_seen_dwell = None;
+                        true
+                    } else {
+                        false
+                    }
+                }
+                _ => {
+                    guard.pending_seen_dwell = Some(PendingSeenDwell {
+                        qualified_addr: qualified_addr.to_owned(),
+                        focused_at_ms: now_ms,
+                    });
+                    false
+                }
+            }
+        };
+        if ready {
+            let _ = self.mark_terminal_seen(qualified_addr).await;
+        }
+    }
+
+    /// Flushes any pending focus dwell whose elapsed time reached `FOCUS_SEEN_DEBOUNCE_MS`.
+    pub async fn flush_pending_seen_dwell(&self) -> Result<bool, CoreError> {
+        let now_ms = self.clock.now_ms();
+        let due_addr = {
+            let mut guard = self.state.lock().unwrap();
+            if let Some(ref pending) = guard.pending_seen_dwell
+                && now_ms.saturating_sub(pending.focused_at_ms) >= FOCUS_SEEN_DEBOUNCE_MS
+            {
+                guard.pending_seen_dwell.take().map(|p| p.qualified_addr)
+            } else {
+                None
+            }
+        };
+        if let Some(addr) = due_addr {
+            self.mark_terminal_seen(&addr).await?;
+            return Ok(true);
+        }
+        Ok(false)
     }
 
     pub async fn toggle_pinned(
@@ -1240,8 +1308,8 @@ impl AnywhereCore {
             mgr.show_terminal(transport.as_ref(), key, viewport_cols, viewport_rows)
                 .await?
         };
-        // Mark terminal seen on Core when shown in foreground.
-        let _ = self.mark_terminal_seen(&key.qualified()).await;
+        // Debounce auto-seen on focus switch so rapid pane flipping preserves unread badges.
+        self.schedule_focus_seen_dwell(&key.qualified()).await;
         let _ = self
             .updates_tx
             .send(CoreUpdateEvent::TerminalFrame(out.clone()));
@@ -1261,7 +1329,7 @@ impl AnywhereCore {
             mgr.attach_terminal(transport.as_ref(), key, mode, cols, rows)
                 .await?
         };
-        let _ = self.mark_terminal_seen(&key.qualified()).await;
+        self.schedule_focus_seen_dwell(&key.qualified()).await;
         let _ = self
             .updates_tx
             .send(CoreUpdateEvent::TerminalFrame(out.clone()));
@@ -1269,6 +1337,17 @@ impl AnywhereCore {
     }
 
     pub async fn terminal_detach(&self, key: &TerminalKey) -> bool {
+        let qaddr = key.qualified();
+        {
+            let mut guard = self.state.lock().unwrap();
+            if guard
+                .pending_seen_dwell
+                .as_ref()
+                .is_some_and(|p| p.qualified_addr == qaddr)
+            {
+                guard.pending_seen_dwell = None;
+            }
+        }
         self.terminals.lock().await.detach_terminal(key)
     }
 
@@ -1295,6 +1374,7 @@ impl AnywhereCore {
     }
 
     pub async fn terminal_poll_all(&self) -> Result<Vec<TerminalFrameOutput>, CoreError> {
+        let _ = self.flush_pending_seen_dwell().await;
         let frames = self.terminals.lock().await.poll_all()?;
         for frame in &frames {
             let _ = self
@@ -1575,6 +1655,7 @@ impl AnywhereCore {
     pub fn on_enter_background(&self) -> Vec<LifecycleAction> {
         let actions = {
             let mut guard = self.state.lock().unwrap();
+            guard.pending_seen_dwell = None;
             guard.model.set_app_foreground(false);
             guard.lifecycle.on_enter_background()
         };
@@ -1627,6 +1708,7 @@ impl AnywhereCore {
 
     /// Ticks background grace / heartbeat / backoff timers and executes suspension teardown when due.
     pub async fn tick_lifecycle(&self) -> Vec<LifecycleAction> {
+        let _ = self.flush_pending_seen_dwell().await;
         let actions = self.state.lock().unwrap().lifecycle.tick();
         for action in &actions {
             if matches!(action, LifecycleAction::CloseAllConnections) {
@@ -1809,7 +1891,57 @@ impl AnywhereCore {
     ) -> Result<(), CoreError> {
         let transport = self.transport_for(machine_id)?;
         let sched = self.scheduler_for(machine_id);
-        worktree_remove(&sched, transport.as_ref(), worktree_path, force).await
+        let check = worktree_inspect_removal(&sched, transport.as_ref(), worktree_path).await?;
+        crate::remote_ops::validate_worktree_removal(&check, force)?;
+
+        // Close any open Space referencing this worktree and drain/prune its terminals before removing the directory.
+        let req_norm = worktree_path.trim_end_matches('/');
+        let top_norm = check.worktree_top.trim_end_matches('/');
+        let (closed_any, doomed_addrs): (bool, Vec<String>) = {
+            let mut guard = self.state.lock().unwrap();
+            let space_ids: Vec<String> = guard
+                .model
+                .spaces()
+                .iter()
+                .filter(|s| {
+                    let folder = s.folder.trim_end_matches('/');
+                    s.machine_id == machine_id && (folder == req_norm || folder == top_norm)
+                })
+                .map(|s| s.id.clone())
+                .collect();
+            let mut addrs = Vec::new();
+            let closed = !space_ids.is_empty();
+            for space_id in space_ids {
+                if let Ok(space_addrs) = guard.model.delete_space(&space_id) {
+                    addrs.extend(space_addrs);
+                }
+            }
+            (closed, addrs)
+        };
+
+        if closed_any {
+            for qaddr in doomed_addrs {
+                let raw = local(&qaddr, Some(machine_id));
+                let key = TerminalKey::new(machine_id, raw);
+                self.terminals.lock().await.detach_terminal(&key);
+                let _ = transport.terminal_kill(raw).await;
+                let _ = tokio::time::timeout(
+                    std::time::Duration::from_secs(2),
+                    transport.terminal_wait(&anywhere_protocol::TerminalWaitParams {
+                        terminal: Some(raw.to_owned()),
+                        timeout: Some(2.0),
+                        ..Default::default()
+                    }),
+                )
+                .await;
+                let _ = transport.terminal_remove(raw).await;
+            }
+            let _ = self.flush_machine_doc(machine_id).await;
+            let _ = self.persist_client_view();
+            let _ = self.updates_tx.send(CoreUpdateEvent::SnapshotChanged);
+        }
+
+        crate::remote_ops::execute_worktree_remove(&sched, transport.as_ref(), &check, force).await
     }
 
     pub fn read_cached_known_agents(

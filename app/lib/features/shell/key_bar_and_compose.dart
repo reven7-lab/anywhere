@@ -2,7 +2,7 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/services.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:lucide_icons_flutter/lucide_icons_300.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/anywhere_client.dart';
@@ -36,25 +36,25 @@ const List<_ControlKeySpec> _controlKeys = <_ControlKeySpec>[
     label: '←',
     keys: <String>['left'],
     tooltip: 'Left arrow',
-    icon: LucideIcons.arrowLeft,
+    icon: LucideIcons300.arrowLeft,
   ),
   _ControlKeySpec(
     label: '↓',
     keys: <String>['down'],
     tooltip: 'Down arrow',
-    icon: LucideIcons.arrowDown,
+    icon: LucideIcons300.arrowDown,
   ),
   _ControlKeySpec(
     label: '↑',
     keys: <String>['up'],
     tooltip: 'Up arrow',
-    icon: LucideIcons.arrowUp,
+    icon: LucideIcons300.arrowUp,
   ),
   _ControlKeySpec(
     label: '→',
     keys: <String>['right'],
     tooltip: 'Right arrow',
-    icon: LucideIcons.arrowRight,
+    icon: LucideIcons300.arrowRight,
   ),
 ];
 
@@ -191,7 +191,7 @@ class TactileKeyBar extends StatelessWidget {
                     _KeycapButton(
                       label: '↵',
                       tooltip: 'Return',
-                      icon: LucideIcons.cornerDownLeft,
+                      icon: LucideIcons300.cornerDownLeft,
                       accent: true,
                       onTap: () => unawaited(_sendKeys(const <String>['enter'])),
                     ),
@@ -201,7 +201,7 @@ class TactileKeyBar extends StatelessWidget {
             ),
             Container(width: 1, height: 26, color: tokens.borderHairline),
             InstrumentIconButton(
-              icon: LucideIcons.keyboard,
+              icon: LucideIcons300.keyboard,
               tooltip: 'Direct keyboard',
               onPressed: onToggleDirectKeyboard,
               active: directKeyboardActive,
@@ -209,7 +209,7 @@ class TactileKeyBar extends StatelessWidget {
               visualSize: 36,
             ),
             InstrumentIconButton(
-              icon: LucideIcons.squarePen,
+              icon: LucideIcons300.squarePen,
               tooltip: 'Compose prompt',
               onPressed: onToggleCompose,
               active: composeOpen,
@@ -553,7 +553,7 @@ class _FloatingComposeCardState extends State<FloatingComposeCard> {
                       ),
                     const Spacer(),
                     InstrumentIconButton(
-                      icon: LucideIcons.x,
+                      icon: LucideIcons300.x,
                       tooltip: 'Close compose',
                       onPressed: widget.onClose,
                       visualSize: 32,
@@ -593,7 +593,7 @@ class _FloatingComposeCardState extends State<FloatingComposeCard> {
                                     height: 28,
                                     color: tokens.bgSurface,
                                     child: Icon(
-                                      LucideIcons.image,
+                                      LucideIcons300.image,
                                       size: 14,
                                       color: tokens.fgSecondary,
                                     ),
@@ -623,7 +623,7 @@ class _FloatingComposeCardState extends State<FloatingComposeCard> {
                                   () => _attachments.removeAt(index),
                                 ),
                                 icon: Icon(
-                                  LucideIcons.x,
+                                  LucideIcons300.x,
                                   color: tokens.fgMuted,
                                 ),
                               ),
@@ -704,14 +704,14 @@ class _FloatingComposeCardState extends State<FloatingComposeCard> {
                 Row(
                   children: <Widget>[
                     InstrumentIconButton(
-                      icon: LucideIcons.image,
+                      icon: LucideIcons300.image,
                       tooltip: 'Attach photo',
                       onPressed: () => unawaited(_pickPhoto()),
                       filled: true,
                       visualSize: 36,
                     ),
                     InstrumentIconButton(
-                      icon: isListening ? LucideIcons.micOff : LucideIcons.mic,
+                      icon: isListening ? LucideIcons300.micOff : LucideIcons300.mic,
                       tooltip: 'Voice dictation',
                       onPressed: () => unawaited(_toggleVoiceDictation()),
                       active: isListening,
@@ -748,7 +748,7 @@ class _FloatingComposeCardState extends State<FloatingComposeCard> {
                                     mainAxisSize: MainAxisSize.min,
                                     children: <Widget>[
                                       Icon(
-                                        LucideIcons.sendHorizontal,
+                                        LucideIcons300.sendHorizontal,
                                         size: 15,
                                         color: tokens.bgCanvas,
                                       ),

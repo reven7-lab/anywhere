@@ -6,7 +6,7 @@ plugins {
 
 android {
     namespace = "dev.anywhere.anywhere"
-    compileSdk = 35
+    compileSdk = 36
     ndkVersion = "27.2.12479018"
 
     compileOptions {

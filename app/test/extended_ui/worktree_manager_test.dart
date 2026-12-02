@@ -102,6 +102,11 @@ void main() {
       expect(client.recordedWorktreeCreates, hasLength(1));
       expect(client.recordedWorktreeCreates.single.branch, 'feat/Retry Policy');
       expect(client.recordedWorktreeCreates.single.baseRef, 'main');
+      // Default target directory passes the base worktree root (not double-appended <repo>/<slug>).
+      expect(
+        client.recordedWorktreeCreates.single.override,
+        '~/.herdr/worktrees',
+      );
       expect(
         controller.snapshot!.spaces.any(
           (s) => s.worktreeParentId == 'demo-studio/s-lumen' &&
@@ -113,10 +118,11 @@ void main() {
   );
 
   testWidgets(
-    'removal guards block normal delete on dirty tree, unpushed submodule, and locked worktree until force is confirmed',
+    'removal guards block normal delete on dirty tree and unpushed submodule until force confirmed, and strictly disable force remove when locked',
     (WidgetTester tester) async {
       await initController(tester);
-      const guardedPath = '/home/demo/.herdr/worktrees/lumen-api/risky';
+      const dirtyPath = '/home/demo/.herdr/worktrees/lumen-api/risky';
+      const lockedPath = '/home/demo/.herdr/worktrees/lumen-api/locked-wt';
       const cleanPath = '/home/demo/.herdr/worktrees/lumen-api/clean';
 
       client.worktreesOverride = <FfiWorktreeInfo>[
@@ -127,11 +133,17 @@ void main() {
           committedAtUnix: BigInt.from(1_760_000_000),
         ),
         FfiWorktreeInfo(
-          path: guardedPath,
+          path: dirtyPath,
           branch: 'feat/risky',
           isMain: false,
-          locked: 'CI deploy in progress',
           committedAtUnix: BigInt.from(1_760_000_200),
+        ),
+        FfiWorktreeInfo(
+          path: lockedPath,
+          branch: 'feat/locked',
+          isMain: false,
+          locked: 'CI deploy in progress',
+          committedAtUnix: BigInt.from(1_760_000_250),
         ),
         FfiWorktreeInfo(
           path: cleanPath,
@@ -141,13 +153,21 @@ void main() {
         ),
       ];
       client.removalChecksByPath = <String, FfiWorktreeRemovalCheck>{
-        guardedPath: const FfiWorktreeRemovalCheck(
+        dirtyPath: const FfiWorktreeRemovalCheck(
           repoMain: '/home/demo/lumen-api',
-          worktreeTop: guardedPath,
+          worktreeTop: dirtyPath,
           isLinked: true,
           dirty: true,
           hasSubmodules: true,
           unpushedSubmodules: <String>['vendor/proto'],
+        ),
+        lockedPath: const FfiWorktreeRemovalCheck(
+          repoMain: '/home/demo/lumen-api',
+          worktreeTop: lockedPath,
+          isLinked: true,
+          dirty: true,
+          hasSubmodules: false,
+          unpushedSubmodules: <String>[],
           locked: 'CI deploy in progress',
         ),
         cleanPath: const FfiWorktreeRemovalCheck(
@@ -173,13 +193,52 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      // Open remove flow for guarded worktree
+      // 1. Locked worktree strictly blocks BOTH Remove and Force Remove.
       await tester.tap(
-        find.byKey(const ValueKey<String>('wt-remove-$guardedPath')),
+        find.byKey(const ValueKey<String>('wt-remove-$lockedPath')),
       );
       await tester.pumpAndSettle();
 
-      // All three safety guard callouts must be displayed inside the dialog
+      final lockedDialog = find.byType(AlertDialog);
+      expect(
+        find.descendant(
+          of: lockedDialog,
+          matching: find.textContaining('CI deploy in progress'),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: lockedDialog,
+          matching: find.textContaining('unlock'),
+        ),
+        findsWidgets,
+      );
+      final lockedNormalBtn = tester.widget<FilledButton>(
+        find.byKey(const ValueKey<String>('wt-confirm-remove-normal')),
+      );
+      expect(lockedNormalBtn.onPressed, isNull);
+      final lockedForceFinder = find.byKey(
+        const ValueKey<String>('wt-confirm-remove-force'),
+      );
+      if (lockedForceFinder.evaluate().isNotEmpty) {
+        final lockedForceBtn = tester.widget<FilledButton>(lockedForceFinder);
+        expect(lockedForceBtn.onPressed, isNull);
+      }
+      expect(
+        find.byKey(const ValueKey<String>('wt-force-confirm-toggle')),
+        findsNothing,
+      );
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
+      expect(client.recordedWorktreeRemovals, isEmpty);
+
+      // 2. Dirty + unpushed submodule (unlocked) allows Force Remove after second-step toggle.
+      await tester.tap(
+        find.byKey(const ValueKey<String>('wt-remove-$dirtyPath')),
+      );
+      await tester.pumpAndSettle();
+
       final dialog = find.byType(AlertDialog);
       expect(
         find.descendant(
@@ -195,27 +254,17 @@ void main() {
         ),
         findsOneWidget,
       );
-      expect(
-        find.descendant(
-          of: dialog,
-          matching: find.textContaining('CI deploy in progress'),
-        ),
-        findsOneWidget,
-      );
 
-      // Normal remove button is disabled
       final normalRemoveBtn = tester.widget<FilledButton>(
         find.byKey(const ValueKey<String>('wt-confirm-remove-normal')),
       );
       expect(normalRemoveBtn.onPressed, isNull);
 
-      // Force remove button starts disabled until explicit second-step toggle
       final forceRemoveBefore = tester.widget<FilledButton>(
         find.byKey(const ValueKey<String>('wt-confirm-remove-force')),
       );
       expect(forceRemoveBefore.onPressed, isNull);
 
-      // Enable second-step Force Remove confirmation toggle
       await tester.tap(
         find.byKey(const ValueKey<String>('wt-force-confirm-toggle')),
       );
@@ -226,20 +275,22 @@ void main() {
       );
       expect(forceRemoveAfter.onPressed, isNotNull);
 
-      // Execute Force Remove
       await tester.tap(
         find.byKey(const ValueKey<String>('wt-confirm-remove-force')),
       );
       await tester.pumpAndSettle();
 
       expect(client.recordedWorktreeRemovals, hasLength(1));
-      expect(client.recordedWorktreeRemovals.single.worktreePath, guardedPath);
+      expect(client.recordedWorktreeRemovals.single.worktreePath, dirtyPath);
       expect(client.recordedWorktreeRemovals.single.force, isTrue);
 
-      // Now remove the clean worktree via normal (non-force) delete
-      await tester.tap(
-        find.byKey(const ValueKey<String>('wt-remove-$cleanPath')),
+      // 3. Clean worktree removes via normal (non-force) delete.
+      final cleanRemoveBtn = find.byKey(
+        const ValueKey<String>('wt-remove-$cleanPath'),
       );
+      await tester.ensureVisible(cleanRemoveBtn);
+      await tester.pumpAndSettle();
+      await tester.tap(cleanRemoveBtn);
       await tester.pumpAndSettle();
 
       final cleanNormalBtn = tester.widget<FilledButton>(

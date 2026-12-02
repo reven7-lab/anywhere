@@ -283,6 +283,7 @@ pub async fn upsert_ssh_profile(record: FfiSshProfileRecord) -> Result<(), FfiEr
 pub async fn delete_ssh_profile(id: String) -> Result<bool, FfiError> {
     let engine = get_global_engine()?;
     engine.ssh.disconnect_machine(&id).await;
+    engine.ssh.clear_session_credentials(&id);
     Ok(engine.core.delete_ssh_profile(&id)?)
 }
 

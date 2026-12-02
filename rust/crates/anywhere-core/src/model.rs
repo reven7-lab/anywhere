@@ -1585,7 +1585,7 @@ impl AppModel {
             "blocked" | "error" => "blocked",
             _ if a
                 .seen_turn
-                .map_or(!a.seen || a.turn > 0, |seen_turn| a.turn > seen_turn) =>
+                .map_or(!a.seen, |seen_turn| a.turn > seen_turn) =>
             {
                 "done"
             }

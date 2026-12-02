@@ -1,7 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/services.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:lucide_icons_flutter/lucide_icons_300.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/anywhere_client.dart';
@@ -199,7 +199,7 @@ class AnywhereShellState extends State<AnywhereShell> {
             top: 8,
             right: 8,
             child: InstrumentIconButton(
-              icon: LucideIcons.settings,
+              icon: LucideIcons300.settings,
               tooltip: 'Settings',
               onPressed: () => unawaited(
                 widget.delegates.openSettings?.call(context) ??
@@ -225,7 +225,7 @@ class AnywhereShellState extends State<AnywhereShell> {
                         border: Border.all(color: tokens.borderHairline),
                       ),
                       child: Icon(
-                        LucideIcons.terminal,
+                        LucideIcons300.terminal,
                         size: 30,
                         color: tokens.signalDone,
                       ),
@@ -250,7 +250,7 @@ class AnywhereShellState extends State<AnywhereShell> {
                           widget.delegates.openMachines?.call(context) ??
                               Future<void>.value(),
                         ),
-                        icon: const Icon(LucideIcons.server, size: 18),
+                        icon: const Icon(LucideIcons300.server, size: 18),
                         label: const Text('Connect a machine'),
                       ),
                     ),
@@ -262,7 +262,7 @@ class AnywhereShellState extends State<AnywhereShell> {
                         onPressed: () => unawaited(
                           widget.controller.enableDemoMode(),
                         ),
-                        icon: const Icon(LucideIcons.sparkles, size: 18),
+                        icon: const Icon(LucideIcons300.sparkles, size: 18),
                         label: const Text('Try the demo'),
                       ),
                     ),
@@ -290,7 +290,7 @@ class AnywhereShellState extends State<AnywhereShell> {
       child: Row(
         children: <Widget>[
           Icon(
-            LucideIcons.sparkles,
+            LucideIcons300.sparkles,
             size: 14,
             color: tokens.signalNeedsYou,
           ),
@@ -460,7 +460,7 @@ class AnywhereShellState extends State<AnywhereShell> {
                                   child: Row(
                                     children: <Widget>[
                                       Icon(
-                                        LucideIcons.search,
+                                        LucideIcons300.search,
                                         size: 15,
                                         color: tokens.fgMuted,
                                       ),
@@ -483,7 +483,7 @@ class AnywhereShellState extends State<AnywhereShell> {
                           ),
                         ),
                         InstrumentIconButton(
-                          icon: LucideIcons.plus,
+                          icon: LucideIcons300.plus,
                           tooltip: 'New space or agent',
                           onPressed: () => unawaited(
                             widget.delegates.openNewMenu?.call(context) ??
@@ -560,7 +560,7 @@ class AnywhereShellState extends State<AnywhereShell> {
                       children: <Widget>[
                         Expanded(
                           child: _RailFooterButton(
-                            icon: LucideIcons.settings,
+                            icon: LucideIcons300.settings,
                             label: 'Settings',
                             onTap: () => unawaited(
                               widget.delegates.openSettings?.call(context) ??
@@ -571,7 +571,7 @@ class AnywhereShellState extends State<AnywhereShell> {
                         const SizedBox(width: 6),
                         Expanded(
                           child: _RailFooterButton(
-                            icon: LucideIcons.server,
+                            icon: LucideIcons300.server,
                             label: 'Add machine',
                             onTap: () => unawaited(
                               widget.delegates.openMachines?.call(context) ??
@@ -610,7 +610,7 @@ class AnywhereShellState extends State<AnywhereShell> {
                         mainAxisSize: MainAxisSize.min,
                         children: <Widget>[
                           Icon(
-                            LucideIcons.terminal,
+                            LucideIcons300.terminal,
                             size: 32,
                             color: tokens.fgMuted,
                           ),
@@ -651,7 +651,7 @@ class _TwinPillNavBar extends StatelessWidget {
           _pillItem(
             context,
             key: const Key('nav-pill-inbox'),
-            icon: LucideIcons.inbox,
+            icon: LucideIcons300.inbox,
             label: 'Inbox',
             selected: activeTab == _CompactTab.inbox,
             badgeCount: inboxBadgeCount,
@@ -661,7 +661,7 @@ class _TwinPillNavBar extends StatelessWidget {
           _pillItem(
             context,
             key: const Key('nav-pill-spaces'),
-            icon: LucideIcons.layers2,
+            icon: LucideIcons300.layers2,
             label: 'Spaces',
             selected: activeTab == _CompactTab.spaces,
             badgeCount: 0,
@@ -1060,8 +1060,8 @@ class _FloatingAlertBannerState extends State<_FloatingAlertBanner> {
                     children: <Widget>[
                       Icon(
                         isBlocked
-                            ? LucideIcons.circleAlert
-                            : LucideIcons.circleCheck,
+                            ? LucideIcons300.circleAlert
+                            : LucideIcons300.circleCheck,
                         size: 18,
                         color: tint,
                       ),
@@ -1089,7 +1089,7 @@ class _FloatingAlertBannerState extends State<_FloatingAlertBanner> {
                         ),
                       ),
                       InstrumentIconButton(
-                        icon: LucideIcons.x,
+                        icon: LucideIcons300.x,
                         tooltip: 'Dismiss alert',
                         onPressed: widget.onDismiss,
                         visualSize: 32,
@@ -1166,7 +1166,7 @@ class _FallbackHostKeyModal extends StatelessWidget {
             Row(
               children: <Widget>[
                 Icon(
-                  LucideIcons.shieldAlert,
+                  LucideIcons300.shieldAlert,
                   size: 20,
                   color: isDanger ? tokens.signalDanger : tokens.signalNeedsYou,
                 ),
@@ -1290,7 +1290,7 @@ class _FallbackAuthModalState extends State<_FallbackAuthModal> {
           children: <Widget>[
             Row(
               children: <Widget>[
-                Icon(LucideIcons.keyRound, size: 18, color: tokens.signalDone),
+                Icon(LucideIcons300.keyRound, size: 18, color: tokens.signalDone),
                 const SizedBox(width: 8),
                 Expanded(
                   child: Text(

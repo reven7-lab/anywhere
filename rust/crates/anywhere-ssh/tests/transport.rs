@@ -426,3 +426,140 @@ async fn interactive_auth_chain_supports_keyboard_interactive_password_and_pubke
     conn.disconnect().await;
     srv_mfa.abort();
 }
+
+#[tokio::test]
+async fn rejected_pubkey_and_certificate_fall_back_to_keyboard_interactive_and_password() {
+    let wrong_key =
+        PrivateKey::random(&mut russh::keys::key::safe_rng(), Algorithm::Ed25519).unwrap();
+    let wrong_pem = wrong_key.to_openssh(ssh_key::LineEnding::LF).unwrap();
+
+    // 1. Pubkey rejected (partial_success: false) -> falls back to keyboard-interactive OTP.
+    let (port_kb, host_pub_kb, srv_kb) =
+        start_mock_server(MockAuthMode::KeyboardInteractiveOtp("112233")).await;
+    let mut store_kb = KnownHostsStore::new();
+    store_kb
+        .add_host_key("127.0.0.1", port_kb, &host_pub_kb)
+        .unwrap();
+    let cbs_kb = Arc::new(TestInteractiveCallbacks {
+        otp: Some("112233"),
+        password: None,
+        kb_calls: AtomicUsize::new(0),
+        pw_calls: AtomicUsize::new(0),
+    });
+    let pool_kb = JumpHostPool::new(
+        ConnectPolicy::default(),
+        Arc::new(KnownHostsVerifier::strict(store_kb)),
+        Arc::clone(&cbs_kb) as Arc<dyn AuthCallbacks>,
+    );
+    let conn_kb = pool_kb
+        .connect(&SshProfile {
+            id: "pubkey-reject-to-otp".into(),
+            host: "127.0.0.1".into(),
+            port: port_kb,
+            username: "alice".into(),
+            credential: SshCredential::PrivateKey {
+                private_key_pem: SecretText::new(wrong_pem.as_str()),
+                passphrase: None,
+            },
+            jump_host: None,
+            bootstrap: BootstrapOptions::unix(),
+        })
+        .await
+        .expect("rejected pubkey should fall back to keyboard-interactive");
+    assert_eq!(cbs_kb.kb_calls.load(Ordering::SeqCst), 1);
+    conn_kb.disconnect().await;
+    srv_kb.abort();
+
+    // 2. Pubkey rejected (partial_success: false) -> falls back through keyboard-interactive to password.
+    let (port_pw, host_pub_pw, srv_pw) =
+        start_mock_server(MockAuthMode::PasswordOnly("fallback-pw")).await;
+    let mut store_pw = KnownHostsStore::new();
+    store_pw
+        .add_host_key("127.0.0.1", port_pw, &host_pub_pw)
+        .unwrap();
+    let cbs_pw = Arc::new(TestInteractiveCallbacks {
+        otp: None,
+        password: Some("fallback-pw"),
+        kb_calls: AtomicUsize::new(0),
+        pw_calls: AtomicUsize::new(0),
+    });
+    let pool_pw = JumpHostPool::new(
+        ConnectPolicy::default(),
+        Arc::new(KnownHostsVerifier::strict(store_pw)),
+        Arc::clone(&cbs_pw) as Arc<dyn AuthCallbacks>,
+    );
+    let conn_pw = pool_pw
+        .connect(&SshProfile {
+            id: "pubkey-reject-to-pw".into(),
+            host: "127.0.0.1".into(),
+            port: port_pw,
+            username: "alice".into(),
+            credential: SshCredential::PrivateKey {
+                private_key_pem: SecretText::new(wrong_pem.as_str()),
+                passphrase: None,
+            },
+            jump_host: None,
+            bootstrap: BootstrapOptions::unix(),
+        })
+        .await
+        .expect("rejected pubkey should fall back to password");
+    assert_eq!(cbs_pw.pw_calls.load(Ordering::SeqCst), 1);
+    conn_pw.disconnect().await;
+    srv_pw.abort();
+
+    // 3. Valid-window certificate rejected by server -> falls back to password.
+    let ca = PrivateKey::random(&mut russh::keys::key::safe_rng(), Algorithm::Ed25519).unwrap();
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_secs();
+    let mut builder = certificate::Builder::new_with_random_nonce(
+        &mut russh::keys::key::safe_rng(),
+        wrong_key.public_key(),
+        now.saturating_sub(60),
+        now + 3600,
+    )
+    .unwrap();
+    builder.serial(7).unwrap();
+    builder.key_id("fallback-cert").unwrap();
+    builder.cert_type(certificate::CertType::User).unwrap();
+    builder.valid_principal("alice").unwrap();
+    let cert_openssh = builder.sign(&ca).unwrap().to_openssh().unwrap();
+
+    let (port_cert, host_pub_cert, srv_cert) =
+        start_mock_server(MockAuthMode::PasswordOnly("cert-fallback")).await;
+    let mut store_cert = KnownHostsStore::new();
+    store_cert
+        .add_host_key("127.0.0.1", port_cert, &host_pub_cert)
+        .unwrap();
+    let cbs_cert = Arc::new(TestInteractiveCallbacks {
+        otp: None,
+        password: Some("cert-fallback"),
+        kb_calls: AtomicUsize::new(0),
+        pw_calls: AtomicUsize::new(0),
+    });
+    let pool_cert = JumpHostPool::new(
+        ConnectPolicy::default(),
+        Arc::new(KnownHostsVerifier::strict(store_cert)),
+        Arc::clone(&cbs_cert) as Arc<dyn AuthCallbacks>,
+    );
+    let conn_cert = pool_cert
+        .connect(&SshProfile {
+            id: "cert-reject-to-pw".into(),
+            host: "127.0.0.1".into(),
+            port: port_cert,
+            username: "alice".into(),
+            credential: SshCredential::Certificate {
+                private_key_pem: SecretText::new(wrong_pem.as_str()),
+                passphrase: None,
+                certificate_openssh: cert_openssh,
+            },
+            jump_host: None,
+            bootstrap: BootstrapOptions::unix(),
+        })
+        .await
+        .expect("rejected certificate should fall back to password");
+    assert_eq!(cbs_cert.pw_calls.load(Ordering::SeqCst), 1);
+    conn_cert.disconnect().await;
+    srv_cert.abort();
+}

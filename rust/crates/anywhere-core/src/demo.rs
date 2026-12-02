@@ -147,6 +147,8 @@ impl DemoInner {
         let mut terminals = BTreeMap::new();
         let mut screens = HashMap::new();
 
+        let now_ms = now_unix_ms();
+
         // t1: Needs you (blocked permission prompt with diff)
         let mut t1 = demo_terminal(
             "t1",
@@ -169,6 +171,7 @@ impl DemoInner {
                 ("herdr.seen".into(), "1".into()),
             ]),
             None,
+            now_ms.saturating_sub(2 * 60_000),
         );
         t1.title = "RetryPolicy optional jitter".into();
         t1.reported = true;
@@ -213,6 +216,7 @@ impl DemoInner {
                 ("herdr.seen".into(), "2".into()),
             ]),
             None,
+            now_ms.saturating_sub(6 * 60_000),
         );
         t2.title = "Flaky billing retry test".into();
         t2.reported = true;
@@ -244,6 +248,7 @@ impl DemoInner {
                 ("herdr.seen".into(), "0".into()),
             ]),
             None,
+            now_ms.saturating_sub(14 * 60_000),
         );
         terminals.insert("t3".into(), t3);
         screens.insert(
@@ -269,6 +274,7 @@ impl DemoInner {
             None,
             BTreeMap::new(),
             Some("t1".into()),
+            now_ms.saturating_sub(90_000),
         );
         t4.keep = false;
         t4.reported = true;
@@ -300,6 +306,7 @@ impl DemoInner {
                 ("herdr.seen".into(), "1".into()),
             ]),
             None,
+            now_ms.saturating_sub(4 * 60_000),
         );
         t5.reported = true;
         terminals.insert("t5".into(), t5);
@@ -330,6 +337,7 @@ impl DemoInner {
                 ("herdr.seen".into(), "1".into()),
             ]),
             None,
+            now_ms.saturating_sub(28 * 60_000),
         );
         t6.reported = true;
         terminals.insert("t6".into(), t6);
@@ -482,7 +490,7 @@ impl DemoInner {
                 status: Some(done_status),
                 records: BTreeMap::new(),
                 reported: true,
-                status_ms: Some(2_000),
+                status_ms: Some(now_unix_ms()),
             }),
         );
         self.emit_event(
@@ -621,6 +629,13 @@ fn ok_exec(stdout_b64: String) -> ExecResult {
     }
 }
 
+fn now_unix_ms() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_millis() as u64)
+        .unwrap_or(1_700_000_000_000)
+}
+
 #[allow(clippy::too_many_arguments)]
 fn demo_terminal(
     address: &str,
@@ -632,6 +647,7 @@ fn demo_terminal(
     _seen: Option<u64>,
     labels: BTreeMap<String, String>,
     parent: Option<String>,
+    status_ms: u64,
 ) -> Terminal {
     Terminal {
         address: address.to_owned(),
@@ -645,7 +661,7 @@ fn demo_terminal(
         exit_code: None,
         signal: None,
         reason: None,
-        created_ms: 1_000,
+        created_ms: status_ms.saturating_sub(30_000),
         finished_ms: None,
         screen: "exact".into(),
         cols: 120,
@@ -662,7 +678,7 @@ fn demo_terminal(
         stop: None,
         paste_gap_ms: None,
         status,
-        status_ms: Some(1_500),
+        status_ms: Some(status_ms),
         records: BTreeMap::new(),
         reported: false,
         turn,
@@ -790,6 +806,7 @@ impl CoreTransport for DemoTransport {
             Some(0),
             params.labels.clone(),
             params.parent.clone(),
+            now_unix_ms(),
         );
         term.keep = params.keep;
         if let Some(sz) = params.size {
@@ -875,7 +892,7 @@ impl CoreTransport for DemoTransport {
                     status: st_clone,
                     records: BTreeMap::new(),
                     reported: true,
-                    status_ms: Some(3_000),
+                    status_ms: Some(now_unix_ms()),
                 }),
             );
         }

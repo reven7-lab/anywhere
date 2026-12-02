@@ -1,6 +1,6 @@
 import 'dart:convert';
 
-import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:lucide_icons_flutter/lucide_icons_300.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/anywhere_client.dart';
@@ -171,7 +171,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: <Widget>[
                   InstrumentCallout(
-                    icon: LucideIcons.shieldCheck,
+                    icon: LucideIcons300.shieldCheck,
                     title: 'Non-secret backup only',
                     body:
                         'Private keys, passphrases, and CA certificates are excluded from JSON export.',
@@ -210,7 +210,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       .writeClipboardText(jsonText);
                   if (ctx.mounted) Navigator.of(ctx).pop();
                 },
-                icon: const Icon(LucideIcons.copy, size: 15),
+                icon: const Icon(LucideIcons300.copy, size: 15),
                 label: const Text('Copy JSON'),
               ),
             ],
@@ -275,7 +275,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
               children: <Widget>[
                 if (_error != null) ...<Widget>[
                   InstrumentCallout(
-                    icon: LucideIcons.triangleAlert,
+                    icon: LucideIcons300.triangleAlert,
                     title: 'Settings error',
                     body: _error,
                     accentColor: tokens.signalDanger,
@@ -284,7 +284,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 ],
                 if (_feedback != null) ...<Widget>[
                   InstrumentCallout(
-                    icon: LucideIcons.check,
+                    icon: LucideIcons300.check,
                     title: _feedback!,
                     accentColor: tokens.signalPositive,
                   ),
@@ -367,7 +367,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                                     const Spacer(),
                                     if (selected)
                                       Icon(
-                                        LucideIcons.check,
+                                        LucideIcons300.check,
                                         size: 14,
                                         color: previewTokens.signalDone,
                                       ),
@@ -491,7 +491,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         ),
                         onPressed: () =>
                             _openPasteGhosttyDialog(tokens, activePreset),
-                        icon: const Icon(LucideIcons.palette, size: 15),
+                        icon: const Icon(LucideIcons300.palette, size: 15),
                         label: const Text('Paste / Import Ghostty Theme Config'),
                       ),
                     ],
@@ -580,7 +580,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                             onPressed: () => _savePrefs(
                               prefs.withClampedFontSize(prefs.fontSize - 1),
                             ),
-                            icon: const Icon(LucideIcons.zoomOut, size: 15),
+                            icon: const Icon(LucideIcons300.zoomOut, size: 15),
                             label: const Text('Zoom Out'),
                           ),
                           OutlinedButton.icon(
@@ -593,7 +593,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                                 FfiUserPreferencesX.defaultFontSize,
                               ),
                             ),
-                            icon: const Icon(LucideIcons.rotateCcw, size: 15),
+                            icon: const Icon(LucideIcons300.rotateCcw, size: 15),
                             label: const Text('Reset'),
                           ),
                           OutlinedButton.icon(
@@ -604,7 +604,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                             onPressed: () => _savePrefs(
                               prefs.withClampedFontSize(prefs.fontSize + 1),
                             ),
-                            icon: const Icon(LucideIcons.zoomIn, size: 15),
+                            icon: const Icon(LucideIcons300.zoomIn, size: 15),
                             label: const Text('Zoom In'),
                           ),
                         ],
@@ -708,7 +708,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         contentPadding: EdgeInsets.zero,
                         secondary: ExcludeSemantics(
                           child: Icon(
-                            LucideIcons.volume2,
+                            LucideIcons300.volume2,
                             size: 18,
                             color: tokens.fgSecondary,
                           ),
@@ -728,7 +728,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         contentPadding: EdgeInsets.zero,
                         secondary: ExcludeSemantics(
                           child: Icon(
-                            LucideIcons.volumeX,
+                            LucideIcons300.volumeX,
                             size: 18,
                             color: tokens.fgSecondary,
                           ),
@@ -762,7 +762,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                               muted: prefs.alertMuted,
                               preview: true,
                             ),
-                            icon: const Icon(LucideIcons.play, size: 15),
+                            icon: const Icon(LucideIcons300.play, size: 15),
                             label: const Text('Preview Blocked'),
                           ),
                           OutlinedButton.icon(
@@ -782,7 +782,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                               muted: prefs.alertMuted,
                               preview: true,
                             ),
-                            icon: const Icon(LucideIcons.play, size: 15),
+                            icon: const Icon(LucideIcons300.play, size: 15),
                             label: const Text('Preview Done'),
                           ),
                         ],
@@ -845,25 +845,25 @@ class _SettingsScreenState extends State<SettingsScreen> {
                               ),
                             ),
                             InstrumentIconButton(
-                              icon: LucideIcons.arrowUp,
+                              icon: LucideIcons300.arrowUp,
                               tooltip: 'Move macro up',
                               onPressed:
                                   i == 0 ? null : () => _moveMacro(i, -1),
                             ),
                             InstrumentIconButton(
-                              icon: LucideIcons.arrowDown,
+                              icon: LucideIcons300.arrowDown,
                               tooltip: 'Move macro down',
                               onPressed: i == prefs.keyBarMacros.length - 1
                                   ? null
                                   : () => _moveMacro(i, 1),
                             ),
                             InstrumentIconButton(
-                              icon: LucideIcons.pencil,
+                              icon: LucideIcons300.pencil,
                               tooltip: 'Edit macro',
                               onPressed: () => _openMacroEditor(editIndex: i),
                             ),
                             InstrumentIconButton(
-                              icon: LucideIcons.trash2,
+                              icon: LucideIcons300.trash2,
                               tooltip: 'Delete macro',
                               color: tokens.signalDanger,
                               onPressed: () => _deleteMacro(i),
@@ -884,7 +884,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                               foregroundColor: tokens.bgCanvas,
                             ),
                             onPressed: () => _openMacroEditor(),
-                            icon: const Icon(LucideIcons.plus, size: 15),
+                            icon: const Icon(LucideIcons300.plus, size: 15),
                             label: const Text('Add Macro'),
                           ),
                           OutlinedButton.icon(
@@ -898,7 +898,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                                     FfiUserPreferencesX.defaultKeyBarMacros,
                               ),
                             ),
-                            icon: const Icon(LucideIcons.rotateCcw, size: 15),
+                            icon: const Icon(LucideIcons300.rotateCcw, size: 15),
                             label: const Text('Reset Defaults'),
                           ),
                         ],
@@ -919,17 +919,17 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         segments: const <ButtonSegment<FfiVoiceEngine>>[
                           ButtonSegment<FfiVoiceEngine>(
                             value: FfiVoiceEngine.system,
-                            icon: Icon(LucideIcons.mic, size: 14),
+                            icon: Icon(LucideIcons300.mic, size: 14),
                             label: Text('System'),
                           ),
                           ButtonSegment<FfiVoiceEngine>(
                             value: FfiVoiceEngine.offlineWhisper,
-                            icon: Icon(LucideIcons.cpu, size: 14),
+                            icon: Icon(LucideIcons300.cpu, size: 14),
                             label: Text('Offline'),
                           ),
                           ButtonSegment<FfiVoiceEngine>(
                             value: FfiVoiceEngine.disabled,
-                            icon: Icon(LucideIcons.ban, size: 14),
+                            icon: Icon(LucideIcons300.ban, size: 14),
                             label: Text('Off'),
                           ),
                         ],
@@ -948,8 +948,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         secondary: ExcludeSemantics(
                           child: Icon(
                             prefs.voiceOfflineWifiOnly
-                                ? LucideIcons.wifi
-                                : LucideIcons.wifiOff,
+                                ? LucideIcons300.wifi
+                                : LucideIcons300.wifiOff,
                             size: 18,
                             color: tokens.fgSecondary,
                           ),
@@ -973,7 +973,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                                 minimumSize: const Size(48, 48),
                               ),
                               onPressed: _prepareOfflineVoiceModel,
-                              icon: const Icon(LucideIcons.download, size: 15),
+                              icon: const Icon(LucideIcons300.download, size: 15),
                               label: const Text('Prepare Offline Model'),
                             ),
                           ),
@@ -985,7 +985,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                           OfflineModelStatus.blockedNeedsWifi) ...<Widget>[
                         const SizedBox(height: 8),
                         InstrumentCallout(
-                          icon: LucideIcons.wifiOff,
+                          icon: LucideIcons300.wifiOff,
                           title: 'Wi-Fi required for offline speech model',
                           body:
                               'Connect to Wi-Fi or turn off the Wi-Fi-only download guard to download the on-device speech pack.',
@@ -1059,7 +1059,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                               minimumSize: const Size(48, 48),
                             ),
                             onPressed: _exportConfigJson,
-                            icon: const Icon(LucideIcons.share, size: 15),
+                            icon: const Icon(LucideIcons300.share, size: 15),
                             label: const Text('Export Config JSON'),
                           ),
                           OutlinedButton.icon(
@@ -1068,7 +1068,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                               minimumSize: const Size(48, 48),
                             ),
                             onPressed: _importConfigJson,
-                            icon: const Icon(LucideIcons.upload, size: 15),
+                            icon: const Icon(LucideIcons300.upload, size: 15),
                             label: const Text('Import Config JSON'),
                           ),
                         ],
@@ -1218,7 +1218,7 @@ class _GhosttyConfigDialogState extends State<_GhosttyConfigDialog> {
                   setState(() {});
                 }
               },
-              icon: const Icon(LucideIcons.folderOpen, size: 15),
+              icon: const Icon(LucideIcons300.folderOpen, size: 15),
               label: const Text('Import Theme File'),
             ),
             const SizedBox(height: 8),
@@ -1425,7 +1425,7 @@ class _ImportConfigJsonDialogState extends State<_ImportConfigJsonDialog> {
           children: <Widget>[
             if (_dialogError != null) ...<Widget>[
               InstrumentCallout(
-                icon: LucideIcons.triangleAlert,
+                icon: LucideIcons300.triangleAlert,
                 title: 'Invalid JSON',
                 body: _dialogError,
                 accentColor: dTokens.signalDanger,
@@ -1448,7 +1448,7 @@ class _ImportConfigJsonDialogState extends State<_ImportConfigJsonDialog> {
                   setState(() => _dialogError = null);
                 }
               },
-              icon: const Icon(LucideIcons.folderOpen, size: 15),
+              icon: const Icon(LucideIcons300.folderOpen, size: 15),
               label: const Text('Pick JSON File'),
             ),
             const SizedBox(height: 8),

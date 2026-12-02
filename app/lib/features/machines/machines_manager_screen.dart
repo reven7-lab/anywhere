@@ -1,4 +1,4 @@
-import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:lucide_icons_flutter/lucide_icons_300.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/anywhere_client.dart';
@@ -162,7 +162,7 @@ class _MachinesManagerScreenState extends State<MachinesManagerScreen> {
             ),
             actions: <Widget>[
               InstrumentIconButton(
-                icon: LucideIcons.refreshCw,
+                icon: LucideIcons300.refreshCw,
                 tooltip: 'Refresh machines and readiness',
                 onPressed: _reloadAll,
               ),
@@ -192,7 +192,7 @@ class _MachinesManagerScreenState extends State<MachinesManagerScreen> {
                       onChanged: _toggleDemoMode,
                       secondary: ExcludeSemantics(
                         child: Icon(
-                          LucideIcons.sparkles,
+                          LucideIcons300.sparkles,
                           size: 18,
                           color: demoEnabled
                               ? tokens.signalDone
@@ -222,7 +222,7 @@ class _MachinesManagerScreenState extends State<MachinesManagerScreen> {
                         _tabButton(
                           key: const ValueKey<String>('machines-tab-list'),
                           tab: _MachinesTab.machines,
-                          icon: LucideIcons.server,
+                          icon: LucideIcons300.server,
                           label: 'Machines',
                           tokens: tokens,
                         ),
@@ -230,7 +230,7 @@ class _MachinesManagerScreenState extends State<MachinesManagerScreen> {
                         _tabButton(
                           key: const ValueKey<String>('machines-tab-jumps'),
                           tab: _MachinesTab.jumpHosts,
-                          icon: LucideIcons.network,
+                          icon: LucideIcons300.network,
                           label: 'Jump Hosts',
                           tokens: tokens,
                         ),
@@ -238,7 +238,7 @@ class _MachinesManagerScreenState extends State<MachinesManagerScreen> {
                         _tabButton(
                           key: const ValueKey<String>('machines-tab-creds'),
                           tab: _MachinesTab.credentials,
-                          icon: LucideIcons.keyRound,
+                          icon: LucideIcons300.keyRound,
                           label: 'Credentials',
                           tokens: tokens,
                         ),
@@ -246,7 +246,7 @@ class _MachinesManagerScreenState extends State<MachinesManagerScreen> {
                         _tabButton(
                           key: const ValueKey<String>('machines-tab-discover'),
                           tab: _MachinesTab.discover,
-                          icon: LucideIcons.download,
+                          icon: LucideIcons300.download,
                           label: 'Import & Discover',
                           tokens: tokens,
                         ),
@@ -367,7 +367,7 @@ class _MachinesManagerScreenState extends State<MachinesManagerScreen> {
                 ),
               ),
               onPressed: () => _openProfileEditor(),
-              icon: const Icon(LucideIcons.plus, size: 16),
+              icon: const Icon(LucideIcons300.plus, size: 16),
               label: const Text('Add SSH Profile'),
             ),
           ],
@@ -375,7 +375,7 @@ class _MachinesManagerScreenState extends State<MachinesManagerScreen> {
         if (_error != null) ...<Widget>[
           const SizedBox(height: 10),
           InstrumentCallout(
-            icon: LucideIcons.triangleAlert,
+            icon: LucideIcons300.triangleAlert,
             title: 'Machine error',
             body: _error,
             accentColor: tokens.signalDanger,
@@ -384,7 +384,7 @@ class _MachinesManagerScreenState extends State<MachinesManagerScreen> {
         if (_feedback != null) ...<Widget>[
           const SizedBox(height: 10),
           InstrumentCallout(
-            icon: LucideIcons.check,
+            icon: LucideIcons300.check,
             title: _feedback!,
             accentColor: tokens.signalPositive,
           ),
@@ -432,7 +432,7 @@ class _MachinesManagerScreenState extends State<MachinesManagerScreen> {
                       children: <Widget>[
                         ExcludeSemantics(
                           child: Icon(
-                            LucideIcons.server,
+                            LucideIcons300.server,
                             size: 16,
                             color: pill.color,
                           ),
@@ -477,7 +477,7 @@ class _MachinesManagerScreenState extends State<MachinesManagerScreen> {
                         ),
                         onPressed: () =>
                             widget.controller.connectMachineWithVault(id),
-                        icon: const Icon(LucideIcons.refreshCw, size: 15),
+                        icon: const Icon(LucideIcons300.refreshCw, size: 15),
                         label: Text(status?.hintLabel ?? 'rebuilt · Connect'),
                       ),
                     ],
@@ -496,7 +496,7 @@ class _MachinesManagerScreenState extends State<MachinesManagerScreen> {
                             ),
                             onPressed: () => widget.controller.client
                                 .disconnectMachine(machineId: id),
-                            icon: const Icon(LucideIcons.power, size: 15),
+                            icon: const Icon(LucideIcons300.power, size: 15),
                             label: const Text('Disconnect'),
                           )
                         else
@@ -509,7 +509,7 @@ class _MachinesManagerScreenState extends State<MachinesManagerScreen> {
                             ),
                             onPressed: () =>
                                 widget.controller.connectMachineWithVault(id),
-                            icon: const Icon(LucideIcons.play, size: 15),
+                            icon: const Icon(LucideIcons300.play, size: 15),
                             label: const Text('Connect'),
                           ),
                         if (profile != null) ...<Widget>[
@@ -522,12 +522,12 @@ class _MachinesManagerScreenState extends State<MachinesManagerScreen> {
                             ),
                             onPressed: () =>
                                 _openProfileEditor(existing: profile),
-                            icon: const Icon(LucideIcons.pencil, size: 15),
+                            icon: const Icon(LucideIcons300.pencil, size: 15),
                             label: const Text('Edit'),
                           ),
                           InstrumentIconButton(
                             key: ValueKey<String>('machine-delete-$id'),
-                            icon: LucideIcons.trash2,
+                            icon: LucideIcons300.trash2,
                             tooltip: 'Delete SSH Profile',
                             color: tokens.signalDanger,
                             onPressed: () async {
@@ -572,13 +572,13 @@ class _MachinesManagerScreenState extends State<MachinesManagerScreen> {
         : 'Enable linger for ${issue.user ?? 'this user'} so Core stays alive after SSH disconnects.\n$fixCommand';
 
     return InstrumentCallout(
-      icon: isFda ? LucideIcons.shieldAlert : LucideIcons.triangleAlert,
+      icon: isFda ? LucideIcons300.shieldAlert : LucideIcons300.triangleAlert,
       title: title,
       body: body,
       accentColor: tokens.signalNeedsYou,
       trailing: InstrumentIconButton(
         key: ValueKey<String>('readiness-copy-${issue.kind.name}'),
-        icon: LucideIcons.copy,
+        icon: LucideIcons300.copy,
         tooltip: 'Copy fix command',
         color: tokens.signalNeedsYou,
         onPressed: () async {
@@ -609,7 +609,7 @@ class _MachinesManagerScreenState extends State<MachinesManagerScreen> {
                 ),
               ),
               onPressed: () => _openJumpHostEditor(),
-              icon: const Icon(LucideIcons.plus, size: 16),
+              icon: const Icon(LucideIcons300.plus, size: 16),
               label: const Text('Add Jump Host'),
             ),
           ],
@@ -639,7 +639,7 @@ class _MachinesManagerScreenState extends State<MachinesManagerScreen> {
                   children: <Widget>[
                     ExcludeSemantics(
                       child: Icon(
-                        LucideIcons.network,
+                        LucideIcons300.network,
                         size: 16,
                         color: tokens.signalDone,
                       ),
@@ -665,12 +665,12 @@ class _MachinesManagerScreenState extends State<MachinesManagerScreen> {
                       ),
                     ),
                     InstrumentIconButton(
-                      icon: LucideIcons.pencil,
+                      icon: LucideIcons300.pencil,
                       tooltip: 'Edit Jump Host',
                       onPressed: () => _openJumpHostEditor(existing: jh),
                     ),
                     InstrumentIconButton(
-                      icon: LucideIcons.trash2,
+                      icon: LucideIcons300.trash2,
                       tooltip: 'Delete Jump Host',
                       color: tokens.signalDanger,
                       onPressed: () async {
@@ -692,48 +692,19 @@ class _MachinesManagerScreenState extends State<MachinesManagerScreen> {
     FfiMachineConnectionState state,
     AnywhereTokens tokens,
   ) {
-    return switch (state) {
-      FfiMachineConnectionState.connected => (
-          label: 'Connected',
-          color: tokens.signalPositive,
-        ),
-      FfiMachineConnectionState.degraded => (
-          label: 'Degraded',
-          color: tokens.signalNeedsYou,
-        ),
-      FfiMachineConnectionState.authPaused => (
-          label: 'AuthPaused',
-          color: tokens.signalNeedsYou,
-        ),
-      FfiMachineConnectionState.suspended => (
-          label: 'Suspended',
-          color: tokens.fgMuted,
-        ),
-      FfiMachineConnectionState.connectingJump => (
-          label: 'Connecting Jump',
-          color: tokens.signalDone,
-        ),
-      FfiMachineConnectionState.connectingTarget => (
-          label: 'Connecting Target',
-          color: tokens.signalDone,
-        ),
-      FfiMachineConnectionState.verifyingHostKey => (
-          label: 'Verifying Host Key',
-          color: tokens.signalNeedsYou,
-        ),
-      FfiMachineConnectionState.authenticating => (
-          label: 'Authenticating',
-          color: tokens.signalDone,
-        ),
-      FfiMachineConnectionState.handshaking => (
-          label: 'Handshaking',
-          color: tokens.signalDone,
-        ),
-      FfiMachineConnectionState.disconnected => (
-          label: 'Disconnected',
-          color: tokens.fgMuted,
-        ),
+    final label = switch (state) {
+      FfiMachineConnectionState.connected => 'Connected',
+      FfiMachineConnectionState.degraded => 'Degraded',
+      FfiMachineConnectionState.authPaused => 'AuthPaused',
+      FfiMachineConnectionState.suspended => 'Suspended',
+      FfiMachineConnectionState.connectingJump => 'Connecting Jump',
+      FfiMachineConnectionState.connectingTarget => 'Connecting Target',
+      FfiMachineConnectionState.verifyingHostKey => 'Verifying Host Key',
+      FfiMachineConnectionState.authenticating => 'Authenticating',
+      FfiMachineConnectionState.handshaking => 'Handshaking',
+      FfiMachineConnectionState.disconnected => 'Disconnected',
     };
+    return (label: label, color: tokens.colorForMachineState(state));
   }
 }
 

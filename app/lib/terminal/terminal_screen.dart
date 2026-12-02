@@ -3,7 +3,7 @@ import 'dart:convert';
 import 'dart:math' as math;
 
 import 'package:flutter/services.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:lucide_icons_flutter/lucide_icons_300.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../core/anywhere_client.dart';
@@ -348,7 +348,7 @@ class _TerminalScreenState extends State<TerminalScreen> {
                 Row(
                   children: <Widget>[
                     Icon(
-                      LucideIcons.externalLink,
+                      LucideIcons300.externalLink,
                       size: 18,
                       color: tokens.signalDone,
                     ),
@@ -388,7 +388,7 @@ class _TerminalScreenState extends State<TerminalScreen> {
                                 .writeClipboardText(url);
                             if (sheetCtx.mounted) Navigator.of(sheetCtx).pop();
                           },
-                          icon: const Icon(LucideIcons.copy, size: 16),
+                          icon: const Icon(LucideIcons300.copy, size: 16),
                           label: const Text('Copy URL'),
                         ),
                       ),
@@ -818,7 +818,7 @@ class _TerminalScreenState extends State<TerminalScreen> {
         children: <Widget>[
           if (widget.compactMode)
             InstrumentIconButton(
-              icon: LucideIcons.chevronLeft,
+              icon: LucideIcons300.chevronLeft,
               tooltip: 'Back',
               onPressed: widget.onBack,
               filled: true,
@@ -923,8 +923,8 @@ class _TerminalScreenState extends State<TerminalScreen> {
                       children: <Widget>[
                         Icon(
                           _attachMode == FfiAttachMode.fitPhone
-                              ? LucideIcons.smartphone
-                              : LucideIcons.monitor,
+                              ? LucideIcons300.smartphone
+                              : LucideIcons300.monitor,
                           size: 13,
                           color: _attachMode == FfiAttachMode.fitPhone
                               ? tokens.signalDone
@@ -950,7 +950,7 @@ class _TerminalScreenState extends State<TerminalScreen> {
             ),
           ),
           InstrumentIconButton(
-            icon: LucideIcons.layoutGrid,
+            icon: LucideIcons300.layoutGrid,
             tooltip: 'Multi-pane overview',
             onPressed: widget.onOpenOverview,
             visualSize: 34,
@@ -971,21 +971,21 @@ class _TerminalScreenState extends State<TerminalScreen> {
             onSelected: (value) =>
                 unawaited(_handleOverflowAction(value, paneCtx)),
             itemBuilder: (context) => <PopupMenuEntry<String>>[
-              _menuItem(tokens, 'search', LucideIcons.search, 'Search'),
-              _menuItem(tokens, 'files', LucideIcons.folder, 'Files'),
-              _menuItem(tokens, 'changes', LucideIcons.fileDiff, 'Changes'),
-              _menuItem(tokens, 'worktrees', LucideIcons.gitBranch, 'Worktrees'),
+              _menuItem(tokens, 'search', LucideIcons300.search, 'Search'),
+              _menuItem(tokens, 'files', LucideIcons300.folder, 'Files'),
+              _menuItem(tokens, 'changes', LucideIcons300.fileDiff, 'Changes'),
+              _menuItem(tokens, 'worktrees', LucideIcons300.gitBranch, 'Worktrees'),
               _menuItem(
                 tokens,
                 'palette',
-                LucideIcons.command,
+                LucideIcons300.command,
                 'Command Palette',
               ),
-              _menuItem(tokens, 'paste_image', LucideIcons.image, 'Paste Image'),
+              _menuItem(tokens, 'paste_image', LucideIcons300.image, 'Paste Image'),
               _menuItem(
                 tokens,
                 'scroll_bottom',
-                LucideIcons.arrowDownToLine,
+                LucideIcons300.arrowDownToLine,
                 'Scroll to Bottom',
               ),
             ],
@@ -993,7 +993,7 @@ class _TerminalScreenState extends State<TerminalScreen> {
               constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
               child: Center(
                 child: Icon(
-                  LucideIcons.ellipsisVertical,
+                  LucideIcons300.ellipsisVertical,
                   size: 18,
                   color: tokens.fgPrimary,
                 ),
@@ -1037,7 +1037,7 @@ class _TerminalScreenState extends State<TerminalScreen> {
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 2),
       child: Row(
         children: <Widget>[
-          Icon(LucideIcons.search, size: 16, color: tokens.fgMuted),
+          Icon(LucideIcons300.search, size: 16, color: tokens.fgMuted),
           const SizedBox(width: 8),
           Expanded(
             child: TextField(
@@ -1063,19 +1063,19 @@ class _TerminalScreenState extends State<TerminalScreen> {
             style: AnywhereTypography.microMeta(tokens),
           ),
           InstrumentIconButton(
-            icon: LucideIcons.chevronUp,
+            icon: LucideIcons300.chevronUp,
             tooltip: 'Previous match',
             onPressed: total > 0 ? () => unawaited(_stepSearch(false)) : null,
             visualSize: 32,
           ),
           InstrumentIconButton(
-            icon: LucideIcons.chevronDown,
+            icon: LucideIcons300.chevronDown,
             tooltip: 'Next match',
             onPressed: total > 0 ? () => unawaited(_stepSearch(true)) : null,
             visualSize: 32,
           ),
           InstrumentIconButton(
-            icon: LucideIcons.x,
+            icon: LucideIcons300.x,
             tooltip: 'Close search',
             onPressed: () {
               setState(() {
@@ -1167,14 +1167,14 @@ class _TerminalScreenState extends State<TerminalScreen> {
                 children: <Widget>[
                   _copyToolbarButton(
                     tokens,
-                    icon: LucideIcons.copy,
+                    icon: LucideIcons300.copy,
                     label: 'Copy',
                     primary: true,
                     onTap: () => unawaited(_copySelectedText()),
                   ),
                   _copyToolbarButton(
                     tokens,
-                    icon: LucideIcons.alignLeft,
+                    icon: LucideIcons300.alignLeft,
                     label: 'Select Line',
                     onTap: () => unawaited(
                       widget.controller.client.selectTerminal(
@@ -1193,7 +1193,7 @@ class _TerminalScreenState extends State<TerminalScreen> {
                   ),
                   _copyToolbarButton(
                     tokens,
-                    icon: LucideIcons.maximize2,
+                    icon: LucideIcons300.maximize2,
                     label: 'Select All',
                     onTap: () => unawaited(
                       widget.controller.client.selectTerminal(
@@ -1212,7 +1212,7 @@ class _TerminalScreenState extends State<TerminalScreen> {
                   ),
                   _copyToolbarButton(
                     tokens,
-                    icon: LucideIcons.arrowLeftRight,
+                    icon: LucideIcons300.arrowLeftRight,
                     label: 'Expand',
                     onTap: () => unawaited(
                       widget.controller.client.selectTerminal(
@@ -1232,7 +1232,7 @@ class _TerminalScreenState extends State<TerminalScreen> {
                   ),
                   _copyToolbarButton(
                     tokens,
-                    icon: LucideIcons.x,
+                    icon: LucideIcons300.x,
                     label: 'Clear',
                     onTap: () => unawaited(_clearCopyMode()),
                   ),

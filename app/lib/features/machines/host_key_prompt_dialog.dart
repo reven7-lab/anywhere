@@ -1,4 +1,4 @@
-import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:lucide_icons_flutter/lucide_icons_300.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/anywhere_client.dart';
@@ -26,6 +26,9 @@ class _HostKeyPromptDialogState extends State<HostKeyPromptDialog> {
 
   bool get _isRevoked =>
       widget.prompt.failureReason == FfiHostKeyFailureReason.revoked;
+
+  bool get _isKeyChanged =>
+      widget.prompt.failureReason == FfiHostKeyFailureReason.keyChanged;
 
   Future<void> _resolve(FfiHostKeyDecision decision) async {
     if (_submitting) return;
@@ -57,10 +60,10 @@ class _HostKeyPromptDialogState extends State<HostKeyPromptDialog> {
           ExcludeSemantics(
             child: Icon(
               _isRevoked
-                  ? LucideIcons.shieldX
+                  ? LucideIcons300.shieldX
                   : prompt.failureReason == FfiHostKeyFailureReason.keyChanged
-                  ? LucideIcons.shieldAlert
-                  : LucideIcons.shield,
+                  ? LucideIcons300.shieldAlert
+                  : LucideIcons300.shield,
               size: 18,
               color: _reasonColor(prompt.failureReason, tokens),
             ),
@@ -142,7 +145,7 @@ class _HostKeyPromptDialogState extends State<HostKeyPromptDialog> {
                       children: <Widget>[
                         ExcludeSemantics(
                           child: Icon(
-                            LucideIcons.badgeCheck,
+                            LucideIcons300.badgeCheck,
                             size: 15,
                             color: tokens.signalDone,
                           ),
@@ -195,18 +198,19 @@ class _HostKeyPromptDialogState extends State<HostKeyPromptDialog> {
           ),
           child: const Text('Reject'),
         ),
-        OutlinedButton(
-          key: const ValueKey<String>('hk-accept-once'),
-          onPressed: (_submitting || _isRevoked)
-              ? null
-              : () => _resolve(FfiHostKeyDecision.acceptOnce),
-          style: OutlinedButton.styleFrom(
-            minimumSize: const Size(48, 48),
-            foregroundColor: tokens.fgPrimary,
-            side: BorderSide(color: tokens.borderHairline),
+        if (!_isKeyChanged)
+          OutlinedButton(
+            key: const ValueKey<String>('hk-accept-once'),
+            onPressed: (_submitting || _isRevoked)
+                ? null
+                : () => _resolve(FfiHostKeyDecision.acceptOnce),
+            style: OutlinedButton.styleFrom(
+              minimumSize: const Size(48, 48),
+              foregroundColor: tokens.fgPrimary,
+              side: BorderSide(color: tokens.borderHairline),
+            ),
+            child: const Text('Accept Once'),
           ),
-          child: const Text('Accept Once'),
-        ),
         FilledButton(
           key: const ValueKey<String>('hk-accept-trust'),
           onPressed: (_submitting || _isRevoked)
@@ -214,10 +218,12 @@ class _HostKeyPromptDialogState extends State<HostKeyPromptDialog> {
               : () => _resolve(FfiHostKeyDecision.acceptAndTrust),
           style: FilledButton.styleFrom(
             minimumSize: const Size(48, 48),
-            backgroundColor: tokens.signalDone,
-            foregroundColor: tokens.bgCanvas,
+            backgroundColor:
+                _isKeyChanged ? tokens.signalDanger : tokens.signalDone,
+            foregroundColor:
+                _isKeyChanged ? tokens.bgSurface : tokens.bgCanvas,
           ),
-          child: const Text('Accept & Trust'),
+          child: Text(_isKeyChanged ? 'Replace & Trust Key' : 'Accept & Trust'),
         ),
       ],
     );
@@ -226,28 +232,28 @@ class _HostKeyPromptDialogState extends State<HostKeyPromptDialog> {
   Widget _buildBanner(FfiHostKeyPrompt prompt, AnywhereTokens tokens) {
     return switch (prompt.failureReason) {
       FfiHostKeyFailureReason.unknown => InstrumentCallout(
-          icon: LucideIcons.info,
+          icon: LucideIcons300.info,
           title: 'Unknown host key',
           body:
               'Verify this fingerprint out-of-band before trusting the remote Machine.',
           accentColor: tokens.signalDone,
         ),
       FfiHostKeyFailureReason.keyChanged => InstrumentCallout(
-          icon: LucideIcons.shieldAlert,
+          icon: LucideIcons300.shieldAlert,
           title: 'Host key changed — possible MITM warning',
           body:
               'The presented key differs from your saved known_hosts entry. Only proceed if you intentionally rebuilt this host.',
           accentColor: tokens.signalDanger,
         ),
       FfiHostKeyFailureReason.revoked => InstrumentCallout(
-          icon: LucideIcons.shieldX,
+          icon: LucideIcons300.shieldX,
           title: 'Host key is revoked',
           body:
               'This key is explicitly revoked in known_hosts. Accepting is disabled for your protection.',
           accentColor: tokens.signalDanger,
         ),
       FfiHostKeyFailureReason.certificateInvalid => InstrumentCallout(
-          icon: LucideIcons.shieldAlert,
+          icon: LucideIcons300.shieldAlert,
           title: 'Host certificate validation failed',
           body:
               'The presented OpenSSH host certificate is expired, untrusted, or does not match the hostname.',

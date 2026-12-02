@@ -1,6 +1,6 @@
 import 'dart:convert';
 
-import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:lucide_icons_flutter/lucide_icons_300.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/anywhere_client.dart';
@@ -210,7 +210,7 @@ class _SshImportDiscoverSectionState extends State<SshImportDiscoverSection> {
       children: <Widget>[
         if (_error != null) ...<Widget>[
           InstrumentCallout(
-            icon: LucideIcons.triangleAlert,
+            icon: LucideIcons300.triangleAlert,
             title: 'Operation failed',
             body: _error,
             accentColor: tokens.signalDanger,
@@ -219,7 +219,7 @@ class _SshImportDiscoverSectionState extends State<SshImportDiscoverSection> {
         ],
         if (_feedback != null) ...<Widget>[
           InstrumentCallout(
-            icon: LucideIcons.check,
+            icon: LucideIcons300.check,
             title: _feedback!,
             accentColor: tokens.signalPositive,
           ),
@@ -268,7 +268,7 @@ class _SshImportDiscoverSectionState extends State<SshImportDiscoverSection> {
                       side: BorderSide(color: tokens.borderHairline),
                     ),
                     onPressed: _pickSshConfigFile,
-                    icon: const Icon(LucideIcons.folderOpen, size: 15),
+                    icon: const Icon(LucideIcons300.folderOpen, size: 15),
                     label: const Text('Pick File'),
                   ),
                   FilledButton.icon(
@@ -279,7 +279,7 @@ class _SshImportDiscoverSectionState extends State<SshImportDiscoverSection> {
                       foregroundColor: tokens.bgCanvas,
                     ),
                     onPressed: _parsing ? null : _parseConfig,
-                    icon: const Icon(LucideIcons.search, size: 15),
+                    icon: const Icon(LucideIcons300.search, size: 15),
                     label: Text(_parsing ? 'Parsing...' : 'Parse Config'),
                   ),
                 ],
@@ -360,7 +360,7 @@ class _SshImportDiscoverSectionState extends State<SshImportDiscoverSection> {
                 if (res.skipped.isNotEmpty) ...<Widget>[
                   const SizedBox(height: 8),
                   InstrumentCallout(
-                    icon: LucideIcons.triangleAlert,
+                    icon: LucideIcons300.triangleAlert,
                     title: 'Skipped entries (${res.skipped.length})',
                     body: res.skipped
                         .map((s) => '${s.alias} [${s.stage}]: ${s.reason}')
@@ -381,7 +381,7 @@ class _SshImportDiscoverSectionState extends State<SshImportDiscoverSection> {
                               (res.profiles.isEmpty && res.jumpHosts.isEmpty))
                           ? null
                           : _importParsed,
-                  icon: const Icon(LucideIcons.download, size: 16),
+                  icon: const Icon(LucideIcons300.download, size: 16),
                   label: Text(
                     _importing
                         ? 'Importing...'
@@ -438,7 +438,7 @@ class _SshImportDiscoverSectionState extends State<SshImportDiscoverSection> {
                   foregroundColor: tokens.bgCanvas,
                 ),
                 onPressed: _discovering ? null : _runDiscovery,
-                icon: const Icon(LucideIcons.network, size: 16),
+                icon: const Icon(LucideIcons300.network, size: 16),
                 label: Text(
                   _discovering ? 'Discovering...' : 'Discover Machines',
                 ),
@@ -506,7 +506,7 @@ class _SshImportDiscoverSectionState extends State<SshImportDiscoverSection> {
                         side: BorderSide(color: tokens.borderHairline),
                       ),
                       onPressed: () => _addDiscoveredMachine(m),
-                      icon: const Icon(LucideIcons.plus, size: 15),
+                      icon: const Icon(LucideIcons300.plus, size: 15),
                       label: const Text('Add as SSH Profile'),
                     ),
                   ],
