@@ -34,10 +34,10 @@ extension AnywhereThemePresetMapping on AnywhereThemePreset {
 
   String get subtitle {
     return switch (this) {
-      AnywhereThemePreset.graphite => 'Obsidian neutral dark',
-      AnywhereThemePreset.ink => 'Deep OLED midnight',
+      AnywhereThemePreset.graphite => 'Default matte charcoal',
+      AnywhereThemePreset.ink => 'Deep OLED dark',
       AnywhereThemePreset.moss => 'Calm slate-green dark',
-      AnywhereThemePreset.paper => 'Warm daylight light',
+      AnywhereThemePreset.paper => 'Clean daylight light',
     };
   }
 }
@@ -46,11 +46,13 @@ extension AnywhereThemePresetMapping on AnywhereThemePreset {
 class AnywhereTokens extends ThemeExtension<AnywhereTokens> {
   const AnywhereTokens({
     required this.bgCanvas,
+    required this.bgSidebar,
     required this.bgSurface,
     required this.bgSurfaceRaised,
     required this.bgSurfaceHover,
     required this.bgTerminal,
     required this.bgGlass,
+    required this.navIndicator,
     required this.borderHairline,
     required this.borderTopHighlight,
     required this.fgPrimary,
@@ -62,14 +64,18 @@ class AnywhereTokens extends ThemeExtension<AnywhereTokens> {
     required this.signalWorking,
     required this.signalPositive,
     required this.signalDanger,
+    required this.badgeFill,
+    required this.badgeForeground,
   });
 
   final Color bgCanvas;
+  final Color bgSidebar;
   final Color bgSurface;
   final Color bgSurfaceRaised;
   final Color bgSurfaceHover;
   final Color bgTerminal;
   final Color bgGlass;
+  final Color navIndicator;
   final Color borderHairline;
   final Color borderTopHighlight;
   final Color fgPrimary;
@@ -81,14 +87,17 @@ class AnywhereTokens extends ThemeExtension<AnywhereTokens> {
   final Color signalWorking;
   final Color signalPositive;
   final Color signalDanger;
+  final Color badgeFill;
+  final Color badgeForeground;
 
+  /// Official flat solid Space monogram hues.
   static const List<Color> spaceMonogramPalette = <Color>[
-    Color(0xFF0D9488),
-    Color(0xFFD97706),
-    Color(0xFF2563EB),
-    Color(0xFF7C3AED),
-    Color(0xFF059669),
-    Color(0xFFDB2777),
+    Color(0xFF22A99A), // teal
+    Color(0xFFE07A47), // terracotta / amber
+    Color(0xFF5B8DEF), // periwinkle / indigo
+    Color(0xFF8B74E8), // violet / slate
+    Color(0xFF34B37E), // emerald / moss
+    Color(0xFFD95F87), // rose
   ];
 
   static Color resolveSpaceColor(FfiSpaceColor color) {
@@ -119,83 +128,99 @@ class AnywhereTokens extends ThemeExtension<AnywhereTokens> {
   }
 
   static const AnywhereTokens graphite = AnywhereTokens(
-    bgCanvas: Color(0xFF0B0C0E),
-    bgSurface: Color(0xFF14161A),
-    bgSurfaceRaised: Color(0xFF1C1F26),
-    bgSurfaceHover: Color(0xFF242832),
-    bgTerminal: Color(0xFF0E1014),
-    bgGlass: Color(0xD116191F),
-    borderHairline: Color(0x14FFFFFF),
-    borderTopHighlight: Color(0x1FFFFFFF),
-    fgPrimary: Color(0xFFF2F4F7),
-    fgSecondary: Color(0xFFA0A7B4),
-    fgMuted: Color(0xFF7A8291),
-    signalNeedsYou: Color(0xFFF59E0B),
-    signalNeedsYouBg: Color(0x24F59E0B),
-    signalDone: Color(0xFF3B82F6),
-    signalWorking: Color(0xFF8B95A7),
-    signalPositive: Color(0xFF22C55E),
-    signalDanger: Color(0xFFEF4444),
+    bgCanvas: Color(0xFF111214),
+    bgSidebar: Color(0xFF16171A),
+    bgSurface: Color(0xFF1D1E22),
+    bgSurfaceRaised: Color(0xFF26282E),
+    bgSurfaceHover: Color(0xFF2E3038),
+    bgTerminal: Color(0xFF282C34),
+    bgGlass: Color(0xFF16171A),
+    navIndicator: Color(0xFF262D3C),
+    borderHairline: Color(0xFF2A2B30),
+    borderTopHighlight: Color(0xFF353740),
+    fgPrimary: Color(0xFFF4F4F6),
+    fgSecondary: Color(0xFFA0A2AC),
+    fgMuted: Color(0xFF868994),
+    signalNeedsYou: Color(0xFFFFB23F),
+    signalNeedsYouBg: Color(0xFF3D3226),
+    signalDone: Color(0xFF7EA6FF),
+    signalWorking: Color(0xFF7EA6FF),
+    signalPositive: Color(0xFF3DD68C),
+    signalDanger: Color(0xFFF26D6D),
+    badgeFill: Color(0xFFF2B8B5),
+    badgeForeground: Color(0xFF601410),
   );
 
   static const AnywhereTokens ink = AnywhereTokens(
-    bgCanvas: Color(0xFF04070E),
-    bgSurface: Color(0xFF0D1321),
-    bgSurfaceRaised: Color(0xFF161F33),
-    bgSurfaceHover: Color(0xFF1F2B44),
-    bgTerminal: Color(0xFF050811),
-    bgGlass: Color(0xD60D1321),
-    borderHairline: Color(0x2494A3B8),
-    borderTopHighlight: Color(0x1AFFFFFF),
-    fgPrimary: Color(0xFFF8FAFC),
-    fgSecondary: Color(0xFF94A3B8),
-    fgMuted: Color(0xFF7688A0),
-    signalNeedsYou: Color(0xFFFBBF24),
-    signalNeedsYouBg: Color(0x26FBBF24),
-    signalDone: Color(0xFF60A5FA),
-    signalWorking: Color(0xFF94A3B8),
-    signalPositive: Color(0xFF34D399),
-    signalDanger: Color(0xFFF87171),
+    bgCanvas: Color(0xFF08090C),
+    bgSidebar: Color(0xFF0E1015),
+    bgSurface: Color(0xFF14171F),
+    bgSurfaceRaised: Color(0xFF1D212D),
+    bgSurfaceHover: Color(0xFF252A38),
+    bgTerminal: Color(0xFF0E1117),
+    bgGlass: Color(0xFF0E1015),
+    navIndicator: Color(0xFF1E293E),
+    borderHairline: Color(0xFF232734),
+    borderTopHighlight: Color(0xFF2E3446),
+    fgPrimary: Color(0xFFF6F8FC),
+    fgSecondary: Color(0xFF9CA5B8),
+    fgMuted: Color(0xFF808BA0),
+    signalNeedsYou: Color(0xFFFFC15E),
+    signalNeedsYouBg: Color(0xFF3D311E),
+    signalDone: Color(0xFF7AA8FF),
+    signalWorking: Color(0xFF7AA8FF),
+    signalPositive: Color(0xFF3DD68C),
+    signalDanger: Color(0xFFF26D6D),
+    badgeFill: Color(0xFFF2B8B5),
+    badgeForeground: Color(0xFF601410),
   );
 
   static const AnywhereTokens moss = AnywhereTokens(
-    bgCanvas: Color(0xFF0B100E),
-    bgSurface: Color(0xFF131A17),
-    bgSurfaceRaised: Color(0xFF1C2521),
-    bgSurfaceHover: Color(0xFF24302B),
-    bgTerminal: Color(0xFF0D1310),
-    bgGlass: Color(0xD6131A17),
-    borderHairline: Color(0x17D4F0E1),
-    borderTopHighlight: Color(0x1AFFFFFF),
-    fgPrimary: Color(0xFFECF3EE),
-    fgSecondary: Color(0xFF96A89E),
-    fgMuted: Color(0xFF76897F),
-    signalNeedsYou: Color(0xFFF59E0B),
-    signalNeedsYouBg: Color(0x24F59E0B),
-    signalDone: Color(0xFF38BDF8),
-    signalWorking: Color(0xFF8EA69B),
-    signalPositive: Color(0xFF34D399),
-    signalDanger: Color(0xFFF87171),
+    bgCanvas: Color(0xFF0F1412),
+    bgSidebar: Color(0xFF141B18),
+    bgSurface: Color(0xFF1B2320),
+    bgSurfaceRaised: Color(0xFF232E29),
+    bgSurfaceHover: Color(0xFF2C3A34),
+    bgTerminal: Color(0xFF161D1A),
+    bgGlass: Color(0xFF141B18),
+    navIndicator: Color(0xFF213630),
+    borderHairline: Color(0xFF293530),
+    borderTopHighlight: Color(0xFF34443D),
+    fgPrimary: Color(0xFFEFF5F1),
+    fgSecondary: Color(0xFF9BB0A5),
+    fgMuted: Color(0xFF82988D),
+    signalNeedsYou: Color(0xFFFFB23F),
+    signalNeedsYouBg: Color(0xFF3A3122),
+    signalDone: Color(0xFF6CC4E8),
+    signalWorking: Color(0xFF6CC4E8),
+    signalPositive: Color(0xFF3DD68C),
+    signalDanger: Color(0xFFF26D6D),
+    badgeFill: Color(0xFFF2B8B5),
+    badgeForeground: Color(0xFF601410),
   );
 
   static const AnywhereTokens paper = AnywhereTokens(
-    bgCanvas: Color(0xFFF4F3EF),
+    bgCanvas: Color(0xFFEFF1F5),
+    bgSidebar: Color(0xFFFFFFFF),
     bgSurface: Color(0xFFFFFFFF),
-    bgSurfaceRaised: Color(0xFFECEAE3),
-    bgSurfaceHover: Color(0xFFE3E0D7),
-    bgTerminal: Color(0xFFFAF9F5),
-    bgGlass: Color(0xDBFFFFFF),
-    borderHairline: Color(0x1718181B),
-    borderTopHighlight: Color(0xD9FFFFFF),
-    fgPrimary: Color(0xFF16171A),
-    fgSecondary: Color(0xFF52555E),
-    fgMuted: Color(0xFF636771),
-    signalNeedsYou: Color(0xFFB45309),
-    signalNeedsYouBg: Color(0x1FB45309),
-    signalDone: Color(0xFF2563EB),
-    signalWorking: Color(0xFF52555E),
-    signalPositive: Color(0xFF15803D),
-    signalDanger: Color(0xFFB91C1C),
+    bgSurfaceRaised: Color(0xFFE6E9EF),
+    bgSurfaceHover: Color(0xFFDCE0E8),
+    bgTerminal: Color(0xFFEFF1F5),
+    bgGlass: Color(0xFFFFFFFF),
+    navIndicator: Color(0xFFDDE7FF),
+    borderHairline: Color(0xFFDCE0E8),
+    borderTopHighlight: Color(0xFFCCD0DA),
+    fgPrimary: Color(0xFF18191D),
+    fgSecondary: Color(0xFF525663),
+    fgMuted: Color(0xFF5E6270),
+    signalNeedsYou: Color(0xFFB4690E),
+    signalNeedsYouBg: Color(0xFFFBEAD2),
+    signalDone: Color(0xFF3B6EE8),
+    signalWorking: Color(0xFF3B6EE8),
+    signalPositive: Color(0xFF168A52),
+    signalDanger: Color(0xFFDC2626),
+    badgeFill: Color(0xFFDC2626),
+    badgeForeground: Color(0xFFFFFFFF),
   );
 
   static AnywhereTokens forPreset(AnywhereThemePreset preset) {
@@ -211,7 +236,6 @@ class AnywhereTokens extends ThemeExtension<AnywhereTokens> {
     return Theme.of(context).extension<AnywhereTokens>() ?? graphite;
   }
 
-  /// Unified semantic color mapping for Machine connection states across shell & manager views.
   Color colorForMachineState(FfiMachineConnectionState state) {
     return switch (state) {
       FfiMachineConnectionState.connected => signalPositive,
@@ -233,11 +257,13 @@ class AnywhereTokens extends ThemeExtension<AnywhereTokens> {
   @override
   AnywhereTokens copyWith({
     Color? bgCanvas,
+    Color? bgSidebar,
     Color? bgSurface,
     Color? bgSurfaceRaised,
     Color? bgSurfaceHover,
     Color? bgTerminal,
     Color? bgGlass,
+    Color? navIndicator,
     Color? borderHairline,
     Color? borderTopHighlight,
     Color? fgPrimary,
@@ -249,14 +275,18 @@ class AnywhereTokens extends ThemeExtension<AnywhereTokens> {
     Color? signalWorking,
     Color? signalPositive,
     Color? signalDanger,
+    Color? badgeFill,
+    Color? badgeForeground,
   }) {
     return AnywhereTokens(
       bgCanvas: bgCanvas ?? this.bgCanvas,
+      bgSidebar: bgSidebar ?? this.bgSidebar,
       bgSurface: bgSurface ?? this.bgSurface,
       bgSurfaceRaised: bgSurfaceRaised ?? this.bgSurfaceRaised,
       bgSurfaceHover: bgSurfaceHover ?? this.bgSurfaceHover,
       bgTerminal: bgTerminal ?? this.bgTerminal,
       bgGlass: bgGlass ?? this.bgGlass,
+      navIndicator: navIndicator ?? this.navIndicator,
       borderHairline: borderHairline ?? this.borderHairline,
       borderTopHighlight: borderTopHighlight ?? this.borderTopHighlight,
       fgPrimary: fgPrimary ?? this.fgPrimary,
@@ -268,6 +298,8 @@ class AnywhereTokens extends ThemeExtension<AnywhereTokens> {
       signalWorking: signalWorking ?? this.signalWorking,
       signalPositive: signalPositive ?? this.signalPositive,
       signalDanger: signalDanger ?? this.signalDanger,
+      badgeFill: badgeFill ?? this.badgeFill,
+      badgeForeground: badgeForeground ?? this.badgeForeground,
     );
   }
 
@@ -276,11 +308,13 @@ class AnywhereTokens extends ThemeExtension<AnywhereTokens> {
     if (other is! AnywhereTokens) return this;
     return AnywhereTokens(
       bgCanvas: Color.lerp(bgCanvas, other.bgCanvas, t)!,
+      bgSidebar: Color.lerp(bgSidebar, other.bgSidebar, t)!,
       bgSurface: Color.lerp(bgSurface, other.bgSurface, t)!,
       bgSurfaceRaised: Color.lerp(bgSurfaceRaised, other.bgSurfaceRaised, t)!,
       bgSurfaceHover: Color.lerp(bgSurfaceHover, other.bgSurfaceHover, t)!,
       bgTerminal: Color.lerp(bgTerminal, other.bgTerminal, t)!,
       bgGlass: Color.lerp(bgGlass, other.bgGlass, t)!,
+      navIndicator: Color.lerp(navIndicator, other.navIndicator, t)!,
       borderHairline: Color.lerp(borderHairline, other.borderHairline, t)!,
       borderTopHighlight: Color.lerp(
         borderTopHighlight,
@@ -300,6 +334,8 @@ class AnywhereTokens extends ThemeExtension<AnywhereTokens> {
       signalWorking: Color.lerp(signalWorking, other.signalWorking, t)!,
       signalPositive: Color.lerp(signalPositive, other.signalPositive, t)!,
       signalDanger: Color.lerp(signalDanger, other.signalDanger, t)!,
+      badgeFill: Color.lerp(badgeFill, other.badgeFill, t)!,
+      badgeForeground: Color.lerp(badgeForeground, other.badgeForeground, t)!,
     );
   }
 }
@@ -325,42 +361,43 @@ class GhosttyTerminalPalette {
   final Color selectionBackground;
   final List<Color> ansi16;
 
+  /// Atom One Dark / Ghostty Default ANSI16 matching official Herdr dark terminal.
   static const List<Color> _defaultDarkAnsi16 = <Color>[
-    Color(0xFF1E222A),
-    Color(0xFFEF4444),
-    Color(0xFF22C55E),
-    Color(0xFFF59E0B),
-    Color(0xFF3B82F6),
-    Color(0xFFA855F7),
-    Color(0xFF06B6D4),
-    Color(0xFFD1D5DB),
-    Color(0xFF525866),
-    Color(0xFFF87171),
-    Color(0xFF4ADE80),
-    Color(0xFFFBBF24),
-    Color(0xFF60A5FA),
-    Color(0xFFC084FC),
-    Color(0xFF22D3EE),
-    Color(0xFFF9FAFB),
+    Color(0xFF282C34),
+    Color(0xFFE06C75),
+    Color(0xFF98C379),
+    Color(0xFFE5C07B),
+    Color(0xFF61AFEF),
+    Color(0xFFC678DD),
+    Color(0xFF56B6C2),
+    Color(0xFFABB2BF),
+    Color(0xFF5C6370),
+    Color(0xFFE06C75),
+    Color(0xFF98C379),
+    Color(0xFFE5C07B),
+    Color(0xFF61AFEF),
+    Color(0xFFC678DD),
+    Color(0xFF56B6C2),
+    Color(0xFFFFFFFF),
   ];
 
   static const List<Color> _defaultLightAnsi16 = <Color>[
-    Color(0xFF1F2937),
-    Color(0xFFB91C1C),
-    Color(0xFF15803D),
-    Color(0xFFB45309),
-    Color(0xFF2563EB),
-    Color(0xFF7C3AED),
+    Color(0xFF2E3440),
+    Color(0xFFCA3C3C),
+    Color(0xFF2B8A3E),
+    Color(0xFFB4690E),
+    Color(0xFF3B6EE8),
+    Color(0xFF8839EF),
     Color(0xFF0E7490),
-    Color(0xFF6B7280),
-    Color(0xFF4B5563),
-    Color(0xFFDC2626),
-    Color(0xFF16A34A),
-    Color(0xFFD97706),
-    Color(0xFF3B82F6),
-    Color(0xFF9333EA),
-    Color(0xFF0891B2),
-    Color(0xFF111827),
+    Color(0xFF6C6F85),
+    Color(0xFF5C5F77),
+    Color(0xFFD20F39),
+    Color(0xFF40A02B),
+    Color(0xFFDF8E1D),
+    Color(0xFF1E66F5),
+    Color(0xFF8839EF),
+    Color(0xFF179299),
+    Color(0xFF18191D),
   ];
 
   static GhosttyTerminalPalette forThemeTokens(
@@ -370,10 +407,10 @@ class GhosttyTerminalPalette {
     final isLight = preset == AnywhereThemePreset.paper;
     return GhosttyTerminalPalette(
       id: 'default',
-      name: 'Match Theme',
+      name: 'Ghostty Default',
       background: tokens.bgTerminal,
-      foreground: tokens.fgPrimary,
-      cursor: tokens.signalDone,
+      foreground: isLight ? const Color(0xFF2E3440) : const Color(0xFFE2E5EC),
+      cursor: isLight ? const Color(0xFFD97766) : const Color(0xFFF4F4F6),
       selectionBackground: tokens.signalDone.withValues(alpha: 0.28),
       ansi16: isLight ? _defaultLightAnsi16 : _defaultDarkAnsi16,
     );
@@ -574,7 +611,7 @@ class AnywhereTypography {
     fontFamilyFallback: uiFontFallback,
     fontSize: 26,
     fontWeight: FontWeight.w700,
-    letterSpacing: -0.65,
+    letterSpacing: -0.5,
     height: 1.2,
     color: tokens.fgPrimary,
   );
@@ -582,10 +619,10 @@ class AnywhereTypography {
   static TextStyle sectionKicker(AnywhereTokens tokens) => TextStyle(
     fontFamily: uiFontFamily,
     fontFamilyFallback: uiFontFallback,
-    fontSize: 11.5,
-    fontWeight: FontWeight.w600,
-    letterSpacing: 0.6,
-    height: 1.25,
+    fontSize: 13,
+    fontWeight: FontWeight.w500,
+    letterSpacing: 0,
+    height: 1.3,
     color: tokens.fgMuted,
     fontFeatures: tabular,
   );
@@ -593,9 +630,9 @@ class AnywhereTypography {
   static TextStyle cardPrimary(AnywhereTokens tokens) => TextStyle(
     fontFamily: uiFontFamily,
     fontFamilyFallback: uiFontFallback,
-    fontSize: 14.5,
+    fontSize: 15,
     fontWeight: FontWeight.w600,
-    height: 1.35,
+    height: 1.3,
     color: tokens.fgPrimary,
   );
 
@@ -604,15 +641,15 @@ class AnywhereTypography {
     fontFamilyFallback: uiFontFallback,
     fontSize: 13.5,
     fontWeight: FontWeight.w400,
-    height: 1.4,
+    height: 1.35,
     color: tokens.fgSecondary,
   );
 
   static TextStyle microMeta(AnywhereTokens tokens) => TextStyle(
     fontFamily: uiFontFamily,
     fontFamilyFallback: uiFontFallback,
-    fontSize: 12,
-    fontWeight: FontWeight.w500,
+    fontSize: 12.5,
+    fontWeight: FontWeight.w400,
     height: 1.3,
     color: tokens.fgMuted,
     fontFeatures: tabular,
@@ -621,7 +658,7 @@ class AnywhereTypography {
   static TextStyle terminalMono({
     required Color color,
     String fontFamily = defaultMonoFontFamily,
-    double fontSize = 12,
+    double fontSize = 12.5,
     bool ligatures = true,
     FontWeight fontWeight = FontWeight.w400,
     FontStyle fontStyle = FontStyle.normal,
@@ -678,9 +715,9 @@ ThemeData buildAnywhereTheme(AnywhereThemePreset preset) {
       ),
     ),
     bottomSheetTheme: BottomSheetThemeData(
-      backgroundColor: tokens.bgSurface,
+      backgroundColor: tokens.bgSidebar,
       shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
     ),
     extensions: <ThemeExtension<dynamic>>[tokens],
