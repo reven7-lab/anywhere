@@ -5,42 +5,16 @@ import 'package:lucide_icons_flutter/lucide_icons_300.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/anywhere_client.dart';
-import '../../core/app_routes.dart';
+import '../../core/anywhere_router.dart';
+import '../../core/snapshot_queries.dart';
 import '../../theme/anywhere_theme.dart';
+import '../../ui/anywhere_ui.dart';
 import '../inbox/inbox_view.dart';
-import '../shell/instrument_widgets.dart';
 
 typedef OpenSpaceOverviewCallback = void Function(
   FfiSpaceSnapshot space, {
   String? tabId,
 });
-
-/// Miniature wireframe layout map for a single tab inside a Space row.
-class PaneTopologyMiniMap extends StatelessWidget {
-  const PaneTopologyMiniMap({
-    super.key,
-    required this.tab,
-    this.width = 34,
-    this.height = 24,
-    this.activeTab = true,
-  });
-
-  final FfiTabSnapshot? tab;
-  final double width;
-  final double height;
-  final bool activeTab;
-
-  @override
-  Widget build(BuildContext context) {
-    return PaneMapIcon(
-      tab: tab,
-      width: width,
-      height: height,
-      filledFocused: false,
-      activeTab: activeTab,
-    );
-  }
-}
 
 /// Matte machine-grouped Spaces screen with flat grouped cards, single-letter
 /// tiles, miniature per-tab wireframe layout maps, worktree indentation, and
@@ -49,7 +23,6 @@ class SpacesView extends StatefulWidget {
   const SpacesView({
     super.key,
     required this.controller,
-    this.delegates = const AnywhereExtendedDelegates(),
     required this.onOpenTerminal,
     this.onOpenSpaceOverview,
     this.horizontalGutter = 16.0,
@@ -57,7 +30,6 @@ class SpacesView extends StatefulWidget {
   });
 
   final AnywhereController controller;
-  final AnywhereExtendedDelegates delegates;
   final OpenTerminalCallback onOpenTerminal;
   final OpenSpaceOverviewCallback? onOpenSpaceOverview;
   final double horizontalGutter;
@@ -75,7 +47,7 @@ class _SpacesViewState extends State<SpacesView> {
   @override
   void initState() {
     super.initState();
-    widget.controller.addListener(_refreshReadinessIfNeeded);
+    widget.controller.snapshotListenable.addListener(_refreshReadinessIfNeeded);
     _refreshReadinessIfNeeded();
   }
 
@@ -83,8 +55,10 @@ class _SpacesViewState extends State<SpacesView> {
   void didUpdateWidget(covariant SpacesView oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.controller != widget.controller) {
-      oldWidget.controller.removeListener(_refreshReadinessIfNeeded);
-      widget.controller.addListener(_refreshReadinessIfNeeded);
+      oldWidget.controller.snapshotListenable
+          .removeListener(_refreshReadinessIfNeeded);
+      widget.controller.snapshotListenable
+          .addListener(_refreshReadinessIfNeeded);
       _checkedReadiness.clear();
       _refreshReadinessIfNeeded();
     }
@@ -92,7 +66,8 @@ class _SpacesViewState extends State<SpacesView> {
 
   @override
   void dispose() {
-    widget.controller.removeListener(_refreshReadinessIfNeeded);
+    widget.controller.snapshotListenable
+        .removeListener(_refreshReadinessIfNeeded);
     super.dispose();
   }
 
@@ -154,138 +129,85 @@ class _SpacesViewState extends State<SpacesView> {
             .take(20)
             .toList(growable: false);
 
-    await showModalBottomSheet<void>(
+    await showHerdrSheet<void>(
       context: context,
-      isScrollControlled: true,
-      backgroundColor: tokens.bgSidebar,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-      ),
       builder: (sheetCtx) {
-        return SafeArea(
-          top: false,
-          child: ConstrainedBox(
-            constraints: BoxConstraints(
-              maxHeight: MediaQuery.sizeOf(context).height * 0.72,
-            ),
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(16, 10, 16, 16),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: <Widget>[
-                  Center(
-                    child: Container(
-                      width: 36,
-                      height: 4,
-                      margin: const EdgeInsets.only(bottom: 12),
-                      decoration: BoxDecoration(
-                        color: tokens.fgMuted.withValues(alpha: 0.4),
-                        borderRadius: BorderRadius.circular(999),
+        return HerdrSheetFrame(
+          title: 'Recent Closed Tabs',
+          leadingIcon: LucideIcons300.history,
+          closeTooltip: 'Close recent tabs',
+          showHeaderDivider: false,
+          maxHeightFactor: 0.72,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 2, 16, 16),
+            child: recent.isEmpty
+                ? Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 24),
+                    child: Center(
+                      child: Text(
+                        'No recently closed tabs.',
+                        style: AnywhereTypography.cardSecondary(tokens),
                       ),
                     ),
-                  ),
-                  Row(
-                    children: <Widget>[
-                      Icon(
-                        LucideIcons300.history,
-                        size: 18,
-                        color: tokens.signalDone,
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Text(
-                          'Recent Closed Tabs',
-                          style: AnywhereTypography.cardPrimary(tokens),
-                        ),
-                      ),
-                      InstrumentIconButton(
-                        icon: LucideIcons300.x,
-                        tooltip: 'Close recent tabs',
-                        onPressed: () => Navigator.of(sheetCtx).pop(),
-                        iconSize: 18,
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 10),
-                  if (recent.isEmpty)
-                    Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 24),
-                      child: Center(
-                        child: Text(
-                          'No recently closed tabs.',
-                          style: AnywhereTypography.cardSecondary(tokens),
-                        ),
-                      ),
-                    )
-                  else
-                    Flexible(
-                      child: ListView.separated(
-                        shrinkWrap: true,
-                        itemCount: recent.length,
-                        separatorBuilder: (_, _) => Divider(
-                          height: 1,
-                          color: tokens.borderHairline,
-                        ),
-                        itemBuilder: (context, index) {
-                          final entry = recent[index];
-                          return Padding(
-                            padding: const EdgeInsets.symmetric(vertical: 6),
-                            child: Row(
-                              children: <Widget>[
-                                Expanded(
-                                  child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: <Widget>[
-                                      Text(
-                                        entry.tabName,
-                                        style: AnywhereTypography.cardPrimary(
-                                          tokens,
-                                        ),
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                      ),
-                                      Text(
-                                        '${entry.spaceName} · ${entry.machineId} · ${formatRelativeAge(entry.closedMs)}',
-                                        style: AnywhereTypography.microMeta(
-                                          tokens,
-                                        ),
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                      ),
-                                    ],
+                  )
+                : ListView.separated(
+                    shrinkWrap: true,
+                    itemCount: recent.length,
+                    separatorBuilder: (_, _) => Divider(
+                      height: 1,
+                      color: tokens.borderHairline,
+                    ),
+                    itemBuilder: (context, index) {
+                      final entry = recent[index];
+                      return Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 6),
+                        child: Row(
+                          children: <Widget>[
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: <Widget>[
+                                  Text(
+                                    entry.tabName,
+                                    style: AnywhereTypography.cardPrimary(
+                                      tokens,
+                                    ),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
                                   ),
-                                ),
-                                const SizedBox(width: 8),
-                                SizedBox(
-                                  height: 48,
-                                  child: OutlinedButton(
-                                    onPressed: () async {
-                                      HapticFeedback.selectionClick();
-                                      final reopened = await widget
-                                          .controller.client
-                                          .reopenRecent();
-                                      if (sheetCtx.mounted) {
-                                        Navigator.of(sheetCtx).pop();
-                                      }
-                                      await widget.controller.client
-                                          .setActivePane(
-                                        paneId: reopened.paneId,
-                                      );
-                                    },
-                                    child: const Text('Reopen'),
+                                  Text(
+                                    '${entry.spaceName} · ${entry.machineId} · ${formatRelativeAge(entry.closedMs)}',
+                                    style: AnywhereTypography.microMeta(tokens),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
                                   ),
-                                ),
-                              ],
+                                ],
+                              ),
                             ),
-                          );
-                        },
-                      ),
-                    ),
-                ],
-              ),
-            ),
+                            const SizedBox(width: 8),
+                            SizedBox(
+                              height: 48,
+                              child: OutlinedButton(
+                                onPressed: () async {
+                                  HapticFeedback.selectionClick();
+                                  final reopened = await widget
+                                      .controller.client
+                                      .reopenRecent();
+                                  if (sheetCtx.mounted) {
+                                    Navigator.of(sheetCtx).pop();
+                                  }
+                                  await widget.controller.client.setActivePane(
+                                    paneId: reopened.paneId,
+                                  );
+                                },
+                                child: const Text('Reopen'),
+                              ),
+                            ),
+                          ],
+                        ),
+                      );
+                    },
+                  ),
           ),
         );
       },
@@ -299,69 +221,35 @@ class _SpacesViewState extends State<SpacesView> {
     int machineSpaceCount,
   ) async {
     final tokens = AnywhereTokens.of(context);
-    await showModalBottomSheet<void>(
+    final router = AnywhereRouter.maybeOf(context);
+    await showHerdrSheet<void>(
       context: context,
-      backgroundColor: tokens.bgSidebar,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-      ),
       builder: (sheetCtx) {
-        return SafeArea(
-          top: false,
+        return HerdrSheetFrame(
+          title: space.name,
+          subtitle: space.folder,
+          leading: SpaceIdentityTile(
+            name: space.name,
+            color: space.color,
+            emoji: space.emoji,
+            size: 32,
+            radius: 8,
+          ),
+          showCloseButton: false,
+          showHeaderDivider: false,
           child: SingleChildScrollView(
-            padding: const EdgeInsets.fromLTRB(16, 10, 16, 16),
+            padding: const EdgeInsets.fromLTRB(16, 2, 16, 16),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[
-                Center(
-                  child: Container(
-                    width: 36,
-                    height: 4,
-                    margin: const EdgeInsets.only(bottom: 12),
-                    decoration: BoxDecoration(
-                      color: tokens.fgMuted.withValues(alpha: 0.4),
-                      borderRadius: BorderRadius.circular(999),
-                    ),
-                  ),
-                ),
-                Row(
-                  children: <Widget>[
-                    SpaceIdentityTile(
-                      name: space.name,
-                      color: space.color,
-                      emoji: space.emoji,
-                      size: 32,
-                      radius: 8,
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: <Widget>[
-                          Text(
-                            space.name,
-                            style: AnywhereTypography.cardPrimary(tokens),
-                          ),
-                          Text(
-                            space.folder,
-                            style: AnywhereTypography.microMeta(tokens),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 10),
-                _SpaceActionTile(
+                HerdrActionTile(
                   icon: LucideIcons300.plus,
                   label: 'New Tab',
                   onTap: () {
                     Navigator.of(sheetCtx).pop();
                     unawaited(
-                      widget.delegates.openNewMenu?.call(
+                      router?.openNewMenu(
                             context,
                             machineId: space.machineId,
                             spaceId: space.id,
@@ -371,13 +259,13 @@ class _SpacesViewState extends State<SpacesView> {
                     );
                   },
                 ),
-                _SpaceActionTile(
+                HerdrActionTile(
                   icon: LucideIcons300.folder,
                   label: 'Files',
                   onTap: () {
                     Navigator.of(sheetCtx).pop();
                     unawaited(
-                      widget.delegates.openFiles?.call(
+                      router?.openFiles(
                             context,
                             machineId: space.machineId,
                             rootPath: space.folder,
@@ -386,13 +274,13 @@ class _SpacesViewState extends State<SpacesView> {
                     );
                   },
                 ),
-                _SpaceActionTile(
+                HerdrActionTile(
                   icon: LucideIcons300.fileDiff,
                   label: 'Changes',
                   onTap: () {
                     Navigator.of(sheetCtx).pop();
                     unawaited(
-                      widget.delegates.openChanges?.call(
+                      router?.openChanges(
                             context,
                             machineId: space.machineId,
                             repoPath: space.folder,
@@ -401,13 +289,13 @@ class _SpacesViewState extends State<SpacesView> {
                     );
                   },
                 ),
-                _SpaceActionTile(
+                HerdrActionTile(
                   icon: LucideIcons300.gitBranch,
                   label: 'Worktrees',
                   onTap: () {
                     Navigator.of(sheetCtx).pop();
                     unawaited(
-                      widget.delegates.openWorktreeManager?.call(
+                      router?.openWorktreeManager(
                             context,
                             machineId: space.machineId,
                             repoPath: space.folder,
@@ -418,7 +306,7 @@ class _SpacesViewState extends State<SpacesView> {
                   },
                 ),
                 Divider(height: 12, color: tokens.borderHairline),
-                _SpaceActionTile(
+                HerdrActionTile(
                   icon: LucideIcons300.pencil,
                   label: 'Rename',
                   onTap: () {
@@ -426,7 +314,7 @@ class _SpacesViewState extends State<SpacesView> {
                     unawaited(_showRenameDialog(context, space));
                   },
                 ),
-                _SpaceActionTile(
+                HerdrActionTile(
                   icon: LucideIcons300.palette,
                   label: 'Color & Leading Emoji',
                   onTap: () {
@@ -435,7 +323,7 @@ class _SpacesViewState extends State<SpacesView> {
                   },
                 ),
                 if (indexInMachine > 0)
-                  _SpaceActionTile(
+                  HerdrActionTile(
                     icon: LucideIcons300.arrowUp,
                     label: 'Move Up',
                     onTap: () {
@@ -449,7 +337,7 @@ class _SpacesViewState extends State<SpacesView> {
                     },
                   ),
                 if (indexInMachine < machineSpaceCount - 1)
-                  _SpaceActionTile(
+                  HerdrActionTile(
                     icon: LucideIcons300.arrowDown,
                     label: 'Move Down',
                     onTap: () {
@@ -462,7 +350,7 @@ class _SpacesViewState extends State<SpacesView> {
                       );
                     },
                   ),
-                _SpaceActionTile(
+                HerdrActionTile(
                   icon: LucideIcons300.trash2,
                   label: 'Delete Space',
                   accentColor: tokens.signalDanger,
@@ -485,7 +373,11 @@ class _SpacesViewState extends State<SpacesView> {
   ) async {
     final result = await showDialog<String>(
       context: context,
-      builder: (_) => _RenameSpaceDialog(initialName: space.name),
+      builder: (_) => HerdrRenameDialog(
+        title: 'Rename Space',
+        label: 'Space name',
+        initialName: space.name,
+      ),
     );
     if (result != null && result.trim().isNotEmpty) {
       await widget.controller.client.spaceRename(
@@ -571,11 +463,10 @@ class _SpacesViewState extends State<SpacesView> {
 
   @override
   Widget build(BuildContext context) {
-    return ListenableBuilder(
-      listenable: widget.controller,
-      builder: (context, _) {
+    return ValueListenableBuilder<FfiAppSnapshot?>(
+      valueListenable: widget.controller.snapshotListenable,
+      builder: (context, snapshot, _) {
         final tokens = AnywhereTokens.of(context);
-        final snapshot = widget.controller.snapshot;
         final machines = snapshot?.machines ?? const <FfiMachineStatus>[];
         final spaces = snapshot?.spaces ?? const <FfiSpaceSnapshot>[];
         final recent = snapshot?.recent ?? const <FfiRecentEntry>[];
@@ -613,7 +504,7 @@ class _SpacesViewState extends State<SpacesView> {
                       tooltip: 'New',
                       iconSize: 21,
                       onPressed: () => unawaited(
-                        widget.delegates.openNewMenu?.call(context) ??
+                        AnywhereRouter.maybeOf(context)?.openNewMenu(context) ??
                             Future<void>.value(),
                       ),
                     ),
@@ -622,7 +513,8 @@ class _SpacesViewState extends State<SpacesView> {
                       tooltip: 'Settings',
                       iconSize: 21,
                       onPressed: () => unawaited(
-                        widget.delegates.openSettings?.call(context) ??
+                        AnywhereRouter.maybeOf(context)
+                                ?.openSettings(context) ??
                             Future<void>.value(),
                       ),
                     ),
@@ -809,30 +701,21 @@ class _SpacesViewState extends State<SpacesView> {
             ),
           ),
           if (spaces.isNotEmpty)
-            HerdrGroupCard(
-              child: Column(
-                children: <Widget>[
-                  for (var i = 0; i < spaces.length; i++) ...<Widget>[
-                    if (i > 0)
-                      Divider(
-                        height: 1,
-                        thickness: 1,
-                        indent: 58,
-                        color: tokens.borderHairline,
-                      ),
-                    _SpaceRow(
-                      space: spaces[i],
-                      isWorktreeChild: spaces[i].worktreeParentId != null,
-                      onTapSpace: () => unawaited(_openSpace(spaces[i])),
-                      onTapTab: (tabId) =>
-                          unawaited(_openSpace(spaces[i], tabId: tabId)),
-                      onLongPress: () => unawaited(
-                        _showSpaceMenu(context, spaces[i], i, spaces.length),
-                      ),
+            HerdrGroupCard.list(
+              dividerIndent: 58,
+              children: <Widget>[
+                for (var i = 0; i < spaces.length; i++)
+                  _SpaceRow(
+                    space: spaces[i],
+                    isWorktreeChild: spaces[i].worktreeParentId != null,
+                    onTapSpace: () => unawaited(_openSpace(spaces[i])),
+                    onTapTab: (tabId) =>
+                        unawaited(_openSpace(spaces[i], tabId: tabId)),
+                    onLongPress: () => unawaited(
+                      _showSpaceMenu(context, spaces[i], i, spaces.length),
                     ),
-                  ],
-                ],
-              ),
+                  ),
+              ],
             ),
         ],
       ),
@@ -855,22 +738,6 @@ class _SpaceRow extends StatelessWidget {
   final ValueChanged<String> onTapTab;
   final VoidCallback onLongPress;
 
-  int _attentionCount() {
-    var count = 0;
-    for (final tab in space.tabs) {
-      for (final pane in tab.panes) {
-        if (paneNeedsAttention(pane)) count++;
-      }
-    }
-    return count;
-  }
-
-  bool _hasWorking() {
-    return space.tabs.any(
-      (t) => t.panes.any((p) => p.status == 'working') || t.status == 'working',
-    );
-  }
-
   bool _hasDone() {
     return space.tabs.any(
       (t) => t.panes.any((p) => p.status == 'done') || t.status == 'done',
@@ -880,8 +747,8 @@ class _SpaceRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tokens = AnywhereTokens.of(context);
-    final attentionCount = _attentionCount();
-    final working = _hasWorking();
+    final attentionCount = spaceAttentionCount(space);
+    final working = spaceIsWorking(space);
     final done = _hasDone();
     final activeTabId = space.activeTab ?? space.tabs.firstOrNull?.id;
 
@@ -967,10 +834,11 @@ class _SpaceRow extends StatelessWidget {
                             GestureDetector(
                               behavior: HitTestBehavior.opaque,
                               onTap: () => onTapTab(tab.id),
-                              child: PaneTopologyMiniMap(
+                              child: PaneMapIcon(
                                 tab: tab,
                                 width: 34,
                                 height: 24,
+                                filledFocused: false,
                                 activeTab: tab.id == activeTabId,
                               ),
                             ),
@@ -986,7 +854,7 @@ class _SpaceRow extends StatelessWidget {
                 child: attentionCount > 0
                     ? AttentionCountPill(count: attentionCount)
                     : working
-                        ? WorkingArcSpinner(
+                        ? InstrumentSpinner(
                             size: 14,
                             color: tokens.signalWorking,
                           )
@@ -1037,95 +905,6 @@ class _WorktreeLinePainter extends CustomPainter {
   @override
   bool shouldRepaint(_WorktreeLinePainter oldDelegate) =>
       oldDelegate.color != color;
-}
-
-class _SpaceActionTile extends StatelessWidget {
-  const _SpaceActionTile({
-    required this.icon,
-    required this.label,
-    required this.onTap,
-    this.accentColor,
-  });
-
-  final IconData icon;
-  final String label;
-  final VoidCallback onTap;
-  final Color? accentColor;
-
-  @override
-  Widget build(BuildContext context) {
-    final tokens = AnywhereTokens.of(context);
-    final color = accentColor ?? tokens.fgPrimary;
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(10),
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: 48),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
-            child: Row(
-              children: <Widget>[
-                Icon(icon, size: 18, color: color),
-                const SizedBox(width: 12),
-                Text(
-                  label,
-                  style: AnywhereTypography.cardPrimary(tokens).copyWith(
-                    color: color,
-                    fontWeight: FontWeight.w500,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _RenameSpaceDialog extends StatefulWidget {
-  const _RenameSpaceDialog({required this.initialName});
-
-  final String initialName;
-
-  @override
-  State<_RenameSpaceDialog> createState() => _RenameSpaceDialogState();
-}
-
-class _RenameSpaceDialogState extends State<_RenameSpaceDialog> {
-  late final TextEditingController _ctrl =
-      TextEditingController(text: widget.initialName);
-
-  @override
-  void dispose() {
-    _ctrl.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return AlertDialog(
-      title: const Text('Rename Space'),
-      content: TextField(
-        controller: _ctrl,
-        autofocus: true,
-        decoration: const InputDecoration(labelText: 'Space name'),
-        onSubmitted: (v) => Navigator.of(context).pop(v),
-      ),
-      actions: <Widget>[
-        TextButton(
-          onPressed: () => Navigator.of(context).pop(),
-          child: const Text('Cancel'),
-        ),
-        FilledButton(
-          onPressed: () => Navigator.of(context).pop(_ctrl.text),
-          child: const Text('Save'),
-        ),
-      ],
-    );
-  }
 }
 
 class _RecolorSpaceDialog extends StatefulWidget {

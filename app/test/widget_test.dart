@@ -61,7 +61,7 @@ void main() {
   });
 
   testWidgets(
-    'AnywhereApp wires AnywhereShell with delegates and switches theme preset live',
+    'AnywhereApp wires AnywhereShell with AnywhereRouter and switches theme preset live',
     (WidgetTester tester) async {
       tester.view.physicalSize = const Size(390, 844);
       tester.view.devicePixelRatio = 1.0;
@@ -91,7 +91,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 300));
       expect(find.text('Inbox'), findsWidgets);
 
-      // Open Settings via wired extended delegate and switch to Paper theme.
+      // Open Settings via AnywhereRouter and switch to Paper theme.
       await tester.tap(find.byTooltip('Settings').first);
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 350));
@@ -107,6 +107,7 @@ void main() {
         find.byType(Scaffold).first,
       );
       expect(paperScaffold.backgroundColor, AnywhereTokens.paper.bgCanvas);
+      expect(fakeClient.recordedTerminalThemes, isNotEmpty);
 
       controller.dispose();
       await platform.dispose();

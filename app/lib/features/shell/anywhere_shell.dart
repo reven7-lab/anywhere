@@ -5,13 +5,16 @@ import 'package:lucide_icons_flutter/lucide_icons_300.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/anywhere_client.dart';
-import '../../core/app_routes.dart';
+import '../../core/anywhere_router.dart';
+import '../../core/snapshot_queries.dart';
 import '../../terminal/terminal_screen.dart';
 import '../../theme/anywhere_theme.dart';
+import '../../ui/anywhere_ui.dart';
 import '../inbox/inbox_view.dart';
+import '../machines/auth_prompt_dialog.dart';
+import '../machines/host_key_prompt_dialog.dart';
 import '../overview/pane_overview_view.dart';
 import '../spaces/spaces_view.dart';
-import 'instrument_widgets.dart';
 
 enum _CompactTab { inbox, spaces }
 
@@ -23,20 +26,19 @@ class AnywhereShell extends StatefulWidget {
   const AnywhereShell({
     super.key,
     required this.controller,
-    this.delegates = const AnywhereExtendedDelegates(),
   });
 
   final AnywhereController controller;
-  final AnywhereExtendedDelegates delegates;
 
   @override
-  State<AnywhereShell> createState() => AnywhereShellState();
+  State<AnywhereShell> createState() => _AnywhereShellState();
 }
 
-class AnywhereShellState extends State<AnywhereShell> {
+class _AnywhereShellState extends State<AnywhereShell> {
   static const double _expandedBreakpoint = 720.0;
   static const double _sidebarWidth = 272.0;
 
+  late AnywhereRouter _router;
   _CompactTab _compactTab = _CompactTab.inbox;
   String? _openMachineId;
   String? _openTerminalAddr;
@@ -48,10 +50,27 @@ class AnywhereShellState extends State<AnywhereShell> {
   final Set<String> _expandedSpaceIds = <String>{};
   bool _didAutoExpand = false;
 
+  AnywhereRouter _createRouter() {
+    return AnywhereRouter(
+      controller: widget.controller,
+      onOpenTerminal: _openTerminal,
+      onOpenActiveTerminal: _openActiveTerminal,
+      onOpenSpaceOverview: (space, {tabId}) =>
+          _openSpaceOverview(space, tabId: tabId, fromTerminal: false),
+    );
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _router = _createRouter();
+  }
+
   @override
   void didUpdateWidget(covariant AnywhereShell oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.controller != widget.controller) {
+      _router = _createRouter();
       _openMachineId = null;
       _openTerminalAddr = null;
       _overviewOpen = false;
@@ -65,7 +84,7 @@ class AnywhereShellState extends State<AnywhereShell> {
   }
 
   /// Opens the currently active pane's terminal in compact full-bleed mode.
-  void openActiveTerminal() {
+  void _openActiveTerminal() {
     final active = resolveActivePane(widget.controller.snapshot);
     final addr = active?.pane.terminalAddr;
     if (active != null && addr != null) {
@@ -165,97 +184,114 @@ class AnywhereShellState extends State<AnywhereShell> {
 
   @override
   Widget build(BuildContext context) {
-    return ListenableBuilder(
-      listenable: widget.controller,
-      builder: (context, _) {
-        final tokens = AnywhereTokens.of(context);
-        final snapshot = widget.controller.snapshot;
-        final isEmpty = snapshot != null &&
-            snapshot.machines.isEmpty &&
-            snapshot.spaces.isEmpty;
-        final latestAlert = widget.controller.pendingAlerts.lastOrNull;
-        final hostKeyPrompt = widget.controller.currentHostKeyPrompt;
-        final authPrompt = widget.controller.currentAuthPrompt;
-        final topSafe = MediaQuery.paddingOf(context).top;
+    final tokens = AnywhereTokens.of(context);
+    final topSafe = MediaQuery.paddingOf(context).top;
 
-        if (!_didAutoExpand && snapshot != null && snapshot.spaces.isNotEmpty) {
-          _didAutoExpand = true;
-          final initialSpaceId =
-              resolveActivePane(snapshot)?.space.id ?? snapshot.spaces.first.id;
-          _expandedSpaceIds.add(initialSpaceId);
-        }
-
-        return PopScope(
-          canPop: !_overviewOpen && _openTerminalAddr == null,
-          onPopInvokedWithResult: (didPop, _) {
-            if (didPop) return;
-            if (_overviewOpen) {
-              setState(() => _overviewOpen = false);
-            } else if (_openTerminalAddr != null) {
-              _closeTerminal();
-            }
-          },
-          child: Scaffold(
-            backgroundColor: tokens.bgCanvas,
-            body: Stack(
-              children: <Widget>[
-                if (isEmpty)
-                  _buildOnboardingWelcome(context, tokens)
-                else
-                  LayoutBuilder(
+    return AnywhereRouterScope(
+      router: _router,
+      child: PopScope(
+        canPop: !_overviewOpen && _openTerminalAddr == null,
+        onPopInvokedWithResult: (didPop, _) {
+          if (didPop) return;
+          if (_overviewOpen) {
+            setState(() => _overviewOpen = false);
+          } else if (_openTerminalAddr != null) {
+            _closeTerminal();
+          }
+        },
+        child: Scaffold(
+          backgroundColor: tokens.bgCanvas,
+          body: Stack(
+            children: <Widget>[
+              ValueListenableBuilder<FfiAppSnapshot?>(
+                valueListenable: widget.controller.snapshotListenable,
+                builder: (context, snapshot, _) {
+                  final isEmpty = snapshot != null &&
+                      snapshot.machines.isEmpty &&
+                      snapshot.spaces.isEmpty;
+                  if (!_didAutoExpand &&
+                      snapshot != null &&
+                      snapshot.spaces.isNotEmpty) {
+                    _didAutoExpand = true;
+                    final initialSpaceId =
+                        resolveActivePane(snapshot)?.space.id ??
+                            snapshot.spaces.first.id;
+                    _expandedSpaceIds.add(initialSpaceId);
+                  }
+                  if (isEmpty) {
+                    return _buildOnboardingWelcome(context, tokens);
+                  }
+                  return LayoutBuilder(
                     builder: (context, constraints) {
                       if (constraints.maxWidth >= _expandedBreakpoint) {
                         return _buildExpandedLayout(context, tokens, snapshot);
                       }
                       return _buildCompactLayout(context, tokens, snapshot);
                     },
-                  ),
-                if (latestAlert != null)
-                  Positioned(
-                    top: topSafe + 8,
-                    left: 16,
-                    right: 16,
-                    child: _FloatingAlertBanner(
+                  );
+                },
+              ),
+              Positioned(
+                top: topSafe + 8,
+                left: 16,
+                right: 16,
+                child: ValueListenableBuilder<List<FfiAlertEvent>>(
+                  valueListenable: widget.controller.alertsListenable,
+                  builder: (context, alerts, _) {
+                    final latestAlert = alerts.lastOrNull;
+                    if (latestAlert == null) {
+                      return const IgnorePointer(child: SizedBox.shrink());
+                    }
+                    return _FloatingAlertBanner(
                       alert: latestAlert,
-                      spaceName: _alertSpaceName(snapshot, latestAlert),
+                      spaceName: _alertSpaceName(
+                        widget.controller.snapshot,
+                        latestAlert,
+                      ),
                       onTap: () => unawaited(_jumpToAlert(latestAlert)),
                       onDismiss: () =>
                           widget.controller.dismissAlert(latestAlert),
-                    ),
-                  ),
-                if (hostKeyPrompt != null)
-                  _PromptOverlayScrim(
-                    child: widget.delegates.buildHostKeyPromptModal
-                            ?.call(context, hostKeyPrompt) ??
-                        _FallbackHostKeyModal(
+                    );
+                  },
+                ),
+              ),
+              Positioned.fill(
+                child: ListenableBuilder(
+                  listenable: Listenable.merge(<Listenable>[
+                    widget.controller.hostKeyPromptListenable,
+                    widget.controller.authPromptListenable,
+                  ]),
+                  builder: (context, _) {
+                    final hostKeyPrompt =
+                        widget.controller.hostKeyPromptListenable.value;
+                    if (hostKeyPrompt != null) {
+                      return _PromptOverlayScrim(
+                        child: HostKeyPromptDialog(
+                          controller: widget.controller,
                           prompt: hostKeyPrompt,
-                          onDecision: (decision) => unawaited(
-                            widget.controller.resolveHostKeyPrompt(
-                              hostKeyPrompt.requestId,
-                              decision,
-                            ),
-                          ),
+                          popOnResolve: false,
                         ),
-                  )
-                else if (authPrompt != null)
-                  _PromptOverlayScrim(
-                    child: widget.delegates.buildAuthPromptModal
-                            ?.call(context, authPrompt) ??
-                        _FallbackAuthModal(
+                      );
+                    }
+                    final authPrompt =
+                        widget.controller.authPromptListenable.value;
+                    if (authPrompt != null) {
+                      return _PromptOverlayScrim(
+                        child: AuthPromptDialog(
+                          controller: widget.controller,
                           prompt: authPrompt,
-                          onSubmit: (response) => unawaited(
-                            widget.controller.resolveAuthPrompt(
-                              authPrompt.requestId,
-                              response,
-                            ),
-                          ),
+                          popOnResolve: false,
                         ),
-                  ),
-              ],
-            ),
+                      );
+                    }
+                    return const IgnorePointer(child: SizedBox.shrink());
+                  },
+                ),
+              ),
+            ],
           ),
-        );
-      },
+        ),
+      ),
     );
   }
 
@@ -272,10 +308,7 @@ class AnywhereShellState extends State<AnywhereShell> {
               icon: LucideIcons300.settings,
               tooltip: 'Settings',
               iconSize: 21,
-              onPressed: () => unawaited(
-                widget.delegates.openSettings?.call(context) ??
-                    Future<void>.value(),
-              ),
+              onPressed: () => unawaited(_router.openSettings(context)),
             ),
           ),
           Center(
@@ -332,10 +365,7 @@ class AnywhereShellState extends State<AnywhereShell> {
                             borderRadius: BorderRadius.circular(12),
                             onTap: () {
                               HapticFeedback.selectionClick();
-                              unawaited(
-                                widget.delegates.openMachines?.call(context) ??
-                                    Future<void>.value(),
-                              );
+                              unawaited(_router.openMachines(context));
                             },
                             child: Center(
                               child: Padding(
@@ -471,7 +501,6 @@ class AnywhereShellState extends State<AnywhereShell> {
         spaceId: _overviewSpaceId,
         tabId: _overviewTabId,
         compactMode: true,
-        delegates: widget.delegates,
         onSelectPane: _openTerminal,
         onClose: () => setState(() => _overviewOpen = false),
       );
@@ -482,7 +511,6 @@ class AnywhereShellState extends State<AnywhereShell> {
         controller: widget.controller,
         machineId: _openMachineId!,
         terminalAddr: _openTerminalAddr!,
-        delegates: widget.delegates,
         compactMode: true,
         onBack: _closeTerminal,
         onOpenOverview: _openActiveOverviewFromTerminal,
@@ -508,19 +536,16 @@ class AnywhereShellState extends State<AnywhereShell> {
                           spaceId: _overviewSpaceId,
                           tabId: _overviewTabId,
                           compactMode: true,
-                          delegates: widget.delegates,
                           onSelectPane: _openTerminal,
                           onClose: () => setState(() => _overviewOpen = false),
                         )
                       : _compactTab == _CompactTab.inbox
                           ? InboxView(
                               controller: widget.controller,
-                              delegates: widget.delegates,
                               onOpenTerminal: _openTerminal,
                             )
                           : SpacesView(
                               controller: widget.controller,
-                              delegates: widget.delegates,
                               onOpenTerminal: _openTerminal,
                               onOpenSpaceOverview: (space, {tabId}) =>
                                   _openSpaceOverview(
@@ -627,9 +652,7 @@ class AnywhereShellState extends State<AnywhereShell> {
                             color: Colors.transparent,
                             child: InkWell(
                               onTap: () => unawaited(
-                                widget.delegates.openJumpAndPalette
-                                        ?.call(context) ??
-                                    Future<void>.value(),
+                                _router.openJumpAndPalette(context),
                               ),
                               borderRadius: BorderRadius.circular(10),
                               child: ConstrainedBox(
@@ -687,8 +710,7 @@ class AnywhereShellState extends State<AnywhereShell> {
                             _overviewOpen ? _overviewSpaceId : null,
                         activeQualified: !_overviewOpen ? activeQualified : null,
                         onOpenNew: () => unawaited(
-                          widget.delegates.openNewMenu?.call(context) ??
-                              Future<void>.value(),
+                          _router.openNewMenu(context),
                         ),
                         onToggleExpand: (spaceId) {
                           setState(() {
@@ -754,18 +776,14 @@ class AnywhereShellState extends State<AnywhereShell> {
                           _SidebarFooterRow(
                             icon: LucideIcons300.settings,
                             label: 'Settings',
-                            onTap: () => unawaited(
-                              widget.delegates.openSettings?.call(context) ??
-                                  Future<void>.value(),
-                            ),
+                            onTap: () =>
+                                unawaited(_router.openSettings(context)),
                           ),
                           _SidebarFooterRow(
                             icon: LucideIcons300.plus,
                             label: 'Add machine',
-                            onTap: () => unawaited(
-                              widget.delegates.openMachines?.call(context) ??
-                                  Future<void>.value(),
-                            ),
+                            onTap: () =>
+                                unawaited(_router.openMachines(context)),
                           ),
                         ],
                       ),
@@ -782,7 +800,6 @@ class AnywhereShellState extends State<AnywhereShell> {
                   spaceId: _overviewSpaceId,
                   tabId: _overviewTabId,
                   compactMode: false,
-                  delegates: widget.delegates,
                   onToggleSidebar: () =>
                       setState(() => _sidebarVisible = !_sidebarVisible),
                   onSelectPane: _openTerminal,
@@ -793,7 +810,6 @@ class AnywhereShellState extends State<AnywhereShell> {
                       controller: widget.controller,
                       machineId: rightMachineId,
                       terminalAddr: rightTerminalAddr,
-                      delegates: widget.delegates,
                       compactMode: false,
                       sidebarVisible: _sidebarVisible,
                       onToggleSidebar: () =>
@@ -997,16 +1013,6 @@ class _ExpandedSpacesZone extends StatelessWidget {
   final Future<void> Function(FfiSpaceSnapshot space, FfiPaneSnapshot pane)
       onSelectPane;
 
-  int _attentionCount(FfiSpaceSnapshot space) {
-    var count = 0;
-    for (final tab in space.tabs) {
-      for (final pane in tab.panes) {
-        if (paneNeedsAttention(pane)) count++;
-      }
-    }
-    return count;
-  }
-
   @override
   Widget build(BuildContext context) {
     final tokens = AnywhereTokens.of(context);
@@ -1083,10 +1089,8 @@ class _ExpandedSpacesZone extends StatelessWidget {
   ) {
     final expanded = expandedSpaceIds.contains(space.id);
     final selected = selectedOverviewSpaceId == space.id;
-    final attention = _attentionCount(space);
-    final working = space.tabs.any(
-      (t) => t.panes.any((p) => p.status == 'working'),
-    );
+    final attention = spaceAttentionCount(space);
+    final working = spaceIsWorking(space);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -1140,7 +1144,7 @@ class _ExpandedSpacesZone extends StatelessWidget {
                       AttentionCountPill(count: attention),
                     ] else if (working) ...<Widget>[
                       const SizedBox(width: 4),
-                      WorkingArcSpinner(size: 13, color: tokens.signalWorking),
+                      InstrumentSpinner(size: 13, color: tokens.signalWorking),
                     ],
                   ],
                 ),
@@ -1218,7 +1222,7 @@ class _ExpandedSpacesZone extends StatelessWidget {
                     const NeedsYouPill(compact: true),
                   ] else if (bucket == FfiInboxBucket.working) ...<Widget>[
                     const SizedBox(width: 6),
-                    WorkingArcSpinner(size: 13, color: tokens.signalWorking),
+                    InstrumentSpinner(size: 13, color: tokens.signalWorking),
                   ] else if (bucket == FfiInboxBucket.done) ...<Widget>[
                     const SizedBox(width: 6),
                     Container(
@@ -1352,7 +1356,7 @@ class _ExpandedInboxZone extends StatelessWidget {
                               )
                             else if (item.effectiveBucket ==
                                 FfiInboxBucket.working)
-                              WorkingArcSpinner(
+                              InstrumentSpinner(
                                 size: 13,
                                 color: tokens.signalWorking,
                               )
@@ -1477,7 +1481,7 @@ class _FloatingAlertBannerState extends State<_FloatingAlertBanner> {
             'alert-${widget.alert.qualifiedTerminal}-${widget.alert.timestampMs}',
           ),
           onDismissed: (_) => widget.onDismiss(),
-          child: GlassPillContainer(
+          child: HerdrMattePill(
             borderRadius: BorderRadius.circular(999),
             backgroundColor: tokens.bgSurfaceRaised,
             borderColor: tokens.borderTopHighlight,
@@ -1550,249 +1554,14 @@ class _PromptOverlayScrim extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tokens = AnywhereTokens.of(context);
-    return Positioned.fill(
-      child: ColoredBox(
-        color: tokens.bgCanvas.withValues(alpha: 0.72),
-        child: SafeArea(
-          child: Center(
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.all(20),
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 440),
-                child: child,
-              ),
-            ),
+    return ColoredBox(
+      color: tokens.bgCanvas.withValues(alpha: 0.72),
+      child: SafeArea(
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 460),
+            child: child,
           ),
-        ),
-      ),
-    );
-  }
-}
-
-class _FallbackHostKeyModal extends StatelessWidget {
-  const _FallbackHostKeyModal({
-    required this.prompt,
-    required this.onDecision,
-  });
-
-  final FfiHostKeyPrompt prompt;
-  final ValueChanged<FfiHostKeyDecision> onDecision;
-
-  @override
-  Widget build(BuildContext context) {
-    final tokens = AnywhereTokens.of(context);
-    final isDanger = prompt.failureReason == FfiHostKeyFailureReason.keyChanged ||
-        prompt.failureReason == FfiHostKeyFailureReason.revoked;
-    return Material(
-      color: tokens.bgSurface,
-      borderRadius: BorderRadius.circular(16),
-      child: Container(
-        padding: const EdgeInsets.all(20),
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(
-            color: isDanger ? tokens.signalDanger : tokens.borderHairline,
-          ),
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: <Widget>[
-            Row(
-              children: <Widget>[
-                Icon(
-                  LucideIcons300.shieldAlert,
-                  size: 20,
-                  color: isDanger ? tokens.signalDanger : tokens.signalNeedsYou,
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(
-                    'Verify Host Key',
-                    style: AnywhereTypography.cardPrimary(tokens),
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 10),
-            Text(
-              '${prompt.host}:${prompt.port} (${prompt.keyType})',
-              style: AnywhereTypography.cardSecondary(tokens),
-            ),
-            const SizedBox(height: 8),
-            Container(
-              width: double.infinity,
-              padding: const EdgeInsets.all(10),
-              decoration: BoxDecoration(
-                color: tokens.bgSurfaceRaised,
-                borderRadius: BorderRadius.circular(10),
-                border: Border.all(color: tokens.borderHairline),
-              ),
-              child: Text(
-                prompt.fingerprintSha256,
-                style: AnywhereTypography.terminalMono(
-                  color: tokens.fgPrimary,
-                  fontSize: 11.5,
-                ),
-              ),
-            ),
-            const SizedBox(height: 16),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              alignment: WrapAlignment.end,
-              children: <Widget>[
-                SizedBox(
-                  height: 48,
-                  child: TextButton(
-                    onPressed: () => onDecision(FfiHostKeyDecision.reject),
-                    child: const Text('Reject'),
-                  ),
-                ),
-                SizedBox(
-                  height: 48,
-                  child: OutlinedButton(
-                    onPressed: () => onDecision(FfiHostKeyDecision.acceptOnce),
-                    child: const Text('Accept Once'),
-                  ),
-                ),
-                SizedBox(
-                  height: 48,
-                  child: FilledButton(
-                    onPressed: () =>
-                        onDecision(FfiHostKeyDecision.acceptAndTrust),
-                    child: const Text('Accept & Trust'),
-                  ),
-                ),
-              ],
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _FallbackAuthModal extends StatefulWidget {
-  const _FallbackAuthModal({
-    required this.prompt,
-    required this.onSubmit,
-  });
-
-  final FfiAuthPrompt prompt;
-  final ValueChanged<FfiAuthResponse> onSubmit;
-
-  @override
-  State<_FallbackAuthModal> createState() => _FallbackAuthModalState();
-}
-
-class _FallbackAuthModalState extends State<_FallbackAuthModal> {
-  late final List<TextEditingController> _controllers =
-      List<TextEditingController>.generate(
-    widget.prompt.fields.isEmpty ? 1 : widget.prompt.fields.length,
-    (_) => TextEditingController(),
-  );
-
-  @override
-  void dispose() {
-    for (final c in _controllers) {
-      c.dispose();
-    }
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final tokens = AnywhereTokens.of(context);
-    final fields = widget.prompt.fields.isEmpty
-        ? const <FfiAuthPromptField>[
-            FfiAuthPromptField(prompt: 'Response', echo: false),
-          ]
-        : widget.prompt.fields;
-
-    return Material(
-      color: tokens.bgSurface,
-      borderRadius: BorderRadius.circular(16),
-      child: Container(
-        padding: const EdgeInsets.all(20),
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: tokens.borderHairline),
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: <Widget>[
-            Row(
-              children: <Widget>[
-                Icon(LucideIcons300.keyRound, size: 18, color: tokens.signalDone),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(
-                    widget.prompt.title.isNotEmpty
-                        ? widget.prompt.title
-                        : 'Authentication Required',
-                    style: AnywhereTypography.cardPrimary(tokens),
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 6),
-            Text(
-              '${widget.prompt.username}@${widget.prompt.host}',
-              style: AnywhereTypography.microMeta(tokens),
-            ),
-            if (widget.prompt.instructions.isNotEmpty) ...<Widget>[
-              const SizedBox(height: 8),
-              Text(
-                widget.prompt.instructions,
-                style: AnywhereTypography.cardSecondary(tokens),
-              ),
-            ],
-            const SizedBox(height: 12),
-            for (var i = 0; i < fields.length; i++) ...<Widget>[
-              if (i > 0) const SizedBox(height: 10),
-              TextField(
-                controller: _controllers[i],
-                obscureText: !fields[i].echo,
-                decoration: InputDecoration(
-                  labelText: fields[i].prompt,
-                  border: const OutlineInputBorder(),
-                ),
-              ),
-            ],
-            const SizedBox(height: 16),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.end,
-              children: <Widget>[
-                SizedBox(
-                  height: 48,
-                  child: TextButton(
-                    onPressed: () => widget.onSubmit(
-                      const FfiAuthResponse(
-                        cancelled: true,
-                        answers: <String>[],
-                      ),
-                    ),
-                    child: const Text('Cancel'),
-                  ),
-                ),
-                const SizedBox(width: 8),
-                SizedBox(
-                  height: 48,
-                  child: FilledButton(
-                    onPressed: () => widget.onSubmit(
-                      FfiAuthResponse(
-                        cancelled: false,
-                        answers: _controllers.map((c) => c.text).toList(),
-                      ),
-                    ),
-                    child: const Text('Authenticate'),
-                  ),
-                ),
-              ],
-            ),
-          ],
         ),
       ),
     );

@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
+import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../core/anywhere_client.dart';
@@ -53,42 +54,53 @@ class _TerminalCanvasViewState extends State<TerminalCanvasView> {
   final Map<int, _DecodedKittyImage> _decodedImages =
       <int, _DecodedKittyImage>{};
   final Set<int> _decodingIds = <int>{};
+  ValueListenable<FfiTerminalFrame?>? _frameListenable;
   Timer? _kittyAnimTimer;
   bool _disposed = false;
 
   @override
   void initState() {
     super.initState();
-    widget.controller.addListener(_onControllerUpdated);
+    _bindFrameListenable();
     _syncKittyImages();
+  }
+
+  void _bindFrameListenable() {
+    _frameListenable?.removeListener(_onFrameUpdated);
+    _frameListenable = widget.controller.frameListenableFor(
+      widget.machineId,
+      widget.terminalAddr,
+      isThumbnail: widget.isThumbnail,
+    );
+    _frameListenable!.addListener(_onFrameUpdated);
   }
 
   @override
   void didUpdateWidget(covariant TerminalCanvasView oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.controller != widget.controller) {
-      oldWidget.controller.removeListener(_onControllerUpdated);
-      widget.controller.addListener(_onControllerUpdated);
+    final targetChanged = oldWidget.controller != widget.controller ||
+        oldWidget.machineId != widget.machineId ||
+        oldWidget.terminalAddr != widget.terminalAddr ||
+        oldWidget.isThumbnail != widget.isThumbnail;
+    if (targetChanged) {
+      _bindFrameListenable();
     }
     if (oldWidget.machineId != widget.machineId ||
         oldWidget.terminalAddr != widget.terminalAddr) {
       _disposeAllImages();
       _syncKittyImages();
+    } else if (targetChanged) {
+      _syncKittyImages();
     }
   }
 
-  void _onControllerUpdated() {
+  void _onFrameUpdated() {
     if (_disposed || !mounted) return;
     _syncKittyImages();
     setState(() {});
   }
 
-  FfiTerminalFrame? get _currentFrame => widget.isThumbnail
-      ? widget.controller.thumbnailFrameFor(
-          widget.machineId,
-          widget.terminalAddr,
-        )
-      : widget.controller.activeFrameFor(widget.machineId, widget.terminalAddr);
+  FfiTerminalFrame? get _currentFrame => _frameListenable?.value;
 
   void _syncKittyImages() {
     final kittyFrames = widget.controller.kittyFramesFor(
@@ -196,7 +208,8 @@ class _TerminalCanvasViewState extends State<TerminalCanvasView> {
   void dispose() {
     _disposed = true;
     _kittyAnimTimer?.cancel();
-    widget.controller.removeListener(_onControllerUpdated);
+    _frameListenable?.removeListener(_onFrameUpdated);
+    _frameListenable = null;
     _disposeAllImages();
     super.dispose();
   }

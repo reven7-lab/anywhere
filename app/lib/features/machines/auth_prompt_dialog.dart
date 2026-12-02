@@ -3,7 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/anywhere_client.dart';
 import '../../theme/anywhere_theme.dart';
-import '../settings/instrument_chrome.dart';
+import '../../ui/anywhere_ui.dart';
 
 /// Transient in-memory SSH authentication modal for passphrases, passwords, and
 /// keyboard-interactive MFA/OTP challenges. Never persists entered secrets.
@@ -12,10 +12,12 @@ class AuthPromptDialog extends StatefulWidget {
     super.key,
     required this.controller,
     required this.prompt,
+    this.popOnResolve = true,
   });
 
   final AnywhereController controller;
   final FfiAuthPrompt prompt;
+  final bool popOnResolve;
 
   @override
   State<AuthPromptDialog> createState() => _AuthPromptDialogState();
@@ -74,7 +76,7 @@ class _AuthPromptDialogState extends State<AuthPromptDialog> {
     }
     if (!mounted) return;
     final nav = Navigator.of(context);
-    if (nav.canPop()) {
+    if (widget.popOnResolve && nav.canPop()) {
       nav.pop(!cancelled);
     } else {
       setState(() => _submitting = false);

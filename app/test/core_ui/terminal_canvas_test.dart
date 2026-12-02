@@ -1,14 +1,36 @@
 import 'dart:typed_data';
 
 import 'package:anywhere/core/anywhere_client.dart';
-import 'package:anywhere/core/app_routes.dart';
+import 'package:anywhere/core/anywhere_router.dart';
 import 'package:anywhere/core/fake_anywhere_client.dart';
-import 'package:anywhere/features/shell/instrument_widgets.dart';
 import 'package:anywhere/terminal/terminal_canvas.dart';
 import 'package:anywhere/terminal/terminal_screen.dart';
 import 'package:anywhere/theme/anywhere_theme.dart';
+import 'package:anywhere/ui/anywhere_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+
+class _FilesSpyRouter extends AnywhereRouter {
+  _FilesSpyRouter({
+    required super.controller,
+    required this.onOpenFiles,
+  }) : super(onOpenTerminal: (_, _, _) {});
+
+  final void Function(String? highlightFilePath, int? highlightLine) onOpenFiles;
+
+  @override
+  Future<void> openFiles(
+    BuildContext context, {
+    required String machineId,
+    required String rootPath,
+    String? highlightFilePath,
+    int? highlightLine,
+    int? highlightEndLine,
+    void Function(String path)? onInsertPath,
+  }) async {
+    onOpenFiles(highlightFilePath, highlightLine);
+  }
+}
 
 class _LinkFakeClient extends FakeAnywhereClient {
   _LinkFakeClient() : super(startWithDemoData: true);
@@ -290,28 +312,25 @@ void main() {
       String? openedFile;
       int? openedLine;
 
+      final router = _FilesSpyRouter(
+        controller: controller,
+        onOpenFiles: (path, line) {
+          openedFile = path;
+          openedLine = line;
+        },
+      );
+
       await tester.pumpWidget(
         MaterialApp(
           theme: buildAnywhereTheme(AnywhereThemePreset.graphite),
           home: MediaQuery(
             data: const MediaQueryData(size: Size(390, 844)),
-            child: TerminalScreen(
-              controller: controller,
-              machineId: FakeAnywhereClient.demoMachineId,
-              terminalAddr: 't1',
-              delegates: AnywhereExtendedDelegates(
-                openFiles: (
-                  context, {
-                  required String machineId,
-                  required String rootPath,
-                  String? highlightFilePath,
-                  int? highlightLine,
-                  int? highlightEndLine,
-                  void Function(String path)? onInsertPath,
-                }) async {
-                  openedFile = highlightFilePath;
-                  openedLine = highlightLine;
-                },
+            child: AnywhereRouterScope(
+              router: router,
+              child: TerminalScreen(
+                controller: controller,
+                machineId: FakeAnywhereClient.demoMachineId,
+                terminalAddr: 't1',
               ),
             ),
           ),

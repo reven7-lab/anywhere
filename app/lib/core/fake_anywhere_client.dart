@@ -70,6 +70,7 @@ class FakeAnywhereClient implements AnywhereClient {
   final Map<String, FfiAuthResponse> resolvedAuthPrompts =
       <String, FfiAuthResponse>{};
   final List<String> cancelledRemoteOps = <String>[];
+  final List<FfiTerminalTheme> recordedTerminalThemes = <FfiTerminalTheme>[];
   int _nextId = 100;
 
   static FfiUserPreferences _defaultPreferences() => const FfiUserPreferences(
@@ -1334,7 +1335,9 @@ class FakeAnywhereClient implements AnywhereClient {
   Future<void> clearOverviewThumbnails() async {}
 
   @override
-  Future<void> setTerminalTheme({required FfiTerminalTheme theme}) async {}
+  Future<void> setTerminalTheme({required FfiTerminalTheme theme}) async {
+    recordedTerminalThemes.add(theme);
+  }
 
   @override
   Future<FfiSendResult> sendTerminalText({

@@ -5,11 +5,12 @@ import 'package:lucide_icons_flutter/lucide_icons_300.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/anywhere_client.dart';
-import '../../core/app_routes.dart';
+import '../../core/anywhere_router.dart';
+import '../../core/snapshot_queries.dart';
 import '../../terminal/terminal_canvas.dart';
 import '../../theme/anywhere_theme.dart';
+import '../../ui/anywhere_ui.dart';
 import '../inbox/inbox_view.dart';
-import '../shell/instrument_widgets.dart';
 
 /// Matte Space Detail & Multi-Pane Thumbnail Overview with capsule tab pills,
 /// proportional live split-pane previews, and bottom `+ Terminal` / `Rename`
@@ -24,7 +25,6 @@ class PaneOverviewView extends StatefulWidget {
     this.tabId,
     this.compactMode = true,
     this.onToggleSidebar,
-    this.delegates = const AnywhereExtendedDelegates(),
   });
 
   final AnywhereController controller;
@@ -34,7 +34,6 @@ class PaneOverviewView extends StatefulWidget {
   final String? tabId;
   final bool compactMode;
   final VoidCallback? onToggleSidebar;
-  final AnywhereExtendedDelegates delegates;
 
   @override
   State<PaneOverviewView> createState() => _PaneOverviewViewState();
@@ -48,7 +47,7 @@ class _PaneOverviewViewState extends State<PaneOverviewView> {
   void initState() {
     super.initState();
     _selectedTabId = widget.tabId;
-    widget.controller.addListener(_syncThumbnails);
+    widget.controller.snapshotListenable.addListener(_syncThumbnails);
     _syncThumbnails();
   }
 
@@ -56,8 +55,8 @@ class _PaneOverviewViewState extends State<PaneOverviewView> {
   void didUpdateWidget(covariant PaneOverviewView oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.controller != widget.controller) {
-      oldWidget.controller.removeListener(_syncThumbnails);
-      widget.controller.addListener(_syncThumbnails);
+      oldWidget.controller.snapshotListenable.removeListener(_syncThumbnails);
+      widget.controller.snapshotListenable.addListener(_syncThumbnails);
       _lastAttachedSignature = null;
     }
     if (oldWidget.spaceId != widget.spaceId || oldWidget.tabId != widget.tabId) {
@@ -69,8 +68,8 @@ class _PaneOverviewViewState extends State<PaneOverviewView> {
 
   @override
   void dispose() {
-    widget.controller.removeListener(_syncThumbnails);
-    unawaited(widget.controller.client.clearOverviewThumbnails());
+    widget.controller.snapshotListenable.removeListener(_syncThumbnails);
+    unawaited(widget.controller.clearOverviewThumbnails());
     super.dispose();
   }
 
@@ -180,7 +179,7 @@ class _PaneOverviewViewState extends State<PaneOverviewView> {
   Future<void> _renamePane(BuildContext context, FfiPaneSnapshot pane) async {
     final updated = await showDialog<String>(
       context: context,
-      builder: (_) => _RenameDialog(
+      builder: (_) => HerdrRenameDialog(
         title: 'Rename Pane',
         label: 'Pane name',
         initialName: pane.name ?? '',
@@ -197,7 +196,7 @@ class _PaneOverviewViewState extends State<PaneOverviewView> {
   Future<void> _renameTab(BuildContext context, FfiTabSnapshot tab) async {
     final updated = await showDialog<String>(
       context: context,
-      builder: (_) => _RenameDialog(
+      builder: (_) => HerdrRenameDialog(
         title: 'Rename Tab',
         label: 'Tab name',
         initialName: tab.name,
@@ -217,7 +216,7 @@ class _PaneOverviewViewState extends State<PaneOverviewView> {
   ) async {
     final updated = await showDialog<String>(
       context: context,
-      builder: (_) => _RenameDialog(
+      builder: (_) => HerdrRenameDialog(
         title: 'Rename Space',
         label: 'Space name',
         initialName: space.name,
@@ -243,43 +242,21 @@ class _PaneOverviewViewState extends State<PaneOverviewView> {
   }) async {
     final tokens = AnywhereTokens.of(context);
     final label = pane.name ?? pane.terminalAddr ?? pane.id;
-    await showModalBottomSheet<void>(
+    await showHerdrSheet<void>(
       context: context,
-      backgroundColor: tokens.bgSidebar,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-      ),
       builder: (sheetCtx) {
-        return SafeArea(
-          top: false,
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(16, 10, 16, 16),
+        return HerdrSheetFrame(
+          title: label,
+          showCloseButton: false,
+          showHeaderDivider: false,
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[
-                Center(
-                  child: Container(
-                    width: 36,
-                    height: 4,
-                    margin: const EdgeInsets.only(bottom: 12),
-                    decoration: BoxDecoration(
-                      color: tokens.fgMuted.withValues(alpha: 0.4),
-                      borderRadius: BorderRadius.circular(999),
-                    ),
-                  ),
-                ),
-                Padding(
-                  padding: const EdgeInsets.only(left: 4, bottom: 10),
-                  child: Text(
-                    label,
-                    style: AnywhereTypography.cardPrimary(tokens),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ),
                 if (panes.length > 1)
-                  _OverviewSheetAction(
+                  HerdrActionTile(
                     icon: LucideIcons300.arrowLeftRight,
                     label: 'Swap',
                     onTap: () {
@@ -287,7 +264,7 @@ class _PaneOverviewViewState extends State<PaneOverviewView> {
                       unawaited(_swapPane(panes, pane));
                     },
                   ),
-                _OverviewSheetAction(
+                HerdrActionTile(
                   icon: LucideIcons300.pencil,
                   label: 'Rename',
                   onTap: () {
@@ -295,7 +272,7 @@ class _PaneOverviewViewState extends State<PaneOverviewView> {
                     unawaited(_renamePane(context, pane));
                   },
                 ),
-                _OverviewSheetAction(
+                HerdrActionTile(
                   icon: LucideIcons300.squareSplitHorizontal,
                   label: 'Split horizontal',
                   onTap: () {
@@ -303,7 +280,7 @@ class _PaneOverviewViewState extends State<PaneOverviewView> {
                     unawaited(_splitPane(pane, FfiLayoutAxis.row));
                   },
                 ),
-                _OverviewSheetAction(
+                HerdrActionTile(
                   icon: LucideIcons300.squareSplitVertical,
                   label: 'Split vertical',
                   onTap: () {
@@ -311,7 +288,7 @@ class _PaneOverviewViewState extends State<PaneOverviewView> {
                     unawaited(_splitPane(pane, FfiLayoutAxis.column));
                   },
                 ),
-                _OverviewSheetAction(
+                HerdrActionTile(
                   icon: LucideIcons300.trash2,
                   label: 'Close pane',
                   accentColor: tokens.signalDanger,
@@ -330,9 +307,9 @@ class _PaneOverviewViewState extends State<PaneOverviewView> {
 
   @override
   Widget build(BuildContext context) {
-    return ListenableBuilder(
-      listenable: widget.controller,
-      builder: (context, _) {
+    return ValueListenableBuilder<FfiAppSnapshot?>(
+      valueListenable: widget.controller.snapshotListenable,
+      builder: (context, snapshot, _) {
         final tokens = AnywhereTokens.of(context);
         final resolved = _resolveCurrent();
         final space = resolved?.space;
@@ -340,7 +317,7 @@ class _PaneOverviewViewState extends State<PaneOverviewView> {
         final panes = tab?.panes ?? const <FfiPaneSnapshot>[];
         final focusedPane = resolved?.focusedPane;
 
-        final prefs = widget.controller.snapshot?.preferences;
+        final prefs = snapshot?.preferences;
         final preset = prefs != null
             ? AnywhereThemePresetMapping.fromFfi(prefs.themePreset)
             : AnywhereThemePreset.graphite;
@@ -482,7 +459,7 @@ class _PaneOverviewViewState extends State<PaneOverviewView> {
                     }
                   case 'files':
                     unawaited(
-                      widget.delegates.openFiles?.call(
+                      AnywhereRouter.maybeOf(context)?.openFiles(
                             context,
                             machineId: space.machineId,
                             rootPath: space.folder,
@@ -491,7 +468,7 @@ class _PaneOverviewViewState extends State<PaneOverviewView> {
                     );
                   case 'changes':
                     unawaited(
-                      widget.delegates.openChanges?.call(
+                      AnywhereRouter.maybeOf(context)?.openChanges(
                             context,
                             machineId: space.machineId,
                             repoPath: space.folder,
@@ -500,7 +477,7 @@ class _PaneOverviewViewState extends State<PaneOverviewView> {
                     );
                   case 'worktrees':
                     unawaited(
-                      widget.delegates.openWorktreeManager?.call(
+                      AnywhereRouter.maybeOf(context)?.openWorktreeManager(
                             context,
                             machineId: space.machineId,
                             repoPath: space.folder,
@@ -896,7 +873,7 @@ class _PaneOverviewViewState extends State<PaneOverviewView> {
                       ),
                     ] else if (bucket == FfiInboxBucket.working) ...<Widget>[
                       const SizedBox(width: 6),
-                      WorkingArcSpinner(size: 13, color: tokens.signalWorking),
+                      InstrumentSpinner(size: 13, color: tokens.signalWorking),
                     ] else if (bucket == FfiInboxBucket.done) ...<Widget>[
                       const SizedBox(width: 6),
                       Container(
@@ -1032,101 +1009,6 @@ class _BottomFlatButton extends StatelessWidget {
           ),
         ),
       ),
-    );
-  }
-}
-
-class _OverviewSheetAction extends StatelessWidget {
-  const _OverviewSheetAction({
-    required this.icon,
-    required this.label,
-    required this.onTap,
-    this.accentColor,
-  });
-
-  final IconData icon;
-  final String label;
-  final VoidCallback onTap;
-  final Color? accentColor;
-
-  @override
-  Widget build(BuildContext context) {
-    final tokens = AnywhereTokens.of(context);
-    final color = accentColor ?? tokens.fgPrimary;
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(10),
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: 48),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
-            child: Row(
-              children: <Widget>[
-                Icon(icon, size: 18, color: color),
-                const SizedBox(width: 12),
-                Text(
-                  label,
-                  style: AnywhereTypography.cardPrimary(tokens).copyWith(
-                    color: color,
-                    fontWeight: FontWeight.w500,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _RenameDialog extends StatefulWidget {
-  const _RenameDialog({
-    required this.title,
-    required this.label,
-    required this.initialName,
-  });
-
-  final String title;
-  final String label;
-  final String initialName;
-
-  @override
-  State<_RenameDialog> createState() => _RenameDialogState();
-}
-
-class _RenameDialogState extends State<_RenameDialog> {
-  late final TextEditingController _ctrl =
-      TextEditingController(text: widget.initialName);
-
-  @override
-  void dispose() {
-    _ctrl.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return AlertDialog(
-      title: Text(widget.title),
-      content: TextField(
-        controller: _ctrl,
-        autofocus: true,
-        decoration: InputDecoration(labelText: widget.label),
-        onSubmitted: (v) => Navigator.of(context).pop(v),
-      ),
-      actions: <Widget>[
-        TextButton(
-          onPressed: () => Navigator.of(context).pop(),
-          child: const Text('Cancel'),
-        ),
-        FilledButton(
-          onPressed: () => Navigator.of(context).pop(_ctrl.text),
-          child: const Text('Save'),
-        ),
-      ],
     );
   }
 }

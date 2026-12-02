@@ -5,9 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'core/anywhere_client.dart';
-import 'core/app_routes.dart';
 import 'core/frb_anywhere_client.dart';
-import 'features/extended_delegates.dart';
 import 'features/shell/anywhere_shell.dart';
 import 'theme/anywhere_theme.dart';
 import 'theme/instrument_spinner.dart';
@@ -55,11 +53,8 @@ class AnywhereApp extends StatefulWidget {
 }
 
 class _AnywhereAppState extends State<AnywhereApp> {
-  final GlobalKey<AnywhereShellState> _shellKey =
-      GlobalKey<AnywhereShellState>();
   late final AnywhereController _controller;
   late final bool _ownsController;
-  late final AnywhereExtendedDelegates _delegates;
 
   bool _initializing = false;
   String? _initError;
@@ -76,10 +71,6 @@ class _AnywhereAppState extends State<AnywhereApp> {
       _controller = AnywhereController(client: client, platform: platform);
       _ownsController = true;
     }
-    _delegates = createAnywhereExtendedDelegates(
-      controller: _controller,
-      onOpenTerminalView: () => _shellKey.currentState?.openActiveTerminal(),
-    );
     if (_ownsController && !_controller.isInitialized) {
       unawaited(_bootstrap());
     }
@@ -119,20 +110,13 @@ class _AnywhereAppState extends State<AnywhereApp> {
     super.dispose();
   }
 
-  AnywhereThemePreset _activePreset() {
-    final ffiPreset = _controller.snapshot?.preferences.themePreset;
-    if (ffiPreset != null) {
-      return AnywhereThemePresetMapping.fromFfi(ffiPreset);
-    }
-    return widget.preset;
-  }
-
   @override
   Widget build(BuildContext context) {
-    return ListenableBuilder(
-      listenable: _controller,
-      builder: (context, _) {
-        final preset = _activePreset();
+    return ValueListenableBuilder<AnywhereThemePreset>(
+      valueListenable: _controller.themePresetListenable,
+      builder: (context, activePreset, _) {
+        final preset =
+            _controller.snapshot != null ? activePreset : widget.preset;
         final theme = buildAnywhereTheme(preset);
         final tokens = AnywhereTokens.forPreset(preset);
         final isDark = preset != AnywhereThemePreset.paper;
@@ -220,10 +204,6 @@ class _AnywhereAppState extends State<AnywhereApp> {
       );
     }
 
-    return AnywhereShell(
-      key: _shellKey,
-      controller: _controller,
-      delegates: _delegates,
-    );
+    return AnywhereShell(controller: _controller);
   }
 }

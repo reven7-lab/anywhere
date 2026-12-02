@@ -3,8 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/anywhere_client.dart';
 import '../../theme/anywhere_theme.dart';
-import '../../theme/instrument_spinner.dart';
-import '../settings/instrument_chrome.dart';
+import '../../ui/anywhere_ui.dart';
 
 /// Remote repository git status, unified diff viewer, and pinned Stage all & Commit bar.
 class RemoteChangesSheet extends StatefulWidget {
@@ -26,8 +25,7 @@ class RemoteChangesSheet extends StatefulWidget {
 class _RemoteChangesSheetState extends State<RemoteChangesSheet> {
   final TextEditingController _commitController = TextEditingController();
 
-  int _opCounter = 0;
-  String? _activeOpId;
+  late final RemoteOpScope _opScope = RemoteOpScope(widget.controller);
   FfiRepoStatus? _status;
   FfiChangedFile? _selectedFile;
   FfiFileDiff? _diff;
@@ -45,28 +43,24 @@ class _RemoteChangesSheetState extends State<RemoteChangesSheet> {
 
   @override
   void dispose() {
+    _opScope.dispose();
     _commitController.dispose();
     super.dispose();
   }
 
-  String _nextOpId(String prefix) => '$prefix-${++_opCounter}';
-
   Future<void> _cancelActiveOp() async {
-    final opId = _activeOpId;
-    if (opId == null) return;
-    await widget.controller.client.cancelRemoteOp(opId: opId);
+    if (!_opScope.isBusy) return;
+    await _opScope.cancelActive();
     if (!mounted) return;
     setState(() {
-      _activeOpId = null;
       _loadingStatus = false;
       _loadingDiff = false;
     });
   }
 
   Future<void> _loadStatus() async {
-    final opId = _nextOpId('git-status');
+    final opId = _opScope.start('git-status');
     setState(() {
-      _activeOpId = opId;
       _loadingStatus = true;
       _error = null;
     });
@@ -76,18 +70,18 @@ class _RemoteChangesSheetState extends State<RemoteChangesSheet> {
         machineId: widget.machineId,
         cwd: widget.repoPath,
       );
+      _opScope.finish(opId);
       if (!mounted) return;
       setState(() {
         _status = status;
         _loadingStatus = false;
-        if (_activeOpId == opId) _activeOpId = null;
       });
     } catch (err) {
+      _opScope.finish(opId);
       if (!mounted) return;
       setState(() {
         _error = '$err';
         _loadingStatus = false;
-        if (_activeOpId == opId) _activeOpId = null;
       });
     }
   }
@@ -95,9 +89,8 @@ class _RemoteChangesSheetState extends State<RemoteChangesSheet> {
   Future<void> _openDiff(FfiChangedFile file) async {
     final status = _status;
     if (status == null) return;
-    final opId = _nextOpId('git-diff');
+    final opId = _opScope.start('git-diff');
     setState(() {
-      _activeOpId = opId;
       _selectedFile = file;
       _loadingDiff = true;
       _error = null;
@@ -111,18 +104,18 @@ class _RemoteChangesSheetState extends State<RemoteChangesSheet> {
         isUntracked: file.untracked,
         hasHead: status.hasHead,
       );
+      _opScope.finish(opId);
       if (!mounted) return;
       setState(() {
         _diff = diff;
         _loadingDiff = false;
-        if (_activeOpId == opId) _activeOpId = null;
       });
     } catch (err) {
+      _opScope.finish(opId);
       if (!mounted) return;
       setState(() {
         _error = '$err';
         _loadingDiff = false;
-        if (_activeOpId == opId) _activeOpId = null;
       });
     }
   }
@@ -131,9 +124,8 @@ class _RemoteChangesSheetState extends State<RemoteChangesSheet> {
     final status = _status;
     final message = _commitController.text.trim();
     if (status == null || message.isEmpty || _committing) return;
-    final opId = _nextOpId('git-commit');
+    final opId = _opScope.start('git-commit');
     setState(() {
-      _activeOpId = opId;
       _committing = true;
       _error = null;
     });
@@ -144,6 +136,7 @@ class _RemoteChangesSheetState extends State<RemoteChangesSheet> {
         root: status.root,
         message: message,
       );
+      _opScope.finish(opId);
       if (!mounted) return;
       _commitController.clear();
       setState(() {
@@ -151,15 +144,14 @@ class _RemoteChangesSheetState extends State<RemoteChangesSheet> {
         _committing = false;
         _selectedFile = null;
         _diff = null;
-        if (_activeOpId == opId) _activeOpId = null;
       });
       await _loadStatus();
     } catch (err) {
+      _opScope.finish(opId);
       if (!mounted) return;
       setState(() {
         _error = '$err';
         _committing = false;
-        if (_activeOpId == opId) _activeOpId = null;
       });
     }
   }
@@ -170,7 +162,7 @@ class _RemoteChangesSheetState extends State<RemoteChangesSheet> {
     final gutter = instrumentGutter(context);
     final status = _status;
 
-    return InstrumentSheetFrame(
+    return HerdrSheetFrame(
       title: _selectedFile != null ? 'Unified Diff' : 'Remote Changes',
       subtitle: '${widget.machineId} · ${status?.root ?? widget.repoPath}',
       leadingIcon: _selectedFile != null
@@ -187,7 +179,7 @@ class _RemoteChangesSheetState extends State<RemoteChangesSheet> {
               _diff = null;
             }),
           ),
-        if (_activeOpId != null)
+        if (_opScope.isBusy)
           TextButton.icon(
             onPressed: _cancelActiveOp,
             style: TextButton.styleFrom(
@@ -340,10 +332,9 @@ class _RemoteChangesSheetState extends State<RemoteChangesSheet> {
           if (file.untracked) 'untracked',
         ].join(' · ');
 
-        return InstrumentCard(
+        return HerdrGroupCard(
           key: ValueKey<String>('changed-file-${file.path}'),
-          radius: 12,
-          color: tokens.bgSurface,
+          borderRadius: BorderRadius.circular(12),
           child: InkWell(
             onTap: () => _openDiff(file),
             child: ConstrainedBox(
@@ -556,10 +547,13 @@ class _RemoteChangesSheetState extends State<RemoteChangesSheet> {
                           ),
                           child: Row(
                             children: <Widget>[
-                              InstrumentAccentPill(
-                                color: tokens.signalDone,
+                              Container(
                                 width: 2.5,
                                 height: 14,
+                                decoration: BoxDecoration(
+                                  color: tokens.signalDone,
+                                  borderRadius: BorderRadius.circular(999),
+                                ),
                               ),
                               const SizedBox(width: 8),
                               Expanded(

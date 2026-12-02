@@ -2,6 +2,7 @@ import 'dart:typed_data';
 
 import 'package:anywhere/core/anywhere_client.dart';
 import 'package:anywhere/core/fake_anywhere_client.dart';
+import 'package:anywhere/theme/anywhere_theme.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -344,6 +345,195 @@ void main() {
         FfiLifecycleInput.foregroundActive,
       ]);
       expect(client.recordedNetworkOnline, <bool>[false, true]);
+
+      controller.dispose();
+      await platform.dispose();
+      await client.dispose();
+    });
+
+    test('frame emissions notify only the matching frameListenableFor target',
+        () async {
+      final client = FakeAnywhereClient(startWithDemoData: true);
+      final platform = PlatformServices.fake();
+      final controller = AnywhereController(client: client, platform: platform);
+
+      await controller.initialize(dbPath: ':memory:');
+      await Future<void>.delayed(Duration.zero);
+
+      var snapshotHits = 0;
+      var themeHits = 0;
+      var alertsHits = 0;
+      var t1FullHits = 0;
+      var t2FullHits = 0;
+      var t1ThumbHits = 0;
+
+      controller.snapshotListenable.addListener(() => snapshotHits++);
+      controller.themePresetListenable.addListener(() => themeHits++);
+      controller.alertsListenable.addListener(() => alertsHits++);
+      controller
+          .frameListenableFor(FakeAnywhereClient.demoMachineId, 't1')
+          .addListener(() => t1FullHits++);
+      controller
+          .frameListenableFor(FakeAnywhereClient.demoMachineId, 't2')
+          .addListener(() => t2FullHits++);
+      controller
+          .frameListenableFor(
+            FakeAnywhereClient.demoMachineId,
+            't1',
+            isThumbnail: true,
+          )
+          .addListener(() => t1ThumbHits++);
+
+      final frame = FfiTerminalFrame(
+        machineId: FakeAnywhereClient.demoMachineId,
+        terminalAddr: 't1',
+        isThumbnail: false,
+        delta: FfiTerminalFrameDelta(
+          dirty: FfiDirtyKind.partial,
+          cols: 80,
+          rows: 24,
+          defaultFg: const FfiRgb(r: 230, g: 230, b: 230),
+          defaultBg: const FfiRgb(r: 16, g: 16, b: 20),
+          cursor: const FfiCursorState(
+            visible: true,
+            blinking: false,
+            passwordInput: false,
+            style: FfiCursorStyle.block,
+            wideTail: false,
+          ),
+          dirtyRows: const <FfiDirtyRow>[],
+          hyperlinks: const <String>[],
+          selectionRanges: const <FfiSelectionRange>[],
+          searchMatches: const <FfiSearchHighlight>[],
+          scrollOffset: BigInt.zero,
+          totalLines: BigInt.zero,
+          isAltScreen: false,
+          imagePlacementsGeneration: BigInt.zero,
+          imagePlacements: const <FfiImagePlacement>[],
+          kittyFrames: const <FfiKittyImageFrame>[],
+          removedImageIds: Uint32List(0),
+        ),
+        clipboardWrites: const <FfiClipboardWriteEvent>[],
+        notifications: const <FfiDesktopNotification>[],
+        bellCount: BigInt.zero,
+        streamClosed: false,
+      );
+
+      client.emitTerminalFrame(frame);
+      client.emitTerminalFrame(frame);
+      await Future<void>.delayed(Duration.zero);
+
+      expect(t1FullHits, 2);
+      expect(t2FullHits, 0);
+      expect(t1ThumbHits, 0);
+      expect(snapshotHits, 0);
+      expect(themeHits, 0);
+      expect(alertsHits, 0);
+
+      controller.dispose();
+      await platform.dispose();
+      await client.dispose();
+    });
+
+    test('attachTerminal atomically attaches and populates target frame listenable',
+        () async {
+      final client = FakeAnywhereClient(startWithDemoData: true);
+      final platform = PlatformServices.fake();
+      final controller = AnywhereController(client: client, platform: platform);
+
+      await controller.initialize(dbPath: ':memory:');
+      await Future<void>.delayed(Duration.zero);
+
+      var snapshotHits = 0;
+      var t2Hits = 0;
+      controller.snapshotListenable.addListener(() => snapshotHits++);
+      final listenable = controller.frameListenableFor(
+        FakeAnywhereClient.demoMachineId,
+        't2',
+      );
+      listenable.addListener(() => t2Hits++);
+
+      final attached = await controller.attachTerminal(
+        machineId: FakeAnywhereClient.demoMachineId,
+        terminalAddr: 't2',
+        mode: FfiAttachMode.observer,
+        cols: 120,
+        rows: 36,
+      );
+      await Future<void>.delayed(Duration.zero);
+
+      expect(attached.terminalAddr, 't2');
+      expect(listenable.value, isNotNull);
+      expect(listenable.value!.terminalAddr, 't2');
+      expect(listenable.value!.delta.cols, 120);
+      expect(t2Hits, greaterThanOrEqualTo(1));
+      expect(snapshotHits, 0);
+
+      controller.dispose();
+      await platform.dispose();
+      await client.dispose();
+    });
+
+    test('updateAppearance persists preferences and pushes resolved FfiTerminalTheme',
+        () async {
+      final client = FakeAnywhereClient(startWithDemoData: true);
+      final platform = PlatformServices.fake();
+      final controller = AnywhereController(client: client, platform: platform);
+
+      await controller.initialize(dbPath: ':memory:');
+      expect(controller.themePresetListenable.value, AnywhereThemePreset.graphite);
+
+      await controller.updateAppearance(preset: AnywhereThemePreset.paper);
+      await Future<void>.delayed(Duration.zero);
+
+      expect(controller.snapshot!.preferences.themePreset, FfiThemePreset.paper);
+      expect(controller.themePresetListenable.value, AnywhereThemePreset.paper);
+      expect(client.recordedTerminalThemes, hasLength(1));
+
+      final expectedPaper = GhosttyTerminalPalette.resolve(
+        schemeIdOrConfig: 'default',
+        tokens: AnywhereTokens.forPreset(AnywhereThemePreset.paper),
+        preset: AnywhereThemePreset.paper,
+      ).toFfiTerminalTheme();
+      expect(client.recordedTerminalThemes.last.background, expectedPaper.background);
+      expect(client.recordedTerminalThemes.last.foreground, expectedPaper.foreground);
+
+      await controller.updateAppearance(ghosttyScheme: 'tokyo-night');
+      await Future<void>.delayed(Duration.zero);
+      expect(controller.snapshot!.preferences.ghosttyScheme, 'tokyo-night');
+      expect(client.recordedTerminalThemes, hasLength(2));
+
+      controller.dispose();
+      await platform.dispose();
+      await client.dispose();
+    });
+
+    test('RemoteOpScope cancels superseded operations on start and in-flight operations on dispose',
+        () async {
+      final client = FakeAnywhereClient(startWithDemoData: true);
+      final platform = PlatformServices.fake();
+      final controller = AnywhereController(client: client, platform: platform);
+
+      await controller.initialize(dbPath: ':memory:');
+
+      final scope = RemoteOpScope(controller);
+      final op1 = scope.start('ls');
+      expect(scope.isBusy, isTrue);
+      expect(scope.activeOpId, op1);
+
+      final op2 = scope.start('preview');
+      await Future<void>.delayed(Duration.zero);
+      expect(client.cancelledRemoteOps, <String>[op1]);
+      expect(scope.activeOpId, op2);
+
+      scope.finish(op2);
+      expect(scope.isBusy, isFalse);
+
+      final op3 = scope.start('git-status');
+      scope.dispose();
+      await Future<void>.delayed(Duration.zero);
+      expect(client.cancelledRemoteOps, <String>[op1, op3]);
+      expect(scope.isBusy, isFalse);
 
       controller.dispose();
       await platform.dispose();

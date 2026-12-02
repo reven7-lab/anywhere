@@ -1,0 +1,448 @@
+import 'package:lucide_icons_flutter/lucide_icons_300.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../bridge/types.dart';
+import '../core/snapshot_queries.dart';
+import '../theme/anywhere_theme.dart';
+import '../theme/instrument_spinner.dart';
+
+/// Flat solid Space identity tile displaying a user-chosen emoji when present
+/// or a bold single-letter uppercase monogram with luminance-checked contrast.
+class SpaceIdentityTile extends StatelessWidget {
+  const SpaceIdentityTile({
+    super.key,
+    required this.name,
+    required this.color,
+    this.emoji,
+    this.size = 34,
+    this.radius = 8,
+  });
+
+  final String name;
+  final FfiSpaceColor color;
+  final String? emoji;
+  final double size;
+  final double radius;
+
+  static String monogramFor(String name) {
+    final trimmed = name.trim();
+    if (trimmed.isEmpty) return '?';
+    return String.fromCharCode(trimmed.runes.first).toUpperCase();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final bg = AnywhereTokens.resolveSpaceColor(color);
+    final onTileColor = bg.computeLuminance() > 0.62
+        ? AnywhereTokens.paper.fgPrimary
+        : Colors.white;
+    final customEmoji = emoji?.trim();
+    final hasEmoji = customEmoji != null && customEmoji.isNotEmpty;
+
+    return ExcludeSemantics(
+      child: Container(
+        width: size,
+        height: size,
+        decoration: BoxDecoration(
+          color: bg,
+          borderRadius: BorderRadius.circular(radius),
+        ),
+        alignment: Alignment.center,
+        child: Text(
+          hasEmoji ? customEmoji : monogramFor(name),
+          style: TextStyle(
+            fontFamily: AnywhereTypography.uiFontFamily,
+            fontFamilyFallback: AnywhereTypography.uiFontFallback,
+            fontSize: hasEmoji ? size * 0.50 : size * 0.46,
+            fontWeight: FontWeight.w700,
+            color: onTileColor,
+            height: 1.0,
+          ),
+          maxLines: 1,
+          overflow: TextOverflow.clip,
+        ),
+      ),
+    );
+  }
+}
+
+/// Four-state agent signal indicator (Needs you, Done, Working, Idle).
+class StatusGlyph extends StatelessWidget {
+  const StatusGlyph({
+    super.key,
+    required this.bucket,
+    this.size = 14,
+    this.unread = false,
+  });
+
+  final FfiInboxBucket bucket;
+  final double size;
+  final bool unread;
+
+  static FfiInboxBucket bucketForStatus(String? status) {
+    return switch (status) {
+      'blocked' || 'error' => FfiInboxBucket.needsYou,
+      'done' => FfiInboxBucket.done,
+      'working' => FfiInboxBucket.working,
+      _ => FfiInboxBucket.idle,
+    };
+  }
+
+  static String semanticLabelForBucket(FfiInboxBucket bucket) {
+    return switch (bucket) {
+      FfiInboxBucket.needsYou => 'Needs attention',
+      FfiInboxBucket.done => 'Done',
+      FfiInboxBucket.working => 'Working',
+      FfiInboxBucket.idle => 'Idle',
+    };
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = AnywhereTokens.of(context);
+    final label = semanticLabelForBucket(bucket);
+    final Widget glyph = switch (bucket) {
+      FfiInboxBucket.needsYou => Container(
+          width: size * 0.56,
+          height: size * 0.56,
+          decoration: BoxDecoration(
+            color: tokens.signalNeedsYou,
+            shape: BoxShape.circle,
+          ),
+        ),
+      FfiInboxBucket.done => Container(
+          width: size * 0.5,
+          height: size * 0.5,
+          decoration: BoxDecoration(
+            color: unread ? tokens.signalDone : Colors.transparent,
+            shape: BoxShape.circle,
+            border: unread
+                ? null
+                : Border.all(color: tokens.signalDone, width: 1.5),
+          ),
+        ),
+      FfiInboxBucket.working => InstrumentSpinner(
+          size: size,
+          color: tokens.signalWorking,
+        ),
+      FfiInboxBucket.idle => Container(
+          width: size * 0.5,
+          height: size * 0.5,
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            border: Border.all(color: tokens.fgMuted, width: 1.5),
+          ),
+        ),
+    };
+
+    return Semantics(
+      label: label,
+      child: SizedBox(width: size, height: size, child: Center(child: glyph)),
+    );
+  }
+}
+
+/// Matte amber pill signaling that an agent needs human attention.
+class NeedsYouPill extends StatelessWidget {
+  const NeedsYouPill({
+    super.key,
+    this.label = 'Needs you',
+    this.compact = false,
+  });
+
+  final String label;
+  final bool compact;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = AnywhereTokens.of(context);
+    return Container(
+      padding: compact
+          ? const EdgeInsets.symmetric(horizontal: 7, vertical: 2.5)
+          : const EdgeInsets.symmetric(horizontal: 9, vertical: 3.5),
+      decoration: BoxDecoration(
+        color: tokens.signalNeedsYouBg,
+        borderRadius: BorderRadius.circular(7),
+      ),
+      child: Text(
+        label,
+        style: AnywhereTypography.microMeta(tokens).copyWith(
+          fontSize: compact ? 11 : 12,
+          fontWeight: FontWeight.w600,
+          color: tokens.signalNeedsYou,
+          height: 1.15,
+        ),
+        maxLines: 1,
+        softWrap: false,
+        overflow: TextOverflow.ellipsis,
+      ),
+    );
+  }
+}
+
+/// Compact rounded amber pill showing the count of panes needing attention.
+class AttentionCountPill extends StatelessWidget {
+  const AttentionCountPill({
+    super.key,
+    required this.count,
+  });
+
+  final int count;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = AnywhereTokens.of(context);
+    return Semantics(
+      label: '$count needs attention',
+      child: Container(
+        constraints: const BoxConstraints(minWidth: 22),
+        padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+        decoration: BoxDecoration(
+          color: tokens.signalNeedsYouBg,
+          borderRadius: BorderRadius.circular(7),
+        ),
+        alignment: Alignment.center,
+        child: Text(
+          count > 99 ? '99+' : '$count',
+          style: AnywhereTypography.microMeta(tokens).copyWith(
+            fontSize: 11.5,
+            fontWeight: FontWeight.w700,
+            color: tokens.signalNeedsYou,
+            height: 1.1,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Miniature wireframe icon depicting a tab's real pane split tree.
+class PaneMapIcon extends StatelessWidget {
+  const PaneMapIcon({
+    super.key,
+    required this.tab,
+    this.width = 24,
+    this.height = 22,
+    this.filledFocused = true,
+    this.activeTab = true,
+  });
+
+  final FfiTabSnapshot? tab;
+  final double width;
+  final double height;
+  final bool filledFocused;
+  final bool activeTab;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = AnywhereTokens.of(context);
+    final t = tab;
+    final paneById = <String, FfiPaneSnapshot>{
+      if (t != null)
+        for (final p in t.panes) p.id: p,
+    };
+
+    return RepaintBoundary(
+      child: ExcludeSemantics(
+        child: SizedBox(
+          width: width,
+          height: height,
+          child: CustomPaint(
+            size: Size(width, height),
+            painter: _PaneMapPainter(
+              root: t?.root,
+              paneById: paneById,
+              focusedPaneId: t?.focusedPane,
+              tokens: tokens,
+              filledFocused: filledFocused,
+              activeTab: activeTab,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _PaneMapPainter extends CustomPainter {
+  const _PaneMapPainter({
+    required this.root,
+    required this.paneById,
+    required this.focusedPaneId,
+    required this.tokens,
+    required this.filledFocused,
+    required this.activeTab,
+  });
+
+  final FfiLayoutNode? root;
+  final Map<String, FfiPaneSnapshot> paneById;
+  final String? focusedPaneId;
+  final AnywhereTokens tokens;
+  final bool filledFocused;
+  final bool activeTab;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final node = root;
+    if (node == null) {
+      final inset = (Offset.zero & size).deflate(1.0);
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(inset, const Radius.circular(3.5)),
+        Paint()
+          ..color = tokens.fgMuted.withValues(alpha: 0.55)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.2,
+      );
+      return;
+    }
+    _paintNode(canvas, node, Offset.zero & size);
+  }
+
+  void _paintNode(Canvas canvas, FfiLayoutNode node, Rect rect) {
+    if (rect.width <= 1 || rect.height <= 1) return;
+    if (node.kind == FfiLayoutNodeKind.block || node.children.isEmpty) {
+      final pane = paneById[node.id];
+      final needs = pane != null && paneNeedsAttention(pane);
+      final focused =
+          activeTab && (pane?.id == focusedPaneId || (pane?.focused ?? false));
+      final inset = rect.deflate(1.0);
+      if (inset.width <= 1 || inset.height <= 1) return;
+      final rrect = RRect.fromRectAndRadius(inset, const Radius.circular(3.0));
+
+      if (focused) {
+        if (filledFocused) {
+          canvas.drawRRect(rrect, Paint()..color = tokens.signalDone);
+        } else {
+          canvas.drawRRect(
+            rrect,
+            Paint()..color = tokens.signalDone.withValues(alpha: 0.22),
+          );
+          canvas.drawRRect(
+            rrect,
+            Paint()
+              ..color = tokens.signalDone
+              ..style = PaintingStyle.stroke
+              ..strokeWidth = 1.25,
+          );
+        }
+      } else {
+        canvas.drawRRect(
+          rrect,
+          Paint()
+            ..color = tokens.fgMuted.withValues(alpha: activeTab ? 0.65 : 0.45)
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 1.2,
+        );
+      }
+
+      if (needs && inset.width >= 6 && inset.height >= 6) {
+        final dotRadius = inset.width >= 10 ? 2.1 : 1.6;
+        final center = Offset(
+          inset.right - dotRadius - 1.5,
+          inset.top + dotRadius + 1.5,
+        );
+        canvas.drawCircle(
+          center,
+          dotRadius,
+          Paint()..color = tokens.signalNeedsYou,
+        );
+      }
+      return;
+    }
+
+    if (node.kind == FfiLayoutNodeKind.stack) {
+      final active =
+          node.children.where((c) => c.id == node.activeChild).firstOrNull ??
+              node.children.first;
+      _paintNode(canvas, active, rect);
+      return;
+    }
+
+    final count = node.children.length;
+    if (node.kind == FfiLayoutNodeKind.row) {
+      final childW = rect.width / count;
+      for (var i = 0; i < count; i++) {
+        _paintNode(
+          canvas,
+          node.children[i],
+          Rect.fromLTWH(rect.left + i * childW, rect.top, childW, rect.height),
+        );
+      }
+    } else {
+      final childH = rect.height / count;
+      for (var i = 0; i < count; i++) {
+        _paintNode(
+          canvas,
+          node.children[i],
+          Rect.fromLTWH(rect.left, rect.top + i * childH, rect.width, childH),
+        );
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(_PaneMapPainter oldDelegate) {
+    return oldDelegate.root != root ||
+        oldDelegate.focusedPaneId != focusedPaneId ||
+        oldDelegate.tokens != tokens ||
+        oldDelegate.filledFocused != filledFocused ||
+        oldDelegate.activeTab != activeTab;
+  }
+}
+
+/// Crisp solid semantic status dot without glow.
+class InstrumentStatusDot extends StatelessWidget {
+  const InstrumentStatusDot({
+    super.key,
+    required this.color,
+    this.size = 8,
+  });
+
+  final Color color;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    return ExcludeSemantics(
+      child: Container(
+        width: size,
+        height: size,
+        decoration: BoxDecoration(
+          color: color,
+          shape: BoxShape.circle,
+        ),
+      ),
+    );
+  }
+}
+
+/// Maps agent/terminal status strings into semantic design tokens.
+Color statusColorFor(String? status, AnywhereTokens tokens) {
+  return switch (status) {
+    'blocked' || 'error' => tokens.signalNeedsYou,
+    'done' => tokens.signalDone,
+    'working' => tokens.signalWorking,
+    _ => tokens.fgMuted,
+  };
+}
+
+IconData machineStateIcon(FfiMachineConnectionState state) {
+  return switch (state) {
+    FfiMachineConnectionState.connected => LucideIcons300.monitor,
+    FfiMachineConnectionState.degraded => LucideIcons300.triangleAlert,
+    FfiMachineConnectionState.disconnected ||
+    FfiMachineConnectionState.suspended =>
+      LucideIcons300.wifiOff,
+    FfiMachineConnectionState.authPaused ||
+    FfiMachineConnectionState.verifyingHostKey ||
+    FfiMachineConnectionState.authenticating =>
+      LucideIcons300.shieldAlert,
+    FfiMachineConnectionState.connectingJump ||
+    FfiMachineConnectionState.connectingTarget ||
+    FfiMachineConnectionState.handshaking =>
+      LucideIcons300.plugZap,
+  };
+}
+
+Color machineStateColor(FfiMachineConnectionState state, AnywhereTokens tokens) =>
+    tokens.colorForMachineState(state);

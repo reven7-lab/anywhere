@@ -7,22 +7,12 @@ import 'package:lucide_icons_flutter/lucide_icons_300.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../core/anywhere_client.dart';
-import '../core/app_routes.dart';
-import '../features/shell/instrument_widgets.dart';
+import '../core/anywhere_router.dart';
+import '../core/snapshot_queries.dart';
 import '../features/shell/key_bar_and_compose.dart';
 import '../theme/anywhere_theme.dart';
+import '../ui/anywhere_ui.dart';
 import 'terminal_canvas.dart';
-
-/// Builder signature for injecting the bottom Tactile Key Bar & Floating Compose
-/// controls into `TerminalScreen`.
-typedef TerminalBottomControlsBuilder = Widget Function(
-  BuildContext context, {
-  required bool directKeyboardActive,
-  required VoidCallback onToggleDirectKeyboard,
-  required bool composeOpen,
-  required VoidCallback onToggleCompose,
-  required VoidCallback onCloseCompose,
-});
 
 /// Seamless full-bleed single-Pane Terminal view with centered matte header,
 /// Observer vs Fit Phone mode, horizontal pan & pinch zoom, in-terminal search,
@@ -33,20 +23,17 @@ class TerminalScreen extends StatefulWidget {
     required this.controller,
     required this.machineId,
     required this.terminalAddr,
-    this.delegates = const AnywhereExtendedDelegates(),
     this.compactMode = true,
     this.onBack,
     this.onOpenOverview,
     this.onSwitchTerminal,
     this.onToggleSidebar,
     this.sidebarVisible = true,
-    this.bottomControlsBuilder,
   });
 
   final AnywhereController controller;
   final String machineId;
   final String terminalAddr;
-  final AnywhereExtendedDelegates delegates;
   final bool compactMode;
   final VoidCallback? onBack;
   final VoidCallback? onOpenOverview;
@@ -54,7 +41,6 @@ class TerminalScreen extends StatefulWidget {
       onSwitchTerminal;
   final VoidCallback? onToggleSidebar;
   final bool sidebarVisible;
-  final TerminalBottomControlsBuilder? bottomControlsBuilder;
 
   @override
   State<TerminalScreen> createState() => _TerminalScreenState();
@@ -127,26 +113,13 @@ class _TerminalScreenState extends State<TerminalScreen> {
   Future<void> _attachCurrentTerminal() async {
     final dims = _measuredGridSize();
     try {
-      final frame = await widget.controller.client.attachTerminal(
+      await widget.controller.attachTerminal(
         machineId: widget.machineId,
         terminalAddr: widget.terminalAddr,
         mode: _attachMode,
         cols: dims.cols,
         rows: dims.rows,
       );
-      if (!mounted) return;
-      if (widget.controller.activeFrameFor(
-            widget.machineId,
-            widget.terminalAddr,
-          ) ==
-          null) {
-        await widget.controller.showTerminal(
-          widget.machineId,
-          widget.terminalAddr,
-          cols: frame.delta.cols,
-          rows: frame.delta.rows,
-        );
-      }
     } catch (_) {
       // Frame stream updates remain authoritative if attach fails transiently.
     }
@@ -295,9 +268,9 @@ class _TerminalScreenState extends State<TerminalScreen> {
     switch (hit.kind) {
       case FfiLinkHitKind.filePath:
         final path = hit.filePath ?? hit.rawText;
-        final openFiles = widget.delegates.openFiles;
-        if (openFiles != null) {
-          await openFiles(
+        final router = AnywhereRouter.maybeOf(context);
+        if (router != null) {
+          await router.openFiles(
             context,
             machineId: widget.machineId,
             rootPath: paneCtx?.space.folder ?? '/',
@@ -340,36 +313,20 @@ class _TerminalScreenState extends State<TerminalScreen> {
 
   Future<void> _showLinkConfirmationSheet(String url) async {
     final tokens = AnywhereTokens.of(context);
-    await showModalBottomSheet<void>(
+    await showHerdrSheet<void>(
       context: context,
-      backgroundColor: tokens.bgSidebar,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-      ),
       builder: (sheetCtx) {
-        return SafeArea(
-          top: false,
+        return HerdrSheetFrame(
+          title: 'Link detected',
+          leadingIcon: LucideIcons300.externalLink,
+          showCloseButton: false,
+          showHeaderDivider: false,
           child: Padding(
-            padding: const EdgeInsets.fromLTRB(20, 16, 20, 20),
+            padding: const EdgeInsets.fromLTRB(20, 4, 20, 20),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[
-                Row(
-                  children: <Widget>[
-                    Icon(
-                      LucideIcons300.externalLink,
-                      size: 18,
-                      color: tokens.signalDone,
-                    ),
-                    const SizedBox(width: 8),
-                    Text(
-                      'Link detected',
-                      style: AnywhereTypography.cardPrimary(tokens),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 10),
                 Container(
                   width: double.infinity,
                   padding: const EdgeInsets.all(12),
@@ -610,26 +567,26 @@ class _TerminalScreenState extends State<TerminalScreen> {
       case 'copy_mode':
         await _enterCopyModeAt(Offset.zero);
       case 'files':
-        await widget.delegates.openFiles?.call(
+        await AnywhereRouter.maybeOf(context)?.openFiles(
           context,
           machineId: widget.machineId,
           rootPath: folder,
         );
       case 'changes':
-        await widget.delegates.openChanges?.call(
+        await AnywhereRouter.maybeOf(context)?.openChanges(
           context,
           machineId: widget.machineId,
           repoPath: folder,
         );
       case 'worktrees':
-        await widget.delegates.openWorktreeManager?.call(
+        await AnywhereRouter.maybeOf(context)?.openWorktreeManager(
           context,
           machineId: widget.machineId,
           repoPath: folder,
           spaceId: paneCtx?.space.id,
         );
       case 'palette':
-        await widget.delegates.openJumpAndPalette?.call(
+        await AnywhereRouter.maybeOf(context)?.openJumpAndPalette(
           context,
           startInPaletteMode: true,
         );
@@ -661,9 +618,9 @@ class _TerminalScreenState extends State<TerminalScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return ListenableBuilder(
-      listenable: widget.controller,
-      builder: (context, _) => _buildScreen(context),
+    return ValueListenableBuilder<FfiAppSnapshot?>(
+      valueListenable: widget.controller.snapshotListenable,
+      builder: (context, _, _) => _buildScreen(context),
     );
   }
 
@@ -791,7 +748,7 @@ class _TerminalScreenState extends State<TerminalScreen> {
                         child: _buildSearchBar(context, tokens),
                       ),
                     if (_copyMode) ..._buildCopyModeOverlays(context, tokens),
-                    if (_composeOpen && widget.bottomControlsBuilder == null)
+                    if (_composeOpen)
                       Positioned(
                         left: 0,
                         right: 0,
@@ -806,27 +763,16 @@ class _TerminalScreenState extends State<TerminalScreen> {
                   ],
                 ),
               ),
-              if (widget.bottomControlsBuilder != null)
-                widget.bottomControlsBuilder!(
-                  context,
-                  directKeyboardActive: _directKeyboardActive,
-                  onToggleDirectKeyboard: () =>
-                      unawaited(_toggleDirectKeyboard()),
-                  composeOpen: _composeOpen,
-                  onToggleCompose: () => unawaited(_toggleCompose()),
-                  onCloseCompose: () => setState(() => _composeOpen = false),
-                )
-              else
-                TactileKeyBar(
-                  controller: widget.controller,
-                  machineId: widget.machineId,
-                  terminalAddr: widget.terminalAddr,
-                  directKeyboardActive: _directKeyboardActive,
-                  composeOpen: _composeOpen,
-                  onToggleDirectKeyboard: () =>
-                      unawaited(_toggleDirectKeyboard()),
-                  onToggleCompose: () => unawaited(_toggleCompose()),
-                ),
+              TactileKeyBar(
+                controller: widget.controller,
+                machineId: widget.machineId,
+                terminalAddr: widget.terminalAddr,
+                directKeyboardActive: _directKeyboardActive,
+                composeOpen: _composeOpen,
+                onToggleDirectKeyboard: () =>
+                    unawaited(_toggleDirectKeyboard()),
+                onToggleCompose: () => unawaited(_toggleCompose()),
+              ),
             ],
           ),
         ),
@@ -1079,7 +1025,7 @@ class _TerminalScreenState extends State<TerminalScreen> {
     final current = _searchState?.selectedIndex != null
         ? _searchState!.selectedIndex! + 1
         : 0;
-    return GlassPillContainer(
+    return HerdrMattePill(
       borderRadius: BorderRadius.circular(14),
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 2),
       child: Row(
@@ -1214,7 +1160,7 @@ class _TerminalScreenState extends State<TerminalScreen> {
         left: 12,
         right: 12,
         child: Center(
-          child: GlassPillContainer(
+          child: HerdrMattePill(
             borderRadius: BorderRadius.circular(14),
             padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
             child: SingleChildScrollView(

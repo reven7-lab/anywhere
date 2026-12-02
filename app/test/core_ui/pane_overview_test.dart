@@ -1,9 +1,9 @@
 import 'package:anywhere/core/anywhere_client.dart';
 import 'package:anywhere/core/fake_anywhere_client.dart';
 import 'package:anywhere/features/overview/pane_overview_view.dart';
-import 'package:anywhere/features/shell/instrument_widgets.dart';
 import 'package:anywhere/terminal/terminal_canvas.dart';
 import 'package:anywhere/theme/anywhere_theme.dart';
+import 'package:anywhere/ui/anywhere_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 

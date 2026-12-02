@@ -7,7 +7,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/anywhere_client.dart';
 import '../../theme/anywhere_theme.dart';
-import 'instrument_widgets.dart';
+import '../../ui/anywhere_ui.dart';
 
 const Set<String> _controlLabels = <String>{
   'esc',
@@ -935,56 +935,6 @@ class _CircleActionButton extends StatelessWidget {
           ),
         ),
       ),
-    );
-  }
-}
-
-/// Composed bottom deck for `TerminalScreen`: optional `FloatingComposeCard`
-/// floating above the unified pill `TactileKeyBar`.
-class TerminalBottomDeck extends StatelessWidget {
-  const TerminalBottomDeck({
-    super.key,
-    required this.controller,
-    required this.machineId,
-    required this.terminalAddr,
-    required this.directKeyboardActive,
-    required this.composeOpen,
-    required this.onToggleDirectKeyboard,
-    required this.onToggleCompose,
-    required this.onCloseCompose,
-  });
-
-  final AnywhereController controller;
-  final String machineId;
-  final String terminalAddr;
-  final bool directKeyboardActive;
-  final bool composeOpen;
-  final VoidCallback onToggleDirectKeyboard;
-  final VoidCallback onToggleCompose;
-  final VoidCallback onCloseCompose;
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      children: <Widget>[
-        if (composeOpen)
-          FloatingComposeCard(
-            controller: controller,
-            machineId: machineId,
-            terminalAddr: terminalAddr,
-            onClose: onCloseCompose,
-          ),
-        TactileKeyBar(
-          controller: controller,
-          machineId: machineId,
-          terminalAddr: terminalAddr,
-          directKeyboardActive: directKeyboardActive,
-          composeOpen: composeOpen,
-          onToggleDirectKeyboard: onToggleDirectKeyboard,
-          onToggleCompose: onToggleCompose,
-        ),
-      ],
     );
   }
 }
