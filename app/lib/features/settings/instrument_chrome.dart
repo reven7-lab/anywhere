@@ -10,8 +10,81 @@ double instrumentGutter(BuildContext context) {
   return MediaQuery.sizeOf(context).width >= 720 ? 20 : 16;
 }
 
-/// Shared frosted modal bottom sheet frame respecting safe areas, keyboard insets,
-/// and reduced-motion preferences.
+/// Subtle Fluent 2 Mica top-edge ambient luminous backdrop adapting across all four themes.
+class InstrumentMicaBackdrop extends StatelessWidget {
+  const InstrumentMicaBackdrop({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = AnywhereTokens.of(context);
+    final isLight = Theme.of(context).brightness == Brightness.light;
+
+    return RepaintBoundary(
+      child: Stack(
+        fit: StackFit.expand,
+        children: <Widget>[
+          ColoredBox(color: tokens.bgCanvas),
+          Positioned(
+            top: 0,
+            left: 0,
+            right: 0,
+            height: 240,
+            child: IgnorePointer(
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                    stops: const <double>[0.0, 0.45, 1.0],
+                    colors: <Color>[
+                      tokens.signalDone.withValues(alpha: isLight ? 0.06 : 0.09),
+                      (isLight ? tokens.bgSurface : tokens.bgSurfaceRaised)
+                          .withValues(alpha: isLight ? 0.45 : 0.24),
+                      tokens.bgCanvas.withValues(alpha: 0.0),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+          child,
+        ],
+      ),
+    );
+  }
+}
+
+/// Fluent 2 short rounded vertical accent pill for active selections and callouts.
+class InstrumentAccentPill extends StatelessWidget {
+  const InstrumentAccentPill({
+    super.key,
+    this.color,
+    this.width = 3,
+    this.height = 18,
+  });
+
+  final Color? color;
+  final double width;
+  final double height;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = AnywhereTokens.of(context);
+    return Container(
+      width: width,
+      height: height,
+      decoration: BoxDecoration(
+        color: color ?? tokens.signalDone,
+        borderRadius: BorderRadius.circular(999),
+      ),
+    );
+  }
+}
+
+/// Shared Fluent 2 Acrylic modal bottom sheet frame respecting safe areas,
+/// keyboard insets, light/dark elevation, and reduced-motion preferences.
 class InstrumentSheetFrame extends StatelessWidget {
   const InstrumentSheetFrame({
     super.key,
@@ -22,7 +95,7 @@ class InstrumentSheetFrame extends StatelessWidget {
     required this.child,
     this.bottomBar,
     this.maxHeightFactor = 0.9,
-    this.frosted = false,
+    this.frosted = true,
   });
 
   final String title;
@@ -37,49 +110,79 @@ class InstrumentSheetFrame extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tokens = AnywhereTokens.of(context);
+    final isLight = Theme.of(context).brightness == Brightness.light;
     final disableAnim = MediaQuery.disableAnimationsOf(context);
     final viewInsets = MediaQuery.viewInsetsOf(context);
     final padding = MediaQuery.paddingOf(context);
     final screenHeight = MediaQuery.sizeOf(context).height;
     final gutter = instrumentGutter(context);
+    final useAcrylic = frosted && !disableAnim;
+    const sheetRadius = BorderRadius.vertical(top: Radius.circular(20));
 
-    final surfaceColor = frosted ? tokens.bgGlass : tokens.bgSurface;
+    final surfaceColor = useAcrylic ? tokens.bgGlass : tokens.bgSurface;
+    final handleColor = tokens.fgMuted.withValues(alpha: isLight ? 0.34 : 0.44);
+    final shadowTint = isLight ? tokens.fgPrimary : tokens.bgCanvas;
+
     final sheetBody = Container(
       constraints: BoxConstraints(
         maxHeight: (screenHeight * maxHeightFactor).clamp(320.0, screenHeight),
       ),
       decoration: BoxDecoration(
         color: surfaceColor,
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(16)),
+        borderRadius: sheetRadius,
         border: Border.all(
-          color: frosted ? tokens.borderTopHighlight : tokens.borderHairline,
+          color: useAcrylic ? tokens.borderTopHighlight : tokens.borderHairline,
+          width: 1,
+        ),
+        gradient: LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          stops: const <double>[0.0, 0.16, 1.0],
+          colors: <Color>[
+            tokens.borderTopHighlight.withValues(alpha: isLight ? 0.28 : 0.08),
+            surfaceColor,
+            surfaceColor,
+          ],
         ),
       ),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: <Widget>[
-          const SizedBox(height: 8),
+          const SizedBox(height: 10),
           Container(
             width: 36,
             height: 4,
             decoration: BoxDecoration(
-              color: tokens.borderTopHighlight,
+              color: handleColor,
               borderRadius: BorderRadius.circular(999),
             ),
           ),
           Padding(
-            padding: EdgeInsets.fromLTRB(gutter, 8, gutter - 8, 8),
+            padding: EdgeInsets.fromLTRB(gutter, 8, gutter - 8, 10),
             child: Row(
               children: <Widget>[
                 if (leadingIcon != null) ...<Widget>[
-                  ExcludeSemantics(
-                    child: Icon(
-                      leadingIcon,
-                      size: 18,
-                      color: tokens.fgSecondary,
+                  Container(
+                    width: 32,
+                    height: 32,
+                    decoration: BoxDecoration(
+                      color: tokens.bgSurfaceRaised.withValues(
+                        alpha: isLight ? 0.85 : 0.9,
+                      ),
+                      borderRadius: BorderRadius.circular(9),
+                      border: Border.all(color: tokens.borderHairline),
+                    ),
+                    child: Center(
+                      child: ExcludeSemantics(
+                        child: Icon(
+                          leadingIcon,
+                          size: 16,
+                          color: tokens.signalDone,
+                        ),
+                      ),
                     ),
                   ),
-                  const SizedBox(width: 8),
+                  const SizedBox(width: 10),
                 ],
                 Expanded(
                   child: Column(
@@ -88,7 +191,9 @@ class InstrumentSheetFrame extends StatelessWidget {
                     children: <Widget>[
                       Text(
                         title,
-                        style: AnywhereTypography.cardPrimary(tokens),
+                        style: AnywhereTypography.cardPrimary(
+                          tokens,
+                        ).copyWith(fontSize: 15.5, letterSpacing: -0.15),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                       ),
@@ -113,25 +218,260 @@ class InstrumentSheetFrame extends StatelessWidget {
           ),
           Divider(height: 1, color: tokens.borderHairline),
           Flexible(child: child),
-          if (bottomBar != null) ...<Widget>[
-            Divider(height: 1, color: tokens.borderHairline),
-            bottomBar!,
-          ],
-          SizedBox(height: viewInsets.bottom > 0 ? viewInsets.bottom : padding.bottom),
+          if (bottomBar != null)
+            DecoratedBox(
+              decoration: BoxDecoration(
+                color: (useAcrylic ? tokens.bgGlass : tokens.bgSurfaceRaised)
+                    .withValues(alpha: isLight ? 0.92 : 0.88),
+                border: Border(
+                  top: BorderSide(color: tokens.borderTopHighlight, width: 1),
+                ),
+              ),
+              child: bottomBar!,
+            ),
+          SizedBox(
+            height: viewInsets.bottom > 0 ? viewInsets.bottom : padding.bottom,
+          ),
         ],
       ),
     );
 
-    if (frosted && !disableAnim) {
-      return ClipRRect(
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(16)),
-        child: BackdropFilter(
-          filter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
-          child: sheetBody,
-        ),
-      );
-    }
-    return sheetBody;
+    final content = useAcrylic
+        ? ClipRRect(
+            borderRadius: sheetRadius,
+            child: BackdropFilter(
+              filter: ImageFilter.blur(sigmaX: 24, sigmaY: 24),
+              child: sheetBody,
+            ),
+          )
+        : ClipRRect(borderRadius: sheetRadius, child: sheetBody);
+
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        borderRadius: sheetRadius,
+        boxShadow: <BoxShadow>[
+          BoxShadow(
+            color: shadowTint.withValues(alpha: isLight ? 0.10 : 0.52),
+            blurRadius: 28,
+            offset: const Offset(0, -6),
+          ),
+          BoxShadow(
+            color: shadowTint.withValues(alpha: isLight ? 0.05 : 0.30),
+            blurRadius: 6,
+            offset: const Offset(0, -1),
+          ),
+        ],
+      ),
+      child: content,
+    );
+  }
+}
+
+/// Segment descriptor for [InstrumentSegmentedControl].
+class InstrumentSegment<T> {
+  const InstrumentSegment({
+    required this.value,
+    required this.label,
+    this.icon,
+    this.key,
+    this.semanticsLabel,
+    this.flex = 1,
+  });
+
+  final T value;
+  final String label;
+  final IconData? icon;
+  final Key? key;
+  final String? semanticsLabel;
+  final int flex;
+}
+
+/// Bespoke Fluent 2 segmented control with a recessed track, raised animated pill thumb,
+/// subtle top specular rim, and centered bottom accent indicator.
+class InstrumentSegmentedControl<T> extends StatelessWidget {
+  const InstrumentSegmentedControl({
+    super.key,
+    required this.segments,
+    required this.selected,
+    required this.onChanged,
+    this.compact = false,
+  });
+
+  final List<InstrumentSegment<T>> segments;
+  final T selected;
+  final ValueChanged<T> onChanged;
+  final bool compact;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = AnywhereTokens.of(context);
+    final isLight = Theme.of(context).brightness == Brightness.light;
+    final disableAnim = MediaQuery.disableAnimationsOf(context);
+    final animDuration = disableAnim
+        ? Duration.zero
+        : const Duration(milliseconds: 180);
+
+    final trackColor = isLight
+        ? tokens.bgSurfaceRaised
+        : tokens.bgCanvas.withValues(alpha: 0.78);
+    final thumbColor = isLight ? tokens.bgSurface : tokens.bgSurfaceRaised;
+    final thumbBorder = isLight
+        ? tokens.borderHairline
+        : tokens.borderTopHighlight;
+    final shadowTint = isLight ? tokens.fgPrimary : tokens.bgCanvas;
+
+    return Container(
+      constraints: BoxConstraints(minHeight: compact ? 52 : 48),
+      decoration: BoxDecoration(
+        color: trackColor,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: tokens.borderHairline),
+      ),
+      padding: const EdgeInsets.all(3),
+      child: Row(
+        children: segments.map((seg) {
+          final isSelected = seg.value == selected;
+          final fg = isSelected ? tokens.fgPrimary : tokens.fgSecondary;
+
+          return Expanded(
+            flex: seg.flex,
+            child: Semantics(
+              button: true,
+              selected: isSelected,
+              label: seg.semanticsLabel ?? seg.label,
+              child: Material(
+                key: seg.key,
+                color: Colors.transparent,
+                borderRadius: BorderRadius.circular(9),
+                clipBehavior: Clip.antiAlias,
+                child: InkWell(
+                  onTap: () => onChanged(seg.value),
+                  borderRadius: BorderRadius.circular(9),
+                  child: AnimatedContainer(
+                    duration: animDuration,
+                    curve: Curves.easeOutCubic,
+                    constraints: BoxConstraints(minHeight: compact ? 48 : 42),
+                    decoration: BoxDecoration(
+                      color: isSelected ? thumbColor : Colors.transparent,
+                      borderRadius: BorderRadius.circular(9),
+                      border: isSelected
+                          ? Border.all(color: thumbBorder)
+                          : Border.all(color: Colors.transparent),
+                      boxShadow: isSelected
+                          ? <BoxShadow>[
+                              BoxShadow(
+                                color: shadowTint.withValues(
+                                  alpha: isLight ? 0.08 : 0.35,
+                                ),
+                                blurRadius: 6,
+                                offset: const Offset(0, 1),
+                              ),
+                            ]
+                          : null,
+                    ),
+                    child: Stack(
+                      alignment: Alignment.center,
+                      children: <Widget>[
+                        Padding(
+                          padding: EdgeInsets.symmetric(
+                            horizontal: compact ? 6 : 10,
+                            vertical: compact ? 6 : 8,
+                          ),
+                          child: compact
+                              ? Column(
+                                  mainAxisSize: MainAxisSize.min,
+                                  mainAxisAlignment: MainAxisAlignment.center,
+                                  children: <Widget>[
+                                    if (seg.icon != null) ...<Widget>[
+                                      ExcludeSemantics(
+                                        child: Icon(
+                                          seg.icon,
+                                          size: 15,
+                                          color: isSelected
+                                              ? tokens.signalDone
+                                              : tokens.fgMuted,
+                                        ),
+                                      ),
+                                      const SizedBox(height: 3),
+                                    ],
+                                    FittedBox(
+                                      fit: BoxFit.scaleDown,
+                                      child: Text(
+                                        seg.label,
+                                        maxLines: 1,
+                                        softWrap: false,
+                                        style: AnywhereTypography.cardPrimary(
+                                          tokens,
+                                        ).copyWith(
+                                          fontSize: 11.5,
+                                          fontWeight: isSelected
+                                              ? FontWeight.w600
+                                              : FontWeight.w500,
+                                          color: fg,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                )
+                              : Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  mainAxisAlignment: MainAxisAlignment.center,
+                                  children: <Widget>[
+                                    if (seg.icon != null) ...<Widget>[
+                                      ExcludeSemantics(
+                                        child: Icon(
+                                          seg.icon,
+                                          size: 15,
+                                          color: isSelected
+                                              ? tokens.signalDone
+                                              : tokens.fgMuted,
+                                        ),
+                                      ),
+                                      const SizedBox(width: 6),
+                                    ],
+                                    Flexible(
+                                      child: Text(
+                                        seg.label,
+                                        maxLines: 1,
+                                        softWrap: false,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: AnywhereTypography.cardPrimary(
+                                          tokens,
+                                        ).copyWith(
+                                          fontSize: 13,
+                                          fontWeight: isSelected
+                                              ? FontWeight.w600
+                                              : FontWeight.w500,
+                                          color: fg,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                        ),
+                        Positioned(
+                          bottom: 2,
+                          child: AnimatedContainer(
+                            duration: animDuration,
+                            curve: Curves.easeOutCubic,
+                            width: isSelected ? 18 : 0,
+                            height: 2.5,
+                            decoration: BoxDecoration(
+                              color: tokens.signalDone,
+                              borderRadius: BorderRadius.circular(999),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          );
+        }).toList(growable: false),
+      ),
+    );
   }
 }
 
@@ -207,7 +547,8 @@ class InstrumentSectionKicker extends StatelessWidget {
   }
 }
 
-/// Inset grouped card with 12dp/16dp radius and hairline border.
+/// Fluent 2 layered inset card with 16dp default radius, hairline rim, subtle top
+/// specular highlight sheen, and gentle theme-aware ambient shadow.
 class InstrumentCard extends StatelessWidget {
   const InstrumentCard({
     super.key,
@@ -215,7 +556,8 @@ class InstrumentCard extends StatelessWidget {
     this.padding,
     this.color,
     this.borderColor,
-    this.radius = 12,
+    this.radius = 16,
+    this.elevated = true,
   });
 
   final Widget child;
@@ -223,23 +565,68 @@ class InstrumentCard extends StatelessWidget {
   final Color? color;
   final Color? borderColor;
   final double radius;
+  final bool elevated;
 
   @override
   Widget build(BuildContext context) {
     final tokens = AnywhereTokens.of(context);
-    return Material(
-      color: color ?? tokens.bgSurface,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(radius),
-        side: BorderSide(color: borderColor ?? tokens.borderHairline),
+    final isLight = Theme.of(context).brightness == Brightness.light;
+    final shadowTint = isLight ? tokens.fgPrimary : tokens.bgCanvas;
+    final borderRadius = BorderRadius.circular(radius);
+
+    final inner = padding != null ? Padding(padding: padding!, child: child) : child;
+
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        borderRadius: borderRadius,
+        boxShadow: elevated
+            ? <BoxShadow>[
+                BoxShadow(
+                  color: shadowTint.withValues(alpha: isLight ? 0.055 : 0.30),
+                  blurRadius: isLight ? 12 : 10,
+                  offset: Offset(0, isLight ? 3 : 2),
+                ),
+                if (isLight)
+                  BoxShadow(
+                    color: shadowTint.withValues(alpha: 0.03),
+                    blurRadius: 2,
+                    offset: const Offset(0, 1),
+                  ),
+              ]
+            : null,
       ),
-      clipBehavior: Clip.antiAlias,
-      child: padding != null ? Padding(padding: padding!, child: child) : child,
+      child: Material(
+        color: color ?? tokens.bgSurface,
+        shape: RoundedRectangleBorder(
+          borderRadius: borderRadius,
+          side: BorderSide(color: borderColor ?? tokens.borderHairline),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: DecoratedBox(
+          position: DecorationPosition.foreground,
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              stops: const <double>[0.0, 0.04, 1.0],
+              colors: <Color>[
+                tokens.borderTopHighlight.withValues(
+                  alpha: isLight ? 0.85 : 0.32,
+                ),
+                tokens.borderTopHighlight.withValues(alpha: 0.0),
+                tokens.borderTopHighlight.withValues(alpha: 0.0),
+              ],
+            ),
+          ),
+          child: inner,
+        ),
+      ),
     );
   }
 }
 
-/// Capsule status / metadata pill with tabular numbers and optional Lucide icon.
+/// Capsule status / metadata pill with tabular numbers, single-line nowrap discipline,
+/// and optional Lucide icon or semantic dot.
 class InstrumentBadge extends StatelessWidget {
   const InstrumentBadge({
     super.key,
@@ -248,6 +635,7 @@ class InstrumentBadge extends StatelessWidget {
     required this.background,
     this.borderColor,
     this.icon,
+    this.dotColor,
   });
 
   final String label;
@@ -255,6 +643,7 @@ class InstrumentBadge extends StatelessWidget {
   final Color background;
   final Color? borderColor;
   final IconData? icon;
+  final Color? dotColor;
 
   @override
   Widget build(BuildContext context) {
@@ -264,25 +653,40 @@ class InstrumentBadge extends StatelessWidget {
         color: background,
         borderRadius: BorderRadius.circular(999),
         border: Border.all(
-          color: borderColor ?? foreground.withValues(alpha: 0.28),
+          color: borderColor ?? foreground.withValues(alpha: 0.26),
         ),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: <Widget>[
-          if (icon != null) ...<Widget>[
+          if (dotColor != null) ...<Widget>[
+            Container(
+              width: 6,
+              height: 6,
+              decoration: BoxDecoration(
+                color: dotColor,
+                shape: BoxShape.circle,
+              ),
+            ),
+            const SizedBox(width: 5),
+          ] else if (icon != null) ...<Widget>[
             ExcludeSemantics(child: Icon(icon, size: 12, color: foreground)),
             const SizedBox(width: 4),
           ],
-          Text(
-            label,
-            style: TextStyle(
-              fontFamily: AnywhereTypography.uiFontFamily,
-              fontFamilyFallback: AnywhereTypography.uiFontFallback,
-              fontSize: 11.5,
-              fontWeight: FontWeight.w600,
-              color: foreground,
-              fontFeatures: AnywhereTypography.tabular,
+          Flexible(
+            child: Text(
+              label,
+              maxLines: 1,
+              softWrap: false,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontFamily: AnywhereTypography.uiFontFamily,
+                fontFamilyFallback: AnywhereTypography.uiFontFallback,
+                fontSize: 11.5,
+                fontWeight: FontWeight.w600,
+                color: foreground,
+                fontFeatures: AnywhereTypography.tabular,
+              ),
             ),
           ),
         ],
@@ -291,23 +695,37 @@ class InstrumentBadge extends StatelessWidget {
   }
 }
 
-/// Solid 7dp semantic status indicator dot.
+/// Solid semantic status indicator dot with optional subtle halo.
 class InstrumentStatusDot extends StatelessWidget {
   const InstrumentStatusDot({
     super.key,
     required this.color,
     this.size = 8,
+    this.glow = false,
   });
 
   final Color color;
   final double size;
+  final bool glow;
 
   @override
   Widget build(BuildContext context) {
     return Container(
       width: size,
       height: size,
-      decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+      decoration: BoxDecoration(
+        color: color,
+        shape: BoxShape.circle,
+        boxShadow: glow
+            ? <BoxShadow>[
+                BoxShadow(
+                  color: color.withValues(alpha: 0.42),
+                  blurRadius: 6,
+                  spreadRadius: 1,
+                ),
+              ]
+            : null,
+      ),
     );
   }
 }
@@ -322,7 +740,7 @@ Color statusColorFor(String? status, AnywhereTokens tokens) {
   };
 }
 
-/// Builds consistent input decoration using semantic theme tokens.
+/// Builds consistent Fluent 2 recessed input decoration using semantic theme tokens.
 InputDecoration instrumentInputDecoration(
   AnywhereTokens tokens, {
   String? labelText,
@@ -330,10 +748,12 @@ InputDecoration instrumentInputDecoration(
   String? helperText,
   Widget? prefixIcon,
   Widget? suffixIcon,
+  bool capsule = false,
 }) {
-  final border = OutlineInputBorder(
-    borderRadius: BorderRadius.circular(10),
-    borderSide: BorderSide(color: tokens.borderHairline),
+  final radius = BorderRadius.circular(capsule ? 999 : 10);
+  final idleBorder = OutlineInputBorder(
+    borderRadius: radius,
+    borderSide: BorderSide(color: tokens.borderHairline, width: 1),
   );
   return InputDecoration(
     labelText: labelText,
@@ -343,24 +763,105 @@ InputDecoration instrumentInputDecoration(
     hintStyle: AnywhereTypography.microMeta(tokens),
     helperStyle: AnywhereTypography.microMeta(tokens),
     filled: true,
-    fillColor: tokens.bgSurfaceRaised,
+    fillColor: tokens.bgSurfaceRaised.withValues(alpha: 0.85),
     prefixIcon: prefixIcon,
     suffixIcon: suffixIcon,
-    contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
-    border: border,
-    enabledBorder: border,
+    contentPadding: EdgeInsets.symmetric(
+      horizontal: capsule ? 16 : 12,
+      vertical: 14,
+    ),
+    border: idleBorder,
+    enabledBorder: idleBorder,
     focusedBorder: OutlineInputBorder(
-      borderRadius: BorderRadius.circular(10),
+      borderRadius: radius,
       borderSide: BorderSide(color: tokens.signalDone, width: 1.5),
     ),
     errorBorder: OutlineInputBorder(
-      borderRadius: BorderRadius.circular(10),
-      borderSide: BorderSide(color: tokens.signalDanger),
+      borderRadius: radius,
+      borderSide: BorderSide(color: tokens.signalDanger, width: 1),
+    ),
+    focusedErrorBorder: OutlineInputBorder(
+      borderRadius: radius,
+      borderSide: BorderSide(color: tokens.signalDanger, width: 1.5),
     ),
   );
 }
 
-/// Full-height callout banner for warnings, errors, or confirmations.
+/// Calibrated Fluent 2 primary accent button style with hairline highlight rim
+/// and verified high-contrast foreground across dark and light presets.
+ButtonStyle instrumentPrimaryButtonStyle(
+  BuildContext context, {
+  Color? accent,
+  Size minimumSize = const Size(48, 48),
+}) {
+  final tokens = AnywhereTokens.of(context);
+  final scheme = Theme.of(context).colorScheme;
+  final bg = accent ?? tokens.signalDone;
+  return FilledButton.styleFrom(
+    minimumSize: minimumSize,
+    elevation: 0,
+    backgroundColor: bg,
+    foregroundColor: scheme.onPrimary,
+    disabledBackgroundColor: tokens.bgSurfaceRaised,
+    disabledForegroundColor: tokens.fgMuted,
+    side: BorderSide(
+      color: tokens.borderTopHighlight.withValues(alpha: 0.55),
+      width: 1,
+    ),
+    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+    textStyle: AnywhereTypography.cardPrimary(tokens).copyWith(fontSize: 13.5),
+  );
+}
+
+/// Calibrated Fluent 2 secondary control button style with subtle raised fill and hairline rim.
+ButtonStyle instrumentSecondaryButtonStyle(
+  BuildContext context, {
+  Color? foreground,
+  Color? borderColor,
+  Size minimumSize = const Size(48, 48),
+}) {
+  final tokens = AnywhereTokens.of(context);
+  return OutlinedButton.styleFrom(
+    minimumSize: minimumSize,
+    backgroundColor: tokens.bgSurfaceRaised.withValues(alpha: 0.65),
+    foregroundColor: foreground ?? tokens.fgPrimary,
+    side: BorderSide(color: borderColor ?? tokens.borderHairline, width: 1),
+    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+    textStyle: AnywhereTypography.cardPrimary(tokens).copyWith(
+      fontSize: 13,
+      fontWeight: FontWeight.w500,
+    ),
+  );
+}
+
+/// Calibrated Fluent 2 danger button style preserving WCAG AA contrast in all themes.
+ButtonStyle instrumentDangerButtonStyle(
+  BuildContext context, {
+  Size minimumSize = const Size(48, 48),
+}) {
+  final tokens = AnywhereTokens.of(context);
+  final scheme = Theme.of(context).colorScheme;
+  return FilledButton.styleFrom(
+    minimumSize: minimumSize,
+    elevation: 0,
+    backgroundColor: tokens.signalDanger,
+    foregroundColor: scheme.onError,
+    disabledBackgroundColor: tokens.bgSurfaceRaised,
+    disabledForegroundColor: tokens.fgMuted,
+    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+    textStyle: AnywhereTypography.cardPrimary(tokens).copyWith(fontSize: 13.5),
+  );
+}
+
+/// Shared Fluent 2 modal dialog shape with crisp hairline border and 16dp radius.
+RoundedRectangleBorder instrumentDialogShape(AnywhereTokens tokens) {
+  return RoundedRectangleBorder(
+    borderRadius: BorderRadius.circular(16),
+    side: BorderSide(color: tokens.borderHairline),
+  );
+}
+
+/// Fluent 2 left-accented callout banner for warnings, errors, or confirmations.
 class InstrumentCallout extends StatelessWidget {
   const InstrumentCallout({
     super.key,
@@ -380,51 +881,66 @@ class InstrumentCallout extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tokens = AnywhereTokens.of(context);
+    final isLight = Theme.of(context).brightness == Brightness.light;
+
     return Container(
-      padding: const EdgeInsets.all(12),
+      padding: const EdgeInsets.fromLTRB(10, 11, 12, 11),
       decoration: BoxDecoration(
-        color: accentColor.withValues(alpha: 0.12),
+        color: accentColor.withValues(alpha: isLight ? 0.08 : 0.11),
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: accentColor.withValues(alpha: 0.35)),
+        border: Border.all(color: accentColor.withValues(alpha: 0.30)),
       ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: <Widget>[
-          Padding(
-            padding: const EdgeInsets.only(top: 1),
-            child: ExcludeSemantics(
-              child: Icon(icon, size: 16, color: accentColor),
+      child: IntrinsicHeight(
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: <Widget>[
+            Container(
+              width: 3.5,
+              decoration: BoxDecoration(
+                color: accentColor,
+                borderRadius: BorderRadius.circular(999),
+              ),
             ),
-          ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: <Widget>[
-                Text(
-                  title,
-                  style: AnywhereTypography.cardPrimary(
-                    tokens,
-                  ).copyWith(fontSize: 13.5, color: tokens.fgPrimary),
+            const SizedBox(width: 10),
+            Align(
+              alignment: Alignment.topCenter,
+              child: Padding(
+                padding: const EdgeInsets.only(top: 1),
+                child: ExcludeSemantics(
+                  child: Icon(icon, size: 16, color: accentColor),
                 ),
-                if (body != null && body!.isNotEmpty) ...<Widget>[
-                  const SizedBox(height: 4),
-                  Text(
-                    body!,
-                    style: AnywhereTypography.microMeta(
-                      tokens,
-                    ).copyWith(color: tokens.fgSecondary),
-                  ),
-                ],
-              ],
+              ),
             ),
-          ),
-          if (trailing != null) ...<Widget>[
-            const SizedBox(width: 8),
-            trailing!,
+            const SizedBox(width: 9),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: <Widget>[
+                  Text(
+                    title,
+                    style: AnywhereTypography.cardPrimary(
+                      tokens,
+                    ).copyWith(fontSize: 13.5, color: tokens.fgPrimary),
+                  ),
+                  if (body != null && body!.isNotEmpty) ...<Widget>[
+                    const SizedBox(height: 4),
+                    Text(
+                      body!,
+                      style: AnywhereTypography.microMeta(
+                        tokens,
+                      ).copyWith(color: tokens.fgSecondary, height: 1.4),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+            if (trailing != null) ...<Widget>[
+              const SizedBox(width: 8),
+              Center(child: trailing!),
+            ],
           ],
-        ],
+        ),
       ),
     );
   }

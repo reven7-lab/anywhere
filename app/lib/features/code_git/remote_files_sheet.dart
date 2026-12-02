@@ -324,21 +324,26 @@ class _RemoteFilesSheetState extends State<RemoteFilesSheet> {
         .split('/')
         .where((s) => s.isNotEmpty)
         .toList(growable: false);
-    final rootLabel = widget.rootPath.split('/').where((s) => s.isNotEmpty).lastOrNull ??
-        widget.rootPath;
+    final rootLabel =
+        widget.rootPath.split('/').where((s) => s.isNotEmpty).lastOrNull ??
+            widget.rootPath;
 
     return Container(
-      padding: EdgeInsets.symmetric(horizontal: gutter, vertical: 8),
+      padding: EdgeInsets.symmetric(horizontal: gutter, vertical: 4),
       decoration: BoxDecoration(
-        color: tokens.bgSurfaceRaised.withValues(alpha: 0.55),
+        color: tokens.bgSurfaceRaised.withValues(alpha: 0.45),
         border: Border(bottom: BorderSide(color: tokens.borderHairline)),
       ),
       child: SingleChildScrollView(
         scrollDirection: Axis.horizontal,
         child: Row(
           children: <Widget>[
-            InkWell(
-              borderRadius: BorderRadius.circular(6),
+            _breadcrumbPill(
+              key: const ValueKey<String>('breadcrumb-root'),
+              tokens: tokens,
+              label: rootLabel,
+              icon: LucideIcons300.hardDrive,
+              active: segments.isEmpty,
               onTap: () {
                 setState(() {
                   _preview = null;
@@ -348,55 +353,96 @@ class _RemoteFilesSheetState extends State<RemoteFilesSheet> {
                   _loadDirectory('');
                 }
               },
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(minHeight: 48, minWidth: 48),
-                child: Center(
-                  widthFactor: 1,
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 6,
-                      vertical: 4,
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: <Widget>[
-                        ExcludeSemantics(
-                          child: Icon(
-                            LucideIcons300.hardDrive,
-                            size: 13,
-                            color: tokens.fgMuted,
-                          ),
-                        ),
-                        const SizedBox(width: 6),
-                        Text(
-                          rootLabel,
-                          style: AnywhereTypography.microMeta(
-                            tokens,
-                          ).copyWith(color: tokens.fgPrimary),
-                        ),
-                      ],
-                    ),
+            ),
+            for (var i = 0; i < segments.length; i++) ...<Widget>[
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 2),
+                child: ExcludeSemantics(
+                  child: Icon(
+                    LucideIcons300.chevronRight,
+                    size: 13,
+                    color: tokens.fgMuted,
                   ),
                 ),
               ),
-            ),
-            for (final seg in segments) ...<Widget>[
-              ExcludeSemantics(
-                child: Icon(
-                  LucideIcons300.chevronRight,
-                  size: 13,
-                  color: tokens.fgMuted,
-                ),
-              ),
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 4),
-                child: Text(
-                  seg,
-                  style: AnywhereTypography.microMeta(tokens),
-                ),
+              _breadcrumbPill(
+                tokens: tokens,
+                label: segments[i],
+                active: i == segments.length - 1,
+                onTap: i == segments.length - 1
+                    ? null
+                    : () {
+                        final targetRel = segments.sublist(0, i + 1).join('/');
+                        setState(() {
+                          _preview = null;
+                          _selectedBreadcrumb = targetRel;
+                        });
+                        if (!_childrenByRelPath.containsKey(targetRel)) {
+                          _loadDirectory(targetRel);
+                        }
+                      },
               ),
             ],
           ],
+        ),
+      ),
+    );
+  }
+
+  Widget _breadcrumbPill({
+    Key? key,
+    required AnywhereTokens tokens,
+    required String label,
+    IconData? icon,
+    required bool active,
+    VoidCallback? onTap,
+  }) {
+    return InkWell(
+      key: key,
+      borderRadius: BorderRadius.circular(999),
+      onTap: onTap,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 48, minWidth: 48),
+        child: Center(
+          widthFactor: 1,
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+            decoration: BoxDecoration(
+              color: active
+                  ? tokens.bgSurface
+                  : tokens.bgSurfaceRaised.withValues(alpha: 0.7),
+              borderRadius: BorderRadius.circular(999),
+              border: Border.all(
+                color: active
+                    ? tokens.signalDone.withValues(alpha: 0.4)
+                    : tokens.borderHairline,
+              ),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: <Widget>[
+                if (icon != null) ...<Widget>[
+                  ExcludeSemantics(
+                    child: Icon(
+                      icon,
+                      size: 12,
+                      color: active ? tokens.signalDone : tokens.fgMuted,
+                    ),
+                  ),
+                  const SizedBox(width: 5),
+                ],
+                Text(
+                  label,
+                  maxLines: 1,
+                  softWrap: false,
+                  style: AnywhereTypography.microMeta(tokens).copyWith(
+                    color: active ? tokens.fgPrimary : tokens.fgSecondary,
+                    fontWeight: active ? FontWeight.w600 : FontWeight.w500,
+                  ),
+                ),
+              ],
+            ),
+          ),
         ),
       ),
     );
@@ -455,15 +501,12 @@ class _RemoteFilesSheetState extends State<RemoteFilesSheet> {
                 : (isSymlink ? LucideIcons300.link : _iconForFile(entry.name));
 
             return Padding(
-              padding: EdgeInsets.only(left: node.depth * 18.0, bottom: 4),
-              child: Material(
+              padding: EdgeInsets.only(left: node.depth * 18.0, bottom: 5),
+              child: InstrumentCard(
                 key: ValueKey<String>('tree-entry-${entry.relPath}'),
+                radius: 12,
+                elevated: false,
                 color: tokens.bgSurface,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(10),
-                  side: BorderSide(color: tokens.borderHairline),
-                ),
-                clipBehavior: Clip.antiAlias,
                 child: InkWell(
                   onTap: () {
                     if (entry.isDir) {
@@ -527,9 +570,12 @@ class _RemoteFilesSheetState extends State<RemoteFilesSheet> {
                             )
                           else if (entry.isDir &&
                               _childrenByRelPath.containsKey(entry.relPath))
-                            Text(
-                              '${_childrenByRelPath[entry.relPath]!.length}',
-                              style: AnywhereTypography.microMeta(tokens),
+                            InstrumentBadge(
+                              label:
+                                  '${_childrenByRelPath[entry.relPath]!.length}',
+                              foreground: tokens.fgMuted,
+                              background: tokens.bgSurfaceRaised,
+                              borderColor: tokens.borderHairline,
                             ),
                         ],
                       ),
@@ -628,28 +674,14 @@ class _RemoteFilesSheetState extends State<RemoteFilesSheet> {
             children: <Widget>[
               FilledButton.icon(
                 key: const ValueKey<String>('preview-insert-path'),
-                style: FilledButton.styleFrom(
-                  minimumSize: const Size(48, 48),
-                  backgroundColor: tokens.signalDone,
-                  foregroundColor: tokens.bgCanvas,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                ),
+                style: instrumentPrimaryButtonStyle(context),
                 onPressed: () => _insertPath(preview.path),
                 icon: const Icon(LucideIcons300.cornerDownLeft, size: 15),
                 label: const Text('Insert path into terminal'),
               ),
               OutlinedButton.icon(
                 key: const ValueKey<String>('preview-copy-path'),
-                style: OutlinedButton.styleFrom(
-                  minimumSize: const Size(48, 48),
-                  foregroundColor: tokens.fgPrimary,
-                  side: BorderSide(color: tokens.borderHairline),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                ),
+                style: instrumentSecondaryButtonStyle(context),
                 onPressed: () => _copyPath(preview.path),
                 icon: const Icon(LucideIcons300.copy, size: 15),
                 label: const Text('Copy Path'),
@@ -682,14 +714,17 @@ class _RemoteFilesSheetState extends State<RemoteFilesSheet> {
                   margin: EdgeInsets.fromLTRB(gutter, 0, gutter, 16),
                   decoration: BoxDecoration(
                     color: tokens.bgTerminal,
-                    borderRadius: BorderRadius.circular(12),
+                    borderRadius: BorderRadius.circular(14),
                     border: Border.all(color: tokens.borderHairline),
                   ),
+                  clipBehavior: Clip.antiAlias,
                   child: ListView.builder(
                     controller: _previewScrollController,
-                    padding: const EdgeInsets.symmetric(vertical: 8),
+                    padding: const EdgeInsets.symmetric(vertical: 6),
                     itemCount: rawLines.length,
                     itemBuilder: (BuildContext context, int index) {
+                      final isLight =
+                          Theme.of(context).brightness == Brightness.light;
                       final lineNumber = index + 1;
                       final text = rawLines[index];
                       final isHighlighted = _highlightStart != null &&
@@ -702,52 +737,81 @@ class _RemoteFilesSheetState extends State<RemoteFilesSheet> {
                               ? 'preview-line-highlighted-$lineNumber'
                               : 'preview-line-$lineNumber',
                         ),
-                        decoration: isHighlighted
-                            ? BoxDecoration(
-                                color: tokens.signalNeedsYouBg,
-                                border: Border(
-                                  left: BorderSide(
-                                    color: tokens.signalNeedsYou,
-                                    width: 3,
+                        color: isHighlighted ? tokens.signalNeedsYouBg : null,
+                        child: IntrinsicHeight(
+                          child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: <Widget>[
+                              Container(
+                                width: 3,
+                                color: isHighlighted
+                                    ? tokens.signalNeedsYou
+                                    : Colors.transparent,
+                              ),
+                              Container(
+                                color: isHighlighted
+                                    ? tokens.signalNeedsYou.withValues(
+                                        alpha: 0.08,
+                                      )
+                                    : tokens.bgSurface.withValues(
+                                        alpha: isLight ? 0.55 : 0.42,
+                                      ),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 8,
+                                  vertical: 2,
+                                ),
+                                child: SizedBox(
+                                  width: 36,
+                                  child: Text(
+                                    '$lineNumber',
+                                    textAlign: TextAlign.right,
+                                    style: AnywhereTypography.terminalMono(
+                                      color: isHighlighted
+                                          ? tokens.signalNeedsYou
+                                          : tokens.fgMuted,
+                                      fontSize: 11.5,
+                                      fontWeight: isHighlighted
+                                          ? FontWeight.w700
+                                          : FontWeight.w400,
+                                    ),
                                   ),
                                 ),
-                              )
-                            : null,
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 10,
-                          vertical: 2,
-                        ),
-                        child: Row(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: <Widget>[
-                            SizedBox(
-                              width: 40,
-                              child: Text(
-                                '$lineNumber',
-                                textAlign: TextAlign.right,
-                                style: AnywhereTypography.terminalMono(
-                                  color: isHighlighted
-                                      ? tokens.signalNeedsYou
-                                      : tokens.fgMuted,
-                                  fontSize: 11.5,
+                              ),
+                              Container(
+                                key: ValueKey<String>(
+                                  'preview-gutter-divider-$lineNumber',
+                                ),
+                                width: 1,
+                                color: isHighlighted
+                                    ? tokens.signalNeedsYou.withValues(
+                                        alpha: 0.4,
+                                      )
+                                    : tokens.borderHairline,
+                              ),
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: Padding(
+                                  padding: const EdgeInsets.fromLTRB(
+                                    0,
+                                    2,
+                                    10,
+                                    2,
+                                  ),
+                                  child: Text.rich(
+                                    _highlightSyntaxLine(
+                                      text,
+                                      tokens: tokens,
+                                      isMarkdown: isMarkdown,
+                                    ),
+                                    style: AnywhereTypography.terminalMono(
+                                      color: tokens.fgPrimary,
+                                      fontSize: 12,
+                                    ),
+                                  ),
                                 ),
                               ),
-                            ),
-                            const SizedBox(width: 12),
-                            Expanded(
-                              child: Text.rich(
-                                _highlightSyntaxLine(
-                                  text,
-                                  tokens: tokens,
-                                  isMarkdown: isMarkdown,
-                                ),
-                                style: AnywhereTypography.terminalMono(
-                                  color: tokens.fgPrimary,
-                                  fontSize: 12,
-                                ),
-                              ),
-                            ),
-                          ],
+                            ],
+                          ),
                         ),
                       );
                     },

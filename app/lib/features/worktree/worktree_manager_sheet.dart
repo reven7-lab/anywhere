@@ -196,28 +196,14 @@ class _WorktreeManagerSheetState extends State<WorktreeManagerSheet> {
             children: <Widget>[
               FilledButton.icon(
                 key: const ValueKey<String>('wt-new-btn'),
-                style: FilledButton.styleFrom(
-                  minimumSize: const Size(48, 48),
-                  backgroundColor: tokens.signalDone,
-                  foregroundColor: tokens.bgCanvas,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                ),
+                style: instrumentPrimaryButtonStyle(context),
                 onPressed: _showCreateWorktreeDialog,
                 icon: const Icon(LucideIcons300.plus, size: 16),
                 label: const Text('New Worktree'),
               ),
               OutlinedButton.icon(
                 key: const ValueKey<String>('wt-open-custom-btn'),
-                style: OutlinedButton.styleFrom(
-                  minimumSize: const Size(48, 48),
-                  foregroundColor: tokens.fgPrimary,
-                  side: BorderSide(color: tokens.borderHairline),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                ),
+                style: instrumentSecondaryButtonStyle(context),
                 onPressed: _showOpenCustomWorktreeDialog,
                 icon: const Icon(LucideIcons300.folderGit2, size: 16),
                 label: const Text('Open by Path'),
@@ -276,25 +262,44 @@ class _WorktreeManagerSheetState extends State<WorktreeManagerSheet> {
           else
             ..._worktrees.map((wt) {
               final isLocked = wt.locked != null && wt.locked!.isNotEmpty;
+              final accent = isLocked
+                  ? tokens.signalNeedsYou
+                  : (wt.isMain ? tokens.signalDone : tokens.signalPositive);
               return Padding(
-                padding: const EdgeInsets.only(bottom: 8),
+                padding: const EdgeInsets.only(bottom: 10),
                 child: InstrumentCard(
-                  padding: const EdgeInsets.all(12),
+                  padding: const EdgeInsets.all(14),
+                  borderColor: isLocked
+                      ? tokens.signalNeedsYou.withValues(alpha: 0.36)
+                      : tokens.borderHairline,
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: <Widget>[
                       Row(
                         children: <Widget>[
-                          ExcludeSemantics(
-                            child: Icon(
-                              LucideIcons300.gitBranch,
-                              size: 16,
-                              color: wt.isMain
-                                  ? tokens.signalDone
-                                  : tokens.signalPositive,
+                          InstrumentAccentPill(
+                            color: accent,
+                            width: 3,
+                            height: 22,
+                          ),
+                          const SizedBox(width: 10),
+                          Container(
+                            width: 30,
+                            height: 30,
+                            decoration: BoxDecoration(
+                              color: tokens.bgSurfaceRaised,
+                              borderRadius: BorderRadius.circular(9),
+                              border: Border.all(color: tokens.borderHairline),
+                            ),
+                            child: ExcludeSemantics(
+                              child: Icon(
+                                LucideIcons300.gitBranch,
+                                size: 15,
+                                color: accent,
+                              ),
                             ),
                           ),
-                          const SizedBox(width: 8),
+                          const SizedBox(width: 10),
                           Expanded(
                             child: Text(
                               wt.branch ?? 'detached HEAD',
@@ -325,21 +330,32 @@ class _WorktreeManagerSheetState extends State<WorktreeManagerSheet> {
                           ],
                         ],
                       ),
-                      const SizedBox(height: 6),
-                      Text(
-                        wt.path,
-                        style: AnywhereTypography.terminalMono(
-                          color: tokens.fgMuted,
-                          fontSize: 11.5,
+                      const SizedBox(height: 8),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 4,
+                        ),
+                        decoration: BoxDecoration(
+                          color: tokens.bgSurfaceRaised.withValues(alpha: 0.72),
+                          borderRadius: BorderRadius.circular(8),
+                          border: Border.all(color: tokens.borderHairline),
+                        ),
+                        child: Text(
+                          wt.path,
+                          style: AnywhereTypography.terminalMono(
+                            color: tokens.fgSecondary,
+                            fontSize: 11.5,
+                          ),
                         ),
                       ),
                       if (isLocked) ...<Widget>[
-                        const SizedBox(height: 4),
-                        Text(
-                          'Lock reason: ${wt.locked}',
-                          style: AnywhereTypography.microMeta(
-                            tokens,
-                          ).copyWith(color: tokens.signalNeedsYou),
+                        const SizedBox(height: 8),
+                        InstrumentCallout(
+                          icon: LucideIcons300.lock,
+                          title: 'Locked worktree',
+                          body: 'Lock reason: ${wt.locked}',
+                          accentColor: tokens.signalNeedsYou,
                         ),
                       ],
                       if (!wt.isMain) ...<Widget>[
@@ -350,30 +366,21 @@ class _WorktreeManagerSheetState extends State<WorktreeManagerSheet> {
                           children: <Widget>[
                             OutlinedButton.icon(
                               key: ValueKey<String>('wt-open-${wt.path}'),
-                              style: OutlinedButton.styleFrom(
-                                minimumSize: const Size(48, 48),
-                                foregroundColor: tokens.fgPrimary,
-                                side: BorderSide(color: tokens.borderHairline),
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(10),
-                                ),
-                              ),
+                              style: instrumentSecondaryButtonStyle(context),
                               onPressed: () => _openExistingWorktree(wt.path),
-                              icon: const Icon(LucideIcons300.folderOpen, size: 15),
+                              icon: const Icon(
+                                LucideIcons300.folderOpen,
+                                size: 15,
+                              ),
                               label: const Text('Open as Space'),
                             ),
                             OutlinedButton.icon(
                               key: ValueKey<String>('wt-remove-${wt.path}'),
-                              style: OutlinedButton.styleFrom(
-                                minimumSize: const Size(48, 48),
-                                foregroundColor: tokens.signalDanger,
-                                side: BorderSide(
-                                  color: tokens.signalDanger
-                                      .withValues(alpha: 0.45),
-                                ),
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(10),
-                                ),
+                              style: instrumentSecondaryButtonStyle(
+                                context,
+                                foreground: tokens.signalDanger,
+                                borderColor: tokens.signalDanger
+                                    .withValues(alpha: 0.42),
                               ),
                               onPressed: () => _startRemoveFlow(wt),
                               icon: const Icon(LucideIcons300.trash2, size: 15),
@@ -425,6 +432,8 @@ class _OpenWorktreePathDialogState extends State<_OpenWorktreePathDialog> {
     final tokens = AnywhereTokens.of(context);
     return AlertDialog(
       backgroundColor: tokens.bgSurface,
+      surfaceTintColor: Colors.transparent,
+      shape: instrumentDialogShape(tokens),
       title: Text(
         'Open Existing Worktree',
         style: AnywhereTypography.cardPrimary(tokens),
@@ -455,11 +464,7 @@ class _OpenWorktreePathDialogState extends State<_OpenWorktreePathDialog> {
         ),
         FilledButton(
           key: const ValueKey<String>('wt-open-submit'),
-          style: FilledButton.styleFrom(
-            minimumSize: const Size(48, 48),
-            backgroundColor: tokens.signalDone,
-            foregroundColor: tokens.bgCanvas,
-          ),
+          style: instrumentPrimaryButtonStyle(context),
           onPressed: () {
             if (_formKey.currentState?.validate() != true) return;
             Navigator.of(context).pop(_pathCtrl.text.trim());
@@ -531,6 +536,8 @@ class _CreateWorktreeDialogState extends State<_CreateWorktreeDialog> {
     final tokens = AnywhereTokens.of(context);
     return AlertDialog(
       backgroundColor: tokens.bgSurface,
+      surfaceTintColor: Colors.transparent,
+      shape: instrumentDialogShape(tokens),
       title: Text(
         'New Worktree',
         style: AnywhereTypography.cardPrimary(tokens),
@@ -604,11 +611,7 @@ class _CreateWorktreeDialogState extends State<_CreateWorktreeDialog> {
         ),
         FilledButton(
           key: const ValueKey<String>('wt-create-submit'),
-          style: FilledButton.styleFrom(
-            minimumSize: const Size(48, 48),
-            backgroundColor: tokens.signalDone,
-            foregroundColor: tokens.bgCanvas,
-          ),
+          style: instrumentPrimaryButtonStyle(context),
           onPressed: _creating
               ? null
               : () async {
@@ -720,6 +723,8 @@ class _RemoveWorktreeDialogState extends State<_RemoveWorktreeDialog> {
 
     return AlertDialog(
       backgroundColor: tokens.bgSurface,
+      surfaceTintColor: Colors.transparent,
+      shape: instrumentDialogShape(tokens),
       title: Row(
         children: <Widget>[
           ExcludeSemantics(
@@ -842,11 +847,7 @@ class _RemoveWorktreeDialogState extends State<_RemoveWorktreeDialog> {
         ),
         FilledButton(
           key: const ValueKey<String>('wt-confirm-remove-normal'),
-          style: FilledButton.styleFrom(
-            minimumSize: const Size(48, 48),
-            backgroundColor: tokens.signalDone,
-            foregroundColor: tokens.bgCanvas,
-          ),
+          style: instrumentPrimaryButtonStyle(context),
           onPressed: (!_removing && check.isLinked && !_hasGuards)
               ? () => _executeRemove(force: false)
               : null,
@@ -855,11 +856,7 @@ class _RemoveWorktreeDialogState extends State<_RemoveWorktreeDialog> {
         if (_hasForceableGuards && !_hasLocked)
           FilledButton(
             key: const ValueKey<String>('wt-confirm-remove-force'),
-            style: FilledButton.styleFrom(
-              minimumSize: const Size(48, 48),
-              backgroundColor: tokens.signalDanger,
-              foregroundColor: tokens.bgSurface,
-            ),
+            style: instrumentDangerButtonStyle(context),
             onPressed: (!_removing && check.isLinked && _forceConfirmed)
                 ? () => _executeRemove(force: true)
                 : null,
