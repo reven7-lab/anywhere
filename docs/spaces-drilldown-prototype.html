@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>anywhere — Spaces 逐层下钻导航三方案可点击原型</title>
+<style>
+  :root { --bg:#0C0E14; --card:#151923; --raised:#1E2433; --fg:#F3F5FA; --sec:#A6B0C3; --muted:#8792A8; --line:#242A3A; --hi:#323B52; --sapphire:#82ACFF; --btn:#3B6BE8; --amber:#FFB547; --amberBg:#322414; --green:#3DD68C; }
+  body.light { --bg:#F2F4F8; --card:#FFFFFF; --raised:#E9EEF6; --fg:#12151D; --sec:#4B5366; --muted:#5B6478; --line:#DCE2EE; --hi:#CBD4E4; --sapphire:#2D5FD9; --btn:#2D5FD9; --amber:#9A4D00; --amberBg:#FEF0D8; --green:#15804B; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:Inter,-apple-system,system-ui,sans-serif; background:var(--bg); color:var(--fg); padding:20px; }
+  header { max-width:1160px; margin:0 auto 20px; display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; }
+  h1 { margin:0; font-size:18px; letter-spacing:-.3px; }
+  .btn { background:var(--raised); color:var(--fg); border:1px solid var(--hi); border-radius:999px; padding:7px 14px; font-weight:600; font-size:12.5px; cursor:pointer; }
+  .grid { max-width:1160px; margin:0 auto; display:grid; grid-template-columns:repeat(auto-fit,minmax(330px,1fr)); gap:18px; }
+  .panel { background:var(--card); border:1px solid var(--line); border-radius:18px; padding:16px; display:flex; flex-direction:column; gap:12px; }
+  .panel.win { border-color:var(--sapphire); box-shadow:0 14px 34px rgba(0,0,0,.28); }
+  .badge { align-self:flex-start; font-size:11px; font-weight:700; padding:3px 9px; border-radius:999px; background:var(--raised); color:var(--sapphire); }
+  .panel.win .badge { background:var(--btn); color:#fff; }
+  .phone { background:var(--bg); border:1px solid var(--hi); border-radius:16px; padding:14px; min-height:360px; }
+  .top { display:flex; align-items:center; gap:8px; margin-bottom:12px; }
+  .back { width:32px; height:32px; border-radius:999px; border:1px solid var(--line); background:var(--card); color:var(--fg); cursor:pointer; font-size:14px; }
+  .title { font-size:18px; font-weight:700; letter-spacing:-.3px; }
+  .sub { font-size:11.5px; color:var(--muted); }
+  .kicker { font-size:12px; color:var(--muted); font-weight:600; margin:4px 0 8px; display:flex; align-items:center; gap:6px; }
+  .dot-g { width:7px; height:7px; border-radius:999px; background:var(--green); display:inline-block; }
+  .list { background:var(--card); border:1px solid var(--line); border-radius:14px; overflow:hidden; }
+  .row { display:flex; align-items:center; gap:12px; padding:12px 13px; border-bottom:1px solid var(--line); cursor:pointer; transition:background .12s; }
+  .row:last-child { border-bottom:0; }
+  .row:hover { background:var(--raised); }
+  .tile { width:36px; height:36px; border-radius:10px; display:flex; align-items:center; justify-content:center; font-weight:700; color:#fff; flex:0 0 auto; }
+  .t-l { background:linear-gradient(135deg,#6F8FF9,#4766D4); }
+  .t-j { background:linear-gradient(135deg,#2BC4A7,#178E77); }
+  .t-a { background:linear-gradient(135deg,#43D487,#22A060); }
+  .meta { flex:1; min-width:0; }
+  .r1 { font-size:14.5px; font-weight:600; display:flex; align-items:center; gap:6px; }
+  .r2 { font-size:12px; color:var(--muted); margin-top:2px; }
+  .chip { font-size:10.5px; padding:1px 6px; border-radius:5px; background:var(--raised); border:1px solid var(--line); color:var(--sec); font-family:monospace; }
+  .attn { font-size:11px; font-weight:700; color:var(--amber); background:var(--amberBg); border:1px solid rgba(255,181,71,.35); border-radius:999px; padding:2px 7.5px; }
+  .chev { color:var(--muted); font-size:15px; }
+  .bento-wrap { width:34px; height:32px; border-radius:9px; background:var(--raised); border:1px solid var(--line); display:flex; align-items:center; justify-content:center; flex:0 0 auto; }
+  .bento { width:20px; height:14px; display:grid; grid-template-columns:1fr 1fr; gap:2px; }
+  .bento i { display:block; border-radius:2px; }
+  .b1 { background:var(--amber); grid-row:1/3; } .b2 { background:rgba(130,172,255,.6); } .b3 { background:#3B465E; }
+  p.note { margin:0; font-size:12px; color:var(--muted); line-height:1.5; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Spaces 逐层下钻导航原型（点击列表行即可体验层级切换与返回）</h1>
+  <button class="btn" onclick="document.body.classList.toggle('light')">切换 Graphite / Ceramic Paper</button>
+</header>
+<div class="grid">
+  <div class="panel">
+    <div class="badge">方案 A：严格 4 步（Machine → Space → Tab → Pane）</div>
+    <p class="note">把 Machine 也做成单独列表页。单开发机用户每次进终端都要多点一次，路径冗长。</p>
+    <div class="phone">
+      <div class="top"><span class="title">Machines</span></div>
+      <div class="list">
+        <div class="row"><div class="meta"><div class="r1"><span class="dot-g"></span> demo-studio</div><div class="r2">3 spaces · 1 needs you</div></div><span class="attn">1</span><span class="chev">›</span></div>
+      </div>
+      <p class="note" style="margin-top:12px">单机场景下整页只有 1 行，白白增加 1 次无意义点击。</p>
+    </div>
+  </div>
+
+  <div class="panel win">
+    <div class="badge">方案 C（选定 · 可交互）：Spaces → Space Tabs → Pane Overview → Terminal</div>
+    <p class="note">彻底消除树形缩进与行内嵌套盒。点 Space 切到 Tabs，点 Tab 切到 Pane Overview，点 Pane 进 Terminal；顶部 ← 逐层回退。</p>
+    <div class="phone" id="demoPhone"></div>
+  </div>
+
+  <div class="panel">
+    <div class="badge">折叠屏侧栏同步：Spaces → Tabs → Panes</div>
+    <p class="note">272dp 侧栏同步移除 ^/v 手风琴折叠树，在侧栏顶部用 ← 逐层切换，彻底释放侧栏空间。</p>
+    <div class="phone" id="sidePhone"></div>
+  </div>
+</div>
+<script>
+const data = {
+  spaces: [
+    { id:'lumen', name:'lumen-api', tile:'L', cls:'t-l', branch:'main', sub:'1 tab · 3 panes', attn:1, tabs:[
+      { id:'agents', name:'agents', panes:['Claude Code (Needs you)','Codex (Done)','t3 (Idle)'], attn:1 }
+    ]},
+    { id:'jitter', name:'jitter', tile:'J', cls:'t-j', branch:'feat/jitter', sub:'worktree · 1 tab · 1 pane', attn:0, tabs:[
+      { id:'bench', name:'bench', panes:['Pi (Working)'], attn:0 }
+    ]},
+    { id:'mobile', name:'anywhere-mobile', tile:'A', cls:'t-a', branch:'', sub:'1 tab · 1 pane', attn:0, tabs:[
+      { id:'viewport', name:'viewport', panes:['Codex (Idle)'], attn:0 }
+    ]}
+  ]
+};
+let stack = [];
+function renderPhone(elId, includePanesLevel) {
+  const el = document.getElementById(elId);
+  const top = stack[stack.length - 1];
+  if (!top) {
+    el.innerHTML = `<div class="top"><span class="title">Spaces</span></div>
+      <div class="kicker"><span class="dot-g"></span> demo-studio · 3</div>
+      <div class="list">${data.spaces.map(s=>`
+        <div class="row" onclick="push({kind:'space',id:'${s.id}'})">
+          <div class="tile ${s.cls}">${s.tile}</div>
+          <div class="meta"><div class="r1">${s.name}${s.branch?` <span class="chip">${s.branch}</span>`:''}</div><div class="r2">${s.sub}</div></div>
+          ${s.attn?`<span class="attn">${s.attn}</span>`:''}<span class="chev">›</span>
+        </div>`).join('')}</div>`;
+  } else if (top.kind === 'space') {
+    const s = data.spaces.find(x=>x.id===top.id);
+    el.innerHTML = `<div class="top"><button class="back" onclick="pop()">←</button><div class="tile ${s.cls}" style="width:30px;height:30px;border-radius:8px;font-size:13px">${s.tile}</div><div><div class="title" style="font-size:16px">${s.name}</div><div class="sub">demo-studio · ${s.tabs.length} tab</div></div></div>
+      <div class="kicker">Tabs · ${s.tabs.length}</div>
+      <div class="list">${s.tabs.map(t=>`
+        <div class="row" onclick="push({kind:'tab',spaceId:'${s.id}',tabId:'${t.id}'})">
+          <div class="bento-wrap"><div class="bento"><i class="b1"></i><i class="b2"></i><i class="b3"></i></div></div>
+          <div class="meta"><div class="r1">${t.name}</div><div class="r2">${t.panes.length} pane(s) · ${t.panes.map(p=>p.split(' ')[0]).join(', ')}</div></div>
+          ${t.attn?`<span class="attn">${t.attn}</span>`:''}<span class="chev">›</span>
+        </div>`).join('')}</div>`;
+  } else if (top.kind === 'tab') {
+    const s = data.spaces.find(x=>x.id===top.spaceId);
+    const t = s.tabs.find(x=>x.id===top.tabId);
+    el.innerHTML = `<div class="top"><button class="back" onclick="pop()">←</button><div><div class="title" style="font-size:16px">${t.name}</div><div class="sub">${s.name} · ${includePanesLevel?'Panes':'Pane Overview'}</div></div></div>
+      <div class="list">${t.panes.map(p=>`<div class="row" onclick="alert('Open Terminal: ${p}')"><div class="meta"><div class="r1">${p}</div><div class="r2">Tap to enter full-screen Terminal</div></div><span class="chev">›</span></div>`).join('')}</div>`;
+  }
+}
+function push(x){ stack.push(x); renderAll(); }
+function pop(){ stack.pop(); renderAll(); }
+function renderAll(){ renderPhone('demoPhone', false); renderPhone('sidePhone', true); }
+renderAll();
+</script>
+</body>
+</html>
