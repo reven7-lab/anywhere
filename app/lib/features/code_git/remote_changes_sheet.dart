@@ -457,6 +457,10 @@ class _RemoteChangesSheetState extends State<RemoteChangesSheet> {
 
     final isLight = Theme.of(context).brightness == Brightness.light;
     final numberedRows = _annotateDiffLineNumbers(diff.lines);
+    final additions = _selectedFile?.additions ??
+        diff.lines.where((l) => l.kind == '+').length;
+    final deletions = _selectedFile?.deletions ??
+        diff.lines.where((l) => l.kind == '-').length;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -485,6 +489,46 @@ class _RemoteChangesSheetState extends State<RemoteChangesSheet> {
                   ),
                 ),
               ),
+              if (!diff.isBinary) ...<Widget>[
+                const SizedBox(width: 8),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 7,
+                    vertical: 2.5,
+                  ),
+                  decoration: BoxDecoration(
+                    color: tokens.signalPositive.withValues(alpha: 0.12),
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                  child: Text(
+                    '+$additions',
+                    style: AnywhereTypography.terminalMono(
+                      color: tokens.signalPositive,
+                      fontSize: 11,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 4),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 7,
+                    vertical: 2.5,
+                  ),
+                  decoration: BoxDecoration(
+                    color: tokens.signalDanger.withValues(alpha: 0.12),
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                  child: Text(
+                    '-$deletions',
+                    style: AnywhereTypography.terminalMono(
+                      color: tokens.signalDanger,
+                      fontSize: 11,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+              ],
             ],
           ),
         ),
@@ -514,11 +558,21 @@ class _RemoteChangesSheetState extends State<RemoteChangesSheet> {
                   decoration: BoxDecoration(
                     color: tokens.bgTerminal,
                     borderRadius: BorderRadius.circular(14),
-                    border: Border.all(color: tokens.borderHairline),
+                    border: Border.all(
+                      color: isLight
+                          ? tokens.borderHairline
+                          : tokens.borderTopHighlight,
+                    ),
                   ),
                   clipBehavior: Clip.antiAlias,
                   child: ListView.builder(
-                    padding: const EdgeInsets.symmetric(vertical: 6),
+                    padding: EdgeInsets.only(
+                      top: numberedRows.isNotEmpty &&
+                              numberedRows.first.line.kind == '@'
+                          ? 0
+                          : 6,
+                      bottom: 8,
+                    ),
                     itemCount: numberedRows.length,
                     itemBuilder: (BuildContext context, int index) {
                       final row = numberedRows[index];
@@ -532,14 +586,21 @@ class _RemoteChangesSheetState extends State<RemoteChangesSheet> {
                           margin: EdgeInsets.only(top: index == 0 ? 0 : 4, bottom: 2),
                           padding: const EdgeInsets.symmetric(
                             horizontal: 10,
-                            vertical: 5,
+                            vertical: 6,
                           ),
                           decoration: BoxDecoration(
                             color: tokens.signalDone.withValues(
                               alpha: isLight ? 0.09 : 0.14,
                             ),
-                            border: Border.symmetric(
-                              horizontal: BorderSide(
+                            border: Border(
+                              top: index == 0
+                                  ? BorderSide.none
+                                  : BorderSide(
+                                      color: tokens.signalDone
+                                          .withValues(alpha: 0.22),
+                                      width: 1,
+                                    ),
+                              bottom: BorderSide(
                                 color: tokens.signalDone.withValues(alpha: 0.22),
                                 width: 1,
                               ),

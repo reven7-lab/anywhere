@@ -6,16 +6,17 @@ import '../core/snapshot_queries.dart';
 import '../theme/anywhere_theme.dart';
 import '../theme/instrument_spinner.dart';
 
-/// Flat solid Space identity tile displaying a user-chosen emoji when present
-/// or a bold single-letter uppercase monogram with luminance-checked contrast.
+/// Anodized enamel Space identity tile displaying a user-chosen emoji when
+/// present or a crisp single-letter uppercase monogram with subtle micro-gradient
+/// and inner specular rim.
 class SpaceIdentityTile extends StatelessWidget {
   const SpaceIdentityTile({
     super.key,
     required this.name,
     required this.color,
     this.emoji,
-    this.size = 34,
-    this.radius = 8,
+    this.size = 36,
+    this.radius = 10,
   });
 
   final String name;
@@ -33,6 +34,8 @@ class SpaceIdentityTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final bg = AnywhereTokens.resolveSpaceColor(color);
+    final topStop = Color.lerp(bg, Colors.white, 0.14)!;
+    final bottomStop = Color.lerp(bg, Colors.black, 0.14)!;
     final onTileColor = bg.computeLuminance() > 0.62
         ? AnywhereTokens.paper.fgPrimary
         : Colors.white;
@@ -44,8 +47,23 @@ class SpaceIdentityTile extends StatelessWidget {
         width: size,
         height: size,
         decoration: BoxDecoration(
-          color: bg,
+          gradient: LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: <Color>[topStop, bottomStop],
+          ),
           borderRadius: BorderRadius.circular(radius),
+          border: Border.all(
+            color: Colors.white.withValues(alpha: 0.24),
+            width: 0.75,
+          ),
+          boxShadow: <BoxShadow>[
+            BoxShadow(
+              color: bg.withValues(alpha: 0.24),
+              blurRadius: 8,
+              offset: const Offset(0, 3),
+            ),
+          ],
         ),
         alignment: Alignment.center,
         child: Text(
@@ -53,7 +71,7 @@ class SpaceIdentityTile extends StatelessWidget {
           style: TextStyle(
             fontFamily: AnywhereTypography.uiFontFamily,
             fontFamilyFallback: AnywhereTypography.uiFontFallback,
-            fontSize: hasEmoji ? size * 0.50 : size * 0.46,
+            fontSize: hasEmoji ? size * 0.50 : size * 0.45,
             fontWeight: FontWeight.w700,
             color: onTileColor,
             height: 1.0,
@@ -142,7 +160,7 @@ class StatusGlyph extends StatelessWidget {
   }
 }
 
-/// Matte amber pill signaling that an agent needs human attention.
+/// Burnished amber pill signaling that an agent needs human attention.
 class NeedsYouPill extends StatelessWidget {
   const NeedsYouPill({
     super.key,
@@ -162,19 +180,41 @@ class NeedsYouPill extends StatelessWidget {
           : const EdgeInsets.symmetric(horizontal: 9, vertical: 3.5),
       decoration: BoxDecoration(
         color: tokens.signalNeedsYouBg,
-        borderRadius: BorderRadius.circular(7),
-      ),
-      child: Text(
-        label,
-        style: AnywhereTypography.microMeta(tokens).copyWith(
-          fontSize: compact ? 11 : 12,
-          fontWeight: FontWeight.w600,
-          color: tokens.signalNeedsYou,
-          height: 1.15,
+        borderRadius: BorderRadius.circular(999),
+        border: Border.all(
+          color: tokens.signalNeedsYou.withValues(alpha: 0.34),
+          width: 0.85,
         ),
-        maxLines: 1,
-        softWrap: false,
-        overflow: TextOverflow.ellipsis,
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: <Widget>[
+          if (!compact) ...<Widget>[
+            Container(
+              width: 5.5,
+              height: 5.5,
+              decoration: BoxDecoration(
+                color: tokens.signalNeedsYou,
+                shape: BoxShape.circle,
+              ),
+            ),
+            const SizedBox(width: 5),
+          ],
+          Flexible(
+            child: Text(
+              label,
+              style: AnywhereTypography.microMeta(tokens).copyWith(
+                fontSize: compact ? 11 : 11.5,
+                fontWeight: FontWeight.w600,
+                color: tokens.signalNeedsYou,
+                height: 1.15,
+              ),
+              maxLines: 1,
+              softWrap: false,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -195,11 +235,15 @@ class AttentionCountPill extends StatelessWidget {
     return Semantics(
       label: '$count needs attention',
       child: Container(
-        constraints: const BoxConstraints(minWidth: 22),
-        padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+        constraints: const BoxConstraints(minWidth: 24),
+        padding: const EdgeInsets.symmetric(horizontal: 7.5, vertical: 3),
         decoration: BoxDecoration(
           color: tokens.signalNeedsYouBg,
-          borderRadius: BorderRadius.circular(7),
+          borderRadius: BorderRadius.circular(999),
+          border: Border.all(
+            color: tokens.signalNeedsYou.withValues(alpha: 0.34),
+            width: 0.85,
+          ),
         ),
         alignment: Alignment.center,
         child: Text(

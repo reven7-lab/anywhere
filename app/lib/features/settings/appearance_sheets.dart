@@ -384,26 +384,31 @@ class _ThemeSwatchSquare extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final hostTokens = AnywhereTokens.of(context);
     return ExcludeSemantics(
       child: Container(
-        width: 32,
-        height: 32,
+        width: 34,
+        height: 34,
         decoration: BoxDecoration(
           color: tokens.bgCanvas,
-          borderRadius: BorderRadius.circular(8),
-          border: Border.all(color: tokens.borderHairline, width: 1),
+          borderRadius: BorderRadius.circular(9),
+          border: Border.all(
+            color: hostTokens.borderTopHighlight,
+            width: 1,
+          ),
         ),
         padding: const EdgeInsets.all(4),
         child: Container(
           decoration: BoxDecoration(
-            color: tokens.bgSurface,
-            borderRadius: BorderRadius.circular(4),
+            gradient: tokens.surfaceGradient(),
+            borderRadius: BorderRadius.circular(5),
+            border: Border.all(color: tokens.borderHairline, width: 0.75),
           ),
           alignment: Alignment.bottomRight,
           padding: const EdgeInsets.all(3),
           child: Container(
-            width: 7,
-            height: 7,
+            width: 8,
+            height: 8,
             decoration: BoxDecoration(
               color: tokens.signalDone,
               shape: BoxShape.circle,

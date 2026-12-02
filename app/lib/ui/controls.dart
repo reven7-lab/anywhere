@@ -65,10 +65,12 @@ class InstrumentIconButton extends StatelessWidget {
     final resolvedAccent = accentColor ?? tokens.signalDone;
     final bgColor = filled
         ? (fillColor ?? tokens.bgSurface)
-        : (active ? tokens.bgSurfaceRaised : Colors.transparent);
-    final borderColor = (filled && isLight)
-        ? tokens.borderHairline
-        : Colors.transparent;
+        : (active ? tokens.navIndicator : Colors.transparent);
+    final borderColor = active
+        ? resolvedAccent.withValues(alpha: 0.45)
+        : (filled
+            ? (isLight ? tokens.borderHairline : tokens.borderTopHighlight)
+            : Colors.transparent);
     final fgColor = !enabled
         ? tokens.fgMuted.withValues(alpha: 0.5)
         : (active ? resolvedAccent : (iconColor ?? tokens.fgPrimary));
@@ -203,10 +205,10 @@ class InstrumentSegmentedControl<T> extends StatelessWidget {
       constraints: const BoxConstraints(minHeight: 54),
       decoration: BoxDecoration(
         color: trackColor,
-        borderRadius: BorderRadius.circular(10),
+        borderRadius: BorderRadius.circular(13),
         border: Border.all(color: tokens.borderHairline, width: 1),
       ),
-      padding: const EdgeInsets.all(3),
+      padding: const EdgeInsets.all(3.5),
       child: Row(
         children: segments.map((seg) {
           final isSelected = seg.value == selected;
@@ -221,20 +223,36 @@ class InstrumentSegmentedControl<T> extends StatelessWidget {
               child: Material(
                 key: seg.key,
                 color: Colors.transparent,
-                borderRadius: BorderRadius.circular(8),
+                borderRadius: BorderRadius.circular(9.5),
                 clipBehavior: Clip.antiAlias,
                 child: InkWell(
                   onTap: () => onChanged(seg.value),
-                  borderRadius: BorderRadius.circular(8),
+                  borderRadius: BorderRadius.circular(9.5),
                   child: AnimatedContainer(
                     duration: animDuration,
                     curve: Curves.easeOutCubic,
                     constraints: const BoxConstraints(minHeight: 48),
                     decoration: BoxDecoration(
                       color: isSelected ? thumbColor : Colors.transparent,
-                      borderRadius: BorderRadius.circular(8),
+                      borderRadius: BorderRadius.circular(9.5),
                       border: isSelected
-                          ? Border.all(color: tokens.borderHairline, width: 1)
+                          ? Border.all(
+                              color: isLight
+                                  ? tokens.borderHairline
+                                  : tokens.borderTopHighlight,
+                              width: 1,
+                            )
+                          : null,
+                      boxShadow: isSelected
+                          ? <BoxShadow>[
+                              BoxShadow(
+                                color: Colors.black.withValues(
+                                  alpha: isLight ? 0.06 : 0.22,
+                                ),
+                                blurRadius: 6,
+                                offset: const Offset(0, 2),
+                              ),
+                            ]
                           : null,
                     ),
                     child: Center(
@@ -254,7 +272,7 @@ class InstrumentSegmentedControl<T> extends StatelessWidget {
                                         seg.icon,
                                         size: 15,
                                         color: isSelected
-                                            ? tokens.fgPrimary
+                                            ? tokens.signalDone
                                             : tokens.fgMuted,
                                       ),
                                     ),
@@ -289,7 +307,7 @@ class InstrumentSegmentedControl<T> extends StatelessWidget {
                                         seg.icon,
                                         size: 15,
                                         color: isSelected
-                                            ? tokens.fgPrimary
+                                            ? tokens.signalDone
                                             : tokens.fgMuted,
                                       ),
                                     ),
@@ -360,7 +378,8 @@ class InstrumentSectionHeader extends StatelessWidget {
   }
 }
 
-/// Solid rounded-square (`28x28dp`, `radius: 7dp`) icon badge for Settings rows.
+/// Anodized micro-gradient rounded-square (`28x28dp`, `radius: 8dp`) icon badge
+/// with crisp inner specular highlight for Settings rows.
 class SettingsBadgeIcon extends StatelessWidget {
   const SettingsBadgeIcon({
     super.key,
@@ -368,7 +387,7 @@ class SettingsBadgeIcon extends StatelessWidget {
     required this.icon,
     this.iconColor = Colors.white,
     this.size = 28,
-    this.iconSize = 16,
+    this.iconSize = 15,
   });
 
   final Color color;
@@ -379,13 +398,30 @@ class SettingsBadgeIcon extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final topColor = Color.lerp(color, Colors.white, 0.14)!;
+    final bottomColor = Color.lerp(color, Colors.black, 0.14)!;
     return ExcludeSemantics(
       child: Container(
         width: size,
         height: size,
         decoration: BoxDecoration(
-          color: color,
-          borderRadius: BorderRadius.circular(7),
+          gradient: LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: <Color>[topColor, bottomColor],
+          ),
+          borderRadius: BorderRadius.circular(8),
+          border: Border.all(
+            color: Colors.white.withValues(alpha: 0.20),
+            width: 0.75,
+          ),
+          boxShadow: <BoxShadow>[
+            BoxShadow(
+              color: color.withValues(alpha: 0.24),
+              blurRadius: 6,
+              offset: const Offset(0, 2),
+            ),
+          ],
         ),
         child: Center(
           child: Icon(icon, size: iconSize, color: iconColor),
@@ -692,28 +728,30 @@ InputDecoration instrumentInputDecoration(
   );
 }
 
-/// Flat matte primary accent button style preserving high contrast in all presets.
+/// Jewel-toned primary accent button style preserving WCAG AA contrast in all presets.
 ButtonStyle instrumentPrimaryButtonStyle(
   BuildContext context, {
   Color? accent,
   Size minimumSize = const Size(48, 48),
 }) {
   final tokens = AnywhereTokens.of(context);
-  final scheme = Theme.of(context).colorScheme;
-  final bg = accent ?? tokens.signalDone;
+  final bg = accent ?? tokens.accentButton;
   return FilledButton.styleFrom(
     minimumSize: minimumSize,
     elevation: 0,
     backgroundColor: bg,
-    foregroundColor: scheme.onPrimary,
+    foregroundColor: Colors.white,
     disabledBackgroundColor: tokens.bgSurfaceRaised,
     disabledForegroundColor: tokens.fgMuted,
-    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-    textStyle: AnywhereTypography.cardPrimary(tokens).copyWith(fontSize: 13.5),
+    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+    textStyle: AnywhereTypography.cardPrimary(tokens).copyWith(
+      fontSize: 14,
+      fontWeight: FontWeight.w600,
+    ),
   );
 }
 
-/// Flat matte secondary button style with raised fill and `1px` hairline border.
+/// Tactile secondary button style with raised fill and crisp `1px` border.
 ButtonStyle instrumentSecondaryButtonStyle(
   BuildContext context, {
   Color? foreground,
@@ -726,38 +764,43 @@ ButtonStyle instrumentSecondaryButtonStyle(
     elevation: 0,
     backgroundColor: tokens.bgSurfaceRaised,
     foregroundColor: foreground ?? tokens.fgPrimary,
-    side: BorderSide(color: borderColor ?? tokens.borderHairline, width: 1),
-    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+    side: BorderSide(
+      color: borderColor ?? tokens.borderTopHighlight,
+      width: 1,
+    ),
+    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
     textStyle: AnywhereTypography.cardPrimary(tokens).copyWith(
-      fontSize: 13,
+      fontSize: 13.5,
       fontWeight: FontWeight.w500,
     ),
   );
 }
 
-/// Flat matte danger button style preserving WCAG AA contrast in all presets.
+/// Danger button style preserving WCAG AA contrast in all presets.
 ButtonStyle instrumentDangerButtonStyle(
   BuildContext context, {
   Size minimumSize = const Size(48, 48),
 }) {
   final tokens = AnywhereTokens.of(context);
-  final scheme = Theme.of(context).colorScheme;
   return FilledButton.styleFrom(
     minimumSize: minimumSize,
     elevation: 0,
     backgroundColor: tokens.signalDanger,
-    foregroundColor: scheme.onError,
+    foregroundColor: Colors.white,
     disabledBackgroundColor: tokens.bgSurfaceRaised,
     disabledForegroundColor: tokens.fgMuted,
-    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-    textStyle: AnywhereTypography.cardPrimary(tokens).copyWith(fontSize: 13.5),
+    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+    textStyle: AnywhereTypography.cardPrimary(tokens).copyWith(
+      fontSize: 14,
+      fontWeight: FontWeight.w600,
+    ),
   );
 }
 
-/// Shared flat matte modal dialog shape with `1px` hairline border and `14dp` radius.
+/// Shared modal dialog shape with `1px` top-highlight border and `18dp` radius.
 RoundedRectangleBorder instrumentDialogShape(AnywhereTokens tokens) {
   return RoundedRectangleBorder(
-    borderRadius: BorderRadius.circular(14),
-    side: BorderSide(color: tokens.borderHairline),
+    borderRadius: BorderRadius.circular(18),
+    side: BorderSide(color: tokens.borderTopHighlight),
   );
 }

@@ -335,6 +335,7 @@ class _TerminalScreenState extends State<TerminalScreen> {
                 tokens: tokens,
                 headerFg: headerFg,
                 headerMuted: headerMuted,
+                isLightCanvas: isLightCanvas,
                 title: title,
                 subtitle: subtitle,
                 panes: panes,
@@ -439,6 +440,7 @@ class _TerminalScreenState extends State<TerminalScreen> {
     required AnywhereTokens tokens,
     required Color headerFg,
     required Color headerMuted,
+    required bool isLightCanvas,
     required String title,
     required String subtitle,
     required List<FfiPaneSnapshot> panes,
@@ -446,10 +448,32 @@ class _TerminalScreenState extends State<TerminalScreen> {
     required ResolvedPaneContext? paneCtx,
   }) {
     final isFitPhone = _session.attachMode == FfiAttachMode.fitPhone;
+    final pillSurface = (isLightCanvas ? Colors.black : Colors.white)
+        .withValues(alpha: isLightCanvas ? 0.05 : 0.06);
+    final pillBorder = (isLightCanvas ? Colors.black : Colors.white)
+        .withValues(alpha: isLightCanvas ? 0.10 : 0.11);
 
-    return SizedBox(
+    return Container(
       key: const Key('terminal-header'),
       height: 52,
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: <Color>[
+            (isLightCanvas ? Colors.black : Colors.white)
+                .withValues(alpha: isLightCanvas ? 0.03 : 0.035),
+            Colors.transparent,
+          ],
+        ),
+        border: Border(
+          bottom: BorderSide(
+            color: (isLightCanvas ? Colors.black : Colors.white)
+                .withValues(alpha: isLightCanvas ? 0.07 : 0.06),
+            width: 1,
+          ),
+        ),
+      ),
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 4),
         child: Row(
@@ -490,7 +514,8 @@ class _TerminalScreenState extends State<TerminalScreen> {
                     Text(
                       title,
                       style: AnywhereTypography.cardPrimary(tokens).copyWith(
-                        fontSize: 15.5,
+                        fontSize: 15,
+                        fontWeight: FontWeight.w600,
                         color: headerFg,
                         height: 1.15,
                       ),
@@ -501,7 +526,7 @@ class _TerminalScreenState extends State<TerminalScreen> {
                     Text(
                       subtitle,
                       style: AnywhereTypography.microMeta(tokens).copyWith(
-                        fontSize: 12,
+                        fontSize: 11.5,
                         color: headerMuted,
                         height: 1.15,
                       ),
@@ -516,13 +541,15 @@ class _TerminalScreenState extends State<TerminalScreen> {
                           final active = i == activePaneIndex;
                           return Container(
                             margin: const EdgeInsets.symmetric(horizontal: 2),
-                            width: 4,
-                            height: 4,
+                            width: active ? 10 : 4,
+                            height: 3.5,
                             decoration: BoxDecoration(
                               color: active
-                                  ? headerFg
+                                  ? (isLightCanvas
+                                      ? headerFg
+                                      : tokens.signalDone)
                                   : headerMuted.withValues(alpha: 0.45),
-                              shape: BoxShape.circle,
+                              borderRadius: BorderRadius.circular(999),
                             ),
                           );
                         }),
@@ -554,11 +581,22 @@ class _TerminalScreenState extends State<TerminalScreen> {
                         minHeight: 48,
                       ),
                       child: Center(
-                        child: PaneMapIcon(
-                          tab: paneCtx?.tab,
-                          width: 24,
-                          height: 22,
-                          filledFocused: true,
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 7,
+                            vertical: 5,
+                          ),
+                          decoration: BoxDecoration(
+                            color: pillSurface,
+                            borderRadius: BorderRadius.circular(9),
+                            border: Border.all(color: pillBorder, width: 1),
+                          ),
+                          child: PaneMapIcon(
+                            tab: paneCtx?.tab,
+                            width: 22,
+                            height: 19,
+                            filledFocused: true,
+                          ),
                         ),
                       ),
                     ),

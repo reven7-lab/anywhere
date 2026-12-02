@@ -413,6 +413,16 @@ class _PaneOverviewViewState extends State<PaneOverviewView> {
             )
           else
             const SizedBox(width: 12),
+          if (space != null) ...<Widget>[
+            SpaceIdentityTile(
+              name: space.name,
+              color: space.color,
+              emoji: space.emoji,
+              size: 28,
+              radius: 8,
+            ),
+            const SizedBox(width: 10),
+          ],
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -422,16 +432,24 @@ class _PaneOverviewViewState extends State<PaneOverviewView> {
                   space?.name ?? 'Space',
                   style: AnywhereTypography.screenTitle(tokens).copyWith(
                     fontSize: 20,
-                    letterSpacing: -0.3,
+                    letterSpacing: -0.35,
                   ),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                 ),
-                if (showSubtitle) ...<Widget>[
-                  const SizedBox(height: 2),
+                if (space != null) ...<Widget>[
+                  const SizedBox(height: 1),
                   Text(
-                    '${space.machineId} · ${space.folder}',
-                    style: AnywhereTypography.microMeta(tokens),
+                    showSubtitle
+                        ? '${space.machineId} · ${space.folder}'
+                        : <String>[
+                            if (space.gitBranch != null &&
+                                space.gitBranch!.isNotEmpty)
+                              space.gitBranch!,
+                            space.machineId,
+                          ].join(' · '),
+                    style: AnywhereTypography.microMeta(tokens)
+                        .copyWith(fontSize: 12),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                   ),
@@ -635,14 +653,16 @@ class _PaneOverviewViewState extends State<PaneOverviewView> {
             constraints: const BoxConstraints(minHeight: 48),
             child: Center(
               child: Container(
-                height: 34,
+                height: 36,
                 padding: const EdgeInsets.symmetric(horizontal: 14),
                 decoration: BoxDecoration(
-                  color: selected ? tokens.bgSurfaceRaised : tokens.bgSurface,
+                  color: selected ? tokens.navIndicator : tokens.bgSurface,
                   borderRadius: BorderRadius.circular(999),
-                  border: isLight
-                      ? Border.all(color: tokens.borderHairline)
-                      : null,
+                  border: Border.all(
+                    color: selected
+                        ? tokens.signalDone.withValues(alpha: 0.36)
+                        : tokens.borderHairline,
+                  ),
                 ),
                 alignment: Alignment.center,
                 child: Row(
@@ -653,7 +673,7 @@ class _PaneOverviewViewState extends State<PaneOverviewView> {
                       style: AnywhereTypography.cardPrimary(tokens).copyWith(
                         fontSize: 13.5,
                         fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
-                        color: selected ? tokens.fgPrimary : tokens.fgMuted,
+                        color: selected ? tokens.fgPrimary : tokens.fgSecondary,
                       ),
                     ),
                     if (needs) ...<Widget>[
@@ -820,8 +840,11 @@ class _PaneOverviewViewState extends State<PaneOverviewView> {
 
     return HerdrGroupCard(
       key: Key('overview-pane-card-${pane.id}'),
-      borderRadius: BorderRadius.circular(14),
-      borderColor: needs ? tokens.signalNeedsYou : tokens.borderHairline,
+      borderRadius: BorderRadius.circular(16),
+      urgent: needs,
+      borderColor: needs
+          ? tokens.signalNeedsYou.withValues(alpha: 0.85)
+          : tokens.borderTopHighlight,
       borderWidth: needs ? 1.5 : 1.0,
       backgroundColor: terminalBg,
       child: Material(
@@ -836,19 +859,44 @@ class _PaneOverviewViewState extends State<PaneOverviewView> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: <Widget>[
               Container(
-                height: 36,
-                color: tokens.bgSurface,
+                height: 38,
+                decoration: BoxDecoration(
+                  color: needs
+                      ? Color.lerp(tokens.bgSurface, tokens.signalNeedsYou, 0.10)
+                      : tokens.bgSurface,
+                  border: Border(
+                    bottom: BorderSide(
+                      color: needs
+                          ? tokens.signalNeedsYou.withValues(alpha: 0.22)
+                          : tokens.borderHairline,
+                      width: 1,
+                    ),
+                  ),
+                ),
                 padding: const EdgeInsets.symmetric(horizontal: 10),
                 child: Row(
                   children: <Widget>[
-                    Icon(
-                      shell ? LucideIcons300.squareTerminal : LucideIcons300.bot,
-                      size: 14,
-                      color: shell
-                          ? tokens.fgSecondary
-                          : const Color(0xFFE07A47),
+                    Container(
+                      width: 22,
+                      height: 22,
+                      decoration: BoxDecoration(
+                        color: shell
+                            ? tokens.bgSurfaceRaised
+                            : const Color(0xFFE47D44).withValues(alpha: 0.16),
+                        borderRadius: BorderRadius.circular(6),
+                      ),
+                      alignment: Alignment.center,
+                      child: Icon(
+                        shell
+                            ? LucideIcons300.squareTerminal
+                            : LucideIcons300.bot,
+                        size: 13,
+                        color: shell
+                            ? tokens.fgSecondary
+                            : const Color(0xFFE47D44),
+                      ),
                     ),
-                    const SizedBox(width: 7),
+                    const SizedBox(width: 8),
                     Expanded(
                       flex: 3,
                       child: Text(
@@ -977,18 +1025,21 @@ class _BottomFlatButton extends StatelessWidget {
             constraints: const BoxConstraints(minHeight: 48),
             child: Center(
               child: Container(
-                height: 44,
+                height: 46,
                 width: double.infinity,
                 decoration: BoxDecoration(
-                  color: tokens.bgSurface,
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: tokens.borderHairline, width: 1),
+                  gradient: tokens.surfaceGradient(),
+                  borderRadius: BorderRadius.circular(13),
+                  border: Border.all(
+                    color: tokens.borderTopHighlight,
+                    width: 1,
+                  ),
                 ),
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: <Widget>[
                     if (icon != null) ...<Widget>[
-                      Icon(icon, size: 16, color: tokens.fgPrimary),
+                      Icon(icon, size: 16, color: tokens.signalDone),
                       const SizedBox(width: 6),
                     ],
                     Flexible(

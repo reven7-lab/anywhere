@@ -302,16 +302,16 @@ class _MachinesManagerScreenState extends State<MachinesManagerScreen> {
     return ListView(
       padding: EdgeInsets.fromLTRB(gutter, 12, gutter, 32),
       children: <Widget>[
-        Row(
-          children: <Widget>[
-            FilledButton.icon(
-              key: const ValueKey<String>('add-profile-btn'),
-              style: instrumentPrimaryButtonStyle(context),
-              onPressed: () => _openProfileEditor(),
-              icon: const Icon(LucideIcons300.plus, size: 16),
-              label: const Text('Add SSH Profile'),
-            ),
-          ],
+        SizedBox(
+          width: double.infinity,
+          height: 48,
+          child: FilledButton.icon(
+            key: const ValueKey<String>('add-profile-btn'),
+            style: instrumentPrimaryButtonStyle(context),
+            onPressed: () => _openProfileEditor(),
+            icon: const Icon(LucideIcons300.plus, size: 16),
+            label: const Text('Add SSH Profile'),
+          ),
         ),
         if (_error != null) ...<Widget>[
           const SizedBox(height: 10),
@@ -454,6 +454,11 @@ class _MachinesManagerScreenState extends State<MachinesManagerScreen> {
                       ),
                     ],
                     const SizedBox(height: 12),
+                    Container(
+                      height: 1,
+                      color: tokens.borderHairline.withValues(alpha: 0.75),
+                    ),
+                    const SizedBox(height: 10),
                     Row(
                       children: <Widget>[
                         Expanded(
@@ -571,16 +576,16 @@ class _MachinesManagerScreenState extends State<MachinesManagerScreen> {
     return ListView(
       padding: EdgeInsets.fromLTRB(gutter, 12, gutter, 32),
       children: <Widget>[
-        Row(
-          children: <Widget>[
-            FilledButton.icon(
-              key: const ValueKey<String>('add-jump-host-btn'),
-              style: instrumentPrimaryButtonStyle(context),
-              onPressed: () => _openJumpHostEditor(),
-              icon: const Icon(LucideIcons300.plus, size: 16),
-              label: const Text('Add Jump Host'),
-            ),
-          ],
+        SizedBox(
+          width: double.infinity,
+          height: 48,
+          child: FilledButton.icon(
+            key: const ValueKey<String>('add-jump-host-btn'),
+            style: instrumentPrimaryButtonStyle(context),
+            onPressed: () => _openJumpHostEditor(),
+            icon: const Icon(LucideIcons300.plus, size: 16),
+            label: const Text('Add Jump Host'),
+          ),
         ),
         InstrumentSectionHeader(
           'Reusable Jump Hosts (Max 1 Hop)',

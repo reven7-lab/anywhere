@@ -274,7 +274,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     HerdrSettingsRow(
                       key: const ValueKey<String>('settings-row-appearance'),
                       leading: const SettingsBadgeIcon(
-                        color: Color(0xFF5856D6),
+                        color: Color(0xFF4F6BF0),
                         icon: LucideIcons300.contrast,
                       ),
                       label: 'Appearance',
@@ -289,7 +289,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         'settings-row-terminal-theme',
                       ),
                       leading: const SettingsBadgeIcon(
-                        color: Color(0xFF5E606B),
+                        color: Color(0xFF6366F1),
                         icon: LucideIcons300.palette,
                       ),
                       label: 'Terminal theme',
@@ -303,7 +303,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     HerdrSettingsRow(
                       key: const ValueKey<String>('settings-row-font'),
                       leading: const SettingsBadgeIcon(
-                        color: Color(0xFF5E606B),
+                        color: Color(0xFF56657A),
                         icon: LucideIcons300.type,
                       ),
                       label: 'Font',
@@ -325,7 +325,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     HerdrSettingsRow(
                       key: const ValueKey<String>('settings-row-keybar'),
                       leading: const SettingsBadgeIcon(
-                        color: Color(0xFFF5A623),
+                        color: Color(0xFFD97706),
                         icon: LucideIcons300.keyboard,
                       ),
                       label: 'Key bar',
@@ -339,7 +339,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     HerdrSettingsRow(
                       key: const ValueKey<String>('settings-row-dictation'),
                       leading: const SettingsBadgeIcon(
-                        color: Color(0xFFE5484D),
+                        color: Color(0xFFE11D48),
                         icon: LucideIcons300.mic,
                       ),
                       label: 'Dictation',
@@ -366,7 +366,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     HerdrSettingsRow(
                       key: const ValueKey<String>('settings-row-demo-mode'),
                       leading: const SettingsBadgeIcon(
-                        color: Color(0xFF22A96B),
+                        color: Color(0xFF16A34A),
                         icon: LucideIcons300.sparkles,
                       ),
                       label: 'Demo mode',
@@ -381,7 +381,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     HerdrSettingsRow(
                       key: const ValueKey<String>('settings-row-machines'),
                       leading: const SettingsBadgeIcon(
-                        color: Color(0xFF3B82F6),
+                        color: Color(0xFF2563EB),
                         icon: LucideIcons300.server,
                       ),
                       label: 'Machines & SSH',
@@ -392,7 +392,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         'settings-row-alerts-backup',
                       ),
                       leading: const SettingsBadgeIcon(
-                        color: Color(0xFF22A99A),
+                        color: Color(0xFF0D9488),
                         icon: LucideIcons300.bell,
                       ),
                       label: 'Alerts & backup',
@@ -407,7 +407,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     HerdrSettingsRow(
                       key: const ValueKey<String>('settings-row-about'),
                       leading: const SettingsBadgeIcon(
-                        color: Color(0xFF6E707A),
+                        color: Color(0xFF64748B),
                         icon: LucideIcons300.info,
                       ),
                       label: 'About & licenses',
