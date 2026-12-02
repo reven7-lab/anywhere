@@ -1,0 +1,138 @@
+import '../bridge/types.dart';
+
+/// Resolved navigation context for a specific Terminal or Pane inside [FfiAppSnapshot].
+class ResolvedPaneContext {
+  const ResolvedPaneContext({
+    required this.space,
+    required this.tab,
+    required this.pane,
+  });
+
+  final FfiSpaceSnapshot space;
+  final FfiTabSnapshot tab;
+  final FfiPaneSnapshot pane;
+}
+
+bool paneNeedsAttention(FfiPaneSnapshot pane) =>
+    pane.status == 'blocked' || pane.status == 'error';
+
+bool isShellPaneName(String? name) {
+  final lower = (name ?? '').trim().toLowerCase();
+  return lower == 'zsh' ||
+      lower == 'bash' ||
+      lower == 'sh' ||
+      lower == 'fish' ||
+      lower == 'shell' ||
+      lower == 'terminal';
+}
+
+ResolvedPaneContext? resolvePaneById(FfiAppSnapshot? snapshot, String? paneId) {
+  if (snapshot == null || paneId == null) return null;
+  for (final space in snapshot.spaces) {
+    for (final tab in space.tabs) {
+      for (final pane in tab.panes) {
+        if (pane.id == paneId) {
+          return ResolvedPaneContext(space: space, tab: tab, pane: pane);
+        }
+      }
+    }
+  }
+  return null;
+}
+
+ResolvedPaneContext? resolvePaneByTerminal(
+  FfiAppSnapshot? snapshot,
+  String machineId,
+  String terminalAddr,
+) {
+  if (snapshot == null) return null;
+  final qualified = '$machineId/$terminalAddr';
+  for (final space in snapshot.spaces) {
+    if (space.machineId != machineId) continue;
+    for (final tab in space.tabs) {
+      for (final pane in tab.panes) {
+        if (pane.terminalAddr == terminalAddr ||
+            pane.qualifiedTerminal == qualified) {
+          return ResolvedPaneContext(space: space, tab: tab, pane: pane);
+        }
+      }
+    }
+  }
+  return null;
+}
+
+FfiSpaceSnapshot? resolveSpaceById(FfiAppSnapshot? snapshot, String? spaceId) {
+  if (snapshot == null || spaceId == null) return null;
+  for (final space in snapshot.spaces) {
+    if (space.id == spaceId) return space;
+  }
+  return null;
+}
+
+FfiSpaceSnapshot? resolveActiveSpace(FfiAppSnapshot? snapshot) {
+  if (snapshot == null || snapshot.spaces.isEmpty) return null;
+  return resolveSpaceById(snapshot, snapshot.activeSpaceId) ??
+      snapshot.spaces.first;
+}
+
+ResolvedPaneContext? resolveActivePane(FfiAppSnapshot? snapshot) {
+  if (snapshot == null) return null;
+  final direct = resolvePaneById(snapshot, snapshot.focusedPaneId);
+  if (direct != null) return direct;
+  if (snapshot.focusedTerminal != null) {
+    final idx = snapshot.focusedTerminal!.indexOf('/');
+    if (idx > 0) {
+      final byTerm = resolvePaneByTerminal(
+        snapshot,
+        snapshot.focusedTerminal!.substring(0, idx),
+        snapshot.focusedTerminal!.substring(idx + 1),
+      );
+      if (byTerm != null) return byTerm;
+    }
+  }
+  for (final space in snapshot.spaces) {
+    final tab = space.tabs.where((t) => t.id == space.activeTab).firstOrNull ??
+        space.tabs.firstOrNull;
+    if (tab == null) continue;
+    final pane = tab.panes.where((p) => p.id == tab.focusedPane).firstOrNull ??
+        tab.panes.firstOrNull;
+    if (pane != null) {
+      return ResolvedPaneContext(space: space, tab: tab, pane: pane);
+    }
+  }
+  return null;
+}
+
+int spaceAttentionCount(FfiSpaceSnapshot space) {
+  var count = 0;
+  for (final tab in space.tabs) {
+    for (final pane in tab.panes) {
+      if (paneNeedsAttention(pane)) count++;
+    }
+  }
+  return count;
+}
+
+bool spaceIsWorking(FfiSpaceSnapshot space) {
+  return space.tabs.any(
+    (t) => t.status == 'working' || t.panes.any((p) => p.status == 'working'),
+  );
+}
+
+/// Formats relative elapsed time using compact tabular labels.
+String formatRelativeAge(BigInt sinceMs, {int? nowMs}) {
+  final reference = nowMs ?? DateTime.now().millisecondsSinceEpoch;
+  final since = sinceMs.toInt();
+  if (since <= 0) return 'now';
+  final diffMs = reference - since;
+  if (diffMs < 15000) return 'now';
+  final seconds = diffMs ~/ 1000;
+  if (seconds < 60) return '${seconds}s';
+  final minutes = seconds ~/ 60;
+  if (minutes < 60) return '${minutes}m';
+  final hours = minutes ~/ 60;
+  if (hours < 24) return '${hours}h';
+  final days = hours ~/ 24;
+  if (days < 30) return '${days}d';
+  return '${days ~/ 30}mo';
+}

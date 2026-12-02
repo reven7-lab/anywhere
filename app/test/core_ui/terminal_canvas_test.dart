@@ -1,0 +1,530 @@
+import 'dart:typed_data';
+
+import 'package:anywhere/core/anywhere_client.dart';
+import 'package:anywhere/core/anywhere_router.dart';
+import '../support/fake_anywhere_client.dart';
+import 'package:anywhere/terminal/terminal_canvas.dart';
+import 'package:anywhere/terminal/terminal_screen.dart';
+import 'package:anywhere/theme/anywhere_theme.dart';
+import 'package:anywhere/ui/anywhere_ui.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+
+class _FilesSpyRouter extends AnywhereRouter {
+  _FilesSpyRouter({
+    required super.controller,
+    required this.onOpenFiles,
+  }) : super(onOpenTerminal: (_, _, _) {});
+
+  final void Function(String? highlightFilePath, int? highlightLine) onOpenFiles;
+
+  @override
+  Future<void> openFiles(
+    BuildContext context, {
+    required String machineId,
+    required String rootPath,
+    String? highlightFilePath,
+    int? highlightLine,
+    int? highlightEndLine,
+    void Function(String path)? onInsertPath,
+  }) async {
+    onOpenFiles(highlightFilePath, highlightLine);
+  }
+}
+
+class _LinkFakeClient extends FakeAnywhereClient {
+  _LinkFakeClient() : super(startWithDemoData: true);
+
+  FfiLinkHit? nextLinkHit;
+  final List<FfiAttachMode> recordedModes = <FfiAttachMode>[];
+  final List<(int, int)> recordedResizes = <(int, int)>[];
+  final List<FfiSelectionKind> recordedSelections = <FfiSelectionKind>[];
+  final List<String?> recordedSearches = <String?>[];
+  int kittyTickCount = 0;
+
+  @override
+  Future<FfiTerminalFrameDelta> setTerminalMode({
+    required String machineId,
+    required String terminalAddr,
+    required FfiAttachMode mode,
+    required int cols,
+    required int rows,
+  }) async {
+    recordedModes.add(mode);
+    return super.setTerminalMode(
+      machineId: machineId,
+      terminalAddr: terminalAddr,
+      mode: mode,
+      cols: cols,
+      rows: rows,
+    );
+  }
+
+  @override
+  Future<FfiTerminalFrameDelta> resizeTerminal({
+    required String machineId,
+    required String terminalAddr,
+    required int cols,
+    required int rows,
+    required int cellWidthPx,
+    required int cellHeightPx,
+  }) async {
+    recordedResizes.add((cols, rows));
+    return super.resizeTerminal(
+      machineId: machineId,
+      terminalAddr: terminalAddr,
+      cols: cols,
+      rows: rows,
+      cellWidthPx: cellWidthPx,
+      cellHeightPx: cellHeightPx,
+    );
+  }
+
+  @override
+  Future<FfiLinkHit?> hitTestTerminalLink({
+    required String machineId,
+    required String terminalAddr,
+    required int col,
+    required int row,
+  }) async =>
+      nextLinkHit;
+
+  @override
+  Future<String?> selectTerminal({
+    required String machineId,
+    required String terminalAddr,
+    required FfiSelectionCommand command,
+  }) async {
+    recordedSelections.add(command.kind);
+    return super.selectTerminal(
+      machineId: machineId,
+      terminalAddr: terminalAddr,
+      command: command,
+    );
+  }
+
+  @override
+  Future<FfiSearchState> searchTerminal({
+    required String machineId,
+    required String terminalAddr,
+    String? query,
+  }) async {
+    recordedSearches.add(query);
+    return super.searchTerminal(
+      machineId: machineId,
+      terminalAddr: terminalAddr,
+      query: query,
+    );
+  }
+
+  @override
+  Future<FfiKittyTickResult> tickKittyAnimations({
+    required BigInt nowMs,
+  }) async {
+    kittyTickCount++;
+    return super.tickKittyAnimations(nowMs: nowMs);
+  }
+}
+
+FfiTerminalFrame _frameWithStyledRowsAndKitty() {
+  return FfiTerminalFrame(
+    machineId: FakeAnywhereClient.demoMachineId,
+    terminalAddr: 't1',
+    isThumbnail: false,
+    delta: FfiTerminalFrameDelta(
+      dirty: FfiDirtyKind.full,
+      cols: 120,
+      rows: 36,
+      defaultFg: const FfiRgb(r: 230, g: 233, b: 239),
+      defaultBg: const FfiRgb(r: 40, g: 44, b: 52),
+      cursorColor: const FfiRgb(r: 126, g: 166, b: 255),
+      cursor: const FfiCursorState(
+        visible: true,
+        blinking: false,
+        passwordInput: false,
+        style: FfiCursorStyle.block,
+        viewportCol: 4,
+        viewportRow: 1,
+        wideTail: false,
+      ),
+      dirtyRows: const <FfiDirtyRow>[
+        FfiDirtyRow(
+          y: 0,
+          wrapped: false,
+          runs: <FfiStyledRun>[
+            FfiStyledRun(
+              startCol: 0,
+              colWidth: 16,
+              text: 'src/retry.py:42 ',
+              style: FfiCellStyle(
+                fg: FfiRgb(r: 245, g: 158, b: 11),
+                bg: FfiRgb(r: 28, g: 31, b: 38),
+                underlineColor: FfiRgb(r: 245, g: 158, b: 11),
+                underline: FfiUnderlineStyle.curly,
+                bold: true,
+                italic: false,
+                faint: false,
+                blink: false,
+                inverse: false,
+                invisible: false,
+                strikethrough: false,
+                overline: false,
+              ),
+              hyperlinkId: 0,
+              wide: false,
+              grapheme: false,
+            ),
+            FfiStyledRun(
+              startCol: 16,
+              colWidth: 4,
+              text: '中文',
+              style: FfiCellStyle(
+                underline: FfiUnderlineStyle.double,
+                bold: false,
+                italic: true,
+                faint: false,
+                blink: false,
+                inverse: false,
+                invisible: false,
+                strikethrough: true,
+                overline: true,
+              ),
+              wide: true,
+              grapheme: false,
+            ),
+          ],
+        ),
+      ],
+      hyperlinks: const <String>['https://herdr.dev'],
+      selectionRanges: const <FfiSelectionRange>[
+        FfiSelectionRange(row: 0, startCol: 0, endCol: 11),
+      ],
+      searchMatches: const <FfiSearchHighlight>[
+        FfiSearchHighlight(row: 0, startCol: 4, endCol: 9, isSelected: true),
+      ],
+      scrollOffset: BigInt.zero,
+      totalLines: BigInt.from(36),
+      isAltScreen: false,
+      imagePlacementsGeneration: BigInt.from(1),
+      imagePlacements: <FfiImagePlacement>[
+        FfiImagePlacement(
+          imageId: 7,
+          imageGeneration: BigInt.from(1),
+          placementId: 1,
+          kind: FfiKittyPlacementKind.fixed,
+          layer: FfiImageLayer.aboveText,
+          z: 1,
+          viewportCol: 0,
+          viewportRow: 2,
+          gridCols: 6,
+          gridRows: 3,
+          cellOffsetX: 0,
+          cellOffsetY: 0,
+          pixelWidth: 0,
+          pixelHeight: 0,
+          sourceX: 0,
+          sourceY: 0,
+          sourceWidth: 0,
+          sourceHeight: 0,
+        ),
+      ],
+      kittyFrames: <FfiKittyImageFrame>[
+        FfiKittyImageFrame(
+          imageId: 7,
+          generation: BigInt.from(1),
+          width: 2,
+          height: 2,
+          rgba: Uint8List.fromList(<int>[
+            255, 0, 0, 255, 0, 255, 0, 255,
+            0, 0, 255, 255, 255, 255, 0, 255,
+          ]),
+        ),
+      ],
+      removedImageIds: Uint32List(0),
+    ),
+    clipboardWrites: const <FfiClipboardWriteEvent>[],
+    notifications: const <FfiDesktopNotification>[],
+    bellCount: BigInt.zero,
+    streamClosed: false,
+  );
+}
+
+void main() {
+  testWidgets(
+    'TerminalCanvasView paints dirty rows, Kitty RGBA8888 image overlay, and isolates repaints',
+    (WidgetTester tester) async {
+      final client = _LinkFakeClient();
+      final platform = PlatformServices.fake();
+      final controller = AnywhereController(client: client, platform: platform);
+      await controller.initialize(dbPath: ':memory:');
+
+      final frame = _frameWithStyledRowsAndKitty();
+      client.emitTerminalFrame(frame);
+      await tester.pump();
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: buildAnywhereTheme(AnywhereThemePreset.graphite),
+          home: Scaffold(
+            body: SizedBox(
+              width: 390,
+              height: 600,
+              child: TerminalCanvasView(
+                controller: controller,
+                machineId: FakeAnywhereClient.demoMachineId,
+                terminalAddr: 't1',
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 50));
+
+      final renderBox = tester.renderObject<TerminalCanvasRenderBox>(
+        find.byType(TerminalCanvasLeaf),
+      );
+      expect(renderBox.gridCols, 120);
+      expect(renderBox.gridRows, 36);
+      expect(renderBox.cachedRowCount, 1);
+      expect(
+        find.ancestor(
+          of: find.byType(TerminalCanvasLeaf),
+          matching: find.byType(RepaintBoundary),
+        ),
+        findsWidgets,
+      );
+
+      controller.dispose();
+      await platform.dispose();
+      await client.dispose();
+    },
+  );
+
+  testWidgets(
+    'TerminalScreen supports Observer vs Fit Phone menu toggle, search bar, Copy Mode, and clickable file links',
+    (WidgetTester tester) async {
+      final client = _LinkFakeClient();
+      final platform = PlatformServices.fake();
+      final controller = AnywhereController(client: client, platform: platform);
+      await controller.initialize(dbPath: ':memory:');
+
+      String? openedFile;
+      int? openedLine;
+
+      final router = _FilesSpyRouter(
+        controller: controller,
+        onOpenFiles: (path, line) {
+          openedFile = path;
+          openedLine = line;
+        },
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: buildAnywhereTheme(AnywhereThemePreset.graphite),
+          home: MediaQuery(
+            data: const MediaQueryData(size: Size(390, 844)),
+            child: AnywhereRouterScope(
+              router: router,
+              child: TerminalScreen(
+                controller: controller,
+                machineId: FakeAnywhereClient.demoMachineId,
+                terminalAddr: 't1',
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Starts in Observer mode without resizing desktop PTY.
+      expect(client.recordedResizes, isEmpty);
+
+      // Toggle Fit Phone from Terminal actions menu -> switches mode and sends measured resize.
+      await tester.tap(find.byTooltip('Terminal actions'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Switch to Fit Phone'));
+      await tester.pumpAndSettle();
+      expect(client.recordedModes, contains(FfiAttachMode.fitPhone));
+      expect(client.recordedResizes, isNotEmpty);
+
+      // Tap clickable remoteFile link -> opens Files viewer at file:line.
+      client.nextLinkHit = const FfiLinkHit(
+        kind: FfiLinkHitKind.filePath,
+        rawText: 'src/retry.py:42',
+        filePath: 'src/retry.py',
+        line: 42,
+        spans: <FfiSelectionRange>[],
+      );
+      await tester.tap(find.byType(TerminalCanvasLeaf));
+      await tester.pumpAndSettle();
+      expect(openedFile, 'src/retry.py');
+      expect(openedLine, 42);
+
+      // Long-press enters Copy Mode with matte Copy toolbar.
+      await tester.longPress(find.byType(TerminalCanvasLeaf));
+      await tester.pumpAndSettle();
+      expect(client.recordedSelections, contains(FfiSelectionKind.word));
+      expect(find.text('Copy'), findsOneWidget);
+      await tester.tap(find.text('Clear'));
+      await tester.pumpAndSettle();
+      expect(client.recordedSelections, contains(FfiSelectionKind.clear));
+
+      // Open overflow menu -> Search -> run search query.
+      await tester.tap(find.byTooltip('Terminal actions'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Search'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField).first, 'retry');
+      await tester.pumpAndSettle();
+      expect(client.recordedSearches, contains('retry'));
+
+      controller.dispose();
+      await platform.dispose();
+      await client.dispose();
+    },
+  );
+
+  testWidgets(
+    'TerminalScreen pans horizontally in Observer mode without resizing and handles URL / terminalAddress links',
+    (WidgetTester tester) async {
+      final client = _LinkFakeClient();
+      final platform = PlatformServices.fake();
+      final controller = AnywhereController(client: client, platform: platform);
+      await controller.initialize(dbPath: ':memory:');
+
+      String? switchedTarget;
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: buildAnywhereTheme(AnywhereThemePreset.graphite),
+          home: MediaQuery(
+            data: const MediaQueryData(size: Size(390, 844)),
+            child: TerminalScreen(
+              controller: controller,
+              machineId: FakeAnywhereClient.demoMachineId,
+              terminalAddr: 't1',
+              onSwitchTerminal: (m, addr, paneId) {
+                switchedTarget = '$m/$addr';
+              },
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Horizontal drag in Observer mode pans without triggering PTY resize.
+      await tester.drag(find.byType(TerminalCanvasLeaf), const Offset(-120, 0));
+      await tester.pump();
+      expect(client.recordedResizes, isEmpty);
+
+      // URL link tap opens confirmation sheet with Copy URL action.
+      client.nextLinkHit = const FfiLinkHit(
+        kind: FfiLinkHitKind.url,
+        rawText: 'https://herdr.dev',
+        uri: 'https://herdr.dev',
+        spans: <FfiSelectionRange>[],
+      );
+      await tester.tap(find.byType(TerminalCanvasLeaf));
+      await tester.pumpAndSettle();
+      expect(find.text('https://herdr.dev'), findsOneWidget);
+      await tester.tap(find.text('Copy URL'));
+      await tester.pumpAndSettle();
+      expect(
+        (platform.mediaAndClipboard as FakeMediaAndClipboardBridge)
+            .clipboardText,
+        'https://herdr.dev',
+      );
+
+      // Terminal address link tap jumps to target terminal.
+      client.nextLinkHit = const FfiLinkHit(
+        kind: FfiLinkHitKind.terminalAddress,
+        rawText: 't2',
+        terminalId: 't2',
+        spans: <FfiSelectionRange>[],
+      );
+      await tester.tap(find.byType(TerminalCanvasLeaf));
+      await tester.pumpAndSettle();
+      expect(switchedTarget, '${FakeAnywhereClient.demoMachineId}/t2');
+
+      controller.dispose();
+      await platform.dispose();
+      await client.dispose();
+    },
+  );
+
+  testWidgets(
+    'TerminalScreen uses seamless terminal background across Graphite and Paper, centered minimal header with PaneMapIcon, and 8dp horizontal / 6dp top canvas inset',
+    (WidgetTester tester) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
+      for (final preset in const <AnywhereThemePreset>[
+        AnywhereThemePreset.graphite,
+        AnywhereThemePreset.paper,
+      ]) {
+        final client = _LinkFakeClient();
+        final platform = PlatformServices.fake();
+        final controller = AnywhereController(client: client, platform: platform);
+        await controller.initialize(dbPath: ':memory:');
+        if (preset == AnywhereThemePreset.paper) {
+          final current = controller.snapshot!.preferences;
+          await client.updatePreferences(
+            prefs: current.copyWith(
+              themePreset: FfiThemePreset.paper,
+              ghosttyScheme: 'Default',
+            ),
+          );
+        }
+
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: buildAnywhereTheme(preset),
+            builder: (context, child) => MediaQuery(
+              data: MediaQuery.of(context).copyWith(disableAnimations: true),
+              child: child!,
+            ),
+            home: TerminalScreen(
+              controller: controller,
+              machineId: FakeAnywhereClient.demoMachineId,
+              terminalAddr: 't1',
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        final rootMaterial = tester.widget<Material>(
+          find.descendant(
+            of: find.byType(TerminalScreen),
+            matching: find.byType(Material),
+          ).first,
+        );
+        expect(
+          rootMaterial.color,
+          AnywhereTokens.forPreset(preset).bgTerminal,
+        );
+
+        final header = find.byKey(const Key('terminal-header'));
+        expect(header, findsOneWidget);
+        expect(tester.getSize(header).height, greaterThanOrEqualTo(48));
+        expect(find.byType(PaneMapIcon), findsOneWidget);
+        expect(find.byType(BackdropFilter), findsNothing);
+
+        final frameRect = tester.getRect(
+          find.byKey(const Key('terminal-viewport-frame')),
+        );
+        final canvasRect = tester.getRect(find.byType(TerminalCanvasLeaf));
+        expect(canvasRect.left - frameRect.left, closeTo(8.0, 0.5));
+        expect(frameRect.right - canvasRect.right, closeTo(8.0, 0.5));
+        expect(canvasRect.top - frameRect.top, closeTo(6.0, 0.5));
+        expect(canvasRect.height / 844.0, greaterThanOrEqualTo(0.78));
+
+        controller.dispose();
+        await platform.dispose();
+        await client.dispose();
+      }
+    },
+  );
+}

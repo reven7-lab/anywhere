@@ -1,0 +1,125 @@
+import 'dart:async';
+
+import 'package:lucide_icons_flutter/lucide_icons_300.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../core/anywhere_client.dart';
+import '../../theme/anywhere_theme.dart';
+import '../../ui/anywhere_ui.dart';
+
+/// Floating matte capsule alert banner with entrance slide/fade and swipe-to-dismiss.
+class FloatingAlertBanner extends StatefulWidget {
+  const FloatingAlertBanner({
+    super.key,
+    required this.alert,
+    required this.spaceName,
+    required this.onTap,
+    required this.onDismiss,
+  });
+
+  final FfiAlertEvent alert;
+  final String spaceName;
+  final VoidCallback onTap;
+  final VoidCallback onDismiss;
+
+  @override
+  State<FloatingAlertBanner> createState() => _FloatingAlertBannerState();
+}
+
+class _FloatingAlertBannerState extends State<FloatingAlertBanner> {
+  bool _visible = false;
+
+  @override
+  void initState() {
+    super.initState();
+    scheduleMicrotask(() {
+      if (mounted) setState(() => _visible = true);
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = AnywhereTokens.of(context);
+    final isBlocked = widget.alert.kind == FfiAlertKind.blocked;
+    final tailColor = isBlocked ? tokens.signalNeedsYou : tokens.signalDone;
+    final tailText = isBlocked ? 'needs you' : 'done';
+    final duration = AnywhereMotion.resolve(context, AnywhereMotion.banner);
+
+    return AnimatedSlide(
+      duration: duration,
+      curve: AnywhereMotion.enterCurve,
+      offset: _visible || duration == Duration.zero
+          ? Offset.zero
+          : const Offset(0, -0.35),
+      child: AnimatedOpacity(
+        duration: duration,
+        opacity: _visible || duration == Duration.zero ? 1.0 : 0.0,
+        child: Dismissible(
+          key: ValueKey<String>(
+            'alert-${widget.alert.qualifiedTerminal}-${widget.alert.timestampMs}',
+          ),
+          onDismissed: (_) => widget.onDismiss(),
+          child: HerdrMattePill(
+            borderRadius: BorderRadius.circular(999),
+            backgroundColor: tokens.bgSurfaceRaised,
+            borderColor: tokens.borderTopHighlight,
+            elevated: true,
+            padding: const EdgeInsets.fromLTRB(16, 2, 4, 2),
+            child: Material(
+              color: Colors.transparent,
+              child: InkWell(
+                key: const Key('floating-alert-banner'),
+                onTap: widget.onTap,
+                borderRadius: BorderRadius.circular(999),
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(minHeight: 48),
+                  child: Row(
+                    children: <Widget>[
+                      Icon(
+                        LucideIcons300.bell,
+                        size: 18,
+                        color: tokens.signalDone,
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Text.rich(
+                          TextSpan(
+                            children: <InlineSpan>[
+                              TextSpan(
+                                text:
+                                    '${widget.spaceName} · ${widget.alert.title} ',
+                                style: AnywhereTypography.cardPrimary(tokens)
+                                    .copyWith(fontSize: 14),
+                              ),
+                              TextSpan(
+                                text: tailText,
+                                style: AnywhereTypography.cardPrimary(tokens)
+                                    .copyWith(
+                                  fontSize: 14,
+                                  color: tailColor,
+                                ),
+                              ),
+                            ],
+                          ),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                      InstrumentIconButton(
+                        icon: LucideIcons300.x,
+                        tooltip: 'Dismiss alert',
+                        onPressed: widget.onDismiss,
+                        iconSize: 15,
+                        iconColor: tokens.fgMuted,
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}

@@ -1,0 +1,252 @@
+use anywhere_core::terminal::{AttachMode, PUT_CHUNK_THRESHOLD_BYTES, TerminalKey, TerminalManager};
+use anywhere_core::transport::{FakeCoreTransport, make_test_terminal};
+use anywhere_protocol::{
+    FEATURE_ATTACH, FEATURE_AUTOMATIC_INPUT, FEATURE_EVENTS, FEATURE_FRAMED, FEATURE_PUT_CHUNKS,
+    FEATURE_RESIZE_NOTIFICATIONS, FEATURE_SHELL, FEATURE_STATUS, TerminalStreamEvent,
+};
+use anywhere_vt::{LinkTarget, ScrollViewport, ViewportPos};
+use base64::Engine;
+
+#[tokio::test]
+async fn observer_default_fit_phone_toggle_resumed_reconnect_and_lru_eviction() {
+    let fake = FakeCoreTransport::new("c1", "box1");
+    for addr in ["t1", "t2", "t3", "t4"] {
+        fake.insert_terminal(make_test_terminal(addr, "/work", vec!["sh"]));
+    }
+
+    let mut mgr = TerminalManager::new(2);
+
+    // 1. Default show attaches in Observer mode without resizing desktop PTY (120x36).
+    let k1 = TerminalKey::new("m1", "t1");
+    mgr.show_terminal(&fake, &k1, 48, 20).await.unwrap();
+    let attaches = fake.recorded_attach_params();
+    assert_eq!(attaches.len(), 1);
+    assert!(attaches[0].observe);
+    assert!(attaches[0].resize_notifications);
+    assert!(!attaches[0].resumed);
+    assert_eq!(mgr.session_mode(&k1), Some(AttachMode::Observer));
+    assert!(fake.recorded_resizes().is_empty());
+
+    // 2. Toggle Fit Phone -> reattaches observe=false and sends RESIZE frame.
+    mgr.set_fit_phone(&fake, &k1, true, 52, 24).await.unwrap();
+    let attaches = fake.recorded_attach_params();
+    assert_eq!(attaches.len(), 2);
+    assert!(!attaches[1].observe);
+    assert_eq!((attaches[1].cols, attaches[1].rows), (52, 24));
+    assert_eq!(fake.recorded_resizes(), vec![("t1".into(), 52, 24)]);
+    assert_eq!(
+        mgr.session_mode(&k1),
+        Some(AttachMode::FitPhone { cols: 52, rows: 24 })
+    );
+
+    // 3. Switch back to Observer cleanly.
+    mgr.set_fit_phone(&fake, &k1, false, 52, 24).await.unwrap();
+    let attaches = fake.recorded_attach_params();
+    assert!(attaches[2].observe);
+    assert_eq!(mgr.session_mode(&k1), Some(AttachMode::Observer));
+
+    // 4. Detach all streams (background grace) and reconnect with resumed=true, history=0.
+    mgr.detach_all_streams();
+    mgr.reconnect_session(&fake, &k1).await.unwrap();
+    let attaches = fake.recorded_attach_params();
+    let last = attaches.last().unwrap();
+    assert!(last.resumed);
+    assert_eq!(last.history, 0);
+
+    // 5. Bounded LRU cache (cap=2) evicts oldest active terminal when 3rd is shown.
+    let k2 = TerminalKey::new("m1", "t2");
+    let k3 = TerminalKey::new("m1", "t3");
+    mgr.show_terminal(&fake, &k2, 48, 20).await.unwrap();
+    mgr.show_terminal(&fake, &k3, 48, 20).await.unwrap();
+    assert_eq!(mgr.active_count(), 2);
+    assert!(!mgr.has_active(&k1));
+    assert!(mgr.has_active(&k2));
+    assert!(mgr.has_active(&k3));
+
+    // 6. Multi-pane thumbnail preview attaches in observe=true without evicting active LRU.
+    let k4 = TerminalKey::new("m1", "t4");
+    mgr.attach_thumbnail_preview(&fake, &k4, 40, 12).await.unwrap();
+    assert_eq!(mgr.active_count(), 2);
+    assert!(mgr.has_thumbnail(&k4));
+    assert!(fake.recorded_attach_params().last().unwrap().observe);
+}
+
+#[tokio::test]
+async fn automatic_input_forwards_only_when_both_hello_and_attach_support_it() {
+    // Case A: Both hello.features and AttachResult.automatic_input are true -> replies sent as AUTOMATIC_INPUT.
+    let supported = FakeCoreTransport::new("c1", "box1");
+    supported.insert_terminal(make_test_terminal("t1", "/work", vec!["sh"]));
+    let mut mgr = TerminalManager::new(3);
+    let key = TerminalKey::new("m1", "t1");
+    mgr.show_terminal(&supported, &key, 80, 24).await.unwrap();
+
+    // Feed DSR cursor-position query (CSI 6 n) which makes libghostty-vt emit a CPR reply.
+    supported.push_terminal_event("t1", TerminalStreamEvent::Data(b"\x1b[6n".to_vec()));
+    let _out = mgr.poll_session(&key).unwrap();
+    let inputs = supported.recorded_inputs();
+    assert!(!inputs.is_empty(), "expected emulator CPR reply to be forwarded");
+    assert!(inputs.iter().all(|i| i.automatic));
+
+    // Case B: hello advertises automatic_input, but AttachResult.automatic_input is false -> MUST NOT forward!
+    let attach_denied = FakeCoreTransport::with_features(
+        "c2",
+        "box2",
+        &[
+            FEATURE_FRAMED,
+            FEATURE_ATTACH,
+            FEATURE_EVENTS,
+            FEATURE_STATUS,
+            FEATURE_SHELL,
+            FEATURE_RESIZE_NOTIFICATIONS,
+            FEATURE_AUTOMATIC_INPUT,
+            FEATURE_PUT_CHUNKS,
+        ],
+        false,
+    );
+    attach_denied.insert_terminal(make_test_terminal("t1", "/work", vec!["sh"]));
+    let key2 = TerminalKey::new("m2", "t1");
+    mgr.show_terminal(&attach_denied, &key2, 80, 24)
+        .await
+        .unwrap();
+    attach_denied.push_terminal_event("t1", TerminalStreamEvent::Data(b"\x1b[6n".to_vec()));
+    let _ = mgr.poll_session(&key2).unwrap();
+    assert!(attach_denied.recorded_inputs().is_empty());
+
+    // Case C: hello omits automatic_input -> MUST NOT forward!
+    let hello_denied = FakeCoreTransport::with_features(
+        "c3",
+        "box3",
+        &[
+            FEATURE_FRAMED,
+            FEATURE_ATTACH,
+            FEATURE_EVENTS,
+            FEATURE_STATUS,
+            FEATURE_SHELL,
+        ],
+        true,
+    );
+    hello_denied.insert_terminal(make_test_terminal("t1", "/work", vec!["sh"]));
+    let key3 = TerminalKey::new("m3", "t1");
+    mgr.show_terminal(&hello_denied, &key3, 80, 24).await.unwrap();
+    hello_denied.push_terminal_event("t1", TerminalStreamEvent::Data(b"\x1b[6n".to_vec()));
+    let _ = mgr.poll_session(&key3).unwrap();
+    assert!(hello_denied.recorded_inputs().is_empty());
+}
+
+#[tokio::test]
+async fn paste_image_chunks_over_32kib_compose_keys_osc52_scroll_and_link_hit_test() {
+    let fake = FakeCoreTransport::new("c1", "box1");
+    fake.insert_terminal(make_test_terminal("t1", "/work", vec!["sh"]));
+
+    let mut mgr = TerminalManager::new(3);
+    let key = TerminalKey::new("m1", "t1");
+    mgr.show_terminal(&fake, &key, 80, 24).await.unwrap();
+
+    // Small image (<= 32 KiB) uses single-shot terminal.put + pastes path.
+    let small = vec![0x89u8; 1024];
+    let put_small = mgr
+        .paste_image(&fake, &key, "small.png", &small, true)
+        .await
+        .unwrap();
+    assert_eq!(put_small.bytes, 1024);
+
+    // Large image (> 32 KiB) uses put_begin / put_chunk / put_finish!
+    let large = vec![0x42u8; PUT_CHUNK_THRESHOLD_BYTES + 4096];
+    let put_large = mgr
+        .paste_image(&fake, &key, "large.png", &large, false)
+        .await
+        .unwrap();
+    assert_eq!(put_large.bytes, large.len());
+
+    let puts = fake.recorded_puts();
+    assert_eq!(puts.len(), 2);
+    assert!(!puts[0].chunked);
+    assert!(puts[1].chunked);
+    assert_eq!(puts[1].data.len(), large.len());
+
+    // Compose send & key bar keys invoke RPC without resizing desktop PTY.
+    mgr.compose_send(&fake, "t1", "please run tests").await.unwrap();
+    mgr.send_keys(&fake, "t1", vec!["ctrl+c".into()]).await.unwrap();
+    assert_eq!(fake.recorded_sends().len(), 1);
+    assert_eq!(fake.recorded_keys().len(), 1);
+    assert!(fake.recorded_resizes().is_empty());
+
+    // OSC 52 clipboard event + URL link hit-testing + scrollback delta.
+    let clip_b64 = base64::engine::general_purpose::STANDARD.encode("copied-value");
+    let seq = format!(
+        "\x1b]52;c;{clip_b64}\x07Visit https://example.com/docs now\r\n"
+    );
+    fake.push_terminal_event("t1", TerminalStreamEvent::Data(seq.into_bytes()));
+    let frame = mgr.poll_session(&key).unwrap().unwrap();
+    assert_eq!(frame.clipboard_writes.len(), 1);
+    assert_eq!(frame.clipboard_writes[0].text(), Some("copied-value"));
+
+    let hit = mgr
+        .hit_test_link(&key, ViewportPos::new(10, 0), None)
+        .unwrap()
+        .unwrap();
+    assert_eq!(
+        hit.target,
+        LinkTarget::Url("https://example.com/docs".into())
+    );
+
+    let scrolled = mgr.scroll_terminal(&key, ScrollViewport::Top).unwrap();
+    assert_eq!(scrolled.cols, 120);
+}
+
+#[tokio::test]
+async fn attach_thumbnail_preview_returns_populated_rows_from_initial_history_and_demo_timestamps_are_recent() {
+    use anywhere_core::demo::{DEMO_MACHINE_ID, DemoTransport};
+    use anywhere_core::transport::CoreTransport;
+    use anywhere_protocol::TerminalListParams;
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    let demo = DemoTransport::new();
+
+    // 1. Demo Mode timestamps are anchored near current wall-clock time (never epoch 1970 / 692mo).
+    let now_ms = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap()
+        .as_millis() as u64;
+    let listed = demo
+        .terminal_list(&TerminalListParams {
+            all: true,
+            ..Default::default()
+        })
+        .await
+        .unwrap();
+    assert!(!listed.terminals.is_empty());
+    for term in &listed.terminals {
+        let ts = term.status_ms.expect("demo terminal must have status_ms");
+        let age_ms = now_ms.saturating_sub(ts);
+        assert!(
+            age_ms < 2 * 60 * 60 * 1000,
+            "demo terminal {} timestamp {}ms is too old (age={}ms)",
+            term.address,
+            ts,
+            age_ms
+        );
+    }
+
+    // 2. Attaching overview thumbnail immediately drains initial history into dirty_rows (non-blank!).
+    let mut mgr = TerminalManager::new(3);
+    for addr in ["t1", "t2", "t3"] {
+        let key = TerminalKey::new(DEMO_MACHINE_ID, addr);
+        let delta = mgr
+            .attach_thumbnail_preview(&demo, &key, 60, 18)
+            .await
+            .unwrap();
+        let non_empty_runs: usize = delta
+            .dirty_rows
+            .iter()
+            .flat_map(|r| &r.runs)
+            .filter(|run| !run.text.trim().is_empty())
+            .count();
+        assert!(
+            !delta.dirty_rows.is_empty() && non_empty_runs > 0,
+            "thumbnail for {addr} must contain populated rows from initial screen history, got {} rows and {} non-empty runs",
+            delta.dirty_rows.len(),
+            non_empty_runs
+        );
+    }
+}
