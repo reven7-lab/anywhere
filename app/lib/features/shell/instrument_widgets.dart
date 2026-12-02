@@ -64,8 +64,7 @@ abstract final class FluentElevation {
   }
 }
 
-/// Atmospheric Fluent 2 Mica top-ambient luminous wash with optional
-/// architectural micro-dot grid, isolated inside a `RepaintBoundary`.
+/// Atmospheric Fluent 2 Mica top-ambient luminous wash.
 class MicaAmbientBackdrop extends StatelessWidget {
   const MicaAmbientBackdrop({
     super.key = const Key('mica-ambient-backdrop'),
@@ -78,143 +77,91 @@ class MicaAmbientBackdrop extends StatelessWidget {
   Widget build(BuildContext context) {
     final tokens = AnywhereTokens.of(context);
     final isLight = FluentElevation.isLight(context);
+    final Widget bloom = showMicroGrid
+        ? Stack(
+            fit: StackFit.expand,
+            children: <Widget>[
+              DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    stops: const <double>[0.0, 0.36, 0.72],
+                    colors: <Color>[
+                      (isLight ? tokens.bgSurface : tokens.bgSurfaceRaised)
+                          .withValues(alpha: isLight ? 0.65 : 0.32),
+                      tokens.signalDone.withValues(
+                        alpha: isLight ? 0.025 : 0.03,
+                      ),
+                      Colors.transparent,
+                    ],
+                  ),
+                ),
+              ),
+              DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: RadialGradient(
+                    center: const Alignment(0.0, -0.44),
+                    radius: 0.95,
+                    stops: const <double>[0.0, 0.48, 1.0],
+                    colors: <Color>[
+                      tokens.signalDone.withValues(
+                        alpha: isLight ? 0.10 : 0.14,
+                      ),
+                      tokens.signalDone.withValues(
+                        alpha: isLight ? 0.02 : 0.03,
+                      ),
+                      Colors.transparent,
+                    ],
+                  ),
+                ),
+              ),
+              DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: RadialGradient(
+                    center: const Alignment(0.64, 0.36),
+                    radius: 0.75,
+                    colors: <Color>[
+                      tokens.signalPositive.withValues(
+                        alpha: isLight ? 0.05 : 0.065,
+                      ),
+                      Colors.transparent,
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          )
+        : Align(
+            alignment: Alignment.topCenter,
+            child: SizedBox(
+              width: double.infinity,
+              height: 360,
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                    stops: const <double>[0.0, 0.46, 1.0],
+                    colors: <Color>[
+                      tokens.signalDone.withValues(
+                        alpha: isLight ? 0.07 : 0.10,
+                      ),
+                      (isLight ? tokens.bgSurface : tokens.bgSurfaceRaised)
+                          .withValues(alpha: isLight ? 0.45 : 0.24),
+                      Colors.transparent,
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          );
+
     return IgnorePointer(
       child: ExcludeSemantics(
-        child: RepaintBoundary(
-          child: CustomPaint(
-            painter: _MicaAtmospherePainter(
-              tokens: tokens,
-              isLight: isLight,
-              showMicroGrid: showMicroGrid,
-            ),
-            child: const SizedBox.expand(),
-          ),
-        ),
+        child: bloom,
       ),
     );
-  }
-}
-
-class _MicaAtmospherePainter extends CustomPainter {
-  const _MicaAtmospherePainter({
-    required this.tokens,
-    required this.isLight,
-    required this.showMicroGrid,
-  });
-
-  final AnywhereTokens tokens;
-  final bool isLight;
-  final bool showMicroGrid;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    if (size.isEmpty) return;
-    final rect = Offset.zero & size;
-
-    // Top-ambient Mica linear sheen fading into the root canvas.
-    final topWash = Paint()
-      ..shader = LinearGradient(
-        begin: Alignment.topCenter,
-        end: Alignment.bottomCenter,
-        stops: const <double>[0.0, 0.36, 0.72],
-        colors: <Color>[
-          (isLight ? tokens.bgSurface : tokens.bgSurfaceRaised).withValues(
-            alpha: isLight ? 0.65 : 0.32,
-          ),
-          tokens.signalDone.withValues(alpha: isLight ? 0.025 : 0.03),
-          Colors.transparent,
-        ],
-      ).createShader(rect);
-    canvas.drawRect(rect, topWash);
-
-    // Primary luminous Mica radial bloom near top-center.
-    final primaryCenter = Offset(
-      size.width * (showMicroGrid ? 0.5 : 0.24),
-      size.height * (showMicroGrid ? 0.28 : 0.04),
-    );
-    final primaryRadius =
-        (size.shortestSide * (showMicroGrid ? 0.85 : 0.95)).clamp(180.0, 560.0);
-    final radialBloom = Paint()
-      ..shader = RadialGradient(
-        colors: <Color>[
-          tokens.signalDone.withValues(
-            alpha: showMicroGrid
-                ? (isLight ? 0.095 : 0.14)
-                : (isLight ? 0.06 : 0.085),
-          ),
-          tokens.signalDone.withValues(alpha: isLight ? 0.02 : 0.03),
-          Colors.transparent,
-        ],
-        stops: const <double>[0.0, 0.48, 1.0],
-      ).createShader(
-        Rect.fromCircle(center: primaryCenter, radius: primaryRadius),
-      );
-    canvas.drawRect(rect, radialBloom);
-
-    // Secondary counter-balance warm/cool whisper on opposite top corner.
-    final secondaryCenter = Offset(
-      size.width * (showMicroGrid ? 0.82 : 0.88),
-      size.height * (showMicroGrid ? 0.68 : 0.14),
-    );
-    final secondaryRadius = (size.shortestSide * 0.65).clamp(140.0, 400.0);
-    final secondaryGlow = Paint()
-      ..shader = RadialGradient(
-        colors: <Color>[
-          tokens.signalPositive.withValues(
-            alpha: showMicroGrid
-                ? (isLight ? 0.05 : 0.065)
-                : (isLight ? 0.03 : 0.04),
-          ),
-          Colors.transparent,
-        ],
-      ).createShader(
-        Rect.fromCircle(center: secondaryCenter, radius: secondaryRadius),
-      );
-    canvas.drawRect(rect, secondaryGlow);
-
-    if (showMicroGrid) {
-      _paintMicroGrid(canvas, size, primaryCenter);
-    }
-  }
-
-  void _paintMicroGrid(Canvas canvas, Size size, Offset focusCenter) {
-    const double step = 24.0;
-    final double maxDist = size.longestSide * 0.52;
-    final double baseAlpha = isLight ? 0.14 : 0.11;
-    final nearPath = Path();
-    final midPath = Path();
-    final farPath = Path();
-
-    for (double y = step * 0.5; y < size.height; y += step) {
-      for (double x = step * 0.5; x < size.width; x += step) {
-        final dist = (Offset(x, y) - focusCenter).distance;
-        final falloff = (1.0 - (dist / maxDist)).clamp(0.0, 1.0);
-        if (falloff <= 0.12) continue;
-        final dot = Rect.fromCircle(center: Offset(x, y), radius: 1.0);
-        if (falloff >= 0.68) {
-          nearPath.addOval(dot);
-        } else if (falloff >= 0.36) {
-          midPath.addOval(dot);
-        } else {
-          farPath.addOval(dot);
-        }
-      }
-    }
-
-    final dotPaint = Paint()..style = PaintingStyle.fill;
-    dotPaint.color = tokens.fgMuted.withValues(alpha: baseAlpha * 0.25);
-    canvas.drawPath(farPath, dotPaint);
-    dotPaint.color = tokens.fgMuted.withValues(alpha: baseAlpha * 0.55);
-    canvas.drawPath(midPath, dotPaint);
-    dotPaint.color = tokens.fgMuted.withValues(alpha: baseAlpha);
-    canvas.drawPath(nearPath, dotPaint);
-  }
-
-  @override
-  bool shouldRepaint(_MicaAtmospherePainter oldDelegate) {
-    return oldDelegate.tokens != tokens ||
-        oldDelegate.isLight != isLight ||
-        oldDelegate.showMicroGrid != showMicroGrid;
   }
 }
 
@@ -480,7 +427,7 @@ class InstrumentIconButton extends StatelessWidget {
   }
 }
 
-/// Frosted Fluent 2 Acrylic glass container with 24px blur, dual-layer soft
+/// Frosted Fluent 2 Acrylic glass container with 16px blur, dual-layer soft
 /// shadow, hairline rim, and crisp top specular bevel highlight.
 class GlassPillContainer extends StatelessWidget {
   const GlassPillContainer({
@@ -504,42 +451,40 @@ class GlassPillContainer extends StatelessWidget {
   Widget build(BuildContext context) {
     final tokens = AnywhereTokens.of(context);
     final isLight = FluentElevation.isLight(context);
-    final Widget surface = RepaintBoundary(
-      child: ClipRRect(
-        borderRadius: borderRadius,
-        child: BackdropFilter(
-          filter: ImageFilter.blur(sigmaX: blurSigma, sigmaY: blurSigma),
+    final Widget surface = ClipRRect(
+      borderRadius: borderRadius,
+      child: BackdropFilter(
+        filter: ImageFilter.blur(sigmaX: blurSigma, sigmaY: blurSigma),
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            color: tokens.bgGlass,
+            borderRadius: borderRadius,
+            border: Border.all(
+              color: borderColor ?? tokens.borderHairline,
+              width: 1,
+            ),
+          ),
           child: DecoratedBox(
             decoration: BoxDecoration(
-              color: tokens.bgGlass,
               borderRadius: borderRadius,
-              border: Border.all(
-                color: borderColor ?? tokens.borderHairline,
-                width: 1,
+              gradient: LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                stops: const <double>[0.0, 0.08, 1.0],
+                colors: <Color>[
+                  tokens.borderTopHighlight.withValues(
+                    alpha: isLight ? 0.55 : 0.28,
+                  ),
+                  tokens.borderTopHighlight.withValues(
+                    alpha: isLight ? 0.10 : 0.04,
+                  ),
+                  Colors.transparent,
+                ],
               ),
             ),
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                borderRadius: borderRadius,
-                gradient: LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                  stops: const <double>[0.0, 0.14, 1.0],
-                  colors: <Color>[
-                    tokens.borderTopHighlight.withValues(
-                      alpha: isLight ? 0.92 : 0.72,
-                    ),
-                    tokens.borderTopHighlight.withValues(
-                      alpha: isLight ? 0.18 : 0.08,
-                    ),
-                    Colors.transparent,
-                  ],
-                ),
-              ),
-              child: padding != null
-                  ? Padding(padding: padding!, child: child)
-                  : child,
-            ),
+            child: padding != null
+                ? Padding(padding: padding!, child: child)
+                : child,
           ),
         ),
       ),

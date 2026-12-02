@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:ui';
 
 import 'package:flutter/services.dart';
 import 'package:lucide_icons_flutter/lucide_icons_300.dart';
@@ -150,19 +149,17 @@ class _PaneOverviewViewState extends State<PaneOverviewView> {
               SafeArea(
                 child: Column(
                   children: <Widget>[
-                    RepaintBoundary(
-                      child: ClipRect(
-                        key: const Key('overview-acrylic-header'),
-                        child: BackdropFilter(
-                          filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
-                          child: DecoratedBox(
-                          decoration: BoxDecoration(
-                            color: tokens.bgGlass,
-                            border: Border(
-                              bottom: BorderSide(color: tokens.borderHairline),
-                            ),
-                          ),
-                          child: Padding(
+                    DecoratedBox(
+                      key: const Key('overview-acrylic-header'),
+                      decoration: BoxDecoration(
+                        color: tokens.bgSurface.withValues(
+                          alpha: FluentElevation.isLight(context) ? 0.94 : 0.90,
+                        ),
+                        border: Border(
+                          bottom: BorderSide(color: tokens.borderHairline),
+                        ),
+                      ),
+                      child: Padding(
                             padding: const EdgeInsets.symmetric(
                               horizontal: 10,
                               vertical: 4,
@@ -243,9 +240,6 @@ class _PaneOverviewViewState extends State<PaneOverviewView> {
                               ],
                             ),
                           ),
-                        ),
-                      ),
-                    ),
                     ),
                     Expanded(
                       child: active == null || panes.isEmpty
@@ -328,8 +322,8 @@ class _PaneOverviewViewState extends State<PaneOverviewView> {
                   DecoratedBox(
                     decoration: BoxDecoration(
                       color: needs
-                          ? tokens.signalNeedsYouBg.withValues(
-                              alpha: isLight ? 0.48 : 0.55,
+                          ? tokens.signalNeedsYou.withValues(
+                              alpha: isLight ? 0.12 : 0.16,
                             )
                           : tokens.bgSurfaceRaised.withValues(
                               alpha: isLight ? 0.65 : 0.72,

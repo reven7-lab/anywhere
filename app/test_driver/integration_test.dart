@@ -4,7 +4,7 @@ import 'package:integration_test/integration_test_driver_extended.dart';
 
 Future<void> main() async {
   final outDirPath =
-      Platform.environment['ANYWHERE_SHOT_DIR'] ?? '/tmp/aw-m7-shots';
+      Platform.environment['ANYWHERE_SHOT_DIR'] ?? '/tmp/aw-avd-shots';
   final outDir = Directory(outDirPath);
   outDir.createSync(recursive: true);
 

@@ -242,10 +242,7 @@ void main() {
 
         expect(find.byKey(const Key('mica-ambient-backdrop')), findsOneWidget);
         expect(
-          find.descendant(
-            of: find.byKey(const Key('overview-acrylic-header')),
-            matching: find.byType(BackdropFilter),
-          ),
+          find.byKey(const Key('overview-acrylic-header')),
           findsOneWidget,
         );
         expect(find.text('Needs you'), findsAtLeastNWidgets(1));

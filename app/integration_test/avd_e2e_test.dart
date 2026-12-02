@@ -34,8 +34,14 @@ Future<void> _popTopRoute(WidgetTester tester) async {
   await _settleFrames(tester, count: 6);
 }
 
+Future<void> _captureShot(WidgetTester tester, String name) async {
+  await _settleFrames(tester, count: 6);
+  debugPrint('ANYWHERE_SHOT_READY:$name');
+  await Future<void>.delayed(const Duration(milliseconds: 1800));
+}
+
 void main() {
-  final binding = IntegrationTestWidgetsFlutterBinding.ensureInitialized();
+  IntegrationTestWidgetsFlutterBinding.ensureInitialized();
 
   testWidgets('real Android AVD end-to-end verification and visual capture', (
     WidgetTester tester,
@@ -55,16 +61,14 @@ void main() {
     expect(client.vtLibraryVersion(), '1.0.2');
 
     await tester.pumpWidget(AnywhereApp(controller: controller));
-    await _settleFrames(tester, count: 6);
-    await binding.convertFlutterSurfaceToImage();
-    await _settleFrames(tester, count: 4);
+    await _settleFrames(tester, count: 8);
 
     if (_foldableOnly) {
       await controller.enableDemoMode();
       await _settleFrames(tester, count: 8);
       // Expanded foldable/tablet layout (>=720dp) shows dual-zone left rail beside Terminal.
       expect(find.byType(TerminalScreen), findsOneWidget);
-      await binding.takeScreenshot('11_foldable_dual_pane_graphite');
+      await _captureShot(tester, '11_foldable_dual_pane_graphite');
       await controller.shutdown();
       controller.dispose();
       return;
@@ -72,18 +76,18 @@ void main() {
 
     // 1. Welcome onboarding screen (Graphite dark theme).
     expect(find.text('Try the demo'), findsOneWidget);
-    await binding.takeScreenshot('01_welcome_graphite');
+    await _captureShot(tester, '01_welcome_graphite');
 
     // 2. Enable Demo Mode -> Inbox view (4-state Priority list + Twin-Pill nav).
     await tester.tap(find.text('Try the demo'));
     await _settleFrames(tester, count: 8);
     expect(find.text('Inbox'), findsWidgets);
-    await binding.takeScreenshot('02_inbox_graphite');
+    await _captureShot(tester, '02_inbox_graphite');
 
     // 3. Switch to Spaces tab via floating Twin-Pill bottom navigation.
     await tester.tap(find.text('Spaces').last);
     await _settleFrames(tester, count: 8);
-    await binding.takeScreenshot('03_spaces_graphite');
+    await _captureShot(tester, '03_spaces_graphite');
 
     // 4. Enter live Terminal view, open Floating Compose, verify Chinese text input.
     await tester.tap(find.text('Inbox').last);
@@ -108,7 +112,7 @@ void main() {
       '测试中文输入法与草稿保存',
     );
     await _settleFrames(tester, count: 6);
-    await binding.takeScreenshot('04_terminal_compose_graphite');
+    await _captureShot(tester, '04_terminal_compose_graphite');
 
     await tester.tap(find.byTooltip('Close compose'));
     await _settleFrames(tester, count: 4);
@@ -116,7 +120,7 @@ void main() {
     // 5. Open Live Multi-Pane Thumbnail Overview.
     await tester.tap(find.byTooltip('Multi-pane overview'));
     await _settleFrames(tester, count: 10);
-    await binding.takeScreenshot('05_pane_overview_graphite');
+    await _captureShot(tester, '05_pane_overview_graphite');
 
     // Return back from Overview -> Terminal -> Inbox.
     await tester.tap(find.byTooltip('Close overview').first);
@@ -127,7 +131,7 @@ void main() {
     // 6. Open Global Jump & Command Palette.
     await tester.tap(find.byTooltip('Jump and search'));
     await _settleFrames(tester, count: 6);
-    await binding.takeScreenshot('06_jump_palette_graphite');
+    await _captureShot(tester, '06_jump_palette_graphite');
     await _popTopRoute(tester);
 
     // 7. Open Settings and switch to Paper daylight theme.
@@ -135,7 +139,7 @@ void main() {
     await _settleFrames(tester, count: 6);
     await tester.tap(find.text('Paper'));
     await _settleFrames(tester, count: 8);
-    await binding.takeScreenshot('07_settings_paper');
+    await _captureShot(tester, '07_settings_paper');
 
     // Switch back to Graphite for live SSH / herdr-core verification.
     await tester.tap(find.text('Graphite'));
@@ -162,7 +166,7 @@ void main() {
       expect(certInfo.validPrincipals, contains(_sshUser));
 
       // Store real SSH key + OpenSSH CA cert inside AndroidKeyStore CredentialVault.
-      const slotId = 'avd-m7-ca-slot';
+      const slotId = 'avd-ca-slot';
       await platform.credentialVault.writeSecret(
         slotId,
         CredentialSecretPayload(
@@ -212,7 +216,7 @@ void main() {
       // Open Machines screen & screenshot real OpenSSH CA cert badge + profile.
       await tester.tap(find.text('Connect a machine'));
       await _settleFrames(tester, count: 8);
-      await binding.takeScreenshot('08_machines_ca_cert');
+      await _captureShot(tester, '08_machines_ca_cert');
       await _popTopRoute(tester);
 
       // Dial real SSH + CA cert -> herdr-core connect!
@@ -251,7 +255,7 @@ void main() {
       // Switch to Spaces tab & screenshot live connected isolated herdr-core (vt-showcase, pi, codex).
       await tester.tap(find.text('Spaces').last);
       await _settleFrames(tester, count: 8);
-      await binding.takeScreenshot('09_live_herdr_core_pi_codex');
+      await _captureShot(tester, '09_live_herdr_core_pi_codex');
 
       // Tap into the live Space to open real libghostty-vt terminal attached over SSH CA!
       final liveSnap = controller.snapshot!;
@@ -273,7 +277,7 @@ void main() {
         text: 'echo "AVD_LIVE_OK 中文测试" && pi --version && codex --version',
       );
       await _settleFrames(tester, count: 16);
-      await binding.takeScreenshot('10_live_terminal_ghostty_vt');
+      await _captureShot(tester, '10_live_terminal_ghostty_vt');
 
       // Verify Remote Files & Changes Diff against real host temporary git repo!
       if (_repoPath.isNotEmpty) {
@@ -314,7 +318,7 @@ void main() {
           await tester.tap(find.text(firstChanged).first);
           await _settleFrames(tester, count: 10);
         }
-        await binding.takeScreenshot('10b_live_remote_diff_commit');
+        await _captureShot(tester, '10b_live_remote_diff_commit');
         navState.pop();
         await _settleFrames(tester, count: 4);
 

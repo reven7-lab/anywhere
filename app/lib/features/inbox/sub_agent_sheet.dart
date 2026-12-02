@@ -108,7 +108,6 @@ class _SubAgentPeekSheetState extends State<SubAgentPeekSheet> {
 
     return GlassPillContainer(
       borderRadius: const BorderRadius.vertical(top: Radius.circular(18)),
-      blurSigma: 24,
       elevated: false,
       child: SafeArea(
         top: false,

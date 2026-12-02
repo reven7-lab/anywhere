@@ -777,11 +777,11 @@ class _InboxItemRow extends StatelessWidget {
                   end: Alignment.centerRight,
                   stops: const <double>[0.0, 0.58, 1.0],
                   colors: <Color>[
-                    tokens.signalNeedsYouBg.withValues(
-                      alpha: isLight ? 0.65 : 0.72,
+                    tokens.signalNeedsYou.withValues(
+                      alpha: isLight ? 0.11 : 0.15,
                     ),
-                    tokens.signalNeedsYouBg.withValues(
-                      alpha: isLight ? 0.12 : 0.14,
+                    tokens.signalNeedsYou.withValues(
+                      alpha: isLight ? 0.025 : 0.035,
                     ),
                     Colors.transparent,
                   ],

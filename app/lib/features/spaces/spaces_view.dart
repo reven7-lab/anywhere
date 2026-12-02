@@ -1093,10 +1093,10 @@ class _SpaceCard extends StatelessWidget {
                   end: Alignment.centerRight,
                   stops: const <double>[0.0, 0.45, 1.0],
                   colors: <Color>[
-                    tokens.signalNeedsYouBg.withValues(
-                      alpha: isLight ? 0.45 : 0.55,
+                    tokens.signalNeedsYou.withValues(
+                      alpha: isLight ? 0.10 : 0.13,
                     ),
-                    tokens.signalNeedsYouBg.withValues(alpha: 0.08),
+                    tokens.signalNeedsYou.withValues(alpha: 0.025),
                     Colors.transparent,
                   ],
                 )

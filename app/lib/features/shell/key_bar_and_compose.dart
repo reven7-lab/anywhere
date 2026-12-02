@@ -588,7 +588,6 @@ class _FloatingComposeCardState extends State<FloatingComposeCard> {
         padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
         child: GlassPillContainer(
           borderRadius: BorderRadius.circular(18),
-          blurSigma: 24,
           elevated: true,
           borderColor: isListening
               ? tokens.signalDone.withValues(alpha: 0.65)

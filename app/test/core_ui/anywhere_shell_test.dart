@@ -364,9 +364,16 @@ void main() {
         expect(
           find.descendant(
             of: find.byKey(const Key('mica-ambient-backdrop')),
-            matching: find.byType(RepaintBoundary),
+            matching: find.byType(DecoratedBox),
           ),
           findsWidgets,
+        );
+        expect(
+          find.descendant(
+            of: find.byKey(const Key('mica-ambient-backdrop')),
+            matching: find.byType(RepaintBoundary),
+          ),
+          findsNothing,
         );
         expect(tester.takeException(), isNull);
 

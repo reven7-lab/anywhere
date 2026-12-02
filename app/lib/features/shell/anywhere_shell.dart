@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:ui';
 
 import 'package:flutter/services.dart';
 import 'package:lucide_icons_flutter/lucide_icons_300.dart';
@@ -551,85 +550,76 @@ class AnywhereShellState extends State<AnywhereShell> {
     bool compact = false,
   }) {
     final isLight = FluentElevation.isLight(context);
-    return RepaintBoundary(
-      child: ClipRect(
-        key: const Key('demo-mode-banner'),
-        child: BackdropFilter(
-          filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
-          child: Container(
-            constraints: const BoxConstraints(minHeight: 48),
-            padding: EdgeInsets.symmetric(horizontal: compact ? 10 : 12),
+    return Container(
+      key: const Key('demo-mode-banner'),
+      constraints: const BoxConstraints(minHeight: 48),
+      padding: EdgeInsets.symmetric(horizontal: compact ? 10 : 12),
+      decoration: BoxDecoration(
+        color: tokens.bgSurface.withValues(alpha: isLight ? 0.94 : 0.90),
+        border: Border(
+          bottom: BorderSide(color: tokens.borderHairline, width: 1),
+        ),
+      ),
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final showCaption = !compact && constraints.maxWidth >= 340;
+          final badge = Container(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
             decoration: BoxDecoration(
-              color: tokens.bgSurface.withValues(alpha: isLight ? 0.90 : 0.86),
-              border: Border(
-                bottom: BorderSide(color: tokens.borderHairline, width: 1),
+              color: tokens.signalDone.withValues(alpha: 0.14),
+              borderRadius: BorderRadius.circular(999),
+              border: Border.all(
+                color: tokens.signalDone.withValues(alpha: 0.34),
               ),
             ),
-            child: LayoutBuilder(
-              builder: (context, constraints) {
-                final showCaption = !compact && constraints.maxWidth >= 390;
-                return Row(
-                  children: <Widget>[
-                    Flexible(
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 7,
-                          vertical: 3,
-                        ),
-                        decoration: BoxDecoration(
-                          color: tokens.signalDone.withValues(alpha: 0.14),
-                          borderRadius: BorderRadius.circular(999),
-                          border: Border.all(
-                            color: tokens.signalDone.withValues(alpha: 0.34),
-                          ),
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: <Widget>[
-                            Icon(
-                              LucideIcons300.sparkles,
-                              size: 12,
-                              color: tokens.signalDone,
-                            ),
-                            const SizedBox(width: 4),
-                            Flexible(
-                              child: Text(
-                                'Demo Mode',
-                                style: AnywhereTypography.microMeta(tokens)
-                                    .copyWith(
-                                  fontSize: 11,
-                                  color: tokens.signalDone,
-                                  fontWeight: FontWeight.w600,
-                                ),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: <Widget>[
+                Icon(
+                  LucideIcons300.sparkles,
+                  size: 12,
+                  color: tokens.signalDone,
+                ),
+                const SizedBox(width: 4),
+                Flexible(
+                  child: Text(
+                    'Demo Mode',
+                    style: AnywhereTypography.microMeta(tokens).copyWith(
+                      fontSize: 11,
+                      color: tokens.signalDone,
+                      fontWeight: FontWeight.w600,
                     ),
-                    if (showCaption) ...<Widget>[
-                      const SizedBox(width: 8),
-                      Container(
-                        width: 1,
-                        height: 14,
-                        color: tokens.borderHairline,
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Text(
-                          'Sample spaces',
-                          style: AnywhereTypography.microMeta(tokens).copyWith(
-                            fontSize: 11.5,
-                          ),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                    ] else
-                      const Spacer(),
-                    const SizedBox(width: 6),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+              ],
+            ),
+          );
+          return Row(
+            children: <Widget>[
+              if (showCaption) badge else Flexible(child: badge),
+              if (showCaption) ...<Widget>[
+                const SizedBox(width: 8),
+                Container(
+                  width: 1,
+                  height: 14,
+                  color: tokens.borderHairline,
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    'Sample spaces',
+                    style: AnywhereTypography.microMeta(tokens).copyWith(
+                      fontSize: 11.5,
+                    ),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+              ] else
+                const Spacer(),
+              const SizedBox(width: 6),
                     Material(
                       color: Colors.transparent,
                       child: InkWell(
@@ -676,9 +666,6 @@ class AnywhereShellState extends State<AnywhereShell> {
                 );
               },
             ),
-          ),
-        ),
-      ),
     );
   }
 
@@ -1028,7 +1015,6 @@ class _TwinPillNavBar extends StatelessWidget {
   Widget build(BuildContext context) {
     return GlassPillContainer(
       borderRadius: BorderRadius.circular(999),
-      blurSigma: 24,
       elevated: true,
       padding: const EdgeInsets.all(5),
       child: Row(
@@ -1371,7 +1357,7 @@ class _ExpandedInboxZone extends StatelessWidget {
                     color: selected
                         ? tokens.bgSurfaceRaised
                         : (needsYou
-                            ? tokens.signalNeedsYouBg.withValues(alpha: 0.35)
+                            ? tokens.signalNeedsYou.withValues(alpha: 0.11)
                             : Colors.transparent),
                     borderRadius: BorderRadius.circular(11),
                     border: Border.all(

@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:math' as math;
-import 'dart:ui';
 
 import 'package:flutter/services.dart';
 import 'package:lucide_icons_flutter/lucide_icons_300.dart';
@@ -839,25 +838,21 @@ class _TerminalScreenState extends State<TerminalScreen> {
     final connColor = machineStateColor(connectionState, tokens);
     final isFitPhone = _attachMode == FfiAttachMode.fitPhone;
 
-    return RepaintBoundary(
-      child: ClipRect(
-        key: const Key('terminal-acrylic-header'),
-        child: BackdropFilter(
-          filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              color: tokens.bgGlass,
-              border: Border(
-                top: BorderSide(
-                  color: isLight
-                      ? tokens.borderHairline
-                      : tokens.borderTopHighlight.withValues(alpha: 0.65),
-                  width: 1,
-                ),
-                bottom: BorderSide(color: tokens.borderHairline, width: 1),
-              ),
-            ),
-          child: SizedBox(
+    return DecoratedBox(
+      key: const Key('terminal-acrylic-header'),
+      decoration: BoxDecoration(
+        color: tokens.bgSurface.withValues(alpha: isLight ? 0.94 : 0.90),
+        border: Border(
+          top: BorderSide(
+            color: isLight
+                ? tokens.borderHairline
+                : tokens.borderTopHighlight.withValues(alpha: 0.65),
+            width: 1,
+          ),
+          bottom: BorderSide(color: tokens.borderHairline, width: 1),
+        ),
+      ),
+      child: SizedBox(
             height: 48,
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 4),
@@ -1112,9 +1107,6 @@ class _TerminalScreenState extends State<TerminalScreen> {
               ),
             ),
           ),
-        ),
-      ),
-      ),
     );
   }
 

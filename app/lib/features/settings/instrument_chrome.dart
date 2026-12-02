@@ -24,37 +24,35 @@ class InstrumentMicaBackdrop extends StatelessWidget {
     return Stack(
       fit: StackFit.expand,
       children: <Widget>[
-        RepaintBoundary(
-          child: IgnorePointer(
-            child: Stack(
-              fit: StackFit.expand,
-              children: <Widget>[
-                ColoredBox(color: tokens.bgCanvas),
-                Positioned(
-                  top: 0,
-                  left: 0,
-                  right: 0,
-                  height: 240,
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      gradient: LinearGradient(
-                        begin: Alignment.topLeft,
-                        end: Alignment.bottomRight,
-                        stops: const <double>[0.0, 0.45, 1.0],
-                        colors: <Color>[
-                          tokens.signalDone.withValues(
-                            alpha: isLight ? 0.06 : 0.09,
-                          ),
-                          (isLight ? tokens.bgSurface : tokens.bgSurfaceRaised)
-                              .withValues(alpha: isLight ? 0.45 : 0.24),
-                          tokens.bgCanvas.withValues(alpha: 0.0),
-                        ],
-                      ),
+        IgnorePointer(
+          child: Stack(
+            fit: StackFit.expand,
+            children: <Widget>[
+              ColoredBox(color: tokens.bgCanvas),
+              Positioned(
+                top: 0,
+                left: 0,
+                right: 0,
+                height: 240,
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                      stops: const <double>[0.0, 0.45, 1.0],
+                      colors: <Color>[
+                        tokens.signalDone.withValues(
+                          alpha: isLight ? 0.06 : 0.09,
+                        ),
+                        (isLight ? tokens.bgSurface : tokens.bgSurfaceRaised)
+                            .withValues(alpha: isLight ? 0.45 : 0.24),
+                        tokens.bgCanvas.withValues(alpha: 0.0),
+                      ],
                     ),
                   ),
                 ),
-              ],
-            ),
+              ),
+            ],
           ),
         ),
         child,
@@ -255,13 +253,11 @@ class InstrumentSheetFrame extends StatelessWidget {
     );
 
     final content = useAcrylic
-        ? RepaintBoundary(
-            child: ClipRRect(
-              borderRadius: sheetRadius,
-              child: BackdropFilter(
-                filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
-                child: sheetBody,
-              ),
+        ? ClipRRect(
+            borderRadius: sheetRadius,
+            child: BackdropFilter(
+              filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
+              child: sheetBody,
             ),
           )
         : ClipRRect(borderRadius: sheetRadius, child: sheetBody);

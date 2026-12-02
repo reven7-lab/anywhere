@@ -464,10 +464,7 @@ void main() {
 
       final header = find.byKey(const Key('terminal-acrylic-header'));
       expect(header, findsOneWidget);
-      expect(
-        find.descendant(of: header, matching: find.byType(BackdropFilter)),
-        findsOneWidget,
-      );
+      expect(tester.getSize(header).height, greaterThanOrEqualTo(48));
       expect(find.byKey(const Key('terminal-connection-dot')), findsOneWidget);
 
       final frameRect = tester.getRect(
