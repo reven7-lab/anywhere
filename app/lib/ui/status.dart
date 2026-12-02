@@ -260,13 +260,14 @@ class AttentionCountPill extends StatelessWidget {
   }
 }
 
-/// Miniature wireframe icon depicting a tab's real pane split tree.
+/// Compact solid-tile layout glyph depicting a tab's real pane split tree
+/// with per-pane semantic state fills.
 class PaneMapIcon extends StatelessWidget {
   const PaneMapIcon({
     super.key,
     required this.tab,
-    this.width = 24,
-    this.height = 22,
+    this.width = 22,
+    this.height = 17,
     this.filledFocused = true,
     this.activeTab = true,
   });
@@ -325,21 +326,111 @@ class _PaneMapPainter extends CustomPainter {
   final bool filledFocused;
   final bool activeTab;
 
+  FfiLayoutNode _unwrapSingle(FfiLayoutNode node) {
+    var current = node;
+    while (current.kind != FfiLayoutNodeKind.block &&
+        current.children.isNotEmpty) {
+      if (current.kind == FfiLayoutNodeKind.stack) {
+        current = current.children
+                .where((c) => c.id == current.activeChild)
+                .firstOrNull ??
+            current.children.first;
+      } else if (current.children.length == 1) {
+        current = current.children.first;
+      } else {
+        break;
+      }
+    }
+    return current;
+  }
+
   @override
   void paint(Canvas canvas, Size size) {
     final node = root;
     if (node == null) {
-      final inset = (Offset.zero & size).deflate(1.0);
-      canvas.drawRRect(
-        RRect.fromRectAndRadius(inset, const Radius.circular(3.5)),
-        Paint()
-          ..color = tokens.fgMuted.withValues(alpha: 0.55)
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 1.2,
+      _paintSingleTerminalGlyph(canvas, Offset.zero & size, null);
+      return;
+    }
+    final normalized = _unwrapSingle(node);
+    if (normalized.kind == FfiLayoutNodeKind.block ||
+        normalized.children.isEmpty) {
+      _paintSingleTerminalGlyph(
+        canvas,
+        Offset.zero & size,
+        paneById[normalized.id],
       );
       return;
     }
-    _paintNode(canvas, node, Offset.zero & size);
+    _paintNode(canvas, normalized, Offset.zero & size);
+  }
+
+  void _paintSingleTerminalGlyph(
+    Canvas canvas,
+    Rect rect,
+    FfiPaneSnapshot? pane,
+  ) {
+    final inset = rect.deflate(0.75);
+    if (inset.width <= 2 || inset.height <= 2) return;
+    final needs = pane != null && paneNeedsAttention(pane);
+    final working = pane?.status == 'working';
+    final done = pane?.status == 'done';
+    final focused =
+        activeTab && (pane?.id == focusedPaneId || (pane?.focused ?? false));
+
+    final Color accent = needs
+        ? tokens.signalNeedsYou
+        : working
+            ? tokens.signalWorking
+            : (focused || done)
+                ? tokens.signalDone
+                : tokens.fgMuted;
+
+    final Color bgFill = needs
+        ? tokens.signalNeedsYou.withValues(alpha: tokens.isLight ? 0.18 : 0.24)
+        : working
+            ? tokens.signalWorking.withValues(alpha: tokens.isLight ? 0.18 : 0.24)
+            : (focused || done)
+                ? tokens.signalDone.withValues(
+                    alpha: filledFocused
+                        ? (tokens.isLight ? 0.22 : 0.28)
+                        : (tokens.isLight ? 0.16 : 0.22),
+                  )
+                : (tokens.isLight
+                    ? const Color(0xFFE2E6F0)
+                    : const Color(0xFF283145));
+
+    final rrect = RRect.fromRectAndRadius(inset, const Radius.circular(3.0));
+    canvas.drawRRect(rrect, Paint()..color = bgFill);
+
+    // Subtle miniature terminal prompt lines inside the single-pane tile.
+    final lineH = (inset.height * 0.15).clamp(1.3, 2.0);
+    final padX = inset.width * 0.20;
+    final y1 = inset.top + inset.height * 0.34;
+    final y2 = inset.top + inset.height * 0.62;
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(
+        Rect.fromLTWH(
+          inset.left + padX,
+          y1,
+          inset.width * 0.44,
+          lineH,
+        ),
+        Radius.circular(lineH),
+      ),
+      Paint()..color = accent.withValues(alpha: activeTab ? 0.95 : 0.65),
+    );
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(
+        Rect.fromLTWH(
+          inset.left + padX,
+          y2,
+          inset.width * 0.28,
+          lineH,
+        ),
+        Radius.circular(lineH),
+      ),
+      Paint()..color = accent.withValues(alpha: activeTab ? 0.45 : 0.32),
+    );
   }
 
   void _paintNode(Canvas canvas, FfiLayoutNode node, Rect rect) {
@@ -347,50 +438,39 @@ class _PaneMapPainter extends CustomPainter {
     if (node.kind == FfiLayoutNodeKind.block || node.children.isEmpty) {
       final pane = paneById[node.id];
       final needs = pane != null && paneNeedsAttention(pane);
+      final working = pane?.status == 'working';
+      final done = pane?.status == 'done';
       final focused =
           activeTab && (pane?.id == focusedPaneId || (pane?.focused ?? false));
+
       final inset = rect.deflate(1.0);
       if (inset.width <= 1 || inset.height <= 1) return;
-      final rrect = RRect.fromRectAndRadius(inset, const Radius.circular(3.0));
+      final rrect = RRect.fromRectAndRadius(inset, const Radius.circular(2.2));
 
-      if (focused) {
-        if (filledFocused) {
-          canvas.drawRRect(rrect, Paint()..color = tokens.signalDone);
-        } else {
-          canvas.drawRRect(
-            rrect,
-            Paint()..color = tokens.signalDone.withValues(alpha: 0.22),
-          );
-          canvas.drawRRect(
-            rrect,
-            Paint()
-              ..color = tokens.signalDone
-              ..style = PaintingStyle.stroke
-              ..strokeWidth = 1.25,
-          );
-        }
+      final Color tileColor;
+      if (needs) {
+        tileColor = tokens.signalNeedsYou.withValues(
+          alpha: activeTab ? 0.95 : 0.72,
+        );
+      } else if (working) {
+        tileColor = tokens.signalWorking.withValues(
+          alpha: activeTab ? 0.92 : 0.68,
+        );
+      } else if (focused) {
+        tileColor = tokens.signalDone.withValues(
+          alpha: filledFocused ? 0.96 : 0.85,
+        );
+      } else if (done) {
+        tileColor = tokens.signalDone.withValues(
+          alpha: tokens.isLight ? 0.48 : 0.54,
+        );
       } else {
-        canvas.drawRRect(
-          rrect,
-          Paint()
-            ..color = tokens.fgMuted.withValues(alpha: activeTab ? 0.65 : 0.45)
-            ..style = PaintingStyle.stroke
-            ..strokeWidth = 1.2,
-        );
+        tileColor = tokens.isLight
+            ? const Color(0xFFCCD2E0)
+            : const Color(0xFF39445B);
       }
 
-      if (needs && inset.width >= 6 && inset.height >= 6) {
-        final dotRadius = inset.width >= 10 ? 2.1 : 1.6;
-        final center = Offset(
-          inset.right - dotRadius - 1.5,
-          inset.top + dotRadius + 1.5,
-        );
-        canvas.drawCircle(
-          center,
-          dotRadius,
-          Paint()..color = tokens.signalNeedsYou,
-        );
-      }
+      canvas.drawRRect(rrect, Paint()..color = tileColor);
       return;
     }
 
