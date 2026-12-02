@@ -264,10 +264,12 @@ async fn core_exposes_idle_collapsed_dual_inbox_git_cache_terminal_controls_and_
     assert!(core.terminal_detach(&key).await);
 
     // Known hosts add/list/delete and heartbeat probe.
-    let kh_line = "example.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIMockKeyDataForKnownHostsTest";
-    core.add_known_host_line(kh_line).unwrap();
-    assert_eq!(core.list_known_host_lines().unwrap(), vec![kh_line]);
-    assert!(core.delete_known_host_line(kh_line).unwrap());
+    let kp = anywhere_ssh::generate_keypair(anywhere_ssh::KeyAlgorithm::Ed25519, "kh-test", None)
+        .unwrap();
+    let kh_line = format!("example.com {}", kp.public_key_openssh);
+    core.add_known_host_line(&kh_line).unwrap();
+    assert_eq!(core.list_known_host_lines().unwrap(), vec![kh_line.clone()]);
+    assert!(core.delete_known_host_line(&kh_line).unwrap());
     assert!(core.list_known_host_lines().unwrap().is_empty());
 
     // Heartbeat probe updates inbound timestamp cleanly on connected machine.

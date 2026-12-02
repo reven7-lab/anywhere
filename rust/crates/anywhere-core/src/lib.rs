@@ -3,18 +3,25 @@
 pub mod clock;
 pub mod core;
 pub mod demo;
+pub mod dialer;
 pub mod error;
 pub mod lifecycle;
 pub mod model;
 pub mod programs;
+pub mod prompts;
 pub mod remote_ops;
+pub mod runtime;
 pub mod store;
 pub mod terminal;
 pub mod transport;
 
 pub use clock::{Clock, FakeClock, SystemClock};
-pub use core::{AnywhereCore, AppSnapshot, CoreUpdateEvent, PaneSnapshot, SpaceSnapshot, TabSnapshot};
+pub use core::{AnywhereCore, AppSnapshot, PaneSnapshot, SpaceSnapshot, TabSnapshot};
 pub use demo::{DEMO_CORE_ID, DEMO_MACHINE_ID, DemoTransport};
+pub use dialer::{
+    ConnectCredentials, DialAuthCallbacks, DialHostKeyVerifier, DialRequest, DialedMachine,
+    FakeDialHandler, FakeMachineDialer, MachineDialer, RusshDialer, ensure_key_unlocked,
+};
 pub use error::CoreError;
 pub use lifecycle::{
     AppLifecycleState, BACKOFF_BASE_MS, BACKOFF_MAX_MS, BACKGROUND_GRACE_MS, CoreRegistration,
@@ -27,6 +34,10 @@ pub use model::{
     RecentEntry, ReconcileReport, ReopenedTab, Space, SpaceColor, Tab, sync_machine_doc_cas,
 };
 pub use programs::{KnownAgent, ProgramInfo, StartableAgent};
+pub use prompts::{
+    AuthPrompt, AuthPromptField, AuthPromptKind, AuthResponse, DEFAULT_PROMPT_TIMEOUT,
+    HostKeyCertDetails, HostKeyDecision, HostKeyFailureReason, HostKeyPrompt, PromptBroker,
+};
 pub use remote_ops::{
     CHANGES_MAX_FILES, ChangedFile, CommitResult, DIFF_MAX_LINE_CHARS, DIFF_MAX_LINES, DecodedExec,
     DiffLine, DirectoryListing, DiscoveredMachine, DiscoverySource, FILE_PREVIEW_MAX_BYTES,
@@ -37,6 +48,7 @@ pub use remote_ops::{
     repo_status, slugify_branch, validate_safe_remote_path, worktree_inspect_removal,
     worktree_list, worktree_new, worktree_open_target, worktree_remove,
 };
+pub use runtime::{CancellableOpRegistry, LifecycleInput};
 pub use store::{
     CachedKnownAgentsRecord, ClientViewRecord, ExportedConfig, InboxSortMode, JumpHostRecord,
     KNOWN_AGENTS_TTL_MS, KeyBarMacro, LocalStore, SshCredentialMetaRecord, SshProfileRecord,

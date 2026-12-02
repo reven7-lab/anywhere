@@ -1,0 +1,1138 @@
+use anywhere_core::prompts::{
+    AuthPrompt, AuthPromptField, AuthPromptKind, AuthResponse, HostKeyDecision,
+    HostKeyFailureReason, HostKeyPrompt, PromptBroker,
+};
+use anywhere_ssh::HopKind;
+use std::sync::Arc;
+use std::time::Duration;
+
+fn sample_hk_prompt(id: &str, machine_id: &str) -> HostKeyPrompt {
+    HostKeyPrompt {
+        request_id: id.into(),
+        machine_id: machine_id.into(),
+        hop: HopKind::Target,
+        host: "prod.example".into(),
+        port: 22,
+        key_type: "ssh-ed25519".into(),
+        fingerprint_sha256: "SHA256:test".into(),
+        public_key_openssh: "ssh-ed25519 AAAA".into(),
+        failure_reason: HostKeyFailureReason::Unknown,
+        expected_fingerprints: Vec::new(),
+        cert_details: None,
+    }
+}
+
+fn sample_auth_prompt(id: &str, machine_id: &str) -> AuthPrompt {
+    AuthPrompt {
+        request_id: id.into(),
+        machine_id: machine_id.into(),
+        hop: HopKind::Target,
+        host: "prod.example".into(),
+        username: "dev".into(),
+        kind: AuthPromptKind::Password,
+        title: "Password".into(),
+        instructions: String::new(),
+        fields: vec![AuthPromptField {
+            prompt: "Password".into(),
+            echo: false,
+        }],
+    }
+}
+
+#[tokio::test]
+async fn prompt_broker_cleans_up_on_drop_timeout_and_per_machine_cancel() {
+    // 1. Timeout returns Reject / cancelled and removes pending entries.
+    let short_broker = Arc::new(PromptBroker::with_timeout(Duration::from_millis(30)));
+    let hk_res = short_broker
+        .request_host_key(sample_hk_prompt("hk-timeout", "m1"))
+        .await;
+    assert_eq!(hk_res, HostKeyDecision::Reject);
+    let (pending_hk, _) = short_broker.subscribe_host_key_prompts();
+    assert!(pending_hk.is_empty());
+
+    let auth_res = short_broker
+        .request_auth(sample_auth_prompt("auth-timeout", "m1"))
+        .await;
+    assert!(auth_res.cancelled);
+    let (pending_auth, _) = short_broker.subscribe_auth_prompts();
+    assert!(pending_auth.is_empty());
+
+    // 2. Aborting/dropping a pending prompt future removes it from pending maps immediately.
+    let broker = Arc::new(PromptBroker::new());
+    let b_drop = Arc::clone(&broker);
+    let (_, mut hk_rx) = broker.subscribe_host_key_prompts();
+    let task = tokio::spawn(async move {
+        b_drop
+            .request_host_key(sample_hk_prompt("hk-drop", "m-drop"))
+            .await
+    });
+    let received = hk_rx.recv().await.unwrap();
+    assert_eq!(received.request_id, "hk-drop");
+    task.abort();
+    let _ = task.await;
+    let (pending_after_drop, _) = broker.subscribe_host_key_prompts();
+    assert!(pending_after_drop.is_empty());
+
+    // 3. Per-machine cancel only unblocks prompts for that machine.
+    let b1 = Arc::clone(&broker);
+    let b2 = Arc::clone(&broker);
+    let (_, mut auth_rx) = broker.subscribe_auth_prompts();
+    let t1 = tokio::spawn(async move {
+        b1.request_auth(sample_auth_prompt("auth-m1", "m1")).await
+    });
+    let t2 = tokio::spawn(async move {
+        b2.request_auth(sample_auth_prompt("auth-m2", "m2")).await
+    });
+    let _ = auth_rx.recv().await.unwrap();
+    let _ = auth_rx.recv().await.unwrap();
+
+    broker.cancel_pending_for_machine("m1");
+    let r1 = t1.await.unwrap();
+    assert!(r1.cancelled);
+
+    let (still_pending, _) = broker.subscribe_auth_prompts();
+    assert_eq!(still_pending.len(), 1);
+    assert_eq!(still_pending[0].machine_id, "m2");
+
+    assert!(broker.resolve_auth(
+        "auth-m2",
+        AuthResponse {
+            cancelled: false,
+            answers: vec!["secret".into()],
+        },
+    ));
+    let r2 = t2.await.unwrap();
+    assert!(!r2.cancelled);
+    assert_eq!(r2.answers, vec!["secret"]);
+}
+
+#[tokio::test]
+async fn dial_host_key_verifier_handles_tofu_trust_reject_key_changed_and_revoked() {
+    use anywhere_core::dialer::DialHostKeyVerifier;
+    use anywhere_core::store::LocalStore;
+    use anywhere_ssh::{
+        HostKeyFailure, HostKeyVerifier, KeyAlgorithm, KnownHostsStore, SshError, generate_keypair,
+    };
+    use russh::keys::PublicKeyOrCertificate;
+    use russh::keys::ssh_key::PublicKey;
+    use std::sync::RwLock;
+
+    let make_pub = || {
+        let kp = generate_keypair(KeyAlgorithm::Ed25519, "host-test", None).unwrap();
+        PublicKey::from_openssh(&kp.public_key_openssh).unwrap()
+    };
+
+    let store = Arc::new(LocalStore::open_in_memory().unwrap());
+    let known_hosts = Arc::new(RwLock::new(KnownHostsStore::new()));
+    let broker = Arc::new(PromptBroker::new());
+    let verifier = DialHostKeyVerifier::new(
+        "m-prod",
+        HopKind::Target,
+        Arc::clone(&known_hosts),
+        Arc::clone(&store),
+        Arc::clone(&broker),
+    );
+
+    let key_a = make_pub();
+    let presented_a = PublicKeyOrCertificate::PublicKey {
+        key: key_a.clone(),
+        hash_alg: None,
+    };
+
+    // 1. Unknown -> Reject does not persist.
+    let (_, mut hk_rx) = broker.subscribe_host_key_prompts();
+    let b = Arc::clone(&broker);
+    let t = tokio::spawn(async move {
+        let p = hk_rx.recv().await.unwrap();
+        assert_eq!(p.machine_id, "m-prod");
+        assert_eq!(p.hop, HopKind::JumpHost);
+        assert_eq!(p.failure_reason, HostKeyFailureReason::Unknown);
+        assert!(b.resolve_host_key(&p.request_id, HostKeyDecision::Reject));
+    });
+    let err = verifier
+        .verify_hop_server_key(HopKind::JumpHost, "prod.example", 2222, &presented_a)
+        .await
+        .unwrap_err();
+    t.await.unwrap();
+    assert!(matches!(
+        err,
+        SshError::HostKey {
+            reason: HostKeyFailure::RejectedByUser { .. },
+            ..
+        }
+    ));
+    assert!(store.list_known_host_lines().unwrap().is_empty());
+
+    // 2. Unknown -> AcceptOnce succeeds without persisting.
+    let (_, mut hk_rx) = broker.subscribe_host_key_prompts();
+    let b = Arc::clone(&broker);
+    let t = tokio::spawn(async move {
+        let p = hk_rx.recv().await.unwrap();
+        assert!(b.resolve_host_key(&p.request_id, HostKeyDecision::AcceptOnce));
+    });
+    verifier
+        .verify_server_key("prod.example", 2222, &presented_a)
+        .await
+        .unwrap();
+    t.await.unwrap();
+    assert!(store.list_known_host_lines().unwrap().is_empty());
+
+    // 3. Unknown -> AcceptAndTrust persists and subsequent check passes without prompt.
+    let (_, mut hk_rx) = broker.subscribe_host_key_prompts();
+    let b = Arc::clone(&broker);
+    let t = tokio::spawn(async move {
+        let p = hk_rx.recv().await.unwrap();
+        assert!(b.resolve_host_key(&p.request_id, HostKeyDecision::AcceptAndTrust));
+    });
+    verifier
+        .verify_server_key("prod.example", 2222, &presented_a)
+        .await
+        .unwrap();
+    t.await.unwrap();
+    assert_eq!(store.list_known_host_lines().unwrap().len(), 1);
+    verifier
+        .verify_server_key("prod.example", 2222, &presented_a)
+        .await
+        .unwrap();
+
+    // 4. KeyChanged hard-blocks AcceptOnce and replaces on AcceptAndTrust.
+    let key_b = make_pub();
+    let presented_b = PublicKeyOrCertificate::PublicKey {
+        key: key_b.clone(),
+        hash_alg: None,
+    };
+    let (_, mut hk_rx) = broker.subscribe_host_key_prompts();
+    let b = Arc::clone(&broker);
+    let t = tokio::spawn(async move {
+        let p = hk_rx.recv().await.unwrap();
+        assert_eq!(p.failure_reason, HostKeyFailureReason::KeyChanged);
+        assert!(!p.expected_fingerprints.is_empty());
+        assert!(b.resolve_host_key(&p.request_id, HostKeyDecision::AcceptOnce));
+    });
+    let err = verifier
+        .verify_server_key("prod.example", 2222, &presented_b)
+        .await
+        .unwrap_err();
+    t.await.unwrap();
+    assert!(matches!(
+        err,
+        SshError::HostKey {
+            reason: HostKeyFailure::KeyChanged { .. },
+            ..
+        }
+    ));
+
+    let (_, mut hk_rx) = broker.subscribe_host_key_prompts();
+    let b = Arc::clone(&broker);
+    let t = tokio::spawn(async move {
+        let p = hk_rx.recv().await.unwrap();
+        assert!(b.resolve_host_key(&p.request_id, HostKeyDecision::AcceptAndTrust));
+    });
+    verifier
+        .verify_server_key("prod.example", 2222, &presented_b)
+        .await
+        .unwrap();
+    t.await.unwrap();
+    verifier
+        .verify_server_key("prod.example", 2222, &presented_b)
+        .await
+        .unwrap();
+
+    // 5. Revoked key fails without prompting.
+    let rev_key = make_pub();
+    let rev_line = format!("@revoked revoked.example {}", rev_key.to_openssh().unwrap());
+    store.add_known_host_line(&rev_line, 1_000).unwrap();
+    *known_hosts.write().unwrap() = store.load_known_hosts_store().unwrap();
+    let err = verifier
+        .verify_server_key(
+            "revoked.example",
+            22,
+            &PublicKeyOrCertificate::PublicKey {
+                key: rev_key,
+                hash_alg: None,
+            },
+        )
+        .await
+        .unwrap_err();
+    assert!(matches!(
+        err,
+        SshError::HostKey {
+            reason: HostKeyFailure::Revoked { .. },
+            ..
+        }
+    ));
+}
+
+#[tokio::test]
+async fn dial_auth_callbacks_and_passphrase_unlock_route_exact_machine_id() {
+    use anywhere_core::dialer::{DialAuthCallbacks, ensure_key_unlocked};
+    use anywhere_ssh::{
+        AuthCallbacks, KeyAlgorithm, KeyboardInteractivePrompt, KeyboardInteractiveRequest,
+        PasswordPrompt, SshCredential, generate_keypair,
+    };
+
+    let broker = Arc::new(PromptBroker::new());
+    let auth = DialAuthCallbacks::new("m-exact", Arc::clone(&broker));
+
+    // Keyboard-interactive OTP
+    let (_, mut rx) = broker.subscribe_auth_prompts();
+    let b = Arc::clone(&broker);
+    let t = tokio::spawn(async move {
+        let p = rx.recv().await.unwrap();
+        assert_eq!(p.machine_id, "m-exact");
+        assert_eq!(p.kind, AuthPromptKind::KeyboardInteractive);
+        assert!(b.resolve_auth(
+            &p.request_id,
+            AuthResponse {
+                cancelled: false,
+                answers: vec!["654321".into()],
+            },
+        ));
+    });
+    let ans = auth
+        .keyboard_interactive(KeyboardInteractiveRequest {
+            hop: HopKind::Target,
+            host: "shared.example".into(),
+            name: "MFA".into(),
+            instructions: "Enter OTP".into(),
+            prompts: vec![KeyboardInteractivePrompt {
+                prompt: "Code: ".into(),
+                echo: false,
+            }],
+        })
+        .await
+        .unwrap()
+        .unwrap();
+    t.await.unwrap();
+    assert_eq!(ans[0].expose(), "654321");
+
+    // Password cancellation -> Ok(None)
+    let (_, mut rx) = broker.subscribe_auth_prompts();
+    let b = Arc::clone(&broker);
+    let t = tokio::spawn(async move {
+        let p = rx.recv().await.unwrap();
+        assert_eq!(p.machine_id, "m-exact");
+        assert_eq!(p.kind, AuthPromptKind::Password);
+        assert!(b.resolve_auth(&p.request_id, AuthResponse::cancelled()));
+    });
+    let pw = auth
+        .password(PasswordPrompt {
+            hop: HopKind::Target,
+            host: "shared.example".into(),
+            username: "dev".into(),
+        })
+        .await
+        .unwrap();
+    t.await.unwrap();
+    assert!(pw.is_none());
+
+    // Encrypted key passphrase unlock
+    let kp = generate_keypair(KeyAlgorithm::Ed25519, "enc", Some("pass-123")).unwrap();
+    let (_, mut rx) = broker.subscribe_auth_prompts();
+    let b = Arc::clone(&broker);
+    let t = tokio::spawn(async move {
+        let p = rx.recv().await.unwrap();
+        assert_eq!(p.machine_id, "m-enc");
+        assert_eq!(p.kind, AuthPromptKind::Passphrase);
+        assert!(b.resolve_auth(
+            &p.request_id,
+            AuthResponse {
+                cancelled: false,
+                answers: vec!["pass-123".into()],
+            },
+        ));
+    });
+    let unlocked = ensure_key_unlocked(
+        &broker,
+        "m-enc",
+        HopKind::Target,
+        "enc.example",
+        "dev",
+        SshCredential::PrivateKey {
+            private_key_pem: kp.private_key_pem,
+            passphrase: None,
+        },
+    )
+    .await
+    .unwrap();
+    t.await.unwrap();
+    assert!(matches!(
+        unlocked,
+        SshCredential::PrivateKey {
+            passphrase: Some(_),
+            ..
+        }
+    ));
+
+    // Cancelled passphrase during connect_machine_with_secrets transitions machine to AuthPaused.
+    let core = Arc::new(anywhere_core::AnywhereCore::in_memory().unwrap());
+    core.upsert_ssh_profile(&anywhere_core::SshProfileRecord {
+        id: "m-auth".into(),
+        name: "Auth Box".into(),
+        host: "127.0.0.1".into(),
+        port: 22,
+        username: "dev".into(),
+        jump_host_id: None,
+        credential_slot_id: None,
+        hc_session: None,
+        herdr_core_bin: None,
+        remote_os: anywhere_ssh::RemoteOs::Unix,
+        enabled: true,
+        last_core_id: None,
+        created_ms: 1,
+        updated_ms: 1,
+    })
+    .unwrap();
+    let (_, mut auth_rx) = core.subscribe_auth_prompts();
+    let core_cancel = Arc::clone(&core);
+    let cancel_task = tokio::spawn(async move {
+        let p = auth_rx.recv().await.unwrap();
+        assert_eq!(p.machine_id, "m-auth");
+        assert_eq!(p.kind, AuthPromptKind::Passphrase);
+        assert!(core_cancel.resolve_auth_prompt(&p.request_id, AuthResponse::cancelled()));
+    });
+    let kp2 = generate_keypair(KeyAlgorithm::Ed25519, "enc-cancel", Some("secret")).unwrap();
+    let res = core
+        .connect_machine_with_secrets(
+            "m-auth",
+            Some(anywhere_core::ConnectCredentials {
+                target: SshCredential::PrivateKey {
+                    private_key_pem: kp2.private_key_pem,
+                    passphrase: None,
+                },
+                jump_host: None,
+            }),
+        )
+        .await;
+    cancel_task.await.unwrap();
+    assert!(res.is_err());
+    let status = core
+        .snapshot()
+        .machines
+        .into_iter()
+        .find(|m| m.machine_id == "m-auth")
+        .unwrap();
+    assert_eq!(status.state, anywhere_core::MachineConnectionState::AuthPaused);
+    assert!(!core.has_session_credentials("m-auth"));
+}
+
+#[tokio::test]
+async fn alert_channel_never_drops_alerts_during_1000_terminal_frame_burst() {
+    use anywhere_core::clock::FakeClock;
+    use anywhere_core::core::AnywhereCore;
+    use anywhere_core::model::AlertKind;
+    use anywhere_core::store::LocalStore;
+    use anywhere_core::terminal::TerminalKey;
+    use anywhere_core::transport::{FakeCoreTransport, make_test_terminal};
+    use anywhere_protocol::{
+        CoreEvent, Document, EventKind, EventNotification, HERDR_APP_DOC, LayoutNode, SharedSpace,
+        SharedTab, Status, StatusEventData, StatusState, TerminalStreamEvent,
+    };
+    use serde_json::Map;
+
+    let clock = Arc::new(FakeClock::new(10_000));
+    let store = LocalStore::open_in_memory().unwrap();
+    let core = Arc::new(AnywhereCore::with_clock(store, clock.clone()).unwrap());
+
+    let fake = Arc::new(FakeCoreTransport::new("core-burst", "burst-box"));
+    let mut t1 = make_test_terminal("t1", "/work/repo", vec!["pi"]);
+    t1.status = Some(Status {
+        state: StatusState::Working,
+        kind: None,
+        progress: None,
+        app: "pi".into(),
+        title: "Agent".into(),
+        msg: String::new(),
+    });
+    t1.reported = true;
+    fake.insert_terminal(t1);
+    let doc = Document {
+        spaces: vec![SharedSpace {
+            id: "s1".into(),
+            name: "repo".into(),
+            folder: "/work/repo".into(),
+            tabs: vec![SharedTab {
+                id: "tb1".into(),
+                name: "main".into(),
+                root: LayoutNode::row("tb1", vec![LayoutNode::terminal("p1", "t1")]),
+                rest: Map::new(),
+            }],
+            rest: Map::new(),
+        }],
+        rest: Map::new(),
+    };
+    fake.set_doc(HERDR_APP_DOC, serde_json::to_value(&doc).unwrap(), 1);
+
+    core.attach_transport("m-burst", fake.clone(), true)
+        .await
+        .unwrap();
+
+    // Put app in background so every status transition to blocked/done fires an Alert.
+    let _ = core.on_enter_background();
+
+    // Subscribe BEFORE bursting; do NOT drain alerts_rx until after 1,000+ frames have been sent!
+    let mut alerts_rx = core.subscribe_alerts();
+    let mut frames_rx = core.subscribe_terminal_frames();
+    let mut snap_rx = core.subscribe_snapshots();
+    let _ = snap_rx.borrow_and_update();
+
+    let key = TerminalKey::new("m-burst", "t1");
+    core.terminal_show(&key, 80, 24).await.unwrap();
+
+    // Interleave 5 Alert-producing events with 1,000 TerminalFrame emissions.
+    for round in 0..5u64 {
+        let turn = round + 1;
+        clock.advance_ms(100);
+        fake.push_event(EventNotification::Event(CoreEvent {
+            seq: round * 3 + 1,
+            terminal: Some("t1".into()),
+            machine: None,
+            kind: EventKind::Turn { turn, state: None },
+        }));
+        fake.push_event(EventNotification::Event(CoreEvent {
+            seq: round * 3 + 2,
+            terminal: Some("t1".into()),
+            machine: None,
+            kind: EventKind::Status(StatusEventData {
+                status: Some(Status {
+                    state: StatusState::Working,
+                    kind: None,
+                    progress: None,
+                    app: "pi".into(),
+                    title: "Working".into(),
+                    msg: String::new(),
+                }),
+                records: Default::default(),
+                reported: true,
+                status_ms: Some(10_000 + round * 100),
+            }),
+        }));
+        clock.advance_ms(100);
+        fake.push_event(EventNotification::Event(CoreEvent {
+            seq: round * 3 + 3,
+            terminal: Some("t1".into()),
+            machine: None,
+            kind: EventKind::Status(StatusEventData {
+                status: Some(Status {
+                    state: StatusState::Blocked,
+                    kind: Some(anywhere_protocol::BlockedKind::Permission),
+                    progress: None,
+                    app: "pi".into(),
+                    title: format!("Need approval #{round}"),
+                    msg: "Approve?".into(),
+                }),
+                records: Default::default(),
+                reported: true,
+                status_ms: Some(10_050 + round * 100),
+            }),
+        }));
+
+        for burst_i in 0..200 {
+            fake.push_terminal_event(
+                "t1",
+                TerminalStreamEvent::Data(format!("line {round}-{burst_i}\r\n").into_bytes()),
+            );
+            let frames = core.terminal_poll_all().await.unwrap();
+            assert!(!frames.is_empty());
+        }
+    }
+
+    // Give the background event pump a moment to process the final status event.
+    tokio::time::sleep(Duration::from_millis(50)).await;
+
+    // Terminal frame subscriber lagged (proving >256 frames actually flooded its channel).
+    assert!(matches!(
+        frames_rx.try_recv(),
+        Err(tokio::sync::broadcast::error::TryRecvError::Lagged(_))
+    ));
+
+    // Alert subscriber MUST receive every single one of the 5 Alerts with zero drops/lag!
+    let mut received_alerts = Vec::new();
+    while let Ok(alert) = alerts_rx.try_recv() {
+        received_alerts.push(alert);
+    }
+    assert_eq!(received_alerts.len(), 5, "expected all 5 alerts without lag drops");
+    for (idx, alert) in received_alerts.iter().enumerate() {
+        assert_eq!(alert.kind, AlertKind::Blocked);
+        assert_eq!(alert.turn, (idx as u64) + 1);
+    }
+
+    // Coalesced snapshot watch channel never lags and notifies cleanly.
+    assert!(snap_rx.has_changed().unwrap());
+}
+
+#[tokio::test]
+async fn concurrent_dials_on_shared_host_and_jump_host_route_prompts_to_exact_machine_id() {
+    use anywhere_core::clock::FakeClock;
+    use anywhere_core::core::AnywhereCore;
+    use anywhere_core::dialer::{DialedMachine, FakeMachineDialer};
+    use anywhere_core::lifecycle::MachineConnectionState;
+    use anywhere_core::store::{JumpHostRecord, LocalStore, SshProfileRecord};
+    use anywhere_core::transport::FakeCoreTransport;
+    use anywhere_ssh::{
+        KeyAlgorithm, PasswordPrompt, RemoteOs, generate_keypair,
+    };
+    use russh::keys::PublicKeyOrCertificate;
+    use russh::keys::ssh_key::PublicKey;
+    use std::collections::HashSet;
+    use tokio::sync::{Barrier, watch};
+
+    let jump_kp = generate_keypair(KeyAlgorithm::Ed25519, "jump-host", None).unwrap();
+    let jump_pub = PublicKey::from_openssh(&jump_kp.public_key_openssh).unwrap();
+    let target_kp = generate_keypair(KeyAlgorithm::Ed25519, "target-host", None).unwrap();
+    let target_pub = PublicKey::from_openssh(&target_kp.public_key_openssh).unwrap();
+
+    let barrier = Arc::new(Barrier::new(2));
+    let barrier_dial = Arc::clone(&barrier);
+    let dialer = Arc::new(FakeMachineDialer::new(move |req| {
+        let barrier = Arc::clone(&barrier_dial);
+        let jump_pub = jump_pub.clone();
+        let target_pub = target_pub.clone();
+        async move {
+            // Force both dials to overlap concurrently on identical host + Jump Host!
+            barrier.wait().await;
+
+            // 1. Verify Jump Host key (AcceptOnce so both dials prompt concurrently).
+            let jump = req.profile.jump_host.as_ref().unwrap();
+            req.verifier
+                .verify_hop_server_key(
+                    HopKind::JumpHost,
+                    &jump.host,
+                    jump.port,
+                    &PublicKeyOrCertificate::PublicKey {
+                        key: jump_pub,
+                        hash_alg: None,
+                    },
+                )
+                .await?;
+
+            // 2. Verify Target host key (AcceptOnce so both dials prompt concurrently).
+            req.verifier
+                .verify_hop_server_key(
+                    HopKind::Target,
+                    &req.profile.host,
+                    req.profile.port,
+                    &PublicKeyOrCertificate::PublicKey {
+                        key: target_pub,
+                        hash_alg: None,
+                    },
+                )
+                .await?;
+
+            // 3. Request interactive password auth on Target and assert machine-specific answer!
+            let pw = req
+                .auth_callbacks
+                .password(PasswordPrompt {
+                    hop: HopKind::Target,
+                    host: req.profile.host.clone(),
+                    username: req.profile.username.clone(),
+                })
+                .await?
+                .expect("password answer");
+            assert_eq!(pw.expose(), format!("pw-for-{}", req.machine_id));
+
+            let transport = Arc::new(FakeCoreTransport::new(
+                &format!("core-{}", req.machine_id),
+                &req.machine_id,
+            ));
+            let (_tx, disconnect_rx) = watch::channel(None);
+            Ok(DialedMachine {
+                transport,
+                disconnect_rx,
+            })
+        }
+    }));
+
+    let clock = Arc::new(FakeClock::new(1_000));
+    let store = LocalStore::open_in_memory().unwrap();
+    let core = Arc::new(AnywhereCore::with_clock_and_dialer(store, clock, dialer).unwrap());
+
+    core.upsert_jump_host(&JumpHostRecord {
+        id: "jh-shared".into(),
+        name: "Shared Jump".into(),
+        host: "jump.shared.internal".into(),
+        port: 22,
+        username: "ops".into(),
+        credential_slot_id: None,
+        created_ms: 1,
+        updated_ms: 1,
+    })
+    .unwrap();
+
+    for mid in ["m-alpha", "m-beta"] {
+        core.upsert_ssh_profile(&SshProfileRecord {
+            id: mid.into(),
+            name: mid.into(),
+            host: "10.0.0.50".into(),
+            port: 22,
+            username: "dev".into(),
+            jump_host_id: Some("jh-shared".into()),
+            credential_slot_id: None,
+            hc_session: None,
+            herdr_core_bin: None,
+            remote_os: RemoteOs::Unix,
+            enabled: true,
+            last_core_id: None,
+            created_ms: 1,
+            updated_ms: 1,
+        })
+        .unwrap();
+    }
+
+    let (_, mut hk_rx) = core.subscribe_host_key_prompts();
+    let (_, mut auth_rx) = core.subscribe_auth_prompts();
+
+    let core_hk = Arc::clone(&core);
+    let hk_task = tokio::spawn(async move {
+        let mut seen = HashSet::new();
+        for _ in 0..4 {
+            let p = hk_rx.recv().await.unwrap();
+            seen.insert((p.machine_id.clone(), p.hop));
+            assert!(core_hk.resolve_host_key_prompt(&p.request_id, HostKeyDecision::AcceptOnce));
+        }
+        seen
+    });
+
+    let core_auth = Arc::clone(&core);
+    let auth_task = tokio::spawn(async move {
+        let mut seen = HashSet::new();
+        for _ in 0..2 {
+            let p = auth_rx.recv().await.unwrap();
+            seen.insert(p.machine_id.clone());
+            let pw = format!("pw-for-{}", p.machine_id);
+            assert!(core_auth.resolve_auth_prompt(
+                &p.request_id,
+                AuthResponse {
+                    cancelled: false,
+                    answers: vec![pw],
+                },
+            ));
+        }
+        seen
+    });
+
+    let (r_alpha, r_beta) = tokio::join!(
+        core.connect_machine_with_secrets("m-alpha", None),
+        core.connect_machine_with_secrets("m-beta", None),
+    );
+    r_alpha.unwrap();
+    r_beta.unwrap();
+
+    let hk_seen = hk_task.await.unwrap();
+    let auth_seen = auth_task.await.unwrap();
+
+    assert_eq!(
+        hk_seen,
+        HashSet::from([
+            ("m-alpha".to_owned(), HopKind::JumpHost),
+            ("m-alpha".to_owned(), HopKind::Target),
+            ("m-beta".to_owned(), HopKind::JumpHost),
+            ("m-beta".to_owned(), HopKind::Target),
+        ])
+    );
+    assert_eq!(
+        auth_seen,
+        HashSet::from(["m-alpha".to_owned(), "m-beta".to_owned()])
+    );
+
+    let snap = core.snapshot();
+    for mid in ["m-alpha", "m-beta"] {
+        let st = snap.machines.iter().find(|m| m.machine_id == mid).unwrap();
+        assert_eq!(st.state, MachineConnectionState::Connected);
+    }
+}
+
+#[tokio::test]
+async fn atomic_invariants_delete_profile_known_hosts_sync_and_cancel_remote_op() {
+    use anywhere_core::clock::FakeClock;
+    use anywhere_core::core::AnywhereCore;
+    use anywhere_core::dialer::{ConnectCredentials, DialedMachine, FakeMachineDialer};
+    use anywhere_core::error::CoreError;
+    use anywhere_core::store::{LocalStore, SshProfileRecord};
+    use anywhere_core::transport::FakeCoreTransport;
+    use anywhere_ssh::{
+        KeyAlgorithm, RemoteOs, SecretText, SshCredential, generate_keypair,
+    };
+    use russh::keys::PublicKeyOrCertificate;
+    use russh::keys::ssh_key::PublicKey;
+    use tokio::sync::{Notify, watch};
+
+    let host_kp = generate_keypair(KeyAlgorithm::Ed25519, "sync-host", None).unwrap();
+    let host_pub = PublicKey::from_openssh(&host_kp.public_key_openssh).unwrap();
+    let host_line = format!("sync.example {}", host_kp.public_key_openssh);
+
+    let gate = Arc::new(Notify::new());
+    let dial_started = Arc::new(Notify::new());
+    let block_next_dial = Arc::new(std::sync::atomic::AtomicBool::new(false));
+
+    let gate_c = Arc::clone(&gate);
+    let started_c = Arc::clone(&dial_started);
+    let block_c = Arc::clone(&block_next_dial);
+    let pub_c = host_pub.clone();
+
+    let dialer = Arc::new(FakeMachineDialer::new(move |req| {
+        let gate = Arc::clone(&gate_c);
+        let started = Arc::clone(&started_c);
+        let block = Arc::clone(&block_c);
+        let host_pub = pub_c.clone();
+        async move {
+            if block.load(std::sync::atomic::Ordering::SeqCst) {
+                started.notify_one();
+                gate.notified().await;
+            }
+            req.verifier
+                .verify_hop_server_key(
+                    HopKind::Target,
+                    &req.profile.host,
+                    req.profile.port,
+                    &PublicKeyOrCertificate::PublicKey {
+                        key: host_pub,
+                        hash_alg: None,
+                    },
+                )
+                .await?;
+            let transport = Arc::new(FakeCoreTransport::new("core-sync", &req.machine_id));
+            let (_tx, disconnect_rx) = watch::channel(None);
+            Ok(DialedMachine {
+                transport,
+                disconnect_rx,
+            })
+        }
+    }));
+
+    let clock = Arc::new(FakeClock::new(1_000));
+    let store = LocalStore::open_in_memory().unwrap();
+    let core = Arc::new(
+        AnywhereCore::with_clock_and_dialer(store, clock, Arc::clone(&dialer) as _).unwrap(),
+    );
+
+    let profile = SshProfileRecord {
+        id: "m-sync".into(),
+        name: "Sync Box".into(),
+        host: "sync.example".into(),
+        port: 22,
+        username: "dev".into(),
+        jump_host_id: None,
+        credential_slot_id: None,
+        hc_session: None,
+        herdr_core_bin: None,
+        remote_os: RemoteOs::Unix,
+        enabled: true,
+        last_core_id: None,
+        created_ms: 1,
+        updated_ms: 1,
+    };
+    core.upsert_ssh_profile(&profile).unwrap();
+
+    // 1. add_known_host_line automatically syncs the live verifier (no prompt needed!).
+    core.add_known_host_line(&host_line).unwrap();
+    let user_kp = generate_keypair(KeyAlgorithm::Ed25519, "user", None).unwrap();
+    core.connect_machine_with_secrets(
+        "m-sync",
+        Some(ConnectCredentials {
+            target: SshCredential::PrivateKey {
+                private_key_pem: SecretText::new(user_kp.private_key_pem.expose()),
+                passphrase: None,
+            },
+            jump_host: None,
+        }),
+    )
+    .await
+    .unwrap();
+    assert!(core.has_session_credentials("m-sync"));
+
+    // Export config containing the known_host line, then delete the known_host line.
+    let exported = core.export_config_json().unwrap();
+    assert!(core.delete_known_host_line(&host_line).unwrap());
+
+    // After delete_known_host_line, live verifier must reject when prompt is rejected.
+    let (_, mut hk_rx) = core.subscribe_host_key_prompts();
+    let core_rej = Arc::clone(&core);
+    let rej_task = tokio::spawn(async move {
+        let p = hk_rx.recv().await.unwrap();
+        core_rej.resolve_host_key_prompt(&p.request_id, HostKeyDecision::Reject);
+    });
+    assert!(core.connect_machine_with_secrets("m-sync", None).await.is_err());
+    rej_task.await.unwrap();
+
+    // 2. import_config_json automatically re-syncs the live verifier without manual sync.
+    core.import_config_json(&exported).unwrap();
+    core.connect_machine_with_secrets(
+        "m-sync",
+        Some(ConnectCredentials {
+            target: SshCredential::PrivateKey {
+                private_key_pem: SecretText::new(user_kp.private_key_pem.expose()),
+                passphrase: None,
+            },
+            jump_host: None,
+        }),
+    )
+    .await
+    .unwrap();
+    assert!(core.has_session_credentials("m-sync"));
+
+    // 3. delete_ssh_profile atomically aborts an in-flight dial, disconnects, clears session creds, and removes profile.
+    block_next_dial.store(true, std::sync::atomic::Ordering::SeqCst);
+    let core_dial = Arc::clone(&core);
+    let inflight = tokio::spawn(async move {
+        core_dial.connect_machine_with_secrets("m-sync", None).await
+    });
+    dial_started.notified().await;
+
+    assert!(core.delete_ssh_profile("m-sync").await.unwrap());
+    let dial_outcome = inflight.await.unwrap();
+    assert!(matches!(dial_outcome, Err(CoreError::Cancelled)));
+    assert!(!core.has_session_credentials("m-sync"));
+    assert!(core.list_ssh_profiles().unwrap().is_empty());
+    assert!(dialer.disconnected_machines().contains(&"m-sync".to_owned()));
+
+    // 4. cancel_remote_op aborts an in-flight run_cancellable operation cleanly with CoreError::Cancelled.
+    let op_started = Arc::new(Notify::new());
+    let op_started_c = Arc::clone(&op_started);
+    let core_op = Arc::clone(&core);
+    let op_task = tokio::spawn(async move {
+        core_op
+            .run_cancellable(Some("op-42".into()), async move {
+                op_started_c.notify_one();
+                std::future::pending::<Result<(), CoreError>>().await
+            })
+            .await
+    });
+    op_started.notified().await;
+    assert!(core.cancel_remote_op("op-42"));
+    assert!(!core.cancel_remote_op("op-42"));
+    assert!(matches!(op_task.await.unwrap(), Err(CoreError::Cancelled)));
+}
+
+#[tokio::test]
+async fn russh_dialer_session_credentials_lifecycle_survives_transient_disconnect_and_suspend() {
+    use anywhere_core::core::AnywhereCore;
+    use anywhere_core::dialer::ConnectCredentials;
+    use anywhere_core::lifecycle::MachineConnectionState;
+    use anywhere_core::runtime::LifecycleInput;
+    use anywhere_core::store::SshProfileRecord;
+    use anywhere_ssh::{RemoteOs, SecretText, SshCredential};
+    use russh::keys::ssh_key::{self, Algorithm, PrivateKey, PublicKey};
+    use russh::server::{self, Auth, ChannelOpenHandle, Msg, Server as _, Session, VerifiedPublicKey};
+    use russh::{Channel, ChannelId, MethodKind, MethodSet};
+    use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+
+    #[derive(Clone)]
+    struct PubkeyProbeServer {
+        expected_key: PublicKey,
+        accept: Arc<AtomicBool>,
+        pubkey_attempts: Arc<AtomicUsize>,
+        pubkey_accepts: Arc<AtomicUsize>,
+    }
+
+    struct PubkeyProbeHandler {
+        expected_key: PublicKey,
+        accept: Arc<AtomicBool>,
+        pubkey_attempts: Arc<AtomicUsize>,
+        pubkey_accepts: Arc<AtomicUsize>,
+    }
+
+    impl server::Server for PubkeyProbeServer {
+        type Handler = PubkeyProbeHandler;
+        fn new_client(&mut self, _peer_addr: Option<std::net::SocketAddr>) -> Self::Handler {
+            PubkeyProbeHandler {
+                expected_key: self.expected_key.clone(),
+                accept: Arc::clone(&self.accept),
+                pubkey_attempts: Arc::clone(&self.pubkey_attempts),
+                pubkey_accepts: Arc::clone(&self.pubkey_accepts),
+            }
+        }
+    }
+
+    impl server::Handler for PubkeyProbeHandler {
+        type Error = russh::Error;
+
+        async fn auth_publickey(
+            &mut self,
+            _user: &str,
+            public_key: VerifiedPublicKey<'_>,
+        ) -> Result<Auth, Self::Error> {
+            self.pubkey_attempts.fetch_add(1, Ordering::SeqCst);
+            if self.accept.load(Ordering::SeqCst)
+                && public_key.public_key.key_data() == self.expected_key.key_data()
+            {
+                self.pubkey_accepts.fetch_add(1, Ordering::SeqCst);
+                return Ok(Auth::Accept);
+            }
+            let mut methods = MethodSet::empty();
+            methods.push(MethodKind::PublicKey);
+            Ok(Auth::Reject {
+                proceed_with_methods: Some(methods),
+                partial_success: false,
+            })
+        }
+
+        async fn auth_keyboard_interactive<'a>(
+            &'a mut self,
+            _user: &str,
+            _submethods: &str,
+            _response: Option<russh::server::Response<'a>>,
+        ) -> Result<Auth, Self::Error> {
+            let mut methods = MethodSet::empty();
+            methods.push(MethodKind::PublicKey);
+            Ok(Auth::Reject {
+                proceed_with_methods: Some(methods),
+                partial_success: false,
+            })
+        }
+
+        async fn auth_password(
+            &mut self,
+            _user: &str,
+            _password: &str,
+        ) -> Result<Auth, Self::Error> {
+            let mut methods = MethodSet::empty();
+            methods.push(MethodKind::PublicKey);
+            Ok(Auth::Reject {
+                proceed_with_methods: Some(methods),
+                partial_success: false,
+            })
+        }
+
+        async fn channel_open_session(
+            &mut self,
+            _channel: Channel<Msg>,
+            reply: ChannelOpenHandle,
+            _session: &mut Session,
+        ) -> Result<(), Self::Error> {
+            reply.accept().await;
+            Ok(())
+        }
+
+        async fn exec_request(
+            &mut self,
+            channel: ChannelId,
+            _data: &[u8],
+            session: &mut Session,
+        ) -> Result<(), Self::Error> {
+            session.channel_success(channel)?;
+            session.exit_status_request(channel, 1)?;
+            session.eof(channel)?;
+            session.close(channel)?;
+            Ok(())
+        }
+    }
+
+    let user_key =
+        PrivateKey::random(&mut russh::keys::key::safe_rng(), Algorithm::Ed25519).unwrap();
+    let user_pem = user_key.to_openssh(ssh_key::LineEnding::LF).unwrap();
+    let host_key =
+        PrivateKey::random(&mut russh::keys::key::safe_rng(), Algorithm::Ed25519).unwrap();
+    let host_pub = host_key.public_key().clone();
+
+    let accept = Arc::new(AtomicBool::new(true));
+    let pubkey_attempts = Arc::new(AtomicUsize::new(0));
+    let pubkey_accepts = Arc::new(AtomicUsize::new(0));
+
+    let mut allowed_methods = MethodSet::empty();
+    allowed_methods.push(MethodKind::PublicKey);
+    let cfg = server::Config {
+        auth_rejection_time: Duration::from_millis(5),
+        auth_rejection_time_initial: Some(Duration::from_millis(0)),
+        methods: allowed_methods,
+        keys: vec![host_key],
+        ..server::Config::default()
+    };
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let srv_accept = Arc::clone(&accept);
+    let srv_attempts = Arc::clone(&pubkey_attempts);
+    let srv_accepts = Arc::clone(&pubkey_accepts);
+    let srv_expected = user_key.public_key().clone();
+    let srv = tokio::spawn(async move {
+        let mut s = PubkeyProbeServer {
+            expected_key: srv_expected,
+            accept: srv_accept,
+            pubkey_attempts: srv_attempts,
+            pubkey_accepts: srv_accepts,
+        };
+        let _ = s.run_on_socket(Arc::new(cfg), &listener).await;
+    });
+
+    let core = Arc::new(AnywhereCore::in_memory().unwrap());
+    core.start_runtime();
+
+    let kh_line = format!("[127.0.0.1]:{port} {}", host_pub.to_openssh().unwrap());
+    core.add_known_host_line(&kh_line).unwrap();
+    let profile = SshProfileRecord {
+        id: "m-cred".into(),
+        name: "Cred Box".into(),
+        host: "127.0.0.1".into(),
+        port,
+        username: "dev".into(),
+        jump_host_id: None,
+        credential_slot_id: None,
+        hc_session: None,
+        herdr_core_bin: None,
+        remote_os: RemoteOs::Unix,
+        enabled: true,
+        last_core_id: None,
+        created_ms: 1,
+        updated_ms: 1,
+    };
+    core.upsert_ssh_profile(&profile).unwrap();
+
+    let creds = ConnectCredentials {
+        target: SshCredential::PrivateKey {
+            private_key_pem: SecretText::new(user_pem.as_str()),
+            passphrase: None,
+        },
+        jump_host: None,
+    };
+
+    // 1. Initial connect authenticates with private key.
+    let _ = core
+        .connect_machine_with_secrets("m-cred", Some(creds.clone()))
+        .await;
+    assert_eq!(pubkey_accepts.load(Ordering::SeqCst), 1);
+
+    // 2. Transient disconnect_machine keeps cached credentials for reconnect with `None`.
+    core.disconnect_machine("m-cred", false).await;
+    let _ = core.connect_machine_with_secrets("m-cred", None).await;
+    assert_eq!(pubkey_accepts.load(Ordering::SeqCst), 2);
+
+    // 3. Background suspend keeps cached credentials for foreground reconnect.
+    core.handle_lifecycle_change(LifecycleInput::Suspended).await;
+    let _ = core.connect_machine_with_secrets("m-cred", None).await;
+    assert_eq!(pubkey_accepts.load(Ordering::SeqCst), 3);
+
+    // 4. Auth rejection transitions to AuthPaused and wipes cached credentials.
+    accept.store(false, Ordering::SeqCst);
+    let _ = core.connect_machine_with_secrets("m-cred", None).await;
+    let m = core
+        .snapshot()
+        .machines
+        .into_iter()
+        .find(|m| m.machine_id == "m-cred")
+        .unwrap();
+    assert_eq!(m.state, MachineConnectionState::AuthPaused);
+
+    accept.store(true, Ordering::SeqCst);
+    let attempts_before = pubkey_attempts.load(Ordering::SeqCst);
+    let _ = core.connect_machine_with_secrets("m-cred", None).await;
+    assert_eq!(pubkey_attempts.load(Ordering::SeqCst), attempts_before);
+
+    // 5. Re-seed credentials, then delete_ssh_profile clears cached credentials atomically.
+    let _ = core
+        .connect_machine_with_secrets("m-cred", Some(creds.clone()))
+        .await;
+    assert_eq!(pubkey_accepts.load(Ordering::SeqCst), 4);
+    assert!(core.delete_ssh_profile("m-cred").await.unwrap());
+    assert!(!core.has_session_credentials("m-cred"));
+
+    // 6. Re-add profile, re-seed credentials, then shutdown clears all cached credentials.
+    core.upsert_ssh_profile(&profile).unwrap();
+    let _ = core.connect_machine_with_secrets("m-cred", Some(creds)).await;
+    assert_eq!(pubkey_accepts.load(Ordering::SeqCst), 5);
+    core.shutdown().await;
+    let attempts_after_shutdown = pubkey_attempts.load(Ordering::SeqCst);
+    let _ = core.connect_machine_with_secrets("m-cred", None).await;
+    assert_eq!(pubkey_attempts.load(Ordering::SeqCst), attempts_after_shutdown);
+
+    srv.abort();
+}

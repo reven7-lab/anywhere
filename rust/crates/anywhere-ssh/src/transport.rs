@@ -208,6 +208,21 @@ impl JumpHostPool {
 
     /// Connects to a target Machine directly (0-hop) or via a pooled single-hop Jump Host (1-hop).
     pub async fn connect(&self, profile: &SshProfile) -> Result<SshConnection, SshError> {
+        self.connect_with_callbacks(
+            profile,
+            Arc::clone(&self.verifier),
+            Arc::clone(&self.auth_callbacks),
+        )
+        .await
+    }
+
+    /// Connects using per-dial host-key verification and interactive authentication callbacks.
+    pub async fn connect_with_callbacks(
+        &self,
+        profile: &SshProfile,
+        verifier: Arc<dyn HostKeyVerifier>,
+        auth_callbacks: Arc<dyn AuthCallbacks>,
+    ) -> Result<SshConnection, SshError> {
         // Validate credentials locally before touching the network so expired certs fail fast.
         let now = current_unix_secs();
         let target_cred = prepare_credential(&profile.credential, now)?;
@@ -227,6 +242,8 @@ impl JumpHostPool {
                         profile.port,
                         &profile.username,
                         target_cred,
+                        verifier,
+                        auth_callbacks,
                         None,
                     )
                     .await?;
@@ -234,7 +251,12 @@ impl JumpHostPool {
             }
             (Some(jump_spec), Some(prepared_jump_cred)) => {
                 let jump = self
-                    .acquire_jump_session(jump_spec, prepared_jump_cred)
+                    .acquire_jump_session(
+                        jump_spec,
+                        prepared_jump_cred,
+                        Arc::clone(&verifier),
+                        Arc::clone(&auth_callbacks),
+                    )
                     .await?;
                 let direct_channel = tokio::time::timeout(
                     self.policy.connect_timeout,
@@ -264,6 +286,8 @@ impl JumpHostPool {
                         profile.port,
                         &profile.username,
                         target_cred,
+                        verifier,
+                        auth_callbacks,
                         None,
                     )
                     .await?;
@@ -331,6 +355,8 @@ impl JumpHostPool {
         &self,
         spec: &JumpHostSpec,
         cred: PreparedCredential,
+        verifier: Arc<dyn HostKeyVerifier>,
+        auth_callbacks: Arc<dyn AuthCallbacks>,
     ) -> Result<Arc<JumpSession>, SshError> {
         let slot = {
             let mut slots = self.slots.lock().expect("jump pool lock poisoned");
@@ -397,6 +423,8 @@ impl JumpHostPool {
                 spec.port,
                 &spec.username,
                 cred,
+                verifier,
+                auth_callbacks,
                 Some(on_disconnect),
             )
             .await?;
@@ -421,6 +449,8 @@ impl JumpHostPool {
         port: u16,
         username: &str,
         cred: PreparedCredential,
+        verifier: Arc<dyn HostKeyVerifier>,
+        auth_callbacks: Arc<dyn AuthCallbacks>,
         on_disconnect: Option<Arc<dyn Fn() + Send + Sync>>,
     ) -> Result<
         (
@@ -468,7 +498,7 @@ impl JumpHostPool {
             hop,
             host: host.to_owned(),
             port,
-            verifier: Arc::clone(&self.verifier),
+            verifier,
             disconnect_tx,
             notified: false,
             on_disconnect,
@@ -493,7 +523,7 @@ impl JumpHostPool {
             host,
             username,
             cred,
-            self.auth_callbacks.as_ref(),
+            auth_callbacks.as_ref(),
         )
         .await?;
 
@@ -903,7 +933,7 @@ impl Handler for AnywhereClientHandler {
         server_public_key: &PublicKeyOrCertificate,
     ) -> Result<bool, Self::Error> {
         self.verifier
-            .verify_server_key(&self.host, self.port, server_public_key)
+            .verify_hop_server_key(self.hop, &self.host, self.port, server_public_key)
             .await
             .map(|()| true)
             .map_err(HandlerError::HostKey)
