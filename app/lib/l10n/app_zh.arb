@@ -72,6 +72,8 @@
   "terminalActions": "终端操作",
   "terminalSwitchObserve": "切换到观察模式",
   "terminalSwitchFitPhone": "切换到适配手机",
+  "terminalResetLayout": "重置布局",
+  "terminalResetLayoutWithZoom": "{percent}% · 重置",
   "terminalSearch": "搜索",
   "terminalCopyMode": "复制模式",
   "terminalFiles": "文件",

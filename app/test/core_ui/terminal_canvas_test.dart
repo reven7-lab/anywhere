@@ -4,6 +4,7 @@ import 'dart:ui' as ui;
 import 'package:anywhere/core/anywhere_client.dart';
 import 'package:anywhere/core/anywhere_router.dart';
 import 'package:anywhere/features/shell/key_bar_and_compose.dart';
+import 'package:anywhere/l10n/l10n.dart';
 import '../support/fake_anywhere_client.dart';
 import 'package:anywhere/terminal/terminal_canvas.dart';
 import 'package:anywhere/terminal/terminal_screen.dart';
@@ -1127,6 +1128,126 @@ void main() {
       await client.dispose();
     },
   );
+
+  testWidgets(
+    'TerminalScreen shows a one-tap reset layout chip when zoomed or observing and exposes Reset layout in overflow menu at 360dp 1.3x Chinese',
+    (WidgetTester tester) async {
+      final platform = PlatformServices.fake();
+      final spyClient = _LayoutSpyFakeClient();
+      final controller = AnywhereController(client: spyClient, platform: platform);
+      await controller.initialize(dbPath: ':memory:');
+
+      await tester.pumpWidget(
+        MaterialApp(
+          locale: const Locale('zh'),
+          localizationsDelegates: anywhereLocalizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          theme: buildAnywhereTheme(AnywhereThemePreset.graphite),
+          home: MediaQuery(
+            data: const MediaQueryData(
+              size: Size(360, 640),
+              textScaler: TextScaler.linear(1.3),
+            ),
+            child: TerminalScreen(
+              controller: controller,
+              machineId: FakeAnywhereClient.demoMachineId,
+              terminalAddr: 't1',
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final resetChip = find.byKey(const Key('terminal-reset-layout-chip'));
+      expect(resetChip, findsNothing);
+
+      final canvasFinder = find.byType(TerminalCanvasLeaf);
+      final baseFontSize = tester.widget<TerminalCanvasLeaf>(canvasFinder).fontSize;
+      final center = tester.getCenter(canvasFinder);
+
+      // Two-finger pinch out to zoom the terminal canvas.
+      final p1 = await tester.startGesture(center + const Offset(-30, 0));
+      final p2 = await tester.startGesture(center + const Offset(30, 0));
+      await tester.pump();
+      await p1.moveBy(const Offset(-30, 0));
+      await p2.moveBy(const Offset(30, 0));
+      await tester.pump();
+      await p1.up();
+      await p2.up();
+      await tester.pumpAndSettle();
+
+      expect(
+        tester.widget<TerminalCanvasLeaf>(canvasFinder).fontSize,
+        greaterThan(baseFontSize),
+      );
+      expect(resetChip, findsOneWidget);
+      expect(tester.getSize(resetChip).height, greaterThanOrEqualTo(48));
+      expect(tester.takeException(), isNull);
+
+      // Tapping the floating chip restores unzoomed 1.0x layout and refits the PTY.
+      spyClient.resizeCount = 0;
+      await tester.tap(resetChip);
+      await tester.pumpAndSettle();
+
+      expect(
+        tester.widget<TerminalCanvasLeaf>(canvasFinder).fontSize,
+        closeTo(baseFontSize, 0.05),
+      );
+      expect(resetChip, findsNothing);
+      expect(spyClient.resizeCount, greaterThanOrEqualTo(1));
+
+      // Switching to Observe mode also reveals the one-tap reset chip.
+      await tester.tap(find.byTooltip('终端操作'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('切换到观察模式'));
+      await tester.pumpAndSettle();
+      expect(resetChip, findsOneWidget);
+      expect(find.text('重置布局'), findsOneWidget);
+
+      await tester.tap(resetChip);
+      await tester.pumpAndSettle();
+      expect(resetChip, findsNothing);
+
+      // Overflow menu also keeps a permanent Reset layout action even at 100%.
+      spyClient.resizeCount = 0;
+      await tester.tap(find.byTooltip('终端操作'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('重置布局'));
+      await tester.pumpAndSettle();
+      expect(spyClient.resizeCount, greaterThanOrEqualTo(1));
+      expect(tester.takeException(), isNull);
+
+      controller.dispose();
+      await platform.dispose();
+      await spyClient.dispose();
+    },
+  );
+}
+
+class _LayoutSpyFakeClient extends FakeAnywhereClient {
+  _LayoutSpyFakeClient() : super(startWithDemoData: true);
+
+  int resizeCount = 0;
+
+  @override
+  Future<FfiTerminalFrameDelta> resizeTerminal({
+    required String machineId,
+    required String terminalAddr,
+    required int cols,
+    required int rows,
+    required int cellWidthPx,
+    required int cellHeightPx,
+  }) {
+    resizeCount++;
+    return super.resizeTerminal(
+      machineId: machineId,
+      terminalAddr: terminalAddr,
+      cols: cols,
+      rows: rows,
+      cellWidthPx: cellWidthPx,
+      cellHeightPx: cellHeightPx,
+    );
+  }
 }
 
 class _ScrollSpyFakeClient extends FakeAnywhereClient {

@@ -245,6 +245,14 @@ class AppLocalizationsEn extends AppLocalizations {
   String get terminalSwitchFitPhone => 'Switch to Fit Phone';
 
   @override
+  String get terminalResetLayout => 'Reset layout';
+
+  @override
+  String terminalResetLayoutWithZoom(int percent) {
+    return '$percent% · Reset';
+  }
+
+  @override
   String get terminalSearch => 'Search';
 
   @override
