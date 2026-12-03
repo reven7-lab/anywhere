@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:lucide_icons_flutter/lucide_icons_300.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -414,8 +416,12 @@ class _MachinesManagerScreenState extends State<MachinesManagerScreen> {
                         ? 'machine-rebuilt-connect-$id'
                         : 'machine-connect-$id',
                   ),
-                  onPressed: () =>
-                      widget.controller.connectMachineWithVault(id),
+                  // A failure is shown on this row by the machine state.
+                  onPressed: () => unawaited(
+                    widget.controller
+                        .connectMachineWithVault(id)
+                        .catchError((Object _) {}),
+                  ),
                   child: Text(context.l10n.commonConnect),
                 ),
               if (profile != null)

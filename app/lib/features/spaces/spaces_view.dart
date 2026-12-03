@@ -621,8 +621,12 @@ class _SpacesViewState extends State<SpacesView> {
         ),
         if (isRebuilt)
           InkWell(
-            onTap: () =>
-                unawaited(widget.controller.connectMachineWithVault(machineId)),
+            // A failure is shown on the machine group by its state.
+            onTap: () => unawaited(
+              widget.controller
+                  .connectMachineWithVault(machineId)
+                  .catchError((Object _) {}),
+            ),
             child: ConstrainedBox(
               constraints: const BoxConstraints(minHeight: 40),
               child: Padding(
