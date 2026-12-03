@@ -104,7 +104,7 @@ class _SpacesTestClient extends FakeAnywhereClient {
 
 void main() {
   testWidgets(
-    'SpacesView renders flat machine-grouped Spaces at Level 1 without tree indentation and drills down to Tabs on tap',
+    'SpacesView renders flat machine-grouped Space rows without tree indentation and opens the overview on tap',
     (WidgetTester tester) async {
       final client = _SpacesTestClient()
         ..readinessIssues = const <FfiHostReadinessIssue>[
@@ -123,16 +123,14 @@ void main() {
 
       String? openedOverviewSpace;
       String? openedOverviewTab;
-      var newMenuOpened = false;
-      var settingsOpened = false;
       var filesOpened = false;
       var changesOpened = false;
       var worktreesOpened = false;
 
       final router = _SpacesSpyRouter(
         controller: controller,
-        onNewMenu: () => newMenuOpened = true,
-        onSettings: () => settingsOpened = true,
+        onNewMenu: () {},
+        onSettings: () {},
         onFiles: () => filesOpened = true,
         onChanges: () => changesOpened = true,
         onWorktrees: () => worktreesOpened = true,
@@ -162,11 +160,14 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      // Level 1: flat machine-grouped Space cards, zero tree connector, zero inline PaneMapIcon.
-      expect(find.text('Spaces'), findsOneWidget);
-      expect(find.text(FakeAnywhereClient.demoMachineId), findsOneWidget);
+      // Flat machine-grouped Space rows, zero tree connector, zero inline PaneMapIcon.
+      expect(find.text('Spaces'), findsNothing);
+      expect(
+        find.textContaining(FakeAnywhereClient.demoMachineId.toUpperCase()),
+        findsOneWidget,
+      );
       expect(find.textContaining('Linger disabled'), findsOneWidget);
-      expect(find.byType(HerdrGroupCard), findsAtLeastNWidgets(1));
+      expect(find.byType(HerdrGroupCard), findsNothing);
       expect(find.byType(AttentionCountPill), findsOneWidget);
       expect(find.text('lumen-api'), findsOneWidget);
       expect(find.text('jitter'), findsOneWidget);
@@ -187,13 +188,6 @@ void main() {
       await tester.tap(find.text('Reopen'));
       await tester.pumpAndSettle();
       expect(client.reopenCalls, 1);
-
-      // Header + New & Settings buttons invoke delegates.
-      await tester.tap(find.byTooltip('New'));
-      await tester.tap(find.byTooltip('Settings'));
-      await tester.pump();
-      expect(newMenuOpened, isTrue);
-      expect(settingsOpened, isTrue);
 
       // Long-press on Space row opens Space actions sheet.
       await tester.longPress(find.text('lumen-api'));
@@ -235,7 +229,7 @@ void main() {
   );
 
   testWidgets(
-    'SpacesView renders Level 1 and Level 2 cleanly across all themes at 360dp 1.3x text scale',
+    'SpacesView renders cleanly in dark and light themes at 360dp 1.3x text scale',
     (WidgetTester tester) async {
       tester.view.physicalSize = const Size(360, 740);
       tester.view.devicePixelRatio = 1.0;

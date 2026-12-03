@@ -5,6 +5,7 @@ import 'package:anywhere/features/shell/anywhere_shell.dart';
 import 'package:anywhere/features/shell/key_bar_and_compose.dart';
 import 'package:anywhere/terminal/terminal_screen.dart';
 import 'package:anywhere/theme/anywhere_theme.dart';
+import 'package:anywhere/ui/anywhere_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -138,7 +139,8 @@ void main() {
       'Needs you pill under the Needs you section', (tester) async {
     final h = await _pumpShell(tester);
     expect(find.text('1 needs you'), findsNothing);
-    expect(find.text('Needs you'), findsOneWidget);
+    expect(find.text('NEEDS YOU  1'), findsOneWidget);
+    expect(find.byType(NeedsYouPill), findsNothing);
     await _teardown(h);
   });
 

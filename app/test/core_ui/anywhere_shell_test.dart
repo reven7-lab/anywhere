@@ -15,7 +15,7 @@ import 'package:material_ui/material_ui.dart';
 
 void main() {
   testWidgets(
-    'AnywhereShell renders matte welcome onboarding, opens Machines screen, and toggles Demo mode',
+    'AnywhereShell renders editorial welcome onboarding, opens Machines screen, and toggles Demo mode',
     (WidgetTester tester) async {
       final client = FakeAnywhereClient(startWithDemoData: false);
       final platform = PlatformServices.fake();
@@ -38,9 +38,10 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      // Matte welcome screen with 56dp emblem and clean primary/secondary CTAs.
+      // Editorial welcome: small wordmark emblem, headline, primary + text CTAs.
       expect(find.byKey(const Key('welcome-emblem')), findsOneWidget);
-      expect(tester.getSize(find.byKey(const Key('welcome-emblem'))), const Size(56, 56));
+      expect(tester.getSize(find.byKey(const Key('welcome-emblem'))), const Size(28, 28));
+      expect(find.text('Your agents,\nwherever you are.'), findsOneWidget);
       expect(find.text('anywhere'), findsOneWidget);
       expect(find.text('Connect a machine'), findsOneWidget);
       expect(find.text('Try the demo'), findsOneWidget);
@@ -71,7 +72,7 @@ void main() {
   );
 
   testWidgets(
-    'Compact Portrait (<720dp) shows docked M3 bottom nav, opens Space Overview and full-bleed Terminal (>=78% height), and handles Floating Alert Banner',
+    'Compact Portrait (<720dp) shows the Inbox/Spaces header and Jump pill, opens Space Overview and full-bleed Terminal (>=78% height), and handles Floating Alert Banner',
     (WidgetTester tester) async {
       final client = FakeAnywhereClient(startWithDemoData: true);
       final platform = PlatformServices.fake();
@@ -94,11 +95,18 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      // Docked edge-to-edge bottom navigation bar without blur filter.
-      final navFinder = find.byKey(const Key('bottom-nav-bar'));
-      expect(navFinder, findsOneWidget);
-      expect(tester.getSize(navFinder).width, closeTo(390.0, 0.5));
+      // Typographic Inbox / Spaces header and a floating Jump pill; no bottom nav.
+      expect(find.byKey(const Key('compact-header')), findsOneWidget);
+      expect(find.byKey(const Key('bottom-nav-bar')), findsNothing);
+      final pill = tester.getRect(find.byKey(const Key('jump-pill')));
+      expect(pill.height, greaterThanOrEqualTo(48));
+      expect(pill.bottom, greaterThan(844 * 0.85));
       expect(find.byType(BackdropFilter), findsNothing);
+
+      // Horizontal swipes stay with the rows (pin / interrupt), not the pages.
+      await tester.fling(find.byType(PageView), const Offset(-300, 0), 1200);
+      await tester.pumpAndSettle();
+      expect(find.text('lumen-api'), findsNothing);
 
       await tester.tap(find.byKey(const Key('nav-tab-spaces')));
       await tester.pumpAndSettle();
@@ -138,9 +146,9 @@ void main() {
       await tester.tap(find.byKey(const Key('floating-alert-banner')));
       await tester.pumpAndSettle();
 
-      // Now in full-bleed Terminal view: bottom nav hidden, canvas >= 78% height.
+      // Now in full-bleed Terminal view: shell chrome hidden, canvas >= 78% height.
       expect(find.byType(TerminalScreen), findsOneWidget);
-      expect(find.byKey(const Key('bottom-nav-bar')), findsNothing);
+      expect(find.byKey(const Key('jump-pill')), findsNothing);
       final canvasSize = tester.getSize(find.byType(TerminalCanvasLeaf));
       expect(canvasSize.height / 844.0, greaterThanOrEqualTo(0.78));
 
@@ -153,10 +161,10 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byType(TerminalScreen), findsOneWidget);
 
-      // Back button returns cleanly to Inbox/Spaces with docked bottom nav.
+      // Back button returns cleanly to Inbox/Spaces with the shell header.
       await tester.tap(find.byTooltip('Back'));
       await tester.pumpAndSettle();
-      expect(find.byKey(const Key('bottom-nav-bar')), findsOneWidget);
+      expect(find.byKey(const Key('compact-header')), findsOneWidget);
 
       controller.dispose();
       await platform.dispose();
@@ -341,7 +349,7 @@ void main() {
   );
 
   testWidgets(
-    'All four theme presets (Graphite, Ink, Moss, Paper) render cleanly without overflow under reduced motion',
+    'Dark and light themes render cleanly without overflow under reduced motion',
     (WidgetTester tester) async {
       tester.view.physicalSize = const Size(390, 844);
       tester.view.devicePixelRatio = 1.0;
@@ -410,7 +418,7 @@ void main() {
 
         await tester.tap(find.text('Try the demo'));
         await tester.pumpAndSettle();
-        expect(find.byKey(const Key('bottom-nav-bar')), findsOneWidget);
+        expect(find.byKey(const Key('compact-header')), findsOneWidget);
         expect(tester.takeException(), isNull);
 
         await tester.tap(find.byKey(const Key('nav-tab-spaces')));
