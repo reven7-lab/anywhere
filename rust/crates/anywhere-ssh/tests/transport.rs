@@ -138,6 +138,8 @@ async fn expired_user_certificate_is_rejected_locally_before_network_dial() {
 enum MockAuthMode {
     KeyboardInteractiveOtp(&'static str),
     PasswordOnly(&'static str),
+    /// PAM-style: only keyboard-interactive, one hidden `Password:` prompt.
+    PamPassword(&'static str),
     PubkeyThenOtp {
         expected_key: ssh_key::PublicKey,
         otp: &'static str,
@@ -193,6 +195,25 @@ impl server::Handler for MockHandler {
         _submethods: &str,
         response: Option<Response<'a>>,
     ) -> Result<Auth, Self::Error> {
+        if let MockAuthMode::PamPassword(expected) = &self.mode {
+            return Ok(match response {
+                None => Auth::Partial {
+                    name: Cow::Borrowed(""),
+                    instructions: Cow::Borrowed(""),
+                    prompts: Cow::Owned(vec![(Cow::Borrowed("Password: "), false)]),
+                },
+                Some(mut resp) => {
+                    let first = resp
+                        .next()
+                        .map(|b| String::from_utf8_lossy(b.as_ref()).into_owned());
+                    if first.as_deref() == Some(*expected) {
+                        Auth::Accept
+                    } else {
+                        Auth::reject()
+                    }
+                }
+            });
+        }
         let expected = match &self.mode {
             MockAuthMode::KeyboardInteractiveOtp(otp) => *otp,
             MockAuthMode::PubkeyThenOtp { otp, .. } if self.pubkey_passed => *otp,
@@ -657,4 +678,115 @@ async fn connect_with_callbacks_isolates_per_dial_verifier_and_auth_on_shared_ta
     c1.disconnect().await;
     c2.disconnect().await;
     srv.abort();
+}
+
+async fn connect_with_credential(
+    mode: MockAuthMode,
+    credential: SshCredential,
+    fallback_password: Option<&'static str>,
+) -> (Result<(), SshError>, usize, usize) {
+    connect_with_answers(mode, credential, None, fallback_password).await
+}
+
+async fn connect_with_answers(
+    mode: MockAuthMode,
+    credential: SshCredential,
+    fallback_answer: Option<&'static str>,
+    fallback_password: Option<&'static str>,
+) -> (Result<(), SshError>, usize, usize) {
+    let (port, host_pub, srv) = start_mock_server(mode).await;
+    let mut store = KnownHostsStore::new();
+    store.add_host_key("127.0.0.1", port, &host_pub).unwrap();
+    let cbs = Arc::new(TestInteractiveCallbacks {
+        otp: fallback_answer,
+        password: fallback_password,
+        kb_calls: AtomicUsize::new(0),
+        pw_calls: AtomicUsize::new(0),
+    });
+    let pool = JumpHostPool::new(
+        ConnectPolicy::default(),
+        Arc::new(KnownHostsVerifier::strict(store)),
+        Arc::clone(&cbs) as Arc<dyn AuthCallbacks>,
+    );
+    let result = pool
+        .connect(&SshProfile {
+            id: "saved-password".into(),
+            host: "127.0.0.1".into(),
+            port,
+            username: "alice".into(),
+            credential,
+            jump_host: None,
+            bootstrap: BootstrapOptions::unix(),
+        })
+        .await;
+    let outcome = match result {
+        Ok(conn) => {
+            conn.disconnect().await;
+            Ok(())
+        }
+        Err(err) => Err(err),
+    };
+    srv.abort();
+    (
+        outcome,
+        cbs.kb_calls.load(Ordering::SeqCst),
+        cbs.pw_calls.load(Ordering::SeqCst),
+    )
+}
+
+#[tokio::test]
+async fn saved_password_signs_in_without_prompting() {
+    let (result, kb, pw) = connect_with_credential(
+        MockAuthMode::PasswordOnly("hunter2"),
+        SshCredential::Password {
+            password: SecretText::new("hunter2"),
+        },
+        None,
+    )
+    .await;
+    result.expect("saved password should authenticate");
+    assert_eq!((kb, pw), (0, 0));
+}
+
+#[tokio::test]
+async fn saved_password_answers_a_pam_keyboard_interactive_prompt() {
+    let (result, kb, pw) = connect_with_credential(
+        MockAuthMode::PamPassword("hunter2"),
+        SshCredential::Password {
+            password: SecretText::new("hunter2"),
+        },
+        None,
+    )
+    .await;
+    result.expect("saved password should answer the PAM prompt");
+    assert_eq!((kb, pw), (0, 0));
+}
+
+#[tokio::test]
+async fn rejected_saved_password_falls_back_to_asking() {
+    let (result, _kb, pw) = connect_with_credential(
+        MockAuthMode::PasswordOnly("right"),
+        SshCredential::Password {
+            password: SecretText::new("stale"),
+        },
+        Some("right"),
+    )
+    .await;
+    result.expect("the prompted password should still get in");
+    assert_eq!(pw, 1);
+}
+
+#[tokio::test]
+async fn rejected_saved_password_on_pam_asks_the_user_once() {
+    let (result, kb, _pw) = connect_with_answers(
+        MockAuthMode::PamPassword("right"),
+        SshCredential::Password {
+            password: SecretText::new("stale"),
+        },
+        Some("right"),
+        None,
+    )
+    .await;
+    result.expect("the prompted answer should still get in");
+    assert_eq!(kb, 1);
 }

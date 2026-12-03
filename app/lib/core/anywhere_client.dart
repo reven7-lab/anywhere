@@ -925,6 +925,12 @@ class AnywhereController {
     if (payload == null) {
       return const FfiCredentialInput(kind: FfiCredentialKind.interactive);
     }
+    if (payload.isPassword) {
+      return FfiCredentialInput(
+        kind: FfiCredentialKind.password,
+        password: payload.password,
+      );
+    }
     final hasCert = payload.certificateOpenssh != null &&
         payload.certificateOpenssh!.trim().isNotEmpty;
     return FfiCredentialInput(

@@ -500,12 +500,14 @@ class FfiCredentialInput {
   final String? privateKeyPem;
   final String? passphrase;
   final String? certificateOpenssh;
+  final String? password;
 
   const FfiCredentialInput({
     required this.kind,
     this.privateKeyPem,
     this.passphrase,
     this.certificateOpenssh,
+    this.password,
   });
 
   @override
@@ -513,7 +515,8 @@ class FfiCredentialInput {
       kind.hashCode ^
       privateKeyPem.hashCode ^
       passphrase.hashCode ^
-      certificateOpenssh.hashCode;
+      certificateOpenssh.hashCode ^
+      password.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -523,10 +526,11 @@ class FfiCredentialInput {
           kind == other.kind &&
           privateKeyPem == other.privateKeyPem &&
           passphrase == other.passphrase &&
-          certificateOpenssh == other.certificateOpenssh;
+          certificateOpenssh == other.certificateOpenssh &&
+          password == other.password;
 }
 
-enum FfiCredentialKind { interactive, privateKey, certificate }
+enum FfiCredentialKind { interactive, privateKey, certificate, password }
 
 class FfiCredentialSlotHint {
   final List<String> identityFiles;

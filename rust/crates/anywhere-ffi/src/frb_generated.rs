@@ -4652,11 +4652,13 @@ impl SseDecode for crate::types::FfiCredentialInput {
         let mut var_privateKeyPem = <Option<String>>::sse_decode(deserializer);
         let mut var_passphrase = <Option<String>>::sse_decode(deserializer);
         let mut var_certificateOpenssh = <Option<String>>::sse_decode(deserializer);
+        let mut var_password = <Option<String>>::sse_decode(deserializer);
         return crate::types::FfiCredentialInput {
             kind: var_kind,
             private_key_pem: var_privateKeyPem,
             passphrase: var_passphrase,
             certificate_openssh: var_certificateOpenssh,
+            password: var_password,
         };
     }
 }
@@ -4669,6 +4671,7 @@ impl SseDecode for crate::types::FfiCredentialKind {
             0 => crate::types::FfiCredentialKind::Interactive,
             1 => crate::types::FfiCredentialKind::PrivateKey,
             2 => crate::types::FfiCredentialKind::Certificate,
+            3 => crate::types::FfiCredentialKind::Password,
             _ => unreachable!("Invalid variant for FfiCredentialKind: {}", inner),
         };
     }
@@ -7703,6 +7706,7 @@ impl flutter_rust_bridge::IntoDart for crate::types::FfiCredentialInput {
             self.private_key_pem.into_into_dart().into_dart(),
             self.passphrase.into_into_dart().into_dart(),
             self.certificate_openssh.into_into_dart().into_dart(),
+            self.password.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -7725,6 +7729,7 @@ impl flutter_rust_bridge::IntoDart for crate::types::FfiCredentialKind {
             Self::Interactive => 0.into_dart(),
             Self::PrivateKey => 1.into_dart(),
             Self::Certificate => 2.into_dart(),
+            Self::Password => 3.into_dart(),
             _ => unreachable!(),
         }
     }
@@ -10232,6 +10237,7 @@ impl SseEncode for crate::types::FfiCredentialInput {
         <Option<String>>::sse_encode(self.private_key_pem, serializer);
         <Option<String>>::sse_encode(self.passphrase, serializer);
         <Option<String>>::sse_encode(self.certificate_openssh, serializer);
+        <Option<String>>::sse_encode(self.password, serializer);
     }
 }
 
@@ -10243,6 +10249,7 @@ impl SseEncode for crate::types::FfiCredentialKind {
                 crate::types::FfiCredentialKind::Interactive => 0,
                 crate::types::FfiCredentialKind::PrivateKey => 1,
                 crate::types::FfiCredentialKind::Certificate => 2,
+                crate::types::FfiCredentialKind::Password => 3,
                 _ => {
                     unimplemented!("");
                 }

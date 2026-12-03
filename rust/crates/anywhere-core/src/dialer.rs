@@ -336,7 +336,7 @@ pub async fn ensure_key_unlocked(
     cred: SshCredential,
 ) -> Result<SshCredential, SshError> {
     match cred {
-        SshCredential::Interactive => Ok(SshCredential::Interactive),
+        cred @ (SshCredential::Interactive | SshCredential::Password { .. }) => Ok(cred),
         SshCredential::PrivateKey {
             private_key_pem,
             passphrase,

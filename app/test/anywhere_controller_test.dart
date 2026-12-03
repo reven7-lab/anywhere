@@ -319,6 +319,48 @@ void main() {
       await client.dispose();
     });
 
+    test('connectMachineWithVault hands a saved password to Rust as a password credential',
+        () async {
+      final client = FakeAnywhereClient();
+      final platform = PlatformServices.fake();
+      final controller = AnywhereController(client: client, platform: platform);
+      await controller.initialize(dbPath: ':memory:');
+
+      await platform.credentialVault.writeSecret(
+        'slot-pw',
+        const CredentialSecretPayload.password('hunter2'),
+      );
+      final stored = await platform.credentialVault.readSecret('slot-pw');
+      expect(stored?.password, 'hunter2');
+      expect(stored.toString(), isNot(contains('hunter2')));
+
+      await client.upsertSshProfile(
+        record: FfiSshProfileRecord(
+          id: 'box-pw',
+          name: 'Password Box',
+          host: '10.0.1.9',
+          port: 22,
+          username: 'dev',
+          credentialSlotId: 'slot-pw',
+          remoteOs: FfiRemoteOs.unix,
+          enabled: true,
+          createdMs: BigInt.from(1),
+          updatedMs: BigInt.from(1),
+        ),
+      );
+
+      await controller.connectMachineWithVault('box-pw');
+
+      final supplied = client.recordedConnectCredentials['box-pw']!;
+      expect(supplied.target.kind, FfiCredentialKind.password);
+      expect(supplied.target.password, 'hunter2');
+      expect(supplied.target.privateKeyPem, isNull);
+
+      controller.dispose();
+      await platform.dispose();
+      await client.dispose();
+    });
+
     test('forwards AppLifecycleBridge and NetworkMonitor events into AnywhereClient',
         () async {
       final client = FakeAnywhereClient();

@@ -771,6 +771,7 @@ enum PreparedCredential {
         key: Arc<PrivateKey>,
         cert: Box<Certificate>,
     },
+    Password(crate::SecretText),
     Interactive,
 }
 
@@ -780,6 +781,7 @@ fn prepare_credential(
 ) -> Result<PreparedCredential, SshError> {
     match cred {
         SshCredential::Interactive => Ok(PreparedCredential::Interactive),
+        SshCredential::Password { password } => Ok(PreparedCredential::Password(password.clone())),
         SshCredential::PrivateKey {
             private_key_pem,
             passphrase,
@@ -1012,6 +1014,7 @@ async fn authenticate_session(
     callbacks: &dyn AuthCallbacks,
 ) -> Result<(), SshError> {
     let mut remaining_methods: Option<MethodSet> = None;
+    let mut saved_password: Option<crate::SecretText> = None;
 
     match cred {
         PreparedCredential::PrivateKey(key) => {
@@ -1068,19 +1071,55 @@ async fn authenticate_session(
                 }
             }
         }
+        PreparedCredential::Password(secret) => {
+            let res = handle
+                .authenticate_password(username, secret.expose())
+                .await
+                .map_err(|e| SshError::Auth {
+                    hop,
+                    message: format!("password authentication error: {e}"),
+                })?;
+            match res {
+                AuthResult::Success => return Ok(()),
+                AuthResult::Failure {
+                    remaining_methods: rem,
+                    ..
+                } => remaining_methods = Some(rem),
+            }
+            saved_password = Some(secret);
+        }
         PreparedCredential::Interactive => {}
     }
 
     let can_kb = remaining_methods
         .as_ref()
         .is_none_or(|m| m.contains(&MethodKind::KeyboardInteractive));
-    if can_kb
-        && let Some(rem) =
-            try_keyboard_interactive(handle, hop, host, username, callbacks).await?
-    {
-        remaining_methods = Some(rem);
-    } else if can_kb {
-        return Ok(());
+    if can_kb {
+        match try_keyboard_interactive(
+            handle,
+            hop,
+            host,
+            username,
+            callbacks,
+            saved_password.as_ref(),
+        )
+        .await?
+        {
+            None => return Ok(()),
+            // A rejected saved password gets one more round where the user answers.
+            Some(rem)
+                if saved_password.is_some()
+                    && rem.contains(&MethodKind::KeyboardInteractive) =>
+            {
+                match try_keyboard_interactive(handle, hop, host, username, callbacks, None)
+                    .await?
+                {
+                    None => return Ok(()),
+                    Some(rem) => remaining_methods = Some(rem),
+                }
+            }
+            Some(rem) => remaining_methods = Some(rem),
+        }
     }
 
     let can_pw = remaining_methods
@@ -1117,13 +1156,17 @@ async fn authenticate_session(
 }
 
 /// Returns `Ok(None)` when keyboard-interactive succeeded, or `Ok(Some(remaining))` on failure.
+/// With [saved_password], a first round that is a single hidden prompt (the
+/// usual PAM `Password:`) is answered without asking the user.
 async fn try_keyboard_interactive(
     handle: &mut Handle<AnywhereClientHandler>,
     hop: HopKind,
     host: &str,
     username: &str,
     callbacks: &dyn AuthCallbacks,
+    saved_password: Option<&crate::SecretText>,
 ) -> Result<Option<MethodSet>, SshError> {
+    let mut saved_password = saved_password;
     let mut state = handle
         .authenticate_keyboard_interactive_start(username, None)
         .await
@@ -1143,8 +1186,13 @@ async fn try_keyboard_interactive(
                 instructions,
                 prompts,
             } => {
+                let saved = saved_password
+                    .take()
+                    .filter(|_| prompts.len() == 1 && !prompts[0].echo);
                 let responses: Vec<Zeroizing<String>> = if prompts.is_empty() {
                     Vec::new()
+                } else if let Some(secret) = saved {
+                    vec![Zeroizing::new(secret.expose().to_owned())]
                 } else {
                     let req = KeyboardInteractiveRequest {
                         hop,
