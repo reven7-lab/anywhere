@@ -210,4 +210,31 @@ void main() {
     expect(await client.listCredentialMeta(), isEmpty);
     expect(await vault().readSecret(cred.slotId), isNull);
   });
+
+  testWidgets('Advanced, with the HC_SESSION override, starts folded even when '
+      'editing a profile that sets it', (tester) async {
+    await client.upsertSshProfile(
+      record: FfiSshProfileRecord(
+        id: 'm-pam',
+        name: 'docker-pam',
+        host: '10.0.2.2',
+        port: 2223,
+        username: 'dev',
+        hcSession: 'pamtest',
+        remoteOs: FfiRemoteOs.unix,
+        enabled: true,
+        createdMs: BigInt.one,
+        updatedMs: BigInt.one,
+      ),
+    );
+    await pumpScreen(tester);
+    await tapKey(tester, 'machine-edit-m-pam');
+    expect(
+      find.byKey(const ValueKey<String>('profile-hc-session-field')),
+      findsNothing,
+    );
+    await tapKey(tester, 'editor-advanced-toggle');
+    expect(find.text('pamtest'), findsOneWidget);
+  });
 }
+
