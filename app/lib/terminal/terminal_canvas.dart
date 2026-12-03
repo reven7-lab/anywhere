@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:collection';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
@@ -30,6 +31,7 @@ class TerminalCanvasView extends StatefulWidget {
     required this.terminalAddr,
     this.isThumbnail = false,
     this.panOffsetX = 0.0,
+    this.scrollOffsetY = 0.0,
     this.zoomScale = 1.0,
     this.overrideFontSize,
     this.renderBoxKey,
@@ -41,6 +43,7 @@ class TerminalCanvasView extends StatefulWidget {
   final String terminalAddr;
   final bool isThumbnail;
   final double panOffsetX;
+  final double scrollOffsetY;
   final double zoomScale;
   final double? overrideFontSize;
   final GlobalKey? renderBoxKey;
@@ -244,6 +247,7 @@ class _TerminalCanvasViewState extends State<TerminalCanvasView> {
         fontSize: fontSize,
         ligatures: ligatures,
         panOffsetX: widget.panOffsetX,
+        scrollOffsetY: widget.scrollOffsetY,
         kittyImages: imageMap,
         isThumbnail: widget.isThumbnail,
         onMetricsChanged: widget.onMetricsChanged,
@@ -263,6 +267,7 @@ class TerminalCanvasLeaf extends LeafRenderObjectWidget {
     required this.fontSize,
     required this.ligatures,
     required this.panOffsetX,
+    this.scrollOffsetY = 0.0,
     required this.kittyImages,
     this.isThumbnail = false,
     this.onMetricsChanged,
@@ -275,6 +280,7 @@ class TerminalCanvasLeaf extends LeafRenderObjectWidget {
   final double fontSize;
   final bool ligatures;
   final double panOffsetX;
+  final double scrollOffsetY;
   final Map<int, ui.Image> kittyImages;
   final bool isThumbnail;
   final void Function(double cellWidth, double cellHeight)? onMetricsChanged;
@@ -289,6 +295,7 @@ class TerminalCanvasLeaf extends LeafRenderObjectWidget {
       fontSize: fontSize,
       ligatures: ligatures,
       panOffsetX: panOffsetX,
+      scrollOffsetY: scrollOffsetY,
       kittyImages: kittyImages,
       isThumbnail: isThumbnail,
       onMetricsChanged: onMetricsChanged,
@@ -308,6 +315,7 @@ class TerminalCanvasLeaf extends LeafRenderObjectWidget {
       ..fontSize = fontSize
       ..ligatures = ligatures
       ..panOffsetX = panOffsetX
+      ..scrollOffsetY = scrollOffsetY
       ..kittyImages = kittyImages
       ..isThumbnail = isThumbnail
       ..onMetricsChanged = onMetricsChanged;
@@ -342,6 +350,8 @@ bool _runsInto(FfiDirtyRow? above, FfiDirtyRow? below) {
 /// 24-bit RGB styling, underline styles, wide cells, selection/search overlays,
 /// cursor styles, and z-ordered Kitty RGBA8888 image placements.
 class TerminalCanvasRenderBox extends RenderBox {
+  static const int _maxPainterCacheEntries = 1024;
+
   TerminalCanvasRenderBox({
     required FfiTerminalFrame? frame,
     required this._palette,
@@ -350,6 +360,7 @@ class TerminalCanvasRenderBox extends RenderBox {
     required this._fontSize,
     required this._ligatures,
     required this._panOffsetX,
+    this._scrollOffsetY = 0.0,
     required this._kittyImages,
     required this._isThumbnail,
     this.onMetricsChanged,
@@ -365,6 +376,7 @@ class TerminalCanvasRenderBox extends RenderBox {
   double _fontSize;
   bool _ligatures;
   double _panOffsetX;
+  double _scrollOffsetY;
   Map<int, ui.Image> _kittyImages;
   bool _isThumbnail;
   void Function(double cellWidth, double cellHeight)? onMetricsChanged;
@@ -375,6 +387,8 @@ class TerminalCanvasRenderBox extends RenderBox {
   double _cellHeight = 18.0;
   String _lastTerminalKey = '';
   final Map<int, FfiDirtyRow> _rowsByY = <int, FfiDirtyRow>{};
+  final LinkedHashMap<(String, int, bool, bool), TextPainter> _painterCache =
+      LinkedHashMap<(String, int, bool, bool), TextPainter>();
 
   int get gridCols => _gridCols;
   int get gridRows => _gridRows;
@@ -399,7 +413,7 @@ class TerminalCanvasRenderBox extends RenderBox {
         .floor()
         .clamp(0, math.max(0, _gridCols - 1))
         .toInt();
-    final row = ((localPosition.dy + rowShift) / _cellHeight)
+    final row = ((localPosition.dy + rowShift - _scrollOffsetY) / _cellHeight)
         .floor()
         .clamp(0, math.max(0, _gridRows - 1))
         .toInt();
@@ -451,6 +465,7 @@ class TerminalCanvasRenderBox extends RenderBox {
   set fontFamily(String value) {
     if (_fontFamily == value) return;
     _fontFamily = value;
+    _clearPainterCache();
     _measureCellMetrics();
     markNeedsPaint();
   }
@@ -458,6 +473,7 @@ class TerminalCanvasRenderBox extends RenderBox {
   set fontSize(double value) {
     if ((_fontSize - value).abs() < 0.05) return;
     _fontSize = value;
+    _clearPainterCache();
     _measureCellMetrics();
     markNeedsPaint();
   }
@@ -465,6 +481,7 @@ class TerminalCanvasRenderBox extends RenderBox {
   set ligatures(bool value) {
     if (_ligatures == value) return;
     _ligatures = value;
+    _clearPainterCache();
     markNeedsPaint();
   }
 
@@ -474,7 +491,14 @@ class TerminalCanvasRenderBox extends RenderBox {
     markNeedsPaint();
   }
 
+  set scrollOffsetY(double value) {
+    if ((_scrollOffsetY - value).abs() < 0.25) return;
+    _scrollOffsetY = value;
+    markNeedsPaint();
+  }
+
   set kittyImages(Map<int, ui.Image> value) {
+    if (mapEquals(_kittyImages, value)) return;
     _kittyImages = value;
     markNeedsPaint();
   }
@@ -482,26 +506,101 @@ class TerminalCanvasRenderBox extends RenderBox {
   set isThumbnail(bool value) {
     if (_isThumbnail == value) return;
     _isThumbnail = value;
+    _clearPainterCache();
+    _measureCellMetrics();
     markNeedsPaint();
   }
 
-  void _measureCellMetrics() {
-    final tp = TextPainter(
+  TextPainter _cachedTextPainter(
+    String text,
+    Color color,
+    bool bold,
+    bool italic,
+  ) {
+    final key = (text, color.toARGB32(), bold, italic);
+    final existing = _painterCache.remove(key);
+    if (existing != null) {
+      _painterCache[key] = existing;
+      return existing;
+    }
+    final built = _buildTextPainter(text, color, bold, italic);
+    _painterCache[key] = built;
+    while (_painterCache.length > _maxPainterCacheEntries) {
+      final oldestKey = _painterCache.keys.first;
+      _painterCache.remove(oldestKey)?.dispose();
+    }
+    return built;
+  }
+
+  void _clearPainterCache() {
+    for (final tp in _painterCache.values) {
+      tp.dispose();
+    }
+    _painterCache.clear();
+  }
+
+  @override
+  void dispose() {
+    _clearPainterCache();
+    super.dispose();
+  }
+
+  double get _lineHeight => _isThumbnail ? 1.25 : 1.4;
+
+  StrutStyle get _strutStyle => StrutStyle(
+        fontFamily: _fontFamily,
+        fontSize: _fontSize,
+        height: _lineHeight,
+        forceStrutHeight: true,
+      );
+
+  TextPainter _buildTextPainter(
+    String text,
+    Color color,
+    bool bold,
+    bool italic,
+  ) {
+    return TextPainter(
       text: TextSpan(
-        text: 'M',
+        text: text,
         style: AnywhereTypography.terminalMono(
-          color: _palette.foreground,
+          color: color,
           fontFamily: _fontFamily,
           fontSize: _fontSize,
           ligatures: _ligatures,
-          height: _isThumbnail ? 1.25 : 1.4,
+          fontWeight: bold ? FontWeight.w700 : FontWeight.w400,
+          fontStyle: italic ? FontStyle.italic : FontStyle.normal,
+          height: _lineHeight,
         ),
       ),
+      strutStyle: _strutStyle,
       textDirection: TextDirection.ltr,
       maxLines: 1,
     )..layout();
+  }
+
+  void _paintFittedCell(
+    Canvas canvas,
+    TextPainter tp,
+    double slotLeft,
+    double top,
+    double slotWidth,
+  ) {
+    if (tp.width <= slotWidth || tp.width <= 0) {
+      tp.paint(canvas, Offset(slotLeft + (slotWidth - tp.width) * 0.5, top));
+      return;
+    }
+    canvas.save();
+    canvas.translate(slotLeft, top);
+    canvas.scale(slotWidth / tp.width, 1.0);
+    tp.paint(canvas, Offset.zero);
+    canvas.restore();
+  }
+
+  void _measureCellMetrics() {
+    final tp = _buildTextPainter('M', _palette.foreground, false, false);
     final measuredW = tp.width > 1.0 ? tp.width : _fontSize * 0.6;
-    final measuredH = tp.height > 1.0 ? tp.height : _fontSize * 1.4;
+    final measuredH = tp.height > 1.0 ? tp.height : _fontSize * _lineHeight;
     tp.dispose();
 
     final changed =
@@ -544,8 +643,11 @@ class TerminalCanvasRenderBox extends RenderBox {
       return;
     }
 
-    // Apply Observer horizontal pan inside clipped viewport.
-    canvas.translate(offset.dx - _panOffsetX, offset.dy - rowShift);
+    // Apply horizontal pan, keyboard bottom-anchor shift, and sub-cell vertical scroll offset.
+    canvas.translate(
+      offset.dx - _panOffsetX,
+      offset.dy - rowShift + _scrollOffsetY,
+    );
 
     final placements = delta.imagePlacements;
     // 2. Kitty placements below background.
@@ -553,7 +655,9 @@ class TerminalCanvasRenderBox extends RenderBox {
 
     final visibleRows = math.min(
       _gridRows,
-      ((size.height + rowShift) / _cellHeight).ceil() + 1,
+      ((size.height + rowShift - math.min(0.0, _scrollOffsetY)) / _cellHeight)
+              .ceil() +
+          1,
     );
 
     // 3. Cell background rectangles.
@@ -650,24 +754,38 @@ class TerminalCanvasRenderBox extends RenderBox {
         final left = run.startCol * _cellWidth;
         final runWidth = run.colWidth * _cellWidth;
 
-        final tp = TextPainter(
-          text: TextSpan(
-            text: run.text,
-            style: AnywhereTypography.terminalMono(
-              color: fg,
-              fontFamily: _fontFamily,
-              fontSize: _fontSize,
-              ligatures: _ligatures,
-              fontWeight: style.bold ? FontWeight.w700 : FontWeight.w400,
-              fontStyle: style.italic ? FontStyle.italic : FontStyle.normal,
-              height: _isThumbnail ? 1.25 : 1.4,
-            ),
-          ),
-          textDirection: TextDirection.ltr,
-          maxLines: 1,
-        )..layout();
-        tp.paint(canvas, Offset(left, top));
-        tp.dispose();
+        // Place each wide glyph into its own 2-column cell so CJK advance differences never
+        // accumulate into a gap before following narrow digits or ASCII runs.
+        if (run.wide && !run.grapheme) {
+          var col = run.startCol;
+          final slotWidth = _cellWidth * 2;
+          for (final rune in run.text.runes) {
+            final tp = _cachedTextPainter(
+              String.fromCharCode(rune),
+              fg,
+              style.bold,
+              style.italic,
+            );
+            _paintFittedCell(canvas, tp, col * _cellWidth, top, slotWidth);
+            col += 2;
+          }
+        } else if (run.grapheme) {
+          final tp = _cachedTextPainter(
+            run.text,
+            fg,
+            style.bold,
+            style.italic,
+          );
+          _paintFittedCell(canvas, tp, left, top, runWidth);
+        } else {
+          final tp = _cachedTextPainter(
+            run.text,
+            fg,
+            style.bold,
+            style.italic,
+          );
+          tp.paint(canvas, Offset(left, top));
+        }
 
         final lineColor = style.underlineColor != null
             ? _fromRgb(style.underlineColor!)

@@ -1,4 +1,5 @@
 import 'dart:typed_data';
+import 'dart:ui' as ui;
 
 import 'package:anywhere/core/anywhere_client.dart';
 import 'package:anywhere/core/anywhere_router.dart';
@@ -8,6 +9,7 @@ import 'package:anywhere/terminal/terminal_canvas.dart';
 import 'package:anywhere/terminal/terminal_screen.dart';
 import 'package:anywhere/theme/anywhere_theme.dart';
 import 'package:anywhere/ui/anywhere_ui.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -773,4 +775,512 @@ void main() {
       }
     },
   );
+
+  test(
+    'TerminalCanvasRenderBox aligns each wide character to its 2-column cell next to narrow digits and keeps wide graphemes intact',
+    () {
+      const plainStyle = FfiCellStyle(
+        underline: FfiUnderlineStyle.none,
+        bold: false,
+        italic: false,
+        faint: false,
+        blink: false,
+        inverse: false,
+        invisible: false,
+        strikethrough: false,
+        overline: false,
+      );
+      final frame = FfiTerminalFrame(
+        machineId: FakeAnywhereClient.demoMachineId,
+        terminalAddr: 't1',
+        isThumbnail: false,
+        delta: FfiTerminalFrameDelta(
+          dirty: FfiDirtyKind.full,
+          cols: 40,
+          rows: 4,
+          defaultFg: const FfiRgb(r: 230, g: 233, b: 239),
+          defaultBg: const FfiRgb(r: 11, g: 11, b: 10),
+          cursor: const FfiCursorState(
+            visible: false,
+            blinking: false,
+            passwordInput: false,
+            style: FfiCursorStyle.block,
+            wideTail: false,
+          ),
+          dirtyRows: const <FfiDirtyRow>[
+            FfiDirtyRow(
+              y: 0,
+              wrapped: false,
+              runs: <FfiStyledRun>[
+                FfiStyledRun(
+                  startCol: 0,
+                  colWidth: 8,
+                  text: '中文测试',
+                  style: plainStyle,
+                  wide: true,
+                  grapheme: false,
+                ),
+                FfiStyledRun(
+                  startCol: 8,
+                  colWidth: 3,
+                  text: '123',
+                  style: plainStyle,
+                  wide: false,
+                  grapheme: false,
+                ),
+              ],
+            ),
+            FfiDirtyRow(
+              y: 1,
+              wrapped: false,
+              runs: <FfiStyledRun>[
+                FfiStyledRun(
+                  startCol: 0,
+                  colWidth: 2,
+                  text: '👨‍👩‍👧‍👦',
+                  style: plainStyle,
+                  wide: true,
+                  grapheme: true,
+                ),
+              ],
+            ),
+          ],
+          hyperlinks: const <String>[],
+          selectionRanges: const <FfiSelectionRange>[],
+          searchMatches: const <FfiSearchHighlight>[],
+          scrollOffset: BigInt.zero,
+          totalLines: BigInt.from(4),
+          isAltScreen: false,
+          imagePlacementsGeneration: BigInt.zero,
+          imagePlacements: const <FfiImagePlacement>[],
+          kittyFrames: const <FfiKittyImageFrame>[],
+          removedImageIds: Uint32List(0),
+        ),
+        clipboardWrites: const <FfiClipboardWriteEvent>[],
+        notifications: const <FfiDesktopNotification>[],
+        bellCount: BigInt.zero,
+        streamClosed: false,
+      );
+
+      final box = TerminalCanvasRenderBox(
+        frame: frame,
+        palette: GhosttyTerminalPalette.forThemeTokens(
+          AnywhereTokens.graphite,
+          AnywhereThemePreset.graphite,
+        ),
+        tokens: AnywhereTokens.graphite,
+        fontFamily: AnywhereTypography.defaultMonoFontFamily,
+        fontSize: 13.0,
+        ligatures: true,
+        panOffsetX: 0.0,
+        kittyImages: const <int, ui.Image>{},
+        isThumbnail: false,
+      );
+      box.layout(const BoxConstraints.tightFor(width: 390, height: 120));
+
+      final recorder = ui.PictureRecorder();
+      final spy = _RecordingCanvas(Canvas(recorder));
+      final context = _SpyPaintingContext(spy, const Rect.fromLTWH(0, 0, 390, 120));
+      box.paint(context, Offset.zero);
+      recorder.endRecording().dispose();
+
+      final cw = box.cellWidth;
+      final row0 = spy.paragraphs.where((p) => p.dy < box.cellHeight * 0.5).toList();
+      final row1 = spy.paragraphs.where((p) => p.dy >= box.cellHeight * 0.5).toList();
+
+      // 4 wide characters painted individually into 2-column slots + 1 narrow '123' run.
+      expect(row0, hasLength(5));
+      for (var i = 0; i < 4; i++) {
+        final slotLeft = i * 2 * cw;
+        final slotRight = (i + 1) * 2 * cw;
+        expect(row0[i].dx, greaterThanOrEqualTo(slotLeft - 0.01));
+        expect(row0[i].dx + row0[i].paintedWidth, lessThanOrEqualTo(slotRight + 0.01));
+      }
+      // The narrow '123' run starts at column 8 right after the 4th wide cell.
+      expect(row0[4].dx, closeTo(8 * cw, 0.01));
+      // Wide grapheme cluster stays intact as one paragraph within its 2-column slot.
+      expect(row1, hasLength(1));
+      expect(row1.single.dx, greaterThanOrEqualTo(-0.01));
+      expect(row1.single.dx + row1.single.paintedWidth, lessThanOrEqualTo(2 * cw + 0.01));
+
+      box.dispose();
+    },
+  );
+
+  test(
+    'TerminalCanvasRenderBox translates painted rows and hit-testing by scrollOffsetY and reuses cached paragraphs until font metrics change',
+    () {
+      const plainStyle = FfiCellStyle(
+        underline: FfiUnderlineStyle.none,
+        bold: false,
+        italic: false,
+        faint: false,
+        blink: false,
+        inverse: false,
+        invisible: false,
+        strikethrough: false,
+        overline: false,
+      );
+      final frame = FfiTerminalFrame(
+        machineId: FakeAnywhereClient.demoMachineId,
+        terminalAddr: 't1',
+        isThumbnail: false,
+        delta: FfiTerminalFrameDelta(
+          dirty: FfiDirtyKind.full,
+          cols: 40,
+          rows: 4,
+          defaultFg: const FfiRgb(r: 230, g: 233, b: 239),
+          defaultBg: const FfiRgb(r: 11, g: 11, b: 10),
+          cursor: const FfiCursorState(
+            visible: false,
+            blinking: false,
+            passwordInput: false,
+            style: FfiCursorStyle.block,
+            wideTail: false,
+          ),
+          dirtyRows: const <FfiDirtyRow>[
+            FfiDirtyRow(
+              y: 0,
+              wrapped: false,
+              runs: <FfiStyledRun>[
+                FfiStyledRun(
+                  startCol: 0,
+                  colWidth: 5,
+                  text: 'hello',
+                  style: plainStyle,
+                  wide: false,
+                  grapheme: false,
+                ),
+              ],
+            ),
+            FfiDirtyRow(
+              y: 1,
+              wrapped: false,
+              runs: <FfiStyledRun>[
+                FfiStyledRun(
+                  startCol: 0,
+                  colWidth: 4,
+                  text: '中文',
+                  style: plainStyle,
+                  wide: true,
+                  grapheme: false,
+                ),
+              ],
+            ),
+          ],
+          hyperlinks: const <String>[],
+          selectionRanges: const <FfiSelectionRange>[],
+          searchMatches: const <FfiSearchHighlight>[],
+          scrollOffset: BigInt.zero,
+          totalLines: BigInt.from(4),
+          isAltScreen: false,
+          imagePlacementsGeneration: BigInt.zero,
+          imagePlacements: const <FfiImagePlacement>[],
+          kittyFrames: const <FfiKittyImageFrame>[],
+          removedImageIds: Uint32List(0),
+        ),
+        clipboardWrites: const <FfiClipboardWriteEvent>[],
+        notifications: const <FfiDesktopNotification>[],
+        bellCount: BigInt.zero,
+        streamClosed: false,
+      );
+
+      final box = TerminalCanvasRenderBox(
+        frame: frame,
+        palette: GhosttyTerminalPalette.forThemeTokens(
+          AnywhereTokens.graphite,
+          AnywhereThemePreset.graphite,
+        ),
+        tokens: AnywhereTokens.graphite,
+        fontFamily: AnywhereTypography.defaultMonoFontFamily,
+        fontSize: 13.0,
+        ligatures: true,
+        panOffsetX: 0.0,
+        scrollOffsetY: 9.0,
+        kittyImages: const <int, ui.Image>{},
+        isThumbnail: false,
+      );
+      box.layout(const BoxConstraints.tightFor(width: 390, height: 120));
+
+      List<_DrawnParagraph> paintOnce() {
+        final recorder = ui.PictureRecorder();
+        final spy = _RecordingCanvas(Canvas(recorder));
+        final context = _SpyPaintingContext(spy, const Rect.fromLTWH(0, 0, 390, 120));
+        box.paint(context, Offset.zero);
+        recorder.endRecording().dispose();
+        return spy.paragraphs;
+      }
+
+      final first = paintOnce();
+      expect(first.first.dy, closeTo(9.0, 0.01));
+      // A point shifted down by scrollOffsetY=9 still maps to row 0, not row 1.
+      expect(box.cellAtOffset(Offset(0, box.cellHeight + 2.0)).row, 0);
+
+      // Repainting the same frame reuses the laid-out paragraphs instead of recreating them.
+      final second = paintOnce();
+      expect(second, hasLength(first.length));
+      for (var i = 0; i < first.length; i++) {
+        expect(identical(second[i].paragraph, first[i].paragraph), isTrue);
+      }
+
+      // Changing font size invalidates cached paragraphs.
+      box.fontSize = 16.0;
+      final resized = paintOnce();
+      expect(identical(resized.first.paragraph, first.first.paragraph), isFalse);
+
+      box.dispose();
+    },
+  );
+
+  testWidgets(
+    'TerminalScreen continues scrolling with inertia after a fast flick and a tap mid-fling stops it without showing the keyboard',
+    (WidgetTester tester) async {
+      final client = _LinkFakeClient();
+      final recordedScrolls = <FfiScrollCommand>[];
+      final platform = PlatformServices.fake();
+      final spyClient = _ScrollSpyFakeClient(recordedScrolls);
+      final controller = AnywhereController(client: spyClient, platform: platform);
+      await controller.initialize(dbPath: ':memory:');
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: buildAnywhereTheme(AnywhereThemePreset.graphite),
+          home: MediaQuery(
+            data: const MediaQueryData(size: Size(390, 844)),
+            child: TerminalScreen(
+              controller: controller,
+              machineId: FakeAnywhereClient.demoMachineId,
+              terminalAddr: 't1',
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Emit a frame with scrollback and cursor near the middle so a tap there would normally show the keyboard.
+      spyClient.emitTerminalFrame(
+        FfiTerminalFrame(
+          machineId: FakeAnywhereClient.demoMachineId,
+          terminalAddr: 't1',
+          isThumbnail: false,
+          delta: FfiTerminalFrameDelta(
+            dirty: FfiDirtyKind.full,
+            cols: 48,
+            rows: 30,
+            defaultFg: const FfiRgb(r: 230, g: 230, b: 230),
+            defaultBg: const FfiRgb(r: 11, g: 11, b: 10),
+            cursor: const FfiCursorState(
+              visible: true,
+              blinking: false,
+              passwordInput: false,
+              style: FfiCursorStyle.block,
+              viewportCol: 2,
+              viewportRow: 10,
+              wideTail: false,
+            ),
+            dirtyRows: <FfiDirtyRow>[_row(10, r'$ ')],
+            hyperlinks: const <String>[],
+            selectionRanges: const <FfiSelectionRange>[],
+            searchMatches: const <FfiSearchHighlight>[],
+            scrollOffset: BigInt.from(80),
+            totalLines: BigInt.from(200),
+            isAltScreen: false,
+            imagePlacementsGeneration: BigInt.zero,
+            imagePlacements: const <FfiImagePlacement>[],
+            kittyFrames: const <FfiKittyImageFrame>[],
+            removedImageIds: Uint32List(0),
+          ),
+          clipboardWrites: const <FfiClipboardWriteEvent>[],
+          notifications: const <FfiDesktopNotification>[],
+          bellCount: BigInt.zero,
+          streamClosed: false,
+        ),
+      );
+      await tester.pump();
+
+      final canvasFinder = find.byType(TerminalCanvasLeaf);
+      await tester.fling(canvasFinder, const Offset(0, 220), 2200);
+      final countAtLift = recordedScrolls.length;
+
+      // Advance frames so inertia emits additional scroll steps after the finger lifts.
+      await tester.pump(const Duration(milliseconds: 80));
+      await tester.pump(const Duration(milliseconds: 80));
+      expect(recordedScrolls.length, greaterThan(countAtLift));
+
+      // Tapping right on the prompt mid-fling arrests scrolling without focusing the keyboard.
+      final box = tester.renderObject<TerminalCanvasRenderBox>(canvasFinder);
+      final canvasOrigin = tester.getTopLeft(canvasFinder);
+      final promptCenter = canvasOrigin + Offset(20, 10.5 * box.cellHeight);
+      await tester.tapAt(promptCenter);
+      await tester.pump();
+      final countAfterTap = recordedScrolls.length;
+      await tester.pump(const Duration(milliseconds: 120));
+      expect(recordedScrolls.length, countAfterTap);
+
+      // Direct keyboard button must remain off because the tap only arrested the fling.
+      final keyBtn = tester.widget<TactileKeyBar>(find.byType(TactileKeyBar));
+      expect(keyBtn.directKeyboardActive, isFalse);
+
+      controller.dispose();
+      await platform.dispose();
+      await spyClient.dispose();
+      await client.dispose();
+    },
+  );
+}
+
+class _ScrollSpyFakeClient extends FakeAnywhereClient {
+  _ScrollSpyFakeClient(this._scrolls) : super(startWithDemoData: true);
+
+  final List<FfiScrollCommand> _scrolls;
+
+  @override
+  Future<FfiTerminalFrameDelta> scrollTerminal({
+    required String machineId,
+    required String terminalAddr,
+    required FfiScrollCommand command,
+  }) async {
+    _scrolls.add(command);
+    return FfiTerminalFrameDelta(
+      dirty: FfiDirtyKind.clean,
+      cols: 48,
+      rows: 30,
+      defaultFg: const FfiRgb(r: 230, g: 230, b: 230),
+      defaultBg: const FfiRgb(r: 11, g: 11, b: 10),
+      cursor: const FfiCursorState(
+        visible: true,
+        blinking: false,
+        passwordInput: false,
+        style: FfiCursorStyle.block,
+        viewportCol: 2,
+        viewportRow: 10,
+        wideTail: false,
+      ),
+      dirtyRows: const <FfiDirtyRow>[],
+      hyperlinks: const <String>[],
+      selectionRanges: const <FfiSelectionRange>[],
+      searchMatches: const <FfiSearchHighlight>[],
+      scrollOffset: BigInt.from(80),
+      totalLines: BigInt.from(200),
+      isAltScreen: false,
+      imagePlacementsGeneration: BigInt.zero,
+      imagePlacements: const <FfiImagePlacement>[],
+      kittyFrames: const <FfiKittyImageFrame>[],
+      removedImageIds: Uint32List(0),
+    );
+  }
+}
+
+class _DrawnParagraph {
+  const _DrawnParagraph({
+    required this.paragraph,
+    required this.dx,
+    required this.dy,
+    required this.paintedWidth,
+  });
+
+  final ui.Paragraph paragraph;
+  final double dx;
+  final double dy;
+  final double paintedWidth;
+}
+
+class _RecordingCanvas implements Canvas {
+  _RecordingCanvas(this._inner);
+
+  final Canvas _inner;
+  final List<_DrawnParagraph> paragraphs = <_DrawnParagraph>[];
+  final List<({double tx, double ty, double sx})> _stack =
+      <({double tx, double ty, double sx})>[];
+  double _tx = 0.0;
+  double _ty = 0.0;
+  double _sx = 1.0;
+
+  @override
+  void save() {
+    _stack.add((tx: _tx, ty: _ty, sx: _sx));
+    _inner.save();
+  }
+
+  @override
+  void restore() {
+    if (_stack.isNotEmpty) {
+      final prev = _stack.removeLast();
+      _tx = prev.tx;
+      _ty = prev.ty;
+      _sx = prev.sx;
+    }
+    _inner.restore();
+  }
+
+  @override
+  void translate(double dx, double dy) {
+    _tx += dx * _sx;
+    _ty += dy;
+    _inner.translate(dx, dy);
+  }
+
+  @override
+  void scale(double sx, [double? sy]) {
+    _sx *= sx;
+    _inner.scale(sx, sy);
+  }
+
+  @override
+  void drawParagraph(ui.Paragraph paragraph, Offset offset) {
+    paragraphs.add(
+      _DrawnParagraph(
+        paragraph: paragraph,
+        dx: _tx + offset.dx * _sx,
+        dy: _ty + offset.dy,
+        paintedWidth: paragraph.maxIntrinsicWidth * _sx,
+      ),
+    );
+    _inner.drawParagraph(paragraph, offset);
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) =>
+      Function.apply(_innerNoSuch, <Object?>[invocation]);
+
+  dynamic _innerNoSuch(Invocation invocation) {
+    // Forward all other Canvas draw calls to the backing Canvas.
+    final m = invocation.memberName;
+    final a = invocation.positionalArguments;
+    if (m == #clipRect) {
+      _inner.clipRect(a[0] as Rect);
+      return null;
+    }
+    if (m == #drawRect) {
+      _inner.drawRect(a[0] as Rect, a[1] as Paint);
+      return null;
+    }
+    if (m == #drawRRect) {
+      _inner.drawRRect(a[0] as RRect, a[1] as Paint);
+      return null;
+    }
+    if (m == #drawLine) {
+      _inner.drawLine(a[0] as Offset, a[1] as Offset, a[2] as Paint);
+      return null;
+    }
+    if (m == #drawPath) {
+      _inner.drawPath(a[0] as Path, a[1] as Paint);
+      return null;
+    }
+    if (m == #drawImageRect) {
+      _inner.drawImageRect(a[0] as ui.Image, a[1] as Rect, a[2] as Rect, a[3] as Paint);
+      return null;
+    }
+    return null;
+  }
+}
+
+class _SpyPaintingContext extends PaintingContext {
+  _SpyPaintingContext(this._spyCanvas, Rect bounds)
+      : super(ContainerLayer(), bounds);
+
+  final Canvas _spyCanvas;
+
+  @override
+  Canvas get canvas => _spyCanvas;
 }

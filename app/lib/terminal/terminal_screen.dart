@@ -47,7 +47,8 @@ class TerminalScreen extends StatefulWidget {
   State<TerminalScreen> createState() => _TerminalScreenState();
 }
 
-class _TerminalScreenState extends State<TerminalScreen> with WidgetsBindingObserver {
+class _TerminalScreenState extends State<TerminalScreen>
+    with WidgetsBindingObserver, TickerProviderStateMixin {
   static const double _canvasInsetHorizontal = 8.0;
   static const double _canvasInsetTop = 6.0;
 
@@ -56,6 +57,7 @@ class _TerminalScreenState extends State<TerminalScreen> with WidgetsBindingObse
   final FocusNode _searchFocus = FocusNode();
 
   late TerminalSessionController _session;
+  bool _suppressedTapAfterFling = false;
 
   @override
   void initState() {
@@ -65,6 +67,7 @@ class _TerminalScreenState extends State<TerminalScreen> with WidgetsBindingObse
       controller: widget.controller,
       machineId: widget.machineId,
       terminalAddr: widget.terminalAddr,
+      vsync: this,
     );
     unawaited(_session.attach());
   }
@@ -79,6 +82,7 @@ class _TerminalScreenState extends State<TerminalScreen> with WidgetsBindingObse
         controller: widget.controller,
         machineId: widget.machineId,
         terminalAddr: widget.terminalAddr,
+        vsync: this,
       );
       unawaited(_session.attach());
     } else if (oldWidget.machineId != widget.machineId ||
@@ -106,6 +110,10 @@ class _TerminalScreenState extends State<TerminalScreen> with WidgetsBindingObse
       _canvasKey.currentContext?.findRenderObject() as TerminalCanvasRenderBox?;
 
   Future<void> _handleTapUp(TapUpDetails details) async {
+    if (_suppressedTapAfterFling) {
+      _suppressedTapAfterFling = false;
+      return;
+    }
     final box = _renderBox;
     if (box == null) return;
     final cell = box.cellAtOffset(details.localPosition);
@@ -377,27 +385,39 @@ class _TerminalScreenState extends State<TerminalScreen> with WidgetsBindingObse
                           _session.updateViewportSize(
                             Size(constraints.maxWidth, constraints.maxHeight),
                           );
-                          return GestureDetector(
-                            behavior: HitTestBehavior.opaque,
-                            onTapUp: _handleTapUp,
-                            onLongPressStart: (details) =>
-                                _enterCopyModeAt(details.localPosition),
-                            onScaleStart: (details) =>
-                                _session.beginGesture(details.localFocalPoint),
-                            onScaleUpdate: (details) => _session.updateGesture(
-                              localFocalPoint: details.localFocalPoint,
-                              pointerCount: details.pointerCount,
-                              scale: details.scale,
-                              contentWidth: _renderBox?.contentWidth ?? 0.0,
-                            ),
-                            child: TerminalCanvasView(
-                              controller: widget.controller,
-                              machineId: widget.machineId,
-                              terminalAddr: widget.terminalAddr,
-                              panOffsetX: _session.panOffsetX,
-                              zoomScale: _session.zoomScale,
-                              renderBoxKey: _canvasKey,
-                              onMetricsChanged: _session.updateCellMetrics,
+                          return Listener(
+                            behavior: HitTestBehavior.translucent,
+                            onPointerDown: (_) {
+                              _suppressedTapAfterFling = _session.cancelFling();
+                            },
+                            child: GestureDetector(
+                              behavior: HitTestBehavior.opaque,
+                              onTapUp: _handleTapUp,
+                              onLongPressStart: (details) =>
+                                  _enterCopyModeAt(details.localPosition),
+                              onScaleStart: (details) =>
+                                  _session.beginGesture(details.localFocalPoint),
+                              onScaleUpdate: (details) => _session.updateGesture(
+                                localFocalPoint: details.localFocalPoint,
+                                pointerCount: details.pointerCount,
+                                scale: details.scale,
+                                contentWidth: _renderBox?.contentWidth ?? 0.0,
+                              ),
+                              onScaleEnd: (details) => _session.endGesture(
+                                velocityY: details.velocity.pixelsPerSecond.dy,
+                                disableAnimations:
+                                    MediaQuery.disableAnimationsOf(context),
+                              ),
+                              child: TerminalCanvasView(
+                                controller: widget.controller,
+                                machineId: widget.machineId,
+                                terminalAddr: widget.terminalAddr,
+                                panOffsetX: _session.panOffsetX,
+                                scrollOffsetY: _session.scrollPixelOffsetY,
+                                zoomScale: _session.zoomScale,
+                                renderBoxKey: _canvasKey,
+                                onMetricsChanged: _session.updateCellMetrics,
+                              ),
                             ),
                           );
                         },

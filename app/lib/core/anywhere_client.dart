@@ -810,6 +810,29 @@ class AnywhereController {
     }
   }
 
+  /// Applies a freshly returned local frame delta (such as from scrolling) immediately
+  /// so the canvas and gesture state stay in lockstep.
+  void applyTerminalDelta({
+    required String machineId,
+    required String terminalAddr,
+    required FfiTerminalFrameDelta delta,
+  }) {
+    if (_disposed) return;
+    if (delta.dirty == FfiDirtyKind.clean && delta.dirtyRows.isEmpty) return;
+    _handleTerminalFrame(
+      FfiTerminalFrame(
+        machineId: machineId,
+        terminalAddr: terminalAddr,
+        isThumbnail: false,
+        delta: delta,
+        clipboardWrites: const <FfiClipboardWriteEvent>[],
+        notifications: const <FfiDesktopNotification>[],
+        bellCount: BigInt.zero,
+        streamClosed: false,
+      ),
+    );
+  }
+
   /// Folds [next]'s changed rows into the screen kept so far and returns it as a full frame.
   /// Listeners only see the latest value, so a delta they never drew must not be lost.
   static FfiTerminalFrame _mergeFrame(FfiTerminalFrame? kept, FfiTerminalFrame next) {
