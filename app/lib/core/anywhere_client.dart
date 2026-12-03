@@ -1,8 +1,10 @@
 import 'dart:async';
+import 'dart:ui' show Locale, PlatformDispatcher;
 
 import 'package:flutter/foundation.dart';
 
 import '../bridge/types.dart';
+import '../l10n/app_localizations.dart';
 import '../platform/platform_services.dart';
 import '../theme/anywhere_theme.dart';
 import 'default_preferences.dart';
@@ -587,6 +589,7 @@ class AnywhereController {
       ValueNotifier<FfiAppSnapshot?>(null);
   final ValueNotifier<FfiThemePreset> _themePresetNotifier =
       ValueNotifier<FfiThemePreset>(FfiThemePreset.system);
+  final ValueNotifier<String> _localeNotifier = ValueNotifier<String>('');
   final ValueNotifier<List<FfiAlertEvent>> _alertsNotifier =
       ValueNotifier<List<FfiAlertEvent>>(const <FfiAlertEvent>[]);
   final ValueNotifier<FfiHostKeyPrompt?> _hostKeyPromptNotifier =
@@ -620,6 +623,9 @@ class AnywhereController {
 
   ValueListenable<FfiThemePreset> get themePresetListenable =>
       _themePresetNotifier;
+
+  /// Stored UI language code; empty follows the device.
+  ValueListenable<String> get localeListenable => _localeNotifier;
 
   ValueListenable<List<FfiAlertEvent>> get alertsListenable => _alertsNotifier;
 
@@ -696,6 +702,7 @@ class AnywhereController {
     if (_themePresetNotifier.value != nextPreset) {
       _themePresetNotifier.value = nextPreset;
     }
+    _localeNotifier.value = snap.preferences.locale;
   }
 
   void _bindStreams() {
@@ -868,7 +875,7 @@ class AnywhereController {
 
     final targetInput = await _loadCredentialInput(
       profile.credentialSlotId,
-      promptTitle: 'Unlock key for ${profile.name}',
+      promptTitle: _l10n.appUnlockKeyFor(profile.name),
     );
     FfiCredentialInput? jumpInput;
     if (profile.jumpHostId != null) {
@@ -877,7 +884,7 @@ class AnywhereController {
       if (jump != null) {
         jumpInput = await _loadCredentialInput(
           jump.credentialSlotId,
-          promptTitle: 'Unlock key for ${jump.name}',
+          promptTitle: _l10n.appUnlockKeyFor(jump.name),
         );
       }
     }
@@ -889,6 +896,19 @@ class AnywhereController {
         jumpHost: jumpInput,
       ),
     );
+  }
+
+  /// Strings for system prompts raised without a widget, in the chosen
+  /// language (or the device's when it is supported, else English).
+  AppLocalizations get _l10n {
+    final code = _snapshot?.preferences.locale ?? '';
+    final language = code.isEmpty
+        ? PlatformDispatcher.instance.locale.languageCode
+        : code;
+    final supported = AppLocalizations.supportedLocales.any(
+      (locale) => locale.languageCode == language,
+    );
+    return lookupAppLocalizations(Locale(supported ? language : 'en'));
   }
 
   Future<FfiCredentialInput> _loadCredentialInput(
@@ -930,6 +950,12 @@ class AnywhereController {
     _kittyCache.clear();
     _applySnapshot(snap);
     return snap;
+  }
+
+  /// Persists the UI language (`''` follows the device, else `en` / `zh`).
+  Future<void> updateLocale(String code) async {
+    final current = _snapshot?.preferences ?? defaultUserPreferences();
+    await client.updatePreferences(prefs: current.copyWith(locale: code));
   }
 
   /// Persists appearance preferences and immediately pushes the resolved
@@ -1082,6 +1108,7 @@ class AnywhereController {
     _subs.clear();
     _snapshotNotifier.dispose();
     _themePresetNotifier.dispose();
+    _localeNotifier.dispose();
     _alertsNotifier.dispose();
     _hostKeyPromptNotifier.dispose();
     _authPromptNotifier.dispose();

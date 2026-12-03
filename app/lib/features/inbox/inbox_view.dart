@@ -9,6 +9,7 @@ import '../../core/snapshot_queries.dart';
 import '../../theme/anywhere_theme.dart';
 import '../../ui/anywhere_ui.dart';
 import 'sub_agent_sheet.dart';
+import '../../l10n/l10n.dart';
 
 typedef OpenTerminalCallback = void Function(
   String machineId,
@@ -68,7 +69,9 @@ class InboxView extends StatelessWidget {
                   icon: item.pinned
                       ? LucideIcons300.pinOff
                       : LucideIcons300.pin,
-                  label: item.pinned ? 'Unpin' : 'Pin',
+                  label: item.pinned
+                      ? sheetCtx.l10n.inboxUnpin
+                      : sheetCtx.l10n.inboxPin,
                   onTap: () async {
                     Navigator.of(sheetCtx).pop();
                     await controller.client.togglePinned(
@@ -81,7 +84,9 @@ class InboxView extends StatelessWidget {
                   icon: item.unread
                       ? LucideIcons300.mailOpen
                       : LucideIcons300.mail,
-                  label: item.unread ? 'Mark Read' : 'Mark Unread',
+                  label: item.unread
+                      ? sheetCtx.l10n.inboxMarkRead
+                      : sheetCtx.l10n.inboxMarkUnread,
                   onTap: () async {
                     Navigator.of(sheetCtx).pop();
                     if (item.unread) {
@@ -99,7 +104,9 @@ class InboxView extends StatelessWidget {
                   icon: isSettled
                       ? LucideIcons300.archiveRestore
                       : LucideIcons300.archive,
-                  label: isSettled ? 'Wake Tab' : 'Settle Tab',
+                  label: isSettled
+                      ? sheetCtx.l10n.inboxWakeTab
+                      : sheetCtx.l10n.inboxSettleTab,
                   onTap: () async {
                     Navigator.of(sheetCtx).pop();
                     await controller.client.toggleSettled(tabId: item.tabId);
@@ -107,7 +114,7 @@ class InboxView extends StatelessWidget {
                 ),
                 HerdrActionTile(
                   icon: LucideIcons300.octagonX,
-                  label: 'Interrupt (Esc)',
+                  label: sheetCtx.l10n.inboxInterruptEsc,
                   accentColor: tokens.signalNeedsYou,
                   onTap: () async {
                     Navigator.of(sheetCtx).pop();
@@ -121,7 +128,9 @@ class InboxView extends StatelessWidget {
                 if (item.subAgents.isNotEmpty)
                   HerdrActionTile(
                     icon: LucideIcons300.bot,
-                    label: 'Peek Sub-agents (${item.subAgents.length})',
+                    label: sheetCtx.l10n.inboxPeekSubAgents(
+                      item.subAgents.length,
+                    ),
                     accentColor: tokens.signalDone,
                     onTap: () {
                       Navigator.of(sheetCtx).pop();
@@ -176,12 +185,12 @@ class InboxView extends StatelessWidget {
                         ),
                         const SizedBox(height: 10),
                         Text(
-                          'All agents are quiet',
+                          context.l10n.inboxEmptyTitle,
                           style: AnywhereTypography.cardPrimary(tokens),
                         ),
                         const SizedBox(height: 4),
                         Text(
-                          'Active coding agents across connected machines appear here.',
+                          context.l10n.inboxEmptyBody,
                           style: AnywhereTypography.cardSecondary(tokens),
                           textAlign: TextAlign.center,
                         ),
@@ -196,7 +205,7 @@ class InboxView extends StatelessWidget {
                   child: _buildSectionBlock(
                     context,
                     tokens: tokens,
-                    title: 'Pinned',
+                    title: context.l10n.statusPinned,
                     items: inbox.pinned,
                     urgent: false,
                     showSpaceInRow: sortMode == FfiInboxSortMode.priority,
@@ -209,7 +218,9 @@ class InboxView extends StatelessWidget {
                   child: _buildSectionBlock(
                     context,
                     tokens: tokens,
-                    title: section.label,
+                    title: sortMode == FfiInboxSortMode.priority
+                        ? _bucketTitle(context.l10n, section.bucket)
+                        : section.label,
                     items: section.items,
                     urgent:
                         sortMode == FfiInboxSortMode.priority &&
@@ -235,6 +246,15 @@ class InboxView extends StatelessWidget {
         );
       },
     );
+  }
+
+  static String _bucketTitle(AppLocalizations l10n, FfiInboxBucket bucket) {
+    return switch (bucket) {
+      FfiInboxBucket.needsYou => l10n.statusNeedsYou,
+      FfiInboxBucket.done => l10n.statusDone,
+      FfiInboxBucket.working => l10n.statusWorking,
+      FfiInboxBucket.idle => l10n.statusIdle,
+    };
   }
 
   Widget _buildSectionBlock(
@@ -359,17 +379,19 @@ class _InboxItemRow extends StatelessWidget {
   final Future<void> Function() onSwipeInterrupt;
   final VoidCallback onOpenSubAgents;
 
-  String _subAgentSummary() {
+  String _subAgentSummary(AppLocalizations l10n) {
     final total = item.subAgents.length;
-    final subAgentLabel = total == 1 ? '1 sub-agent' : '$total sub-agents';
+    final subAgentLabel = l10n.subAgentCount(total);
     final needs = item.subAgents
         .where((s) => s.bucket == FfiInboxBucket.needsYou)
         .length;
     final working = item.subAgents
         .where((s) => s.bucket == FfiInboxBucket.working)
         .length;
-    if (needs > 0) return '$subAgentLabel · $needs needs you';
-    if (working > 0) return '$subAgentLabel · $working working';
+    if (needs > 0) return '$subAgentLabel · ${l10n.inboxSubAgentsNeedYou(needs)}';
+    if (working > 0) {
+      return '$subAgentLabel · ${l10n.inboxSubAgentsWorking(working)}';
+    }
     return subAgentLabel;
   }
 
@@ -394,14 +416,14 @@ class _InboxItemRow extends StatelessWidget {
       background: _SwipeLabel(
         alignment: Alignment.centerLeft,
         icon: item.pinned ? LucideIcons300.pinOff : LucideIcons300.pin,
-        label: item.pinned ? 'Unpin' : 'Pin',
+        label: item.pinned ? context.l10n.inboxUnpin : context.l10n.inboxPin,
         color: tokens.fgPrimary,
         fill: tokens.bgSurfaceHover,
       ),
       secondaryBackground: _SwipeLabel(
         alignment: Alignment.centerRight,
         icon: LucideIcons300.octagonX,
-        label: 'Interrupt',
+        label: context.l10n.inboxInterrupt,
         color: tokens.signalNeedsYou,
         fill: tokens.signalNeedsYouBg,
       ),
@@ -491,7 +513,13 @@ class _InboxItemRow extends StatelessWidget {
                               ),
                             ),
                             const SizedBox(width: 8),
-                            Text(formatRelativeAge(item.sinceMs), style: meta),
+                            Text(
+                              formatRelativeAge(
+                                item.sinceMs,
+                                l10n: context.l10n,
+                              ),
+                              style: meta,
+                            ),
                           ],
                         ),
                         if (item.subAgents.isNotEmpty)
@@ -515,7 +543,7 @@ class _InboxItemRow extends StatelessWidget {
                                   const SizedBox(width: 6),
                                   Flexible(
                                     child: Text(
-                                      _subAgentSummary(),
+                                      _subAgentSummary(context.l10n),
                                       style: meta.copyWith(
                                         color: subAgentNeeds
                                             ? tokens.signalNeedsYou

@@ -8,6 +8,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/anywhere_client.dart';
 import '../../theme/anywhere_theme.dart';
 import '../../ui/anywhere_ui.dart';
+import '../../l10n/l10n.dart';
 
 const Set<String> _controlLabels = <String>{
   'esc',
@@ -217,7 +218,7 @@ class _TactileKeyBarState extends State<TactileKeyBar> {
           InstrumentIconButton(
             key: const Key('keybar-keyboard-btn'),
             icon: LucideIcons300.keyboard,
-            tooltip: 'Direct keyboard',
+            tooltip: context.l10n.keybarDirectKeyboard,
             onPressed: widget.onToggleDirectKeyboard,
             active: widget.directKeyboardActive,
             circular: false,
@@ -227,7 +228,9 @@ class _TactileKeyBarState extends State<TactileKeyBar> {
           InstrumentIconButton(
             key: const Key('keybar-compose-btn'),
             icon: LucideIcons300.pencil,
-            tooltip: widget.composeOpen ? 'Close compose' : 'Compose prompt',
+            tooltip: widget.composeOpen
+                ? context.l10n.composeClose
+                : context.l10n.composeOpen,
             onPressed: widget.onToggleCompose,
             active: widget.composeOpen,
             circular: false,
@@ -250,12 +253,12 @@ class _TactileKeyBarState extends State<TactileKeyBar> {
         children: <Widget>[
           _PillKeyItem(
             label: 'esc',
-            tooltip: 'Escape',
+            tooltip: context.l10n.keybarEscape,
             onTap: () => unawaited(_sendKeys(const <String>['escape'])),
           ),
           _PillKeyItem(
             label: 'ctrl',
-            tooltip: 'Control modifier',
+            tooltip: context.l10n.keybarControl,
             active: _ctrlArmed,
             onTap: () {
               HapticFeedback.selectionClick();
@@ -264,7 +267,7 @@ class _TactileKeyBarState extends State<TactileKeyBar> {
           ),
           _PillKeyItem(
             label: 'alt',
-            tooltip: 'Alt modifier',
+            tooltip: context.l10n.keybarAlt,
             active: _altArmed,
             onTap: () {
               HapticFeedback.selectionClick();
@@ -273,18 +276,18 @@ class _TactileKeyBarState extends State<TactileKeyBar> {
           ),
           _PillKeyItem(
             label: 'tab',
-            tooltip: 'Tab',
+            tooltip: context.l10n.keybarTab,
             onTap: () => unawaited(_sendKeys(const <String>['tab'])),
           ),
           _PillKeyItem(
             label: '⇧tab',
-            tooltip: 'Shift+Tab',
+            tooltip: context.l10n.keybarShiftTab,
             onTap: () => unawaited(_sendKeys(const <String>['shift+tab'])),
           ),
           if (showDpadShortcut)
             _PillKeyItem(
               label: 'arrows',
-              tooltip: 'Arrow keys and macros',
+              tooltip: context.l10n.keybarArrowsAndMacros,
               icon: LucideIcons300.move,
               onTap: () => _goToPage(1),
             ),
@@ -305,37 +308,37 @@ class _TactileKeyBarState extends State<TactileKeyBar> {
         children: <Widget>[
           _PillKeyItem(
             label: '←',
-            tooltip: 'Left arrow',
+            tooltip: context.l10n.keybarLeft,
             icon: LucideIcons300.arrowLeft,
             onTap: () => unawaited(_sendKeys(const <String>['left'])),
           ),
           _PillKeyItem(
             label: '↓',
-            tooltip: 'Down arrow',
+            tooltip: context.l10n.keybarDown,
             icon: LucideIcons300.arrowDown,
             onTap: () => unawaited(_sendKeys(const <String>['down'])),
           ),
           _PillKeyItem(
             label: '↑',
-            tooltip: 'Up arrow',
+            tooltip: context.l10n.keybarUp,
             icon: LucideIcons300.arrowUp,
             onTap: () => unawaited(_sendKeys(const <String>['up'])),
           ),
           _PillKeyItem(
             label: '→',
-            tooltip: 'Right arrow',
+            tooltip: context.l10n.keybarRight,
             icon: LucideIcons300.arrowRight,
             onTap: () => unawaited(_sendKeys(const <String>['right'])),
           ),
           for (final macro in macros)
             _PillKeyItem(
               label: macro.label,
-              tooltip: 'Run macro ${macro.label}',
+              tooltip: context.l10n.keybarRunMacro(macro.label),
               onTap: () => unawaited(_runMacro(macro)),
             ),
           _PillKeyItem(
             label: '↵',
-            tooltip: 'Return',
+            tooltip: context.l10n.keybarReturn,
             icon: LucideIcons300.cornerDownLeft,
             accent: true,
             onTap: () => unawaited(_sendKeys(const <String>['enter'])),
@@ -509,7 +512,7 @@ class AnswerStrip extends StatelessWidget {
             const SizedBox(width: 8),
             Expanded(
               child: Text(
-                'NEEDS YOU',
+                context.l10n.statusNeedsYou.toUpperCase(),
                 style: AnywhereTypography.sectionKicker(
                   tokens,
                 ).copyWith(color: amber),
@@ -517,14 +520,18 @@ class AnswerStrip extends StatelessWidget {
                 overflow: TextOverflow.ellipsis,
               ),
             ),
-            key('1', 'Answer 1', () => unawaited(_sendText('1'))),
-            key('2', 'Answer 2', () => unawaited(_sendText('2'))),
-            key('3', 'Answer 3', () => unawaited(_sendText('3'))),
-            key('esc', 'Decline with Escape', () => unawaited(_sendEscape())),
+            key('1', context.l10n.keybarAnswer(1), () => unawaited(_sendText('1'))),
+            key('2', context.l10n.keybarAnswer(2), () => unawaited(_sendText('2'))),
+            key('3', context.l10n.keybarAnswer(3), () => unawaited(_sendText('3'))),
+            key(
+              'esc',
+              context.l10n.keybarDeclineEscape,
+              () => unawaited(_sendEscape()),
+            ),
             const SizedBox(width: 6),
             Semantics(
               button: true,
-              label: 'Reply',
+              label: context.l10n.composeReply,
               child: InkWell(
                 onTap: () {
                   HapticFeedback.selectionClick();
@@ -544,7 +551,7 @@ class AnswerStrip extends StatelessWidget {
                         ),
                         alignment: Alignment.center,
                         child: Text(
-                          'Reply',
+                          context.l10n.composeReply,
                           style: AnywhereTypography.cardPrimary(tokens)
                               .copyWith(
                                 fontSize: 14,
@@ -695,7 +702,9 @@ class _FloatingComposeCardState extends State<FloatingComposeCard> {
     }
     final prefs = widget.controller.snapshot?.preferences;
     if (prefs?.voiceEngine == FfiVoiceEngine.disabled) {
-      setState(() => _speechError = 'Voice dictation is disabled in Settings.');
+      setState(
+        () => _speechError = context.l10n.composeVoiceDisabled,
+      );
       return;
     }
     var granted = await speech.hasMicrophonePermission();
@@ -706,7 +715,7 @@ class _FloatingComposeCardState extends State<FloatingComposeCard> {
       if (mounted) {
         setState(() {
           _speechState = SpeechDictationState.permissionDenied;
-          _speechError = 'Microphone permission required for dictation.';
+          _speechError = context.l10n.composeMicPermission;
         });
       }
       return;
@@ -848,9 +857,11 @@ class _FloatingComposeCardState extends State<FloatingComposeCard> {
                                 right: 3,
                                 child: Semantics(
                                   button: true,
-                                  label: 'Remove ${item.filename}',
+                                  label: context.l10n.composeRemoveAttachment(item.filename),
                                   child: Tooltip(
-                                    message: 'Remove ${item.filename}',
+                                    message: context.l10n.composeRemoveAttachment(
+                                      item.filename,
+                                    ),
                                     child: GestureDetector(
                                       onTap: () => setState(
                                         () => _attachments.removeAt(index),
@@ -892,7 +903,7 @@ class _FloatingComposeCardState extends State<FloatingComposeCard> {
                     color: tokens.fgPrimary,
                   ),
                   decoration: InputDecoration(
-                    hintText: 'Write a message...',
+                    hintText: context.l10n.composeHint,
                     hintStyle: AnywhereTypography.cardSecondary(tokens).copyWith(
                       fontSize: 15,
                       color: tokens.fgMuted,
@@ -908,14 +919,14 @@ class _FloatingComposeCardState extends State<FloatingComposeCard> {
                   children: <Widget>[
                     InstrumentIconButton(
                       icon: LucideIcons300.clipboard,
-                      tooltip: 'Paste clipboard',
+                      tooltip: context.l10n.composePaste,
                       onPressed: () => unawaited(_pasteClipboard()),
                       iconColor: tokens.fgSecondary,
                       iconSize: 19,
                     ),
                     InstrumentIconButton(
                       icon: LucideIcons300.paperclip,
-                      tooltip: 'Attach image',
+                      tooltip: context.l10n.composeAttachImage,
                       onPressed: () => unawaited(_pickPhoto()),
                       iconColor: tokens.fgSecondary,
                       iconSize: 19,
@@ -933,7 +944,7 @@ class _FloatingComposeCardState extends State<FloatingComposeCard> {
                     _CircleActionButton(
                       key: const Key('compose-mic-btn'),
                       icon: LucideIcons300.mic,
-                      tooltip: 'Voice dictation',
+                      tooltip: context.l10n.composeVoice,
                       backgroundColor: isListening
                           ? tokens.badgeFill
                           : Colors.transparent,
@@ -945,7 +956,7 @@ class _FloatingComposeCardState extends State<FloatingComposeCard> {
                     _CircleActionButton(
                       key: const Key('compose-send-btn'),
                       icon: LucideIcons300.arrowUp,
-                      tooltip: 'Send prompt',
+                      tooltip: context.l10n.composeSend,
                       backgroundColor: tokens.accentButton,
                       foregroundColor: tokens.onAccent,
                       onTap: _sending ? null : () => unawaited(_submit()),
@@ -967,7 +978,9 @@ class _FloatingComposeCardState extends State<FloatingComposeCard> {
   }) {
     if (isListening || _partialTranscript.isNotEmpty) {
       return Text(
-        _partialTranscript.isNotEmpty ? _partialTranscript : 'Listening...',
+        _partialTranscript.isNotEmpty
+            ? _partialTranscript
+            : context.l10n.composeListening,
         style: AnywhereTypography.microMeta(tokens).copyWith(
           fontSize: 13.5,
           fontWeight: FontWeight.w500,
@@ -995,7 +1008,7 @@ class _FloatingComposeCardState extends State<FloatingComposeCard> {
           const SizedBox(width: 6),
           Flexible(
             child: Text(
-              'Draft saved',
+              context.l10n.composeDraftSaved,
               key: const Key('draft-saved-label'),
               style: AnywhereTypography.microMeta(tokens),
               maxLines: 1,

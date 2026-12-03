@@ -8,6 +8,7 @@ import '../../core/anywhere_client.dart';
 import '../../core/snapshot_queries.dart';
 import '../../theme/anywhere_theme.dart';
 import '../../ui/anywhere_ui.dart';
+import '../../l10n/l10n.dart';
 
 /// Expanded Foldable / Tablet (>=720dp) left sidebar combining brand header,
 /// quick Jump trigger, layer-by-layer drill-down Spaces zone, live Inbox list,
@@ -91,9 +92,9 @@ class ExpandedSidebar extends StatelessWidget {
                 padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
                 child: Semantics(
                   button: true,
-                  label: 'Jump and search',
+                  label: context.l10n.shellJumpAndSearch,
                   child: Tooltip(
-                    message: 'Jump and search',
+                    message: context.l10n.shellJumpAndSearch,
                     child: Material(
                       color: Colors.transparent,
                       child: InkWell(
@@ -121,7 +122,7 @@ class ExpandedSidebar extends StatelessWidget {
                                   const SizedBox(width: 8),
                                   Expanded(
                                     child: Text(
-                                      'Jump to a terminal...',
+                                      context.l10n.shellJumpHint,
                                       style: AnywhereTypography.cardSecondary(
                                         tokens,
                                       ).copyWith(color: tokens.fgMuted),
@@ -198,12 +199,12 @@ class ExpandedSidebar extends StatelessWidget {
                   children: <Widget>[
                     _SidebarFooterRow(
                       icon: LucideIcons300.settings,
-                      label: 'Settings',
+                      label: context.l10n.commonSettings,
                       onTap: onOpenSettings,
                     ),
                     _SidebarFooterRow(
                       icon: LucideIcons300.plus,
-                      label: 'Add machine',
+                      label: context.l10n.sidebarAddMachine,
                       onTap: onOpenMachines,
                     ),
                   ],
@@ -290,11 +291,11 @@ class _ExpandedSpacesZoneState extends State<_ExpandedSpacesZone> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
         InstrumentSectionHeader(
-          'Spaces',
+          context.l10n.navSpaces,
           padding: const EdgeInsets.fromLTRB(16, 4, 4, 0),
           trailing: InstrumentIconButton(
             icon: LucideIcons300.plus,
-            tooltip: 'New',
+            tooltip: context.l10n.commonNew,
             iconSize: 16,
             visualSize: 34,
             iconColor: tokens.fgSecondary,
@@ -405,7 +406,7 @@ class _ExpandedSpacesZoneState extends State<_ExpandedSpacesZone> {
             children: <Widget>[
               InstrumentIconButton(
                 icon: LucideIcons300.arrowLeft,
-                tooltip: 'Back to Spaces',
+                tooltip: context.l10n.sidebarBackToSpaces,
                 iconSize: 16,
                 visualSize: 34,
                 iconColor: tokens.fgPrimary,
@@ -432,7 +433,7 @@ class _ExpandedSpacesZoneState extends State<_ExpandedSpacesZone> {
               ),
               InstrumentIconButton(
                 icon: LucideIcons300.plus,
-                tooltip: 'New',
+                tooltip: context.l10n.commonNew,
                 iconSize: 15,
                 visualSize: 34,
                 iconColor: tokens.fgMuted,
@@ -511,7 +512,7 @@ class _ExpandedSpacesZoneState extends State<_ExpandedSpacesZone> {
                           overflow: TextOverflow.ellipsis,
                         ),
                         Text(
-                          '${tab.panes.length} ${tab.panes.length == 1 ? 'pane' : 'panes'}',
+                          context.l10n.spacesPaneCount(tab.panes.length),
                           style: AnywhereTypography.microMeta(tokens)
                               .copyWith(fontSize: 11),
                           maxLines: 1,
@@ -560,7 +561,7 @@ class _ExpandedSpacesZoneState extends State<_ExpandedSpacesZone> {
             children: <Widget>[
               InstrumentIconButton(
                 icon: LucideIcons300.arrowLeft,
-                tooltip: 'Back to Tabs',
+                tooltip: context.l10n.sidebarBackToTabs,
                 iconSize: 16,
                 visualSize: 34,
                 iconColor: tokens.fgPrimary,
@@ -689,9 +690,9 @@ class _ExpandedInboxZone extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
-        const InstrumentSectionHeader(
-          'Inbox',
-          padding: EdgeInsets.fromLTRB(16, 14, 16, 6),
+        InstrumentSectionHeader(
+          context.l10n.navInbox,
+          padding: const EdgeInsets.fromLTRB(16, 14, 16, 6),
         ),
         Expanded(
           child: ListView.builder(
@@ -753,7 +754,10 @@ class _ExpandedInboxZone extends StatelessWidget {
                                         ),
                                         const SizedBox(width: 6),
                                         Text(
-                                          formatRelativeAge(item.sinceMs),
+                                          formatRelativeAge(
+                                            item.sinceMs,
+                                            l10n: context.l10n,
+                                          ),
                                           style: AnywhereTypography.microMeta(
                                             tokens,
                                           ).copyWith(fontSize: 11.5),

@@ -2,6 +2,7 @@ import 'package:lucide_icons_flutter/lucide_icons_300.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/anywhere_client.dart';
+import '../../l10n/l10n.dart';
 import '../../theme/anywhere_theme.dart';
 import '../../ui/anywhere_ui.dart';
 
@@ -97,7 +98,7 @@ class _WorktreeManagerSheetState extends State<WorktreeManagerSheet> {
         mainRepoPath: widget.repoPath,
       );
       if (!mounted) return;
-      setState(() => _feedback = 'Attached worktree as nested Space.');
+      setState(() => _feedback = context.l10n.worktreeAttached);
       widget.onOpenTerminalView?.call();
     } catch (err) {
       if (!mounted) return;
@@ -122,8 +123,9 @@ class _WorktreeManagerSheetState extends State<WorktreeManagerSheet> {
     );
     if (created != null && mounted) {
       setState(() {
-        _feedback =
-            'Created worktree ${created.branch ?? created.path} and nested Space.';
+        _feedback = context.l10n.worktreeCreated(
+          created.branch ?? created.path,
+        );
       });
       await _loadWorktrees();
       widget.onOpenTerminalView?.call();
@@ -161,7 +163,11 @@ class _WorktreeManagerSheetState extends State<WorktreeManagerSheet> {
         ),
       );
       if (removed == true && mounted) {
-        setState(() => _feedback = 'Removed worktree ${worktree.branch ?? worktree.path}.');
+        setState(
+          () => _feedback = context.l10n.worktreeRemoved(
+            worktree.branch ?? worktree.path,
+          ),
+        );
         await _loadWorktrees();
       }
     } catch (err) {
@@ -176,13 +182,13 @@ class _WorktreeManagerSheetState extends State<WorktreeManagerSheet> {
     final gutter = instrumentGutter(context);
 
     return HerdrSheetFrame(
-      title: 'Git Worktrees',
+      title: context.l10n.worktreeTitle,
       subtitle: '${widget.machineId} · ${widget.repoPath}',
       leadingIcon: LucideIcons300.gitBranch,
       actions: <Widget>[
         InstrumentIconButton(
           icon: LucideIcons300.refreshCw,
-          tooltip: 'Refresh worktrees',
+          tooltip: context.l10n.worktreeRefresh,
           onPressed: _loadWorktrees,
         ),
       ],
@@ -198,14 +204,14 @@ class _WorktreeManagerSheetState extends State<WorktreeManagerSheet> {
                 style: instrumentPrimaryButtonStyle(context),
                 onPressed: _showCreateWorktreeDialog,
                 icon: const Icon(LucideIcons300.plus, size: 16),
-                label: const Text('New Worktree'),
+                label: Text(context.l10n.worktreeNew),
               ),
               OutlinedButton.icon(
                 key: const ValueKey<String>('wt-open-custom-btn'),
                 style: instrumentSecondaryButtonStyle(context),
                 onPressed: _showOpenCustomWorktreeDialog,
                 icon: const Icon(LucideIcons300.folderGit2, size: 16),
-                label: const Text('Open by Path'),
+                label: Text(context.l10n.worktreeOpenByPath),
               ),
             ],
           ),
@@ -213,7 +219,7 @@ class _WorktreeManagerSheetState extends State<WorktreeManagerSheet> {
             const SizedBox(height: 12),
             InstrumentCallout(
               icon: LucideIcons300.triangleAlert,
-              title: 'Worktree operation failed',
+              title: context.l10n.worktreeOperationFailed,
               body: _error,
               accentColor: tokens.signalDanger,
             ),
@@ -227,7 +233,7 @@ class _WorktreeManagerSheetState extends State<WorktreeManagerSheet> {
             ),
           ],
           InstrumentSectionHeader(
-            'Worktrees',
+            context.l10n.worktreeSection,
             trailing: Text(
               '${_worktrees.length}',
               style: AnywhereTypography.microMeta(tokens),
@@ -244,7 +250,7 @@ class _WorktreeManagerSheetState extends State<WorktreeManagerSheet> {
                   ),
                   const SizedBox(width: 10),
                   Text(
-                    'Loading worktrees...',
+                    context.l10n.worktreeLoading,
                     style: AnywhereTypography.cardSecondary(tokens),
                   ),
                 ],
@@ -254,7 +260,7 @@ class _WorktreeManagerSheetState extends State<WorktreeManagerSheet> {
             HerdrGroupCard(
               padding: const EdgeInsets.all(14),
               child: Text(
-                'No git worktrees found for this folder.',
+                context.l10n.worktreeEmpty,
                 style: AnywhereTypography.cardSecondary(tokens),
               ),
             )
@@ -291,7 +297,9 @@ class _WorktreeManagerSheetState extends State<WorktreeManagerSheet> {
                           ),
                           const SizedBox(width: 6),
                           InstrumentBadge(
-                            label: wt.isMain ? 'Main' : 'Linked',
+                            label: wt.isMain
+                                ? context.l10n.worktreeMain
+                                : context.l10n.worktreeLinked,
                             foreground: tokens.fgSecondary,
                             background: tokens.bgSurfaceHover,
                           ),
@@ -299,7 +307,7 @@ class _WorktreeManagerSheetState extends State<WorktreeManagerSheet> {
                             const SizedBox(width: 6),
                             InstrumentBadge(
                               icon: LucideIcons300.lock,
-                              label: 'Locked',
+                              label: context.l10n.worktreeLocked,
                               foreground: tokens.signalNeedsYou,
                               background: tokens.signalNeedsYouBg,
                             ),
@@ -328,8 +336,8 @@ class _WorktreeManagerSheetState extends State<WorktreeManagerSheet> {
                         const SizedBox(height: 8),
                         InstrumentCallout(
                           icon: LucideIcons300.lock,
-                          title: 'Locked worktree',
-                          body: 'Lock reason: ${wt.locked}',
+                          title: context.l10n.worktreeLockedTitle,
+                          body: context.l10n.worktreeLockReason(wt.locked ?? ''),
                           accentColor: tokens.signalNeedsYou,
                         ),
                       ],
@@ -347,7 +355,7 @@ class _WorktreeManagerSheetState extends State<WorktreeManagerSheet> {
                                 LucideIcons300.folderOpen,
                                 size: 15,
                               ),
-                              label: const Text('Open as Space'),
+                              label: Text(context.l10n.worktreeOpenAsSpace),
                             ),
                             OutlinedButton.icon(
                               key: ValueKey<String>('wt-remove-${wt.path}'),
@@ -359,7 +367,7 @@ class _WorktreeManagerSheetState extends State<WorktreeManagerSheet> {
                               ),
                               onPressed: () => _startRemoveFlow(wt),
                               icon: const Icon(LucideIcons300.trash2, size: 15),
-                              label: const Text('Remove'),
+                              label: Text(context.l10n.worktreeRemove),
                             ),
                           ],
                         ),
@@ -410,7 +418,7 @@ class _OpenWorktreePathDialogState extends State<_OpenWorktreePathDialog> {
       surfaceTintColor: Colors.transparent,
       shape: instrumentDialogShape(tokens),
       title: Text(
-        'Open Existing Worktree',
+        context.l10n.worktreeOpenExisting,
         style: AnywhereTypography.title(tokens),
       ),
       content: Form(
@@ -424,18 +432,18 @@ class _OpenWorktreePathDialogState extends State<_OpenWorktreePathDialog> {
           ),
           decoration: instrumentInputDecoration(
             tokens,
-            labelText: 'Worktree Path',
+            labelText: context.l10n.worktreePath,
             hintText: '/path/to/worktree',
           ),
           validator: (String? v) =>
-              (v == null || v.trim().isEmpty) ? 'Enter a worktree path' : null,
+              (v == null || v.trim().isEmpty) ? context.l10n.worktreePathRequired : null,
         ),
       ),
       actions: <Widget>[
         TextButton(
           onPressed: () => Navigator.of(context).pop(),
           style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
-          child: const Text('Cancel'),
+          child: Text(context.l10n.commonCancel),
         ),
         FilledButton(
           key: const ValueKey<String>('wt-open-submit'),
@@ -444,7 +452,7 @@ class _OpenWorktreePathDialogState extends State<_OpenWorktreePathDialog> {
             if (_formKey.currentState?.validate() != true) return;
             Navigator.of(context).pop(_pathCtrl.text.trim());
           },
-          child: const Text('Open'),
+          child: Text(context.l10n.commonOpen),
         ),
       ],
     );
@@ -514,7 +522,7 @@ class _CreateWorktreeDialogState extends State<_CreateWorktreeDialog> {
       surfaceTintColor: Colors.transparent,
       shape: instrumentDialogShape(tokens),
       title: Text(
-        'New Worktree',
+        context.l10n.worktreeNew,
         style: AnywhereTypography.title(tokens),
       ),
       content: SingleChildScrollView(
@@ -527,7 +535,7 @@ class _CreateWorktreeDialogState extends State<_CreateWorktreeDialog> {
               if (_error != null) ...<Widget>[
                 InstrumentCallout(
                   icon: LucideIcons300.triangleAlert,
-                  title: 'Create failed',
+                  title: context.l10n.worktreeCreateFailed,
                   body: _error,
                   accentColor: tokens.signalDanger,
                 ),
@@ -543,11 +551,11 @@ class _CreateWorktreeDialogState extends State<_CreateWorktreeDialog> {
                 },
                 decoration: instrumentInputDecoration(
                   tokens,
-                  labelText: 'Branch Name',
-                  hintText: 'e.g. feat/retry-jitter',
+                  labelText: context.l10n.worktreeBranchName,
+                  hintText: context.l10n.worktreeBranchHint,
                 ),
                 validator: (String? v) =>
-                    (v == null || v.trim().isEmpty) ? 'Branch name required' : null,
+                    (v == null || v.trim().isEmpty) ? context.l10n.worktreeBranchRequired : null,
               ),
               const SizedBox(height: 10),
               TextFormField(
@@ -555,8 +563,8 @@ class _CreateWorktreeDialogState extends State<_CreateWorktreeDialog> {
                 controller: _baseRefCtrl,
                 decoration: instrumentInputDecoration(
                   tokens,
-                  labelText: 'Base Ref (optional)',
-                  hintText: 'e.g. main or origin/main',
+                  labelText: context.l10n.worktreeBaseRef,
+                  hintText: context.l10n.worktreeBaseRefHint,
                 ),
               ),
               const SizedBox(height: 10),
@@ -570,8 +578,8 @@ class _CreateWorktreeDialogState extends State<_CreateWorktreeDialog> {
                 ),
                 decoration: instrumentInputDecoration(
                   tokens,
-                  labelText: 'Target Directory Path',
-                  helperText: 'Auto-slugified from branch name',
+                  labelText: context.l10n.worktreeTargetDir,
+                  helperText: context.l10n.worktreeTargetDirHelper,
                 ),
               ),
             ],
@@ -582,7 +590,7 @@ class _CreateWorktreeDialogState extends State<_CreateWorktreeDialog> {
         TextButton(
           onPressed: _creating ? null : () => Navigator.of(context).pop(),
           style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
-          child: const Text('Cancel'),
+          child: Text(context.l10n.commonCancel),
         ),
         FilledButton(
           key: const ValueKey<String>('wt-create-submit'),
@@ -631,7 +639,11 @@ class _CreateWorktreeDialogState extends State<_CreateWorktreeDialog> {
                     });
                   }
                 },
-          child: Text(_creating ? 'Creating...' : 'Create Worktree'),
+          child: Text(
+            _creating
+                ? context.l10n.worktreeCreating
+                : context.l10n.worktreeCreate,
+          ),
         ),
       ],
     );
@@ -712,7 +724,7 @@ class _RemoveWorktreeDialogState extends State<_RemoveWorktreeDialog> {
           const SizedBox(width: 8),
           Expanded(
             child: Text(
-              'Remove Worktree',
+              context.l10n.worktreeRemoveTitle,
               style: AnywhereTypography.title(tokens),
             ),
           ),
@@ -734,7 +746,7 @@ class _RemoveWorktreeDialogState extends State<_RemoveWorktreeDialog> {
             if (_error != null) ...<Widget>[
               InstrumentCallout(
                 icon: LucideIcons300.triangleAlert,
-                title: 'Removal failed',
+                title: context.l10n.worktreeRemoveFailed,
                 body: _error,
                 accentColor: tokens.signalDanger,
               ),
@@ -743,8 +755,8 @@ class _RemoveWorktreeDialogState extends State<_RemoveWorktreeDialog> {
             if (!check.isLinked) ...<Widget>[
               InstrumentCallout(
                 icon: LucideIcons300.ban,
-                title: 'Main worktree cannot be removed',
-                body: 'Only linked worktrees can be deleted.',
+                title: context.l10n.worktreeMainCannotRemove,
+                body: context.l10n.worktreeOnlyLinked,
                 accentColor: tokens.signalDanger,
               ),
               const SizedBox(height: 8),
@@ -752,9 +764,9 @@ class _RemoveWorktreeDialogState extends State<_RemoveWorktreeDialog> {
             if (check.dirty) ...<Widget>[
               InstrumentCallout(
                 icon: LucideIcons300.triangleAlert,
-                title: 'Dirty working tree',
+                title: context.l10n.worktreeDirty,
                 body:
-                    'Uncommitted changes or untracked files exist and will be permanently lost.',
+                    context.l10n.worktreeDirtyBody,
                 accentColor: tokens.signalDanger,
               ),
               const SizedBox(height: 8),
@@ -762,9 +774,11 @@ class _RemoveWorktreeDialogState extends State<_RemoveWorktreeDialog> {
             if (check.unpushedSubmodules.isNotEmpty) ...<Widget>[
               InstrumentCallout(
                 icon: LucideIcons300.shieldAlert,
-                title: 'Unpushed nested submodules',
+                title: context.l10n.worktreeUnpushed,
                 body:
-                    'Submodules have unpushed commits: ${check.unpushedSubmodules.join(', ')}',
+                    context.l10n.worktreeUnpushedBody(
+                  check.unpushedSubmodules.join(', '),
+                ),
                 accentColor: tokens.signalDanger,
               ),
               const SizedBox(height: 8),
@@ -772,9 +786,9 @@ class _RemoveWorktreeDialogState extends State<_RemoveWorktreeDialog> {
             if (_hasLocked) ...<Widget>[
               InstrumentCallout(
                 icon: LucideIcons300.lock,
-                title: 'Worktree is locked — unlock first',
+                title: context.l10n.worktreeLockedFirst,
                 body:
-                    'Lock reason: ${check.locked}. Run `git worktree unlock` before removing; Force Remove is disabled while locked.',
+                    context.l10n.worktreeLockedBody(check.locked ?? ''),
                 accentColor: tokens.signalNeedsYou,
               ),
               const SizedBox(height: 8),
@@ -792,13 +806,13 @@ class _RemoveWorktreeDialogState extends State<_RemoveWorktreeDialog> {
                           setState(() => _forceConfirmed = v ?? false),
                   controlAffinity: ListTileControlAffinity.leading,
                   title: Text(
-                    'Confirm Force Remove',
+                    context.l10n.worktreeConfirmForce,
                     style: AnywhereTypography.cardPrimary(
                       tokens,
                     ).copyWith(fontSize: 13.5),
                   ),
                   subtitle: Text(
-                    'Override safety guards and permanently discard local worktree state.',
+                    context.l10n.worktreeConfirmForceBody,
                     style: AnywhereTypography.caption(tokens),
                   ),
                 ),
@@ -806,8 +820,8 @@ class _RemoveWorktreeDialogState extends State<_RemoveWorktreeDialog> {
             ] else if (!_hasGuards)
               InstrumentCallout(
                 icon: LucideIcons300.shieldCheck,
-                title: 'Worktree is clean',
-                body: 'No dirty files, unpushed submodules, or locks detected.',
+                title: context.l10n.worktreeClean,
+                body: context.l10n.worktreeCleanBody,
                 accentColor: tokens.signalPositive,
               ),
           ],
@@ -817,7 +831,7 @@ class _RemoveWorktreeDialogState extends State<_RemoveWorktreeDialog> {
         TextButton(
           onPressed: _removing ? null : () => Navigator.of(context).pop(false),
           style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
-          child: const Text('Cancel'),
+          child: Text(context.l10n.commonCancel),
         ),
         FilledButton(
           key: const ValueKey<String>('wt-confirm-remove-normal'),
@@ -825,7 +839,7 @@ class _RemoveWorktreeDialogState extends State<_RemoveWorktreeDialog> {
           onPressed: (!_removing && check.isLinked && !_hasGuards)
               ? () => _executeRemove(force: false)
               : null,
-          child: const Text('Remove'),
+          child: Text(context.l10n.worktreeRemove),
         ),
         if (_hasForceableGuards && !_hasLocked)
           FilledButton(
@@ -834,7 +848,7 @@ class _RemoveWorktreeDialogState extends State<_RemoveWorktreeDialog> {
             onPressed: (!_removing && check.isLinked && _forceConfirmed)
                 ? () => _executeRemove(force: true)
                 : null,
-            child: const Text('Force Remove'),
+            child: Text(context.l10n.worktreeForceRemove),
           ),
       ],
     );

@@ -2,6 +2,7 @@ import 'package:lucide_icons_flutter/lucide_icons_300.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/anywhere_client.dart';
+import '../../l10n/l10n.dart';
 import '../../core/anywhere_router.dart';
 import '../../theme/anywhere_theme.dart';
 import '../../ui/anywhere_ui.dart';
@@ -105,7 +106,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
     }
   }
 
-  List<_SettingsMachineEntry> _buildMachineEntries(FfiAppSnapshot? snapshot) {
+  List<_SettingsMachineEntry> _buildMachineEntries(
+    FfiAppSnapshot? snapshot,
+    AppLocalizations l10n,
+  ) {
     final runtimeById = <String, FfiMachineStatus>{
       for (final m in snapshot?.machines ?? const <FfiMachineStatus>[])
         m.machineId: m,
@@ -125,18 +129,21 @@ class _SettingsScreenState extends State<SettingsScreen> {
       final isJump = profile?.jumpHostId != null ||
           (status != null && !status.isDirect);
       final trailingLabel = switch (state) {
-        FfiMachineConnectionState.connected => isJump ? 'jump' : 'direct',
+        FfiMachineConnectionState.connected =>
+          isJump ? l10n.settingsMachineJump : l10n.settingsMachineDirect,
         FfiMachineConnectionState.connectingJump ||
         FfiMachineConnectionState.connectingTarget ||
         FfiMachineConnectionState.authenticating ||
         FfiMachineConnectionState.handshaking =>
-          'connecting',
-        FfiMachineConnectionState.degraded => 'degraded',
-        FfiMachineConnectionState.authPaused => 'auth',
-        FfiMachineConnectionState.verifyingHostKey => 'verify',
+          l10n.settingsMachineConnecting,
+        FfiMachineConnectionState.degraded => l10n.settingsMachineDegraded,
+        FfiMachineConnectionState.authPaused => l10n.settingsMachineAuth,
+        FfiMachineConnectionState.verifyingHostKey => l10n.settingsMachineVerify,
         FfiMachineConnectionState.disconnected ||
         FfiMachineConnectionState.suspended =>
-          profile != null ? (isJump ? 'jump' : 'direct') : 'offline',
+          profile != null
+              ? (isJump ? l10n.settingsMachineJump : l10n.settingsMachineDirect)
+              : l10n.settingsMachineOffline,
       };
       return _SettingsMachineEntry(
         id: id,
@@ -148,10 +155,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }
 
   String _dictationLabel(FfiVoiceEngine engine) {
+    final l10n = context.l10n;
     return switch (engine) {
-      FfiVoiceEngine.offlineWhisper => 'On-device',
-      FfiVoiceEngine.system => 'System',
-      FfiVoiceEngine.disabled => 'Off',
+      FfiVoiceEngine.offlineWhisper => l10n.dictationOnDevice,
+      FfiVoiceEngine.system => l10n.dictationSystem,
+      FfiVoiceEngine.disabled => l10n.dictationOff,
     };
   }
 
@@ -171,7 +179,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
           preset: activePreset,
         );
         final demoEnabled = snapshot?.demoMode ?? false;
-        final machines = _buildMachineEntries(snapshot);
+        final l10n = context.l10n;
+        final machines = _buildMachineEntries(snapshot, l10n);
 
         return Scaffold(
           backgroundColor: tokens.bgCanvas,
@@ -182,13 +191,16 @@ class _SettingsScreenState extends State<SettingsScreen> {
             scrolledUnderElevation: 0,
             leading: InstrumentIconButton(
               icon: LucideIcons300.arrowLeft,
-              tooltip: 'Back',
+              tooltip: l10n.commonBack,
               iconColor: tokens.fgPrimary,
               iconSize: 20,
               onPressed: () => Navigator.of(context).maybePop(),
             ),
             titleSpacing: 4,
-            title: Text('Settings', style: AnywhereTypography.title(tokens)),
+            title: Text(
+              l10n.commonSettings,
+              style: AnywhereTypography.title(tokens),
+            ),
           ),
           body: SafeArea(
             top: false,
@@ -198,7 +210,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 if (_error != null) ...<Widget>[
                   InstrumentCallout(
                     icon: LucideIcons300.triangleAlert,
-                    title: 'Settings error',
+                    title: l10n.settingsError,
                     body: _error,
                     accentColor: tokens.signalDanger,
                   ),
@@ -214,9 +226,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 ],
 
                 // ---- Machines ----
-                const InstrumentSectionHeader(
-                  'Machines',
-                  padding: EdgeInsets.fromLTRB(4, 8, 4, 8),
+                InstrumentSectionHeader(
+                  l10n.settingsSectionMachines,
+                  padding: const EdgeInsets.fromLTRB(4, 8, 4, 8),
                 ),
                 HerdrGroupCard.list(
                   dividerIndent: 44,
@@ -251,7 +263,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                           ),
                         ),
                       ),
-                      label: 'Add machine',
+                      label: l10n.settingsAddMachine,
                       showChevron: false,
                       onTap: _openMachines,
                     ),
@@ -259,7 +271,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 ),
 
                 // ---- Look ----
-                const InstrumentSectionHeader('Look'),
+                InstrumentSectionHeader(l10n.settingsSectionLook),
                 HerdrGroupCard.list(
                   dividerIndent: 52,
                   children: <Widget>[
@@ -269,9 +281,22 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         color: tokens.fgSecondary,
                         icon: LucideIcons300.contrast,
                       ),
-                      label: 'Appearance',
-                      value: themePreferenceLabel(prefs.themePreset),
+                      label: l10n.settingsAppearance,
+                      value: themePreferenceLabel(l10n, prefs.themePreset),
                       onTap: () => showAppearancePickerSheet(
+                        context: context,
+                        controller: widget.controller,
+                      ),
+                    ),
+                    HerdrSettingsRow(
+                      key: const ValueKey<String>('settings-row-language'),
+                      leading: SettingsBadgeIcon(
+                        color: tokens.fgSecondary,
+                        icon: LucideIcons300.languages,
+                      ),
+                      label: l10n.settingsLanguage,
+                      value: languageLabel(context, prefs.locale),
+                      onTap: () => showLanguagePickerSheet(
                         context: context,
                         controller: widget.controller,
                       ),
@@ -284,7 +309,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         color: tokens.fgSecondary,
                         icon: LucideIcons300.palette,
                       ),
-                      label: 'Terminal theme',
+                      label: l10n.settingsTerminalTheme,
                       value: activePalette.name,
                       onTap: () => showTerminalThemeSheet(
                         context: context,
@@ -298,7 +323,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         color: tokens.fgSecondary,
                         icon: LucideIcons300.type,
                       ),
-                      label: 'Font',
+                      label: l10n.settingsFont,
                       value:
                           '${prefs.fontFamily} ${prefs.fontSize.toStringAsFixed(0)}',
                       onTap: () => showFontSettingsSheet(
@@ -311,7 +336,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 ),
 
                 // ---- Input ----
-                const InstrumentSectionHeader('Input'),
+                InstrumentSectionHeader(l10n.settingsSectionInput),
                 HerdrGroupCard.list(
                   dividerIndent: 52,
                   children: <Widget>[
@@ -321,8 +346,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         color: tokens.fgSecondary,
                         icon: LucideIcons300.keyboard,
                       ),
-                      label: 'Key bar',
-                      value: '${prefs.keyBarMacros.length} keys',
+                      label: l10n.settingsKeyBar,
+                      value: l10n.settingsKeyBarCount(prefs.keyBarMacros.length),
                       onTap: () => showKeyBarSettingsSheet(
                         context: context,
                         controller: widget.controller,
@@ -335,7 +360,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         color: tokens.fgSecondary,
                         icon: LucideIcons300.mic,
                       ),
-                      label: 'Dictation',
+                      label: l10n.settingsDictation,
                       value: _dictationLabel(prefs.voiceEngine),
                       onTap: () => showDictationSettingsSheet(
                         context: context,
@@ -353,7 +378,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 ),
 
                 // ---- More ----
-                const InstrumentSectionHeader('More'),
+                InstrumentSectionHeader(l10n.settingsSectionMore),
                 HerdrGroupCard.list(
                   dividerIndent: 52,
                   children: <Widget>[
@@ -363,7 +388,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         color: tokens.fgSecondary,
                         icon: LucideIcons300.sparkles,
                       ),
-                      label: 'Demo mode',
+                      label: l10n.settingsDemoMode,
                       trailing: Switch(
                         key: const ValueKey<String>(
                           'settings-demo-mode-switch',
@@ -380,7 +405,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         color: tokens.fgSecondary,
                         icon: LucideIcons300.bell,
                       ),
-                      label: 'Alerts & backup',
+                      label: l10n.settingsAlertsBackup,
                       onTap: () => showAlertsAndBackupSheet(
                         context: context,
                         controller: widget.controller,
@@ -395,7 +420,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         color: tokens.fgSecondary,
                         icon: LucideIcons300.info,
                       ),
-                      label: 'About & licenses',
+                      label: l10n.settingsAbout,
                       value: 'v1.0',
                       onTap: () => showAboutAnywhereDialog(context),
                     ),

@@ -13,6 +13,7 @@ import '../theme/anywhere_theme.dart';
 import '../ui/anywhere_ui.dart';
 import 'terminal_canvas.dart';
 import 'terminal_session_controller.dart';
+import '../l10n/l10n.dart';
 
 /// Seamless full-bleed single-Pane Terminal view with centered matte header,
 /// Observer vs Fit Phone mode, horizontal pan & pinch zoom, in-terminal search,
@@ -145,7 +146,7 @@ class _TerminalScreenState extends State<TerminalScreen> {
       context: context,
       builder: (sheetCtx) {
         return HerdrSheetFrame(
-          title: 'Link detected',
+          title: context.l10n.terminalLinkDetected,
           leadingIcon: LucideIcons300.externalLink,
           showCloseButton: false,
           showHeaderDivider: false,
@@ -184,7 +185,7 @@ class _TerminalScreenState extends State<TerminalScreen> {
                             if (sheetCtx.mounted) Navigator.of(sheetCtx).pop();
                           },
                           icon: const Icon(LucideIcons300.copy, size: 16),
-                          label: const Text('Copy URL'),
+                          label: Text(context.l10n.terminalCopyUrl),
                         ),
                       ),
                     ),
@@ -193,7 +194,7 @@ class _TerminalScreenState extends State<TerminalScreen> {
                       height: 48,
                       child: OutlinedButton(
                         onPressed: () => Navigator.of(sheetCtx).pop(),
-                        child: const Text('Close'),
+                        child: Text(context.l10n.commonClose),
                       ),
                     ),
                   ],
@@ -482,7 +483,7 @@ class _TerminalScreenState extends State<TerminalScreen> {
             if (widget.compactMode)
               InstrumentIconButton(
                 icon: LucideIcons300.arrowLeft,
-                tooltip: 'Back',
+                tooltip: context.l10n.commonBack,
                 onPressed: widget.onBack,
                 iconSize: 21,
                 iconColor: headerFg,
@@ -490,7 +491,7 @@ class _TerminalScreenState extends State<TerminalScreen> {
             else if (widget.onToggleSidebar != null)
               InstrumentIconButton(
                 icon: LucideIcons300.panelLeft,
-                tooltip: 'Toggle sidebar',
+                tooltip: context.l10n.terminalToggleSidebar,
                 onPressed: widget.onToggleSidebar,
                 iconSize: 20,
                 iconColor: headerFg,
@@ -570,9 +571,9 @@ class _TerminalScreenState extends State<TerminalScreen> {
             ),
             Semantics(
               button: true,
-              label: 'Multi-pane overview',
+              label: context.l10n.terminalPaneOverview,
               child: Tooltip(
-                message: 'Multi-pane overview',
+                message: context.l10n.terminalPaneOverview,
                 child: Material(
                   color: Colors.transparent,
                   child: InkWell(
@@ -603,7 +604,7 @@ class _TerminalScreenState extends State<TerminalScreen> {
               ),
             ),
             PopupMenuButton<String>(
-              tooltip: 'Terminal actions',
+              tooltip: context.l10n.terminalActions,
               onSelected: (value) =>
                   unawaited(_handleOverflowAction(value, paneCtx)),
               itemBuilder: (context) => <PopupMenuEntry<String>>[
@@ -611,51 +612,63 @@ class _TerminalScreenState extends State<TerminalScreen> {
                   tokens,
                   'attach_mode',
                   isFitPhone ? LucideIcons300.monitor : LucideIcons300.smartphone,
-                  isFitPhone ? 'Switch to Observe' : 'Switch to Fit Phone',
+                  isFitPhone
+                      ? context.l10n.terminalSwitchObserve
+                      : context.l10n.terminalSwitchFitPhone,
                 ),
-                _menuItem(tokens, 'search', LucideIcons300.search, 'Search'),
+                _menuItem(
+                  tokens,
+                  'search',
+                  LucideIcons300.search,
+                  context.l10n.terminalSearch,
+                ),
                 _menuItem(
                   tokens,
                   'copy_mode',
                   LucideIcons300.copy,
-                  'Copy Mode',
+                  context.l10n.terminalCopyMode,
                 ),
-                _menuItem(tokens, 'files', LucideIcons300.folder, 'Files'),
+                _menuItem(
+                  tokens,
+                  'files',
+                  LucideIcons300.folder,
+                  context.l10n.terminalFiles,
+                ),
                 _menuItem(
                   tokens,
                   'changes',
                   LucideIcons300.fileDiff,
-                  'Changes',
+                  context.l10n.terminalChanges,
                 ),
                 _menuItem(
                   tokens,
                   'worktrees',
                   LucideIcons300.gitBranch,
-                  'Worktrees',
+                  context.l10n.terminalWorktrees,
                 ),
                 _menuItem(
                   tokens,
                   'palette',
                   LucideIcons300.command,
-                  'Command Palette',
+                  context.l10n.terminalCommandPalette,
                 ),
                 _menuItem(
                   tokens,
                   'paste_image',
                   LucideIcons300.image,
-                  'Paste Image',
+                  context.l10n.terminalPasteImage,
                 ),
                 _menuItem(
                   tokens,
                   'reconnect',
                   LucideIcons300.refreshCw,
-                  'Reconnect',
+                  context.l10n.terminalReconnect,
                 ),
                 _menuItem(
                   tokens,
                   'scroll_bottom',
                   LucideIcons300.arrowDownToLine,
-                  'Scroll to Bottom',
+                  context.l10n.terminalScrollToBottom,
                 ),
               ],
               child: ConstrainedBox(
@@ -726,7 +739,7 @@ class _TerminalScreenState extends State<TerminalScreen> {
                 color: tokens.fgPrimary,
               ),
               decoration: InputDecoration(
-                hintText: 'Search terminal...',
+                hintText: context.l10n.terminalSearchHint,
                 hintStyle: AnywhereTypography.cardSecondary(tokens).copyWith(
                   color: tokens.fgMuted,
                 ),
@@ -743,7 +756,7 @@ class _TerminalScreenState extends State<TerminalScreen> {
           ),
           InstrumentIconButton(
             icon: LucideIcons300.chevronUp,
-            tooltip: 'Previous match',
+            tooltip: context.l10n.terminalPreviousMatch,
             onPressed: total > 0
                 ? () => unawaited(_session.stepSearch(forward: false))
                 : null,
@@ -751,7 +764,7 @@ class _TerminalScreenState extends State<TerminalScreen> {
           ),
           InstrumentIconButton(
             icon: LucideIcons300.chevronDown,
-            tooltip: 'Next match',
+            tooltip: context.l10n.terminalNextMatch,
             onPressed: total > 0
                 ? () => unawaited(_session.stepSearch(forward: true))
                 : null,
@@ -759,7 +772,7 @@ class _TerminalScreenState extends State<TerminalScreen> {
           ),
           InstrumentIconButton(
             icon: LucideIcons300.x,
-            tooltip: 'Close search',
+            tooltip: context.l10n.terminalCloseSearch,
             onPressed: () {
               _searchCtrl.clear();
               unawaited(_session.closeSearch());
@@ -803,7 +816,7 @@ class _TerminalScreenState extends State<TerminalScreen> {
         top: startTop,
         child: _SelectionHandle(
           color: tokens.signalDone,
-          tooltip: 'Drag selection start',
+          tooltip: context.l10n.terminalSelectionStart,
           onDragDelta: (delta) {
             final next = _renderBox?.cellAtOffset(
               Offset(
@@ -824,7 +837,7 @@ class _TerminalScreenState extends State<TerminalScreen> {
         top: endTop,
         child: _SelectionHandle(
           color: tokens.signalDone,
-          tooltip: 'Drag selection end',
+          tooltip: context.l10n.terminalSelectionEnd,
           onDragDelta: (delta) {
             final next = _renderBox?.cellAtOffset(
               Offset(
@@ -856,33 +869,33 @@ class _TerminalScreenState extends State<TerminalScreen> {
                   _copyToolbarButton(
                     tokens,
                     icon: LucideIcons300.copy,
-                    label: 'Copy',
+                    label: context.l10n.commonCopy,
                     primary: true,
                     onTap: () => unawaited(_session.copySelectedText()),
                   ),
                   _copyToolbarButton(
                     tokens,
                     icon: LucideIcons300.alignLeft,
-                    label: 'Select Line',
+                    label: context.l10n.terminalSelectLine,
                     onTap: () => unawaited(_session.selectLine()),
                   ),
                   _copyToolbarButton(
                     tokens,
                     icon: LucideIcons300.maximize2,
-                    label: 'Select All',
+                    label: context.l10n.terminalSelectAll,
                     onTap: () => unawaited(_session.selectAll()),
                   ),
                   _copyToolbarButton(
                     tokens,
                     icon: LucideIcons300.arrowLeftRight,
-                    label: 'Expand',
+                    label: context.l10n.terminalExpandSelection,
                     onTap: () =>
                         unawaited(_session.expandSelectionToEndOfLine()),
                   ),
                   _copyToolbarButton(
                     tokens,
                     icon: LucideIcons300.x,
-                    label: 'Clear',
+                    label: context.l10n.terminalClearSelection,
                     onTap: () => unawaited(_session.clearCopyMode()),
                   ),
                 ],

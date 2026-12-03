@@ -33,6 +33,7 @@ English | [简体中文](README.zh-CN.md)
 - **Remote Files, Git Diff & Worktrees**: Browse remote files, inspect syntax-aware unified diffs with inline `+additions`/`-deletions` and dual line-number gutters, stage & commit changes, and create/open/remove Git worktrees directly over `Core`.
 - **Global Jump & Command Palette**: Instant fuzzy search across `Terminal`s, tree-indented `Sub-agent`s, `Space`s, and `Machine`s, plus `>` command mode for terminal zoom, theme switching, and workspace actions.
 - **System / Dark / Light Themes**: Warm-ink palettes that reserve colour for agent status, verified at `>= 4.5:1` contrast, with zero `BackdropFilter` overhead and full `MediaQuery.disableAnimations` support.
+- **English & Simplified Chinese**: Every screen is translated; the app follows the device language, or pick one in Settings → Language.
 - **Offline Demo Mode**: Explore Inbox, Spaces, Multi-Pane Overview, Terminal, Compose, Sub-agents, and Diff completely offline via **Try the demo**.
 
 ---

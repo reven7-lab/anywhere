@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/anywhere_client.dart';
 import '../../core/anywhere_router.dart';
 import '../../core/snapshot_queries.dart';
+import '../../l10n/l10n.dart';
 import '../../terminal/terminal_screen.dart';
 import '../../theme/anywhere_theme.dart';
 import '../../ui/anywhere_ui.dart';
@@ -360,7 +361,7 @@ class _AnywhereShellState extends State<AnywhereShell> {
                             const Spacer(),
                             InstrumentIconButton(
                               icon: LucideIcons300.settings,
-                              tooltip: 'Settings',
+                              tooltip: context.l10n.commonSettings,
                               iconColor: tokens.fgSecondary,
                               onPressed: () =>
                                   unawaited(_router.openSettings(context)),
@@ -369,7 +370,7 @@ class _AnywhereShellState extends State<AnywhereShell> {
                         ),
                         const Spacer(),
                         Text(
-                          'Your agents,\nwherever you are.',
+                          context.l10n.shellWelcomeHeadline,
                           style: AnywhereTypography.screenTitle(tokens)
                               .copyWith(
                                 fontSize: 36,
@@ -379,7 +380,7 @@ class _AnywhereShellState extends State<AnywhereShell> {
                         ),
                         const SizedBox(height: 16),
                         Text(
-                          'See which agents need you, read what they did and answer them, over direct SSH.',
+                          context.l10n.shellWelcomeBody,
                           style: AnywhereTypography.cardSecondary(tokens)
                               .copyWith(fontSize: 15, height: 1.5),
                         ),
@@ -394,7 +395,7 @@ class _AnywhereShellState extends State<AnywhereShell> {
                             unawaited(_router.openMachines(context));
                           },
                           icon: const Icon(LucideIcons300.plugZap, size: 18),
-                          label: const Text('Connect a machine'),
+                          label: Text(context.l10n.shellConnectMachine),
                         ),
                         const SizedBox(height: 8),
                         TextButton(
@@ -405,7 +406,7 @@ class _AnywhereShellState extends State<AnywhereShell> {
                             HapticFeedback.selectionClick();
                             unawaited(widget.controller.enableDemoMode());
                           },
-                          child: const Text('Try the demo'),
+                          child: Text(context.l10n.shellTryDemo),
                         ),
                       ],
                     ),
@@ -518,7 +519,7 @@ class _AnywhereShellState extends State<AnywhereShell> {
                     InstrumentIconButton(
                       key: const Key('inbox-sort-toggle'),
                       icon: LucideIcons300.arrowUpDown,
-                      tooltip: 'Sort inbox',
+                      tooltip: context.l10n.shellSortInbox,
                       iconSize: 19,
                       iconColor: tokens.fgSecondary,
                       active: sortMode == FfiInboxSortMode.groupedBySpace,
@@ -533,14 +534,14 @@ class _AnywhereShellState extends State<AnywhereShell> {
                   else
                     InstrumentIconButton(
                       icon: LucideIcons300.plus,
-                      tooltip: 'New',
+                      tooltip: context.l10n.commonNew,
                       iconSize: 20,
                       iconColor: tokens.fgSecondary,
                       onPressed: () => unawaited(_router.openNewMenu(context)),
                     ),
                   InstrumentIconButton(
                     icon: LucideIcons300.settings,
-                    tooltip: 'Settings',
+                    tooltip: context.l10n.commonSettings,
                     iconSize: 19,
                     iconColor: tokens.fgSecondary,
                     onPressed: () => unawaited(_router.openSettings(context)),
@@ -670,7 +671,7 @@ class _AnywhereShellState extends State<AnywhereShell> {
                       ),
                       const SizedBox(height: 10),
                       Text(
-                        'Select a Space or Agent to inspect',
+                        context.l10n.shellSelectToInspect,
                         style: AnywhereTypography.cardSecondary(tokens),
                       ),
                     ],
@@ -719,7 +720,7 @@ class _CompactHeader extends StatelessWidget {
                     children: <Widget>[
                       _SwitcherWord(
                         key: const Key('nav-tab-inbox'),
-                        label: 'Inbox',
+                        label: context.l10n.navInbox,
                         selected: activeTab == _CompactTab.inbox,
                         count: inboxCount,
                         onTap: () => onSelectTab(_CompactTab.inbox),
@@ -727,7 +728,7 @@ class _CompactHeader extends StatelessWidget {
                       const SizedBox(width: 18),
                       _SwitcherWord(
                         key: const Key('nav-tab-spaces'),
-                        label: 'Spaces',
+                        label: context.l10n.navSpaces,
                         selected: activeTab == _CompactTab.spaces,
                         count: 0,
                         onTap: () => onSelectTab(_CompactTab.spaces),
@@ -771,7 +772,7 @@ class _SwitcherWord extends StatelessWidget {
     return Semantics(
       button: true,
       selected: selected,
-      label: count > 0 ? '$label, $count unread' : label,
+      label: count > 0 ? context.l10n.shellUnread(label, count) : label,
       excludeSemantics: false,
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
@@ -819,9 +820,9 @@ class _JumpPill extends StatelessWidget {
     final tokens = AnywhereTokens.of(context);
     return Semantics(
       button: true,
-      label: 'Jump and search',
+      label: context.l10n.shellJumpAndSearch,
       child: Tooltip(
-        message: 'Jump and search',
+        message: context.l10n.shellJumpAndSearch,
         child: HerdrMattePill(
           key: const Key('jump-pill'),
           backgroundColor: tokens.bgSurfaceRaised,
@@ -849,7 +850,7 @@ class _JumpPill extends StatelessWidget {
                         const SizedBox(width: 12),
                         Expanded(
                           child: Text(
-                            'Jump to a terminal…',
+                            context.l10n.shellJumpHint,
                             style: AnywhereTypography.cardPrimary(tokens)
                                 .copyWith(color: tokens.fgMuted),
                             maxLines: 1,

@@ -8,6 +8,7 @@ import '../../core/anywhere_client.dart';
 import '../../terminal/terminal_canvas.dart';
 import '../../theme/anywhere_theme.dart';
 import '../../ui/anywhere_ui.dart';
+import '../../l10n/l10n.dart';
 
 /// Opens the Sub-agent Peek / Keep / Park bottom sheet for a parent Inbox item.
 Future<void> showSubAgentPeekSheet(
@@ -100,9 +101,9 @@ class _SubAgentPeekSheetState extends State<SubAgentPeekSheet> {
     final subs = widget.parentItem.subAgents;
 
     return HerdrSheetFrame(
-      title: subs.length == 1 ? '1 sub-agent' : '${subs.length} sub-agents',
+      title: context.l10n.subAgentCount(subs.length),
       subtitle: widget.parentItem.title,
-      closeTooltip: 'Close sub-agents',
+      closeTooltip: context.l10n.subAgentClose,
       showHeaderDivider: false,
       maxHeightFactor: 0.78,
       child: Padding(
@@ -167,9 +168,17 @@ class _SubAgentPeekSheetState extends State<SubAgentPeekSheet> {
                         ),
                         const SizedBox(width: 8),
                         if (isKept)
-                          _statusBadge(tokens, 'Kept', tokens.signalPositive)
+                          _statusBadge(
+                            tokens,
+                            context.l10n.subAgentKept,
+                            tokens.signalPositive,
+                          )
                         else if (isParked)
-                          _statusBadge(tokens, 'Parked', tokens.fgMuted)
+                          _statusBadge(
+                            tokens,
+                            context.l10n.subAgentParked,
+                            tokens.fgMuted,
+                          )
                         else
                           _subAgentTrailingStatus(tokens, sub.bucket),
                       ],
@@ -202,21 +211,21 @@ class _SubAgentPeekSheetState extends State<SubAgentPeekSheet> {
                           icon: isPeeking
                               ? LucideIcons300.eyeOff
                               : LucideIcons300.eye,
-                          label: 'Peek',
+                          label: context.l10n.subAgentPeek,
                           active: isPeeking,
                           onTap: () => unawaited(_peek(sub)),
                         ),
                         const SizedBox(width: 8),
                         _SubAgentActionButton(
                           icon: LucideIcons300.squareSplitHorizontal,
-                          label: 'Keep',
+                          label: context.l10n.subAgentKeep,
                           active: isKept,
                           onTap: () => unawaited(_keep(sub)),
                         ),
                         const SizedBox(width: 8),
                         _SubAgentActionButton(
                           icon: LucideIcons300.archive,
-                          label: 'Park',
+                          label: context.l10n.subAgentPark,
                           active: isParked,
                           onTap: () => unawaited(_park(sub)),
                         ),

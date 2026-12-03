@@ -33,6 +33,9 @@ void main() {
     'renders grouped Machines, Look, Input, and More sections and switches Appearance, Terminal theme, and Font via picker sheets',
     (WidgetTester tester) async {
       await initController(tester);
+      tester.view.physicalSize = const Size(800, 1100);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
 
       await tester.pumpWidget(
         buildTestHost(

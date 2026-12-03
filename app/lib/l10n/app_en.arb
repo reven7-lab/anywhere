@@ -1,0 +1,992 @@
+{
+  "@@locale": "en",
+  "commonCancel": "Cancel",
+  "commonSave": "Save",
+  "commonClose": "Close",
+  "commonBack": "Back",
+  "commonDelete": "Delete",
+  "commonRename": "Rename",
+  "commonRetry": "Retry",
+  "commonConnect": "Connect",
+  "commonDisconnect": "Disconnect",
+  "commonEdit": "Edit",
+  "commonAdd": "Add",
+  "commonOpen": "Open",
+  "commonCopy": "Copy",
+  "commonApply": "Apply",
+  "commonSettings": "Settings",
+  "commonNew": "New",
+  "navInbox": "Inbox",
+  "navSpaces": "Spaces",
+  "navInboxUnread": "Inbox, {count} unread",
+  "@navInboxUnread": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "settingsLanguage": "Language",
+  "languageSystem": "System",
+  "languageEnglish": "English",
+  "languageChinese": "简体中文",
+  "themeSystem": "System",
+  "themeDark": "Dark",
+  "themeLight": "Light",
+  "statusNeedsYou": "Needs you",
+  "statusDone": "Done",
+  "statusWorking": "Working",
+  "statusIdle": "Idle",
+  "statusPinned": "Pinned",
+  "ageNow": "now",
+  "ageSeconds": "{n}s",
+  "@ageSeconds": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "ageMinutes": "{n}m",
+  "@ageMinutes": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "ageHours": "{n}h",
+  "@ageHours": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "ageDays": "{n}d",
+  "@ageDays": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "ageMonths": "{n}mo",
+  "@ageMonths": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "keybarDirectKeyboard": "Direct keyboard",
+  "composeClose": "Close compose",
+  "composeOpen": "Compose prompt",
+  "keybarEscape": "Escape",
+  "keybarControl": "Control modifier",
+  "keybarAlt": "Alt modifier",
+  "keybarTab": "Tab",
+  "keybarShiftTab": "Shift+Tab",
+  "keybarArrowsAndMacros": "Arrow keys and macros",
+  "keybarLeft": "Left arrow",
+  "keybarDown": "Down arrow",
+  "keybarUp": "Up arrow",
+  "keybarRight": "Right arrow",
+  "keybarRunMacro": "Run macro {name}",
+  "@keybarRunMacro": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "keybarReturn": "Return",
+  "keybarAnswer": "Answer {n}",
+  "@keybarAnswer": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "keybarDeclineEscape": "Decline with Escape",
+  "composeReply": "Reply",
+  "composeVoiceDisabled": "Voice dictation is disabled in Settings.",
+  "composeMicPermission": "Microphone permission required for dictation.",
+  "composeRemoveAttachment": "Remove {name}",
+  "@composeRemoveAttachment": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "composeHint": "Write a message...",
+  "composePaste": "Paste clipboard",
+  "composeAttachImage": "Attach image",
+  "composeVoice": "Voice dictation",
+  "composeSend": "Send prompt",
+  "composeListening": "Listening...",
+  "composeDraftSaved": "Draft saved",
+  "terminalLinkDetected": "Link detected",
+  "terminalCopyUrl": "Copy URL",
+  "terminalToggleSidebar": "Toggle sidebar",
+  "terminalPaneOverview": "Multi-pane overview",
+  "terminalActions": "Terminal actions",
+  "terminalSwitchObserve": "Switch to Observe",
+  "terminalSwitchFitPhone": "Switch to Fit Phone",
+  "terminalSearch": "Search",
+  "terminalCopyMode": "Copy Mode",
+  "terminalFiles": "Files",
+  "terminalChanges": "Changes",
+  "terminalWorktrees": "Worktrees",
+  "terminalCommandPalette": "Command Palette",
+  "terminalPasteImage": "Paste Image",
+  "terminalReconnect": "Reconnect",
+  "terminalScrollToBottom": "Scroll to Bottom",
+  "terminalSearchHint": "Search terminal...",
+  "terminalPreviousMatch": "Previous match",
+  "terminalNextMatch": "Next match",
+  "terminalCloseSearch": "Close search",
+  "terminalSelectionStart": "Drag selection start",
+  "terminalSelectionEnd": "Drag selection end",
+  "terminalSelectLine": "Select Line",
+  "terminalSelectAll": "Select All",
+  "terminalExpandSelection": "Expand",
+  "terminalClearSelection": "Clear",
+  "overviewRenamePane": "Rename Pane",
+  "overviewPaneName": "Pane name",
+  "overviewRenameTab": "Rename Tab",
+  "overviewTabName": "Tab name",
+  "overviewRenameSpace": "Rename Space",
+  "overviewSpaceName": "Space name",
+  "overviewSwap": "Swap",
+  "overviewSplitHorizontal": "Split horizontal",
+  "overviewSplitVertical": "Split vertical",
+  "overviewClosePane": "Close pane",
+  "overviewNoPanes": "No panes in this tab.",
+  "overviewSpaceFallback": "Space",
+  "overviewNewTerminal": "New terminal",
+  "overviewSpaceActions": "Space actions",
+  "overviewNewTab": "New tab",
+  "overviewLongPressRename": "Long press to rename",
+  "spacesRecentClosedTabsTitle": "Recent Closed Tabs",
+  "spacesCloseRecentTabs": "Close recent tabs",
+  "spacesNoRecentTabs": "No recently closed tabs.",
+  "spacesReopen": "Reopen",
+  "spacesColorEmoji": "Color & Leading Emoji",
+  "spacesMoveUp": "Move Up",
+  "spacesMoveDown": "Move Down",
+  "spacesDeleteSpace": "Delete Space",
+  "spacesDeleteTitle": "Delete {name}?",
+  "@spacesDeleteTitle": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "spacesDeleteBody": "This removes the Space and closes its tabs on the remote Core.",
+  "spacesRecentClosedTabs": "Recent closed tabs",
+  "spacesRebuiltConnect": "rebuilt · Connect",
+  "spacesLingerDisabled": "Linger disabled",
+  "spacesFullDiskAccess": "Full Disk Access needed",
+  "spacesWorktree": "worktree",
+  "spacesTabCount": "{count, plural, =1{1 tab} other{{count} tabs}}",
+  "@spacesTabCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "spacesPaneCount": "{count, plural, =1{1 pane} other{{count} panes}}",
+  "@spacesPaneCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "spacesColorEmojiTitle": "Space Color & Leading Emoji",
+  "spacesEmojiLabel": "Optional Leading Emoji",
+  "spacesEmojiHint": "Leave blank for monogram",
+  "shellWelcomeHeadline": "Your agents,\nwherever you are.",
+  "shellWelcomeBody": "See which agents need you, read what they did and answer them, over direct SSH.",
+  "shellConnectMachine": "Connect a machine",
+  "shellTryDemo": "Try the demo",
+  "shellSortInbox": "Sort inbox",
+  "shellSelectToInspect": "Select a Space or Agent to inspect",
+  "shellUnread": "{label}, {count} unread",
+  "@shellUnread": {
+    "placeholders": {
+      "label": {
+        "type": "String"
+      },
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "shellJumpAndSearch": "Jump and search",
+  "shellJumpHint": "Jump to a terminal…",
+  "sidebarAddMachine": "Add machine",
+  "sidebarBackToSpaces": "Back to Spaces",
+  "sidebarBackToTabs": "Back to Tabs",
+  "inboxPin": "Pin",
+  "inboxUnpin": "Unpin",
+  "inboxMarkRead": "Mark Read",
+  "inboxMarkUnread": "Mark Unread",
+  "inboxWakeTab": "Wake Tab",
+  "inboxSettleTab": "Settle Tab",
+  "inboxInterruptEsc": "Interrupt (Esc)",
+  "inboxInterrupt": "Interrupt",
+  "inboxPeekSubAgents": "Peek Sub-agents ({count})",
+  "@inboxPeekSubAgents": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "inboxEmptyTitle": "All agents are quiet",
+  "inboxEmptyBody": "Active coding agents across connected machines appear here.",
+  "subAgentCount": "{count, plural, =1{1 sub-agent} other{{count} sub-agents}}",
+  "@subAgentCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "inboxSubAgentsNeedYou": "{count} needs you",
+  "@inboxSubAgentsNeedYou": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "inboxSubAgentsWorking": "{count} working",
+  "@inboxSubAgentsWorking": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "subAgentClose": "Close sub-agents",
+  "subAgentKept": "Kept",
+  "subAgentParked": "Parked",
+  "subAgentPeek": "Peek",
+  "subAgentKeep": "Keep",
+  "subAgentPark": "Park",
+  "uiNeedsAttention": "Needs attention",
+  "uiAttentionCount": "{count} needs attention",
+  "@uiAttentionCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "uiExitDemo": "Exit demo",
+  "uiDemo": "Demo",
+  "alertDismiss": "Dismiss alert",
+  "jumpSearchCommandsHint": "Search commands...",
+  "jumpSearchHint": "Jump to a terminal...",
+  "jumpClearSearch": "Clear search",
+  "jumpGroupCommands": "COMMANDS",
+  "jumpGroupMatches": "MATCHES",
+  "jumpLoading": "Space loading...",
+  "jumpMachineKind": "Machine",
+  "jumpSpaceKind": "Space",
+  "jumpNoMatches": "No matching terminals, spaces, or sub-agents.",
+  "paletteZoomIn": "Zoom In Terminal",
+  "paletteZoomOut": "Zoom Out Terminal",
+  "paletteZoomReset": "Reset Terminal Zoom",
+  "paletteZoomResetSubtitle": "Reset font size to {size} sp",
+  "@paletteZoomResetSubtitle": {
+    "placeholders": {
+      "size": {
+        "type": "String"
+      }
+    }
+  },
+  "paletteSwitchTheme": "Switch Theme: {theme}",
+  "@paletteSwitchTheme": {
+    "placeholders": {
+      "theme": {
+        "type": "String"
+      }
+    }
+  },
+  "paletteAppearance": "Appearance",
+  "paletteNextAgent": "Next Actionable Agent",
+  "paletteNextAgentSubtitle": "Jump to next item in Inbox order",
+  "palettePrevAgent": "Previous Actionable Agent",
+  "palettePrevAgentSubtitle": "Jump to previous item in Inbox order",
+  "paletteDemoEnable": "Enable Demo Mode",
+  "paletteDemoDisable": "Disable Demo Mode",
+  "paletteDemoSubtitle": "Toggle interactive offline demo spaces",
+  "paletteOpenMachines": "Open Machines",
+  "paletteOpenMachinesSubtitle": "SSH profiles, Jump Hosts, credentials & readiness",
+  "paletteOpenSettings": "Open Settings",
+  "paletteOpenSettingsSubtitle": "Appearance, Ghostty themes, font, key bar & dictation",
+  "paletteNewTerminal": "New Terminal / Agent",
+  "paletteNewTerminalSubtitle": "Launch installed agent, template, command, or Space",
+  "paletteOpenFiles": "Open Remote Files",
+  "paletteOpenFilesSubtitle": "Browse active Space directory",
+  "paletteOpenChanges": "Open Remote Changes & Commit",
+  "paletteOpenChangesSubtitle": "Inspect git status, diff & commit",
+  "paletteWorktrees": "Manage Git Worktrees",
+  "paletteWorktreesSubtitle": "New, open, or remove linked worktrees",
+  "paletteReopenTab": "Reopen Recent Tab",
+  "paletteReopenTabSubtitle": "Restore the most recently closed Tab",
+  "paletteNoMatches": "No matching commands.",
+  "paletteSwitchToJump": "Switch to Jump",
+  "paletteSwitchToCommands": "Switch to Commands",
+  "newMenuConnectFirst": "Connect a Machine first to discover Agents and Templates.",
+  "newMenuTitle": "New Terminal / Agent",
+  "newMenuNoMachine": "No connected Machine",
+  "newMenuStale": "Stale",
+  "newMenuCached": "Cached",
+  "newMenuRefresh": "Refresh installed agents and templates",
+  "newMenuActionFailed": "Action failed",
+  "newMenuLoading": "Loading cached agents and templates...",
+  "newMenuDefaultShell": "Default Shell (Terminal)",
+  "newMenuDefaultShellSubtitle": "Open default login shell in {folder}",
+  "@newMenuDefaultShellSubtitle": {
+    "placeholders": {
+      "folder": {
+        "type": "String"
+      }
+    }
+  },
+  "newMenuInstalledAgents": "Installed Agents",
+  "newMenuNoInstalledAgents": "No installed agent CLIs reported on this Machine.",
+  "newMenuNotDetected": "Not Detected on Machine",
+  "newMenuTemplates": "Templates",
+  "newMenuNoTemplates": "No agent Templates configured on this Machine.",
+  "newMenuCustomCommand": "Custom Command",
+  "newMenuCommand": "Command",
+  "newMenuCommandHint": "e.g. zsh, claude, or cargo test",
+  "newMenuCommandRequired": "Enter a command to launch",
+  "newMenuWorkingDirectory": "Working Directory (optional)",
+  "newMenuLaunch": "Launch Terminal",
+  "newMenuSpaceActions": "Space & Worktree Actions",
+  "newMenuNewSpace": "New Space",
+  "newMenuNewWorktree": "New Worktree",
+  "newMenuOpenWorktree": "Open Worktree",
+  "newMenuInstalled": "Installed",
+  "newMenuNotInstalled": "Not Installed",
+  "newMenuSpaceName": "Space Name",
+  "newMenuSpaceNameHint": "e.g. billing-api",
+  "newMenuRequired": "Required",
+  "newMenuRemoteFolder": "Remote Folder",
+  "newMenuEmoji": "Leading Emoji (optional)",
+  "newMenuEmojiHelper": "Optional user-chosen Space avatar badge",
+  "newMenuIdentityTone": "Identity tone",
+  "newMenuSpaceColor": "Space color {color}",
+  "@newMenuSpaceColor": {
+    "placeholders": {
+      "color": {
+        "type": "String"
+      }
+    }
+  },
+  "newMenuCreateSpace": "Create Space",
+  "worktreeAttached": "Attached worktree as nested Space.",
+  "worktreeCreated": "Created worktree {name} and nested Space.",
+  "@worktreeCreated": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "worktreeRemoved": "Removed worktree {name}.",
+  "@worktreeRemoved": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "worktreeTitle": "Git Worktrees",
+  "worktreeRefresh": "Refresh worktrees",
+  "worktreeNew": "New Worktree",
+  "worktreeOpenByPath": "Open by Path",
+  "worktreeOperationFailed": "Worktree operation failed",
+  "worktreeSection": "Worktrees",
+  "worktreeLoading": "Loading worktrees...",
+  "worktreeEmpty": "No git worktrees found for this folder.",
+  "worktreeMain": "Main",
+  "worktreeLinked": "Linked",
+  "worktreeLocked": "Locked",
+  "worktreeLockedTitle": "Locked worktree",
+  "worktreeLockReason": "Lock reason: {reason}",
+  "@worktreeLockReason": {
+    "placeholders": {
+      "reason": {
+        "type": "String"
+      }
+    }
+  },
+  "worktreeOpenAsSpace": "Open as Space",
+  "worktreeRemove": "Remove",
+  "worktreeOpenExisting": "Open Existing Worktree",
+  "worktreePath": "Worktree Path",
+  "worktreePathRequired": "Enter a worktree path",
+  "worktreeCreateFailed": "Create failed",
+  "worktreeBranchName": "Branch Name",
+  "worktreeBranchHint": "e.g. feat/retry-jitter",
+  "worktreeBranchRequired": "Branch name required",
+  "worktreeBaseRef": "Base Ref (optional)",
+  "worktreeBaseRefHint": "e.g. main or origin/main",
+  "worktreeTargetDir": "Target Directory Path",
+  "worktreeTargetDirHelper": "Auto-slugified from branch name",
+  "worktreeCreating": "Creating...",
+  "worktreeCreate": "Create Worktree",
+  "worktreeRemoveTitle": "Remove Worktree",
+  "worktreeRemoveFailed": "Removal failed",
+  "worktreeMainCannotRemove": "Main worktree cannot be removed",
+  "worktreeOnlyLinked": "Only linked worktrees can be deleted.",
+  "worktreeDirty": "Dirty working tree",
+  "worktreeDirtyBody": "Uncommitted changes or untracked files exist and will be permanently lost.",
+  "worktreeUnpushed": "Unpushed nested submodules",
+  "worktreeUnpushedBody": "Submodules have unpushed commits: {names}",
+  "@worktreeUnpushedBody": {
+    "placeholders": {
+      "names": {
+        "type": "String"
+      }
+    }
+  },
+  "worktreeLockedFirst": "Worktree is locked — unlock first",
+  "worktreeLockedBody": "Lock reason: {reason}. Run `git worktree unlock` before removing; Force Remove is disabled while locked.",
+  "@worktreeLockedBody": {
+    "placeholders": {
+      "reason": {
+        "type": "String"
+      }
+    }
+  },
+  "worktreeConfirmForce": "Confirm Force Remove",
+  "worktreeConfirmForceBody": "Override safety guards and permanently discard local worktree state.",
+  "worktreeClean": "Worktree is clean",
+  "worktreeCleanBody": "No dirty files, unpushed submodules, or locks detected.",
+  "worktreeForceRemove": "Force Remove",
+  "filesCopiedPath": "Copied path to clipboard",
+  "filesInsertedPath": "Inserted path into terminal",
+  "filesSentPath": "Sent path to active terminal",
+  "filesPreviewTitle": "File Preview",
+  "filesTitle": "Remote Files",
+  "filesBack": "Back to file tree",
+  "filesError": "Remote file error",
+  "filesListing": "Listing remote directory...",
+  "filesTruncated": "Directory listing truncated",
+  "filesTruncatedBody": "Showing up to 500 entries per folder (5,000 total cap). Open a subdirectory to inspect deeper paths.",
+  "filesEmpty": "Directory is empty.",
+  "filesLoadingPreview": "Loading file preview...",
+  "filesLines": "{count, plural, =1{1 line} other{{count} lines}}",
+  "@filesLines": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "filesInsertPath": "Insert path into terminal",
+  "filesCopyPath": "Copy Path",
+  "filesPreviewTruncated": "Preview truncated at 400 KiB",
+  "filesPreviewTruncatedBody": "Read-only preview displays the first 400 KiB of the file.",
+  "filesBinary": "Binary file cannot be previewed",
+  "filesBinaryBody": "You can still copy or insert its remote path into the terminal.",
+  "changesDiffTitle": "Unified Diff",
+  "changesTitle": "Remote Changes",
+  "changesBack": "Back to changed files",
+  "changesRefresh": "Refresh repository status",
+  "changesFailed": "Git operation failed",
+  "changesCommitted": "Committed {hash}",
+  "@changesCommitted": {
+    "placeholders": {
+      "hash": {
+        "type": "String"
+      }
+    }
+  },
+  "changesDetached": "HEAD (detached)",
+  "changesDirty": "{count} dirty",
+  "@changesDirty": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "changesSummary": "{staged} staged · {unstaged} unstaged · {untracked} untracked",
+  "@changesSummary": {
+    "placeholders": {
+      "staged": {
+        "type": "int"
+      },
+      "unstaged": {
+        "type": "int"
+      },
+      "untracked": {
+        "type": "int"
+      }
+    }
+  },
+  "changesLoading": "Inspecting repository changes...",
+  "changesClean": "Working tree is clean.",
+  "changesTruncated": "Changed files list truncated",
+  "changesTruncatedBody": "Repository has more modified files than the display cap.",
+  "changesStaged": "staged",
+  "changesUnstaged": "unstaged",
+  "changesUntracked": "untracked",
+  "changesBinaryTag": "binary",
+  "changesLoadingDiff": "Loading unified diff...",
+  "changesDiffTruncated": "Diff truncated at 1500 lines",
+  "changesDiffTruncatedBody": "Large diff output is capped at 1500 lines for mobile rendering.",
+  "changesBinary": "Binary file changed",
+  "changesBinaryBody": "Text diff is unavailable for binary assets.",
+  "changesCommitHint": "Commit message...",
+  "changesCommitting": "Committing...",
+  "changesCommit": "Stage all & Commit",
+  "appUnlockKeyFor": "Unlock key for {name}",
+  "@appUnlockKeyFor": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "appStartFailed": "Unable to start anywhere core",
+  "settingsError": "Settings error",
+  "settingsSectionMachines": "Machines",
+  "settingsAddMachine": "Add machine",
+  "settingsSectionLook": "Look",
+  "settingsAppearance": "Appearance",
+  "settingsTerminalTheme": "Terminal theme",
+  "settingsFont": "Font",
+  "settingsSectionInput": "Input",
+  "settingsKeyBar": "Key bar",
+  "settingsKeyBarCount": "{count, plural, =1{1 key} other{{count} keys}}",
+  "@settingsKeyBarCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "settingsDictation": "Dictation",
+  "settingsSectionMore": "More",
+  "settingsDemoMode": "Demo mode",
+  "settingsAlertsBackup": "Alerts & backup",
+  "settingsAbout": "About & licenses",
+  "settingsMachineJump": "jump",
+  "settingsMachineDirect": "direct",
+  "settingsMachineConnecting": "connecting",
+  "settingsMachineDegraded": "degraded",
+  "settingsMachineAuth": "auth",
+  "settingsMachineVerify": "verify",
+  "settingsMachineOffline": "offline",
+  "dictationOnDevice": "On-device",
+  "dictationSystem": "System",
+  "dictationOff": "Off",
+  "appearanceGhosttyApplied": "Applied custom Ghostty terminal theme.",
+  "appearancePasteGhosttyButton": "Paste / Import Ghostty Theme Config",
+  "appearanceFontFamily": "Terminal font family",
+  "appearanceFontSize": "Font size",
+  "appearanceLigatures": "Programming ligatures",
+  "appearanceContrastBoost": "Contrast boost",
+  "appearanceContrastBoostHint": "Increase minimum text contrast in terminal",
+  "appearanceScrollSpeed": "Scroll speed",
+  "appearanceGhosttyDialogTitle": "Paste Ghostty Theme Config",
+  "appearanceGhosttyPreview": "Preview · fg/bg/cursor",
+  "appearanceImportThemeFile": "Import Theme File",
+  "appearanceGhosttyLines": "Ghostty Theme Lines",
+  "appearanceApplyTheme": "Apply Theme",
+  "appearanceZoomOut": "Zoom Out",
+  "appearanceZoomReset": "Reset",
+  "appearanceZoomIn": "Zoom In",
+  "keybarSettingsConfigured": "{count, plural, =1{1 key configured} other{{count} keys configured}}",
+  "@keybarSettingsConfigured": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "keybarSettingsMoveUp": "Move macro up",
+  "keybarSettingsMoveDown": "Move macro down",
+  "keybarSettingsEdit": "Edit macro",
+  "keybarSettingsDelete": "Delete macro",
+  "keybarSettingsAdd": "Add Macro",
+  "keybarSettingsReset": "Reset Defaults",
+  "keybarSettingsAddTitle": "Add Key Bar Macro",
+  "keybarSettingsEditTitle": "Edit Key Bar Macro",
+  "keybarSettingsLabel": "Keycap Label",
+  "keybarSettingsLabelHint": "e.g. yes, ^C, /new",
+  "keybarSettingsLabelRequired": "Label required",
+  "keybarSettingsSendText": "Text to Send (optional)",
+  "keybarSettingsSendTextHint": "e.g. yes",
+  "keybarSettingsKeyTokens": "Key Tokens (comma-separated)",
+  "keybarSettingsKeyTokensHint": "e.g. ctrl+c or enter",
+  "dictationSystemHint": "Platform voice recognition",
+  "dictationOnDeviceHint": "Local offline speech model",
+  "dictationOffHint": "Disable voice dictation",
+  "dictationWifiOnly": "Wi-Fi only model download",
+  "dictationPrepareModel": "Prepare Offline Model",
+  "dictationWifiRequired": "Wi-Fi required for offline speech model",
+  "dictationWifiRequiredBody": "Connect to Wi-Fi or turn off the Wi-Fi-only download guard to download the on-device speech pack.",
+  "dictationStatusReady": "Ready",
+  "dictationStatusDownloading": "Downloading",
+  "dictationStatusNeedsWifi": "Needs Wi-Fi",
+  "dictationStatusNotInstalled": "Not Installed",
+  "backupExportTitle": "Export Config JSON",
+  "backupNonSecretTitle": "Non-secret backup only",
+  "backupNonSecretBody": "Private keys, passphrases, and CA certificates are excluded from JSON export.",
+  "backupCopyJson": "Copy JSON",
+  "backupImported": "Imported configuration JSON.",
+  "alertsSection": "Alerts",
+  "alertsSounds": "Alert sounds",
+  "alertsMuteAll": "Mute all alerts",
+  "alertsPreviewBlocked": "Preview Blocked",
+  "alertsPreviewDone": "Preview Done",
+  "backupSection": "Worktree & config backup",
+  "backupWorktreeDir": "Default worktree directory",
+  "backupWorktreeSaved": "Saved default worktree directory.",
+  "backupImportTitle": "Import Config JSON",
+  "backupInvalidJson": "Invalid JSON",
+  "backupPickFile": "Pick JSON File",
+  "backupPasteJson": "Paste Config JSON",
+  "backupExpectedObject": "Expected a JSON object",
+  "backupImport": "Import",
+  "settingsAboutTagline": "Mobile terminal & coding-agent client for herdr-core.",
+  "settingsAboutVersion": "Version {version}",
+  "@settingsAboutVersion": {
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "settingsAboutEngine": "Terminal engine: {engine}",
+  "@settingsAboutEngine": {
+    "placeholders": {
+      "engine": {
+        "type": "String"
+      }
+    }
+  },
+  "settingsAboutLicenses": "Licenses",
+  "machinesProfileSaved": "Saved SSH Profile.",
+  "machinesJumpHostSaved": "Saved Jump Host.",
+  "machinesTitle": "Machines & SSH",
+  "machinesRefresh": "Refresh machines and readiness",
+  "machinesTabMachines": "Machines",
+  "machinesTabJumpHosts": "Jump hosts",
+  "machinesTabJumpHostsSemantics": "Jump Hosts",
+  "machinesTabCredentials": "Credentials",
+  "machinesTabImport": "Import",
+  "machinesTabImportSemantics": "Import and Discover",
+  "machinesAddProfile": "Add SSH profile",
+  "machinesEmpty": "No machines yet. Add an SSH profile or import ~/.ssh/config.",
+  "machinesError": "Machine error",
+  "machinesVia": "via {name}",
+  "@machinesVia": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "machinesRebuiltHint": "rebuilt · reconnect",
+  "machinesDeleteProfile": "Delete SSH Profile",
+  "machinesFdaTitle": "macOS Full Disk Access Required",
+  "machinesLingerTitle": "Linux loginctl Linger Disabled",
+  "machinesFdaBody": "Grant Full Disk Access to {binary} so agents can access protected folders.",
+  "@machinesFdaBody": {
+    "placeholders": {
+      "binary": {
+        "type": "String"
+      }
+    }
+  },
+  "machinesLingerBody": "Enable linger for {user} so Core stays alive after SSH disconnects.",
+  "@machinesLingerBody": {
+    "placeholders": {
+      "user": {
+        "type": "String"
+      }
+    }
+  },
+  "machinesThisUser": "this user",
+  "machinesCopyFix": "Copy fix command",
+  "machinesFixCopied": "Copied readiness command to clipboard.",
+  "machinesAddJumpHost": "Add jump host",
+  "machinesJumpHostsHeader": "Jump hosts · max 1 hop",
+  "machinesJumpHostsEmpty": "No jump hosts yet. Add one to reach machines behind a bastion.",
+  "machinesEditJumpHost": "Edit Jump Host",
+  "machinesDeleteJumpHost": "Delete Jump Host",
+  "machinesStateConnected": "connected",
+  "machinesStateDegraded": "degraded",
+  "machinesStateAuthPaused": "auth paused",
+  "machinesStateSuspended": "suspended",
+  "machinesStateConnectingJump": "connecting jump",
+  "machinesStateConnecting": "connecting",
+  "machinesStateVerifyingHostKey": "verifying host key",
+  "machinesStateAuthenticating": "authenticating",
+  "machinesStateHandshaking": "handshaking",
+  "machinesStateOffline": "offline",
+  "profileAdvanced": "ADVANCED",
+  "profileHost": "Host",
+  "profileHostHint": "IP or hostname",
+  "profileRequired": "Required",
+  "profilePort": "Port",
+  "profileCredential": "SSH credential",
+  "profileAskEachTime": "Ask each time (password / MFA)",
+  "profileNewTitle": "New SSH profile",
+  "profileEditTitle": "Edit SSH profile",
+  "profileSectionMachine": "Machine",
+  "profileName": "Name",
+  "profileNameHint": "e.g. gpu-box",
+  "profileNameRequired": "Name required",
+  "profileUsername": "Username",
+  "profileUsernameHint": "e.g. ubuntu",
+  "profileUsernameRequired": "Username required",
+  "profileSectionRoute": "Route",
+  "profileJumpHost": "Jump host",
+  "profileJumpHostHelper": "Direct, or through one jump host.",
+  "profileDirect": "Direct (0-hop)",
+  "profileSectionAuth": "Authentication",
+  "profileHcSession": "HC_SESSION override",
+  "profileOptional": "Optional",
+  "profileHerdrBin": "herdr-core binary",
+  "profileHerdrBinHint": "Optional path override",
+  "profileEnabled": "Enabled",
+  "jumpHostNewTitle": "New jump host",
+  "jumpHostEditTitle": "Edit jump host",
+  "jumpHostSection": "Jump host",
+  "jumpHostNameHint": "e.g. corp-jump",
+  "authFieldPassphrase": "Key Passphrase",
+  "authFieldPassword": "SSH Password",
+  "authFieldCode": "Verification Code",
+  "authHopJumpHost": "Jump Host",
+  "authHopTarget": "Target",
+  "authKindPassphrase": "Passphrase",
+  "authKindPassword": "Password",
+  "authKindInteractive": "MFA / Interactive",
+  "authTitle": "SSH Authentication",
+  "authShowValue": "Show value",
+  "authHideValue": "Hide value",
+  "authMemoryOnly": "Entered secrets stay in memory only and are never written to SQLite.",
+  "authSubmit": "Authenticate",
+  "hostKeyTitle": "Verify Host Key",
+  "hostKeyHost": "Host",
+  "hostKeyAlgorithm": "Algorithm",
+  "hostKeyFingerprint": "SHA-256 fingerprint",
+  "hostKeyPreviousFingerprint": "Previously trusted fingerprint",
+  "hostKeyCertificate": "OpenSSH Host Certificate",
+  "hostKeyAnyPrincipal": "(any)",
+  "hostKeyReject": "Reject",
+  "hostKeyAcceptOnce": "Accept Once",
+  "hostKeyReplaceTrust": "Replace & Trust Key",
+  "hostKeyAcceptTrust": "Accept & Trust",
+  "hostKeyUnknownTitle": "Unknown host key",
+  "hostKeyUnknownBody": "Verify this fingerprint out-of-band before trusting the remote Machine.",
+  "hostKeyChangedTitle": "Host key changed — possible MITM warning",
+  "hostKeyChangedBody": "The presented key differs from your saved known_hosts entry. Only proceed if you intentionally rebuilt this host.",
+  "hostKeyRevokedTitle": "Host key is revoked",
+  "hostKeyRevokedBody": "This key is explicitly revoked in known_hosts. Accepting is disabled for your protection.",
+  "hostKeyCertInvalidTitle": "Host certificate validation failed",
+  "hostKeyCertInvalidBody": "The presented OpenSSH host certificate is expired, untrusted, or does not match the hostname.",
+  "importerNeedConfig": "Paste or pick an ~/.ssh/config file first.",
+  "importerImported": "Imported {jumpHosts, plural, =1{1 jump host} other{{jumpHosts} jump hosts}} and {profiles, plural, =1{1 SSH profile} other{{profiles} SSH profiles}}.",
+  "@importerImported": {
+    "placeholders": {
+      "jumpHosts": {
+        "type": "int"
+      },
+      "profiles": {
+        "type": "int"
+      }
+    }
+  },
+  "importerNeedMachine": "Connect at least one Machine to run 3-source discovery.",
+  "importerAdded": "Added \"{name}\" as an SSH Profile.",
+  "@importerAdded": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "importerFailed": "Operation failed",
+  "importerSection": "~/.ssh/config Single-Hop Importer",
+  "importerDescription": "Imports direct (0-hop) and single Jump Host (1-hop) entries. Multi-hop chains (>1 jump) are listed as skipped.",
+  "importerPasteConfig": "Paste ~/.ssh/config",
+  "importerPickFile": "Pick File",
+  "importerParsing": "Parsing...",
+  "importerParse": "Parse Config",
+  "importerImportable": "Importable: {profiles, plural, =1{1 profile} other{{profiles} profiles}} · {jumpHosts, plural, =1{1 jump host} other{{jumpHosts} jump hosts}}",
+  "@importerImportable": {
+    "placeholders": {
+      "profiles": {
+        "type": "int"
+      },
+      "jumpHosts": {
+        "type": "int"
+      }
+    }
+  },
+  "importerJumpHostBadge": "Jump Host",
+  "importerOneHop": "1-hop",
+  "importerDirect": "Direct",
+  "importerSkipped": "Skipped entries ({count})",
+  "@importerSkipped": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "importerImporting": "Importing...",
+  "importerImportAll": "Import {profiles, plural, =1{1 profile} other{{profiles} profiles}} & {jumpHosts, plural, =1{1 jump host} other{{jumpHosts} jump hosts}}",
+  "@importerImportAll": {
+    "placeholders": {
+      "profiles": {
+        "type": "int"
+      },
+      "jumpHosts": {
+        "type": "int"
+      }
+    }
+  },
+  "importerDiscoverySection": "3-Source Cascade Discovery",
+  "importerDiscoveryDescription": "Merges hc machine, remote ~/.ssh/config, and tailscale status --json from a connected Machine.",
+  "importerSeedMachine": "Discovery Seed Machine",
+  "importerDiscovering": "Discovering...",
+  "importerDiscover": "Discover Machines",
+  "importerAddAsProfile": "Add as SSH Profile",
+  "credentialsKeyGenerated": "Key Generated",
+  "credentialsStoredInVault": "Private key is stored strictly inside the platform CredentialVault.",
+  "credentialsFingerprint": "SHA-256 fingerprint",
+  "credentialsPublicKey": "Public key (OpenSSH)",
+  "credentialsDone": "Done",
+  "credentialsCopyPublicKey": "Copy Public Key",
+  "credentialsImported": "Imported SSH credential into CredentialVault.",
+  "credentialsCertReplacedReconnecting": "Replaced OpenSSH CA certificate in-place and reconnecting {count, plural, =1{1 paused machine} other{{count} paused machines}}.",
+  "@credentialsCertReplacedReconnecting": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "credentialsCertReplaced": "Replaced OpenSSH CA certificate in-place (private key untouched).",
+  "credentialsInspectPrompt": "Inspect certificate",
+  "credentialsNoCert": "No OpenSSH CA certificate attached to {label}.",
+  "@credentialsNoCert": {
+    "placeholders": {
+      "label": {
+        "type": "String"
+      }
+    }
+  },
+  "credentialsCertTitle": "OpenSSH CA Certificate",
+  "credentialsDeleted": "Deleted credential {label}.",
+  "@credentialsDeleted": {
+    "placeholders": {
+      "label": {
+        "type": "String"
+      }
+    }
+  },
+  "credentialsGenerateKey": "Generate key",
+  "credentialsImportKey": "Import key",
+  "credentialsError": "Credential error",
+  "credentialsHeader": "Credentials & CA certificates",
+  "credentialsEmpty": "No SSH credentials stored yet. Generate an Ed25519 keypair or import an existing key and OpenSSH CA certificate.",
+  "credentialsPublicKeyCopied": "Copied public key for {label}.",
+  "@credentialsPublicKeyCopied": {
+    "placeholders": {
+      "label": {
+        "type": "String"
+      }
+    }
+  },
+  "credentialsCopyIdCopied": "Copied ssh-copy-id / authorized_keys command for {label}.",
+  "@credentialsCopyIdCopied": {
+    "placeholders": {
+      "label": {
+        "type": "String"
+      }
+    }
+  },
+  "credentialsCopySshCopyId": "Copy ssh-copy-id",
+  "credentialsReplaceCert": "Replace CA Cert",
+  "credentialsAttachCert": "Attach CA Cert",
+  "credentialsInspectCert": "Inspect Cert",
+  "credentialsDelete": "Delete credential",
+  "credentialsNotYetValid": "Not Yet Valid",
+  "credentialsExpired": "Expired",
+  "credentialsExpiring": "Expiring {duration}",
+  "@credentialsExpiring": {
+    "placeholders": {
+      "duration": {
+        "type": "String"
+      }
+    }
+  },
+  "credentialsValid": "Valid",
+  "credentialsKeygenTitle": "Generate SSH Keypair",
+  "credentialsKeygenFailed": "Keygen failed",
+  "credentialsLabel": "Credential Label",
+  "credentialsLabelRequired": "Label required",
+  "credentialsKeyComment": "Key Comment",
+  "credentialsPassphraseOptional": "Passphrase (optional)",
+  "credentialsRequireBiometric": "Require Biometric Unlock",
+  "credentialsGenerating": "Generating...",
+  "credentialsGenerate": "Generate",
+  "credentialsImportTitle": "Import SSH Key / CA Cert",
+  "credentialsImportFailed": "Import failed",
+  "credentialsPickKeyFile": "Pick Key File",
+  "credentialsPasteClipboard": "Paste Clipboard",
+  "credentialsPrivateKey": "Private Key PEM / QR Payload",
+  "credentialsPrivateKeyRequired": "Private key required",
+  "credentialsCertOptional": "OpenSSH CA certificate (optional)",
+  "credentialsPickCert": "Pick Cert",
+  "credentialsImporting": "Importing...",
+  "credentialsSaveToVault": "Save to Vault",
+  "credentialsReplaceTitle": "Replace OpenSSH CA Certificate",
+  "credentialsReplaceDescription": "Updates only the short-lived CA certificate for \"{label}\" while keeping the existing private key untouched.",
+  "@credentialsReplaceDescription": {
+    "placeholders": {
+      "label": {
+        "type": "String"
+      }
+    }
+  },
+  "credentialsCertRejected": "Certificate rejected",
+  "credentialsPickCertFile": "Pick Cert File",
+  "credentialsPaste": "Paste",
+  "credentialsNewCert": "New OpenSSH CA Certificate",
+  "credentialsNeedCert": "Paste or pick a certificate first.",
+  "credentialsVerifyPrompt": "Verify key for certificate update",
+  "credentialsKeyMissing": "Private key for {label} was not found in CredentialVault.",
+  "@credentialsKeyMissing": {
+    "placeholders": {
+      "label": {
+        "type": "String"
+      }
+    }
+  },
+  "credentialsUpdating": "Updating...",
+  "credentialsReplaceCertificate": "Replace Certificate",
+  "credentialsKeygenLabelHint": "e.g. phone-ed25519",
+  "credentialsImportLabelHint": "e.g. corp-id-ed25519"
+}

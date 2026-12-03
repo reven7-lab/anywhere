@@ -4,6 +4,7 @@ import 'package:lucide_icons_flutter/lucide_icons_300.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/anywhere_client.dart';
+import '../../l10n/l10n.dart';
 import '../../theme/anywhere_theme.dart';
 import '../../ui/anywhere_ui.dart';
 
@@ -68,7 +69,7 @@ class _CredentialsManagerSectionState extends State<CredentialsManagerSection> {
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
-                  'Key Generated',
+                  context.l10n.credentialsKeyGenerated,
                   style: AnywhereTypography.title(tokens),
                 ),
               ),
@@ -80,12 +81,12 @@ class _CredentialsManagerSectionState extends State<CredentialsManagerSection> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[
                 Text(
-                  'Private key is stored strictly inside the platform CredentialVault.',
+                  context.l10n.credentialsStoredInVault,
                   style: AnywhereTypography.cardSecondary(tokens),
                 ),
                 const SizedBox(height: 10),
                 Text(
-                  'SHA-256 fingerprint',
+                  context.l10n.credentialsFingerprint,
                   style: AnywhereTypography.sectionKicker(tokens),
                 ),
                 const SizedBox(height: 4),
@@ -98,7 +99,7 @@ class _CredentialsManagerSectionState extends State<CredentialsManagerSection> {
                 ),
                 const SizedBox(height: 10),
                 Text(
-                  'Public key (OpenSSH)',
+                  context.l10n.credentialsPublicKey,
                   style: AnywhereTypography.sectionKicker(tokens),
                 ),
                 const SizedBox(height: 4),
@@ -120,7 +121,7 @@ class _CredentialsManagerSectionState extends State<CredentialsManagerSection> {
             TextButton(
               onPressed: () => Navigator.of(dialogContext).pop(),
               style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
-              child: const Text('Done'),
+              child: Text(context.l10n.credentialsDone),
             ),
             FilledButton.icon(
               key: const ValueKey<String>('keygen-copy-pub'),
@@ -133,7 +134,7 @@ class _CredentialsManagerSectionState extends State<CredentialsManagerSection> {
                 }
               },
               icon: const Icon(LucideIcons300.copy, size: 15),
-              label: const Text('Copy Public Key'),
+              label: Text(context.l10n.credentialsCopyPublicKey),
             ),
           ],
         );
@@ -154,7 +155,7 @@ class _CredentialsManagerSectionState extends State<CredentialsManagerSection> {
     );
     if (imported == true && mounted) {
       setState(() {
-        _feedback = 'Imported SSH credential into CredentialVault.';
+        _feedback = context.l10n.credentialsImported;
         _error = null;
       });
       await widget.onChanged();
@@ -179,8 +180,8 @@ class _CredentialsManagerSectionState extends State<CredentialsManagerSection> {
       if (!mounted) return;
       setState(() {
         _feedback = reconnectedCount > 0
-            ? 'Replaced OpenSSH CA certificate in-place and reconnecting $reconnectedCount paused Machine${reconnectedCount == 1 ? '' : 's'}.'
-            : 'Replaced OpenSSH CA certificate in-place (private key untouched).';
+            ? context.l10n.credentialsCertReplacedReconnecting(reconnectedCount)
+            : context.l10n.credentialsCertReplaced;
         _error = null;
       });
       await widget.onChanged();
@@ -223,12 +224,15 @@ class _CredentialsManagerSectionState extends State<CredentialsManagerSection> {
   Future<void> _inspectCertificate(FfiSshCredentialMetaRecord meta) async {
     try {
       final secret = await widget.controller.platform.credentialVault
-          .readSecret(meta.slotId, biometricPromptTitle: 'Inspect certificate');
+          .readSecret(
+            meta.slotId,
+            biometricPromptTitle: context.l10n.credentialsInspectPrompt,
+          );
       final certText = secret?.certificateOpenssh;
       if (certText == null || certText.trim().isEmpty) {
         if (mounted) {
           setState(
-            () => _error = 'No OpenSSH CA certificate attached to ${meta.label}.',
+            () => _error = context.l10n.credentialsNoCert(meta.label),
           );
         }
         return;
@@ -246,7 +250,7 @@ class _CredentialsManagerSectionState extends State<CredentialsManagerSection> {
             surfaceTintColor: Colors.transparent,
             shape: instrumentDialogShape(tokens),
             title: Text(
-              'OpenSSH CA Certificate',
+              context.l10n.credentialsCertTitle,
               style: AnywhereTypography.title(tokens),
             ),
             content: SingleChildScrollView(
@@ -285,7 +289,7 @@ class _CredentialsManagerSectionState extends State<CredentialsManagerSection> {
               TextButton(
                 onPressed: () => Navigator.of(dialogContext).pop(),
                 style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
-                child: const Text('Close'),
+                child: Text(context.l10n.commonClose),
               ),
             ],
           );
@@ -300,7 +304,7 @@ class _CredentialsManagerSectionState extends State<CredentialsManagerSection> {
     await widget.controller.platform.credentialVault.deleteSecret(meta.slotId);
     await widget.controller.client.deleteCredentialMeta(slotId: meta.slotId);
     if (mounted) {
-      setState(() => _feedback = 'Deleted credential ${meta.label}.');
+      setState(() => _feedback = context.l10n.credentialsDeleted(meta.label));
     }
     await widget.onChanged();
   }
@@ -324,7 +328,7 @@ class _CredentialsManagerSectionState extends State<CredentialsManagerSection> {
                 ),
                 onPressed: _openKeygenDialog,
                 icon: const Icon(LucideIcons300.keyRound, size: 16),
-                label: const Text('Generate key'),
+                label: Text(context.l10n.credentialsGenerateKey),
               ),
             ),
             const SizedBox(width: 10),
@@ -337,7 +341,7 @@ class _CredentialsManagerSectionState extends State<CredentialsManagerSection> {
                 ),
                 onPressed: _openImportKeyDialog,
                 icon: const Icon(LucideIcons300.upload, size: 16),
-                label: const Text('Import key'),
+                label: Text(context.l10n.credentialsImportKey),
               ),
             ),
           ],
@@ -346,7 +350,7 @@ class _CredentialsManagerSectionState extends State<CredentialsManagerSection> {
           const SizedBox(height: 12),
           InstrumentCallout(
             icon: LucideIcons300.triangleAlert,
-            title: 'Credential error',
+            title: context.l10n.credentialsError,
             body: _error,
             accentColor: tokens.signalDanger,
           ),
@@ -360,7 +364,7 @@ class _CredentialsManagerSectionState extends State<CredentialsManagerSection> {
           ),
         ],
         InstrumentSectionHeader(
-          'Credentials & CA certificates',
+          context.l10n.credentialsHeader,
           trailing: Text(
             '${widget.credentials.length}',
             style: AnywhereTypography.microMeta(tokens),
@@ -370,7 +374,7 @@ class _CredentialsManagerSectionState extends State<CredentialsManagerSection> {
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
             child: Text(
-              'No SSH credentials stored yet. Generate an Ed25519 keypair or import an existing key and OpenSSH CA certificate.',
+              context.l10n.credentialsEmpty,
               style: AnywhereTypography.cardSecondary(tokens),
             ),
           )
@@ -394,6 +398,7 @@ class _CredentialsManagerSectionState extends State<CredentialsManagerSection> {
       validAfter: meta.certValidAfter,
       validBefore: meta.certValidBefore,
       tokens: tokens,
+      l10n: context.l10n,
     );
 
     final certRows = <(String, String)>[
@@ -491,12 +496,13 @@ class _CredentialsManagerSectionState extends State<CredentialsManagerSection> {
                       .writeClipboardText(meta.publicKeyOpenssh);
                   if (mounted) {
                     setState(
-                      () => _feedback = 'Copied public key for ${meta.label}.',
+                      () => _feedback =
+                          context.l10n.credentialsPublicKeyCopied(meta.label),
                     );
                   }
                 },
                 icon: const Icon(LucideIcons300.copy, size: 15),
-                label: const Text('Copy Public Key'),
+                label: Text(context.l10n.credentialsCopyPublicKey),
               ),
               OutlinedButton.icon(
                 key: ValueKey<String>('cred-copy-ssh-copy-id-${meta.slotId}'),
@@ -507,19 +513,23 @@ class _CredentialsManagerSectionState extends State<CredentialsManagerSection> {
                   if (mounted) {
                     setState(
                       () => _feedback =
-                          'Copied ssh-copy-id / authorized_keys command for ${meta.label}.',
+                          context.l10n.credentialsCopyIdCopied(meta.label),
                     );
                   }
                 },
                 icon: const Icon(LucideIcons300.terminal, size: 15),
-                label: const Text('Copy ssh-copy-id'),
+                label: Text(context.l10n.credentialsCopySshCopyId),
               ),
               OutlinedButton.icon(
                 key: ValueKey<String>('cred-replace-cert-${meta.slotId}'),
                 style: instrumentSecondaryButtonStyle(context),
                 onPressed: () => _openReplaceCertDialog(meta),
                 icon: const Icon(LucideIcons300.badgeCheck, size: 15),
-                label: Text(hasCert ? 'Replace CA Cert' : 'Attach CA Cert'),
+                label: Text(
+                  hasCert
+                      ? context.l10n.credentialsReplaceCert
+                      : context.l10n.credentialsAttachCert,
+                ),
               ),
               if (hasCert)
                 OutlinedButton.icon(
@@ -529,12 +539,12 @@ class _CredentialsManagerSectionState extends State<CredentialsManagerSection> {
                   ),
                   onPressed: () => _inspectCertificate(meta),
                   icon: const Icon(LucideIcons300.info, size: 15),
-                  label: const Text('Inspect Cert'),
+                  label: Text(context.l10n.credentialsInspectCert),
                 ),
               InstrumentIconButton(
                 key: ValueKey<String>('cred-delete-${meta.slotId}'),
                 icon: LucideIcons300.trash2,
-                tooltip: 'Delete credential',
+                tooltip: context.l10n.credentialsDelete,
                 iconColor: tokens.signalDanger,
                 onPressed: () => _deleteCredential(meta),
               ),
@@ -574,25 +584,26 @@ class _CredentialsManagerSectionState extends State<CredentialsManagerSection> {
   required BigInt? validAfter,
   required BigInt? validBefore,
   required AnywhereTokens tokens,
+  required AppLocalizations l10n,
 }) {
   if (validBefore == null) return null;
   final nowSec = DateTime.now().millisecondsSinceEpoch ~/ 1000;
   final beforeSec = validBefore.toInt();
   final afterSec = validAfter?.toInt() ?? 0;
   if (nowSec < afterSec) {
-    return (label: 'Not Yet Valid', color: tokens.signalNeedsYou);
+    return (label: l10n.credentialsNotYetValid, color: tokens.signalNeedsYou);
   }
   final remaining = beforeSec - nowSec;
   if (remaining <= 0) {
-    return (label: 'Expired', color: tokens.signalDanger);
+    return (label: l10n.credentialsExpired, color: tokens.signalDanger);
   }
   if (remaining < 86400) {
     return (
-      label: 'Expiring ${_fmtDuration(remaining)}',
+      label: l10n.credentialsExpiring(_fmtDuration(remaining)),
       color: tokens.signalNeedsYou,
     );
   }
-  return (label: 'Valid', color: tokens.signalPositive);
+  return (label: l10n.credentialsValid, color: tokens.signalPositive);
 }
 
 String _fmtEpoch(BigInt seconds) {
@@ -655,7 +666,7 @@ class _KeygenDialogState extends State<_KeygenDialog> {
       surfaceTintColor: Colors.transparent,
       shape: instrumentDialogShape(tokens),
       title: Text(
-        'Generate SSH Keypair',
+        context.l10n.credentialsKeygenTitle,
         style: AnywhereTypography.title(tokens),
       ),
       content: SingleChildScrollView(
@@ -668,7 +679,7 @@ class _KeygenDialogState extends State<_KeygenDialog> {
               if (_error != null) ...<Widget>[
                 InstrumentCallout(
                   icon: LucideIcons300.triangleAlert,
-                  title: 'Keygen failed',
+                  title: context.l10n.credentialsKeygenFailed,
                   body: _error,
                   accentColor: tokens.signalDanger,
                 ),
@@ -695,11 +706,12 @@ class _KeygenDialogState extends State<_KeygenDialog> {
                 controller: _labelCtrl,
                 decoration: instrumentInputDecoration(
                   tokens,
-                  labelText: 'Credential Label',
-                  hintText: 'e.g. phone-ed25519',
+                  labelText: context.l10n.credentialsLabel,
+                  hintText: context.l10n.credentialsKeygenLabelHint,
                 ),
-                validator: (String? v) =>
-                    (v == null || v.trim().isEmpty) ? 'Label required' : null,
+                validator: (String? v) => (v == null || v.trim().isEmpty)
+                    ? context.l10n.credentialsLabelRequired
+                    : null,
               ),
               const SizedBox(height: 10),
               TextFormField(
@@ -707,7 +719,7 @@ class _KeygenDialogState extends State<_KeygenDialog> {
                 controller: _commentCtrl,
                 decoration: instrumentInputDecoration(
                   tokens,
-                  labelText: 'Key Comment',
+                  labelText: context.l10n.credentialsKeyComment,
                   hintText: 'user@device',
                 ),
               ),
@@ -718,7 +730,7 @@ class _KeygenDialogState extends State<_KeygenDialog> {
                 obscureText: true,
                 decoration: instrumentInputDecoration(
                   tokens,
-                  labelText: 'Passphrase (optional)',
+                  labelText: context.l10n.credentialsPassphraseOptional,
                 ),
               ),
               if (widget.biometricAvailable) ...<Widget>[
@@ -728,7 +740,7 @@ class _KeygenDialogState extends State<_KeygenDialog> {
                   onChanged: (bool v) => setState(() => _requireBiometric = v),
                   contentPadding: EdgeInsets.zero,
                   title: Text(
-                    'Require Biometric Unlock',
+                    context.l10n.credentialsRequireBiometric,
                     style: AnywhereTypography.cardPrimary(
                       tokens,
                     ).copyWith(fontSize: 13.5),
@@ -743,7 +755,7 @@ class _KeygenDialogState extends State<_KeygenDialog> {
         TextButton(
           onPressed: _working ? null : () => Navigator.of(context).pop(),
           style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
-          child: const Text('Cancel'),
+          child: Text(context.l10n.commonCancel),
         ),
         FilledButton(
           key: const ValueKey<String>('keygen-submit-btn'),
@@ -797,7 +809,11 @@ class _KeygenDialogState extends State<_KeygenDialog> {
                     });
                   }
                 },
-          child: Text(_working ? 'Generating...' : 'Generate'),
+          child: Text(
+            _working
+                ? context.l10n.credentialsGenerating
+                : context.l10n.credentialsGenerate,
+          ),
         ),
       ],
     );
@@ -867,7 +883,7 @@ class _ImportCredentialDialogState extends State<_ImportCredentialDialog> {
       surfaceTintColor: Colors.transparent,
       shape: instrumentDialogShape(tokens),
       title: Text(
-        'Import SSH Key / CA Cert',
+        context.l10n.credentialsImportTitle,
         style: AnywhereTypography.title(tokens),
       ),
       content: SingleChildScrollView(
@@ -880,7 +896,7 @@ class _ImportCredentialDialogState extends State<_ImportCredentialDialog> {
               if (_error != null) ...<Widget>[
                 InstrumentCallout(
                   icon: LucideIcons300.triangleAlert,
-                  title: 'Import failed',
+                  title: context.l10n.credentialsImportFailed,
                   body: _error,
                   accentColor: tokens.signalDanger,
                 ),
@@ -890,11 +906,12 @@ class _ImportCredentialDialogState extends State<_ImportCredentialDialog> {
                 controller: _labelCtrl,
                 decoration: instrumentInputDecoration(
                   tokens,
-                  labelText: 'Credential Label',
-                  hintText: 'e.g. corp-id-ed25519',
+                  labelText: context.l10n.credentialsLabel,
+                  hintText: context.l10n.credentialsImportLabelHint,
                 ),
-                validator: (String? v) =>
-                    (v == null || v.trim().isEmpty) ? 'Label required' : null,
+                validator: (String? v) => (v == null || v.trim().isEmpty)
+                    ? context.l10n.credentialsLabelRequired
+                    : null,
               ),
               const SizedBox(height: 10),
               Wrap(
@@ -907,7 +924,7 @@ class _ImportCredentialDialogState extends State<_ImportCredentialDialog> {
                       minimumSize: const Size(48, 48),
                     ),
                     icon: const Icon(LucideIcons300.folderOpen, size: 15),
-                    label: const Text('Pick Key File'),
+                    label: Text(context.l10n.credentialsPickKeyFile),
                   ),
                   OutlinedButton.icon(
                     onPressed: () => _pasteClipboardInto(_privateKeyCtrl),
@@ -915,7 +932,7 @@ class _ImportCredentialDialogState extends State<_ImportCredentialDialog> {
                       minimumSize: const Size(48, 48),
                     ),
                     icon: const Icon(LucideIcons300.copy, size: 15),
-                    label: const Text('Paste Clipboard'),
+                    label: Text(context.l10n.credentialsPasteClipboard),
                   ),
                 ],
               ),
@@ -929,11 +946,13 @@ class _ImportCredentialDialogState extends State<_ImportCredentialDialog> {
                 ),
                 decoration: instrumentInputDecoration(
                   tokens,
-                  labelText: 'Private Key PEM / QR Payload',
+                  labelText: context.l10n.credentialsPrivateKey,
                   hintText: '-----BEGIN OPENSSH PRIVATE KEY-----',
                 ),
                 validator: (String? v) =>
-                    (v == null || v.trim().isEmpty) ? 'Private key required' : null,
+                    (v == null || v.trim().isEmpty)
+                        ? context.l10n.credentialsPrivateKeyRequired
+                        : null,
               ),
               const SizedBox(height: 10),
               TextFormField(
@@ -941,7 +960,7 @@ class _ImportCredentialDialogState extends State<_ImportCredentialDialog> {
                 obscureText: true,
                 decoration: instrumentInputDecoration(
                   tokens,
-                  labelText: 'Passphrase (optional)',
+                  labelText: context.l10n.credentialsPassphraseOptional,
                 ),
               ),
               const SizedBox(height: 10),
@@ -949,14 +968,14 @@ class _ImportCredentialDialogState extends State<_ImportCredentialDialog> {
                 children: <Widget>[
                   Expanded(
                     child: Text(
-                      'OpenSSH CA certificate (optional)',
+                      context.l10n.credentialsCertOptional,
                       style: AnywhereTypography.sectionKicker(tokens),
                     ),
                   ),
                   TextButton(
                     onPressed: () => _pickFileInto(_certCtrl),
                     style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
-                    child: const Text('Pick Cert'),
+                    child: Text(context.l10n.credentialsPickCert),
                   ),
                 ],
               ),
@@ -978,7 +997,7 @@ class _ImportCredentialDialogState extends State<_ImportCredentialDialog> {
                   onChanged: (bool v) => setState(() => _requireBiometric = v),
                   contentPadding: EdgeInsets.zero,
                   title: Text(
-                    'Require Biometric Unlock',
+                    context.l10n.credentialsRequireBiometric,
                     style: AnywhereTypography.cardPrimary(
                       tokens,
                     ).copyWith(fontSize: 13.5),
@@ -992,7 +1011,7 @@ class _ImportCredentialDialogState extends State<_ImportCredentialDialog> {
         TextButton(
           onPressed: _saving ? null : () => Navigator.of(context).pop(false),
           style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
-          child: const Text('Cancel'),
+          child: Text(context.l10n.commonCancel),
         ),
         FilledButton(
           style: instrumentPrimaryButtonStyle(context),
@@ -1058,7 +1077,11 @@ class _ImportCredentialDialogState extends State<_ImportCredentialDialog> {
                     });
                   }
                 },
-          child: Text(_saving ? 'Importing...' : 'Save to Vault'),
+          child: Text(
+            _saving
+                ? context.l10n.credentialsImporting
+                : context.l10n.credentialsSaveToVault,
+          ),
         ),
       ],
     );
@@ -1098,7 +1121,7 @@ class _ReplaceCertificateDialogState extends State<_ReplaceCertificateDialog> {
       surfaceTintColor: Colors.transparent,
       shape: instrumentDialogShape(tokens),
       title: Text(
-        'Replace OpenSSH CA Certificate',
+        context.l10n.credentialsReplaceTitle,
         style: AnywhereTypography.title(tokens),
       ),
       content: SingleChildScrollView(
@@ -1107,14 +1130,14 @@ class _ReplaceCertificateDialogState extends State<_ReplaceCertificateDialog> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: <Widget>[
             Text(
-              'Updates only the short-lived CA certificate for "${widget.meta.label}" while keeping the existing private key untouched.',
+              context.l10n.credentialsReplaceDescription(widget.meta.label),
               style: AnywhereTypography.cardSecondary(tokens),
             ),
             const SizedBox(height: 10),
             if (_error != null) ...<Widget>[
               InstrumentCallout(
                 icon: LucideIcons300.triangleAlert,
-                title: 'Certificate rejected',
+                title: context.l10n.credentialsCertRejected,
                 body: _error,
                 accentColor: tokens.signalDanger,
               ),
@@ -1139,7 +1162,7 @@ class _ReplaceCertificateDialogState extends State<_ReplaceCertificateDialog> {
                     minimumSize: const Size(48, 48),
                   ),
                   icon: const Icon(LucideIcons300.folderOpen, size: 15),
-                  label: const Text('Pick Cert File'),
+                  label: Text(context.l10n.credentialsPickCertFile),
                 ),
                 OutlinedButton.icon(
                   onPressed: () async {
@@ -1155,7 +1178,7 @@ class _ReplaceCertificateDialogState extends State<_ReplaceCertificateDialog> {
                     minimumSize: const Size(48, 48),
                   ),
                   icon: const Icon(LucideIcons300.copy, size: 15),
-                  label: const Text('Paste'),
+                  label: Text(context.l10n.credentialsPaste),
                 ),
               ],
             ),
@@ -1170,7 +1193,7 @@ class _ReplaceCertificateDialogState extends State<_ReplaceCertificateDialog> {
               ),
               decoration: instrumentInputDecoration(
                 tokens,
-                labelText: 'New OpenSSH CA Certificate',
+                labelText: context.l10n.credentialsNewCert,
                 hintText: 'ssh-ed25519-cert-v01@openssh.com ...',
               ),
             ),
@@ -1181,7 +1204,7 @@ class _ReplaceCertificateDialogState extends State<_ReplaceCertificateDialog> {
         TextButton(
           onPressed: _saving ? null : () => Navigator.of(context).pop(false),
           style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
-          child: const Text('Cancel'),
+          child: Text(context.l10n.commonCancel),
         ),
         FilledButton(
           key: const ValueKey<String>('replace-cert-submit'),
@@ -1189,9 +1212,10 @@ class _ReplaceCertificateDialogState extends State<_ReplaceCertificateDialog> {
           onPressed: _saving
               ? null
               : () async {
+                  final l10n = context.l10n;
                   final newCert = _certCtrl.text.trim();
                   if (newCert.isEmpty) {
-                    setState(() => _error = 'Paste or pick a certificate first.');
+                    setState(() => _error = l10n.credentialsNeedCert);
                     return;
                   }
                   setState(() {
@@ -1203,11 +1227,11 @@ class _ReplaceCertificateDialogState extends State<_ReplaceCertificateDialog> {
                         .controller.platform.credentialVault
                         .readSecret(
                       widget.meta.slotId,
-                      biometricPromptTitle: 'Verify key for certificate update',
+                      biometricPromptTitle: l10n.credentialsVerifyPrompt,
                     );
                     if (existing == null) {
                       throw StateError(
-                        'Private key for ${widget.meta.label} was not found in CredentialVault.',
+                        l10n.credentialsKeyMissing(widget.meta.label),
                       );
                     }
                     final info = await widget.controller.client
@@ -1250,7 +1274,11 @@ class _ReplaceCertificateDialogState extends State<_ReplaceCertificateDialog> {
                     });
                   }
                 },
-          child: Text(_saving ? 'Updating...' : 'Replace Certificate'),
+          child: Text(
+            _saving
+                ? context.l10n.credentialsUpdating
+                : context.l10n.credentialsReplaceCertificate,
+          ),
         ),
       ],
     );

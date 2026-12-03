@@ -11,6 +11,7 @@ import '../../terminal/terminal_canvas.dart';
 import '../../theme/anywhere_theme.dart';
 import '../../ui/anywhere_ui.dart';
 import '../inbox/inbox_view.dart';
+import '../../l10n/l10n.dart';
 
 /// Space overview: a quiet header with `+` (new terminal), underlined text tabs,
 /// and proportional live pane previews labelled underneath with their status.
@@ -179,8 +180,8 @@ class _PaneOverviewViewState extends State<PaneOverviewView> {
     final updated = await showDialog<String>(
       context: context,
       builder: (_) => HerdrRenameDialog(
-        title: 'Rename Pane',
-        label: 'Pane name',
+        title: context.l10n.overviewRenamePane,
+        label: context.l10n.overviewPaneName,
         initialName: pane.name ?? '',
       ),
     );
@@ -196,8 +197,8 @@ class _PaneOverviewViewState extends State<PaneOverviewView> {
     final updated = await showDialog<String>(
       context: context,
       builder: (_) => HerdrRenameDialog(
-        title: 'Rename Tab',
-        label: 'Tab name',
+        title: context.l10n.overviewRenameTab,
+        label: context.l10n.overviewTabName,
         initialName: tab.name,
       ),
     );
@@ -216,8 +217,8 @@ class _PaneOverviewViewState extends State<PaneOverviewView> {
     final updated = await showDialog<String>(
       context: context,
       builder: (_) => HerdrRenameDialog(
-        title: 'Rename Space',
-        label: 'Space name',
+        title: context.l10n.overviewRenameSpace,
+        label: context.l10n.overviewSpaceName,
         initialName: space.name,
       ),
     );
@@ -260,7 +261,7 @@ class _PaneOverviewViewState extends State<PaneOverviewView> {
                 if (panes.length > 1)
                   HerdrActionTile(
                     icon: LucideIcons300.arrowLeftRight,
-                    label: 'Swap',
+                    label: context.l10n.overviewSwap,
                     onTap: () {
                       Navigator.of(sheetCtx).pop();
                       unawaited(_swapPane(panes, pane));
@@ -268,7 +269,7 @@ class _PaneOverviewViewState extends State<PaneOverviewView> {
                   ),
                 HerdrActionTile(
                   icon: LucideIcons300.pencil,
-                  label: 'Rename',
+                  label: context.l10n.commonRename,
                   onTap: () {
                     Navigator.of(sheetCtx).pop();
                     unawaited(_renamePane(context, pane));
@@ -276,7 +277,7 @@ class _PaneOverviewViewState extends State<PaneOverviewView> {
                 ),
                 HerdrActionTile(
                   icon: LucideIcons300.squareSplitHorizontal,
-                  label: 'Split horizontal',
+                  label: context.l10n.overviewSplitHorizontal,
                   onTap: () {
                     Navigator.of(sheetCtx).pop();
                     unawaited(_splitPane(pane, FfiLayoutAxis.row));
@@ -284,7 +285,7 @@ class _PaneOverviewViewState extends State<PaneOverviewView> {
                 ),
                 HerdrActionTile(
                   icon: LucideIcons300.squareSplitVertical,
-                  label: 'Split vertical',
+                  label: context.l10n.overviewSplitVertical,
                   onTap: () {
                     Navigator.of(sheetCtx).pop();
                     unawaited(_splitPane(pane, FfiLayoutAxis.column));
@@ -292,7 +293,7 @@ class _PaneOverviewViewState extends State<PaneOverviewView> {
                 ),
                 HerdrActionTile(
                   icon: LucideIcons300.trash2,
-                  label: 'Close pane',
+                  label: context.l10n.overviewClosePane,
                   accentColor: tokens.signalDanger,
                   onTap: () {
                     Navigator.of(sheetCtx).pop();
@@ -341,7 +342,7 @@ class _PaneOverviewViewState extends State<PaneOverviewView> {
                   child: space == null || tab == null || panes.isEmpty
                       ? Center(
                           child: Text(
-                            'No panes in this tab.',
+                            context.l10n.overviewNoPanes,
                             style: AnywhereTypography.cardSecondary(tokens),
                           ),
                         )
@@ -393,14 +394,14 @@ class _PaneOverviewViewState extends State<PaneOverviewView> {
           if (widget.compactMode)
             InstrumentIconButton(
               icon: LucideIcons300.arrowLeft,
-              tooltip: 'Back',
+              tooltip: context.l10n.commonBack,
               onPressed: widget.onClose,
               iconSize: 21,
             )
           else if (widget.onToggleSidebar != null)
             InstrumentIconButton(
               icon: LucideIcons300.panelLeft,
-              tooltip: 'Toggle sidebar',
+              tooltip: context.l10n.terminalToggleSidebar,
               onPressed: widget.onToggleSidebar,
               iconSize: 20,
             )
@@ -424,7 +425,7 @@ class _PaneOverviewViewState extends State<PaneOverviewView> {
                     ],
                     Flexible(
                       child: Text(
-                        space?.name ?? 'Space',
+                        space?.name ?? context.l10n.overviewSpaceFallback,
                         style: AnywhereTypography.title(tokens),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
@@ -452,7 +453,7 @@ class _PaneOverviewViewState extends State<PaneOverviewView> {
             InstrumentIconButton(
               key: const Key('overview-add-terminal-btn'),
               icon: LucideIcons300.plus,
-              tooltip: 'New terminal',
+              tooltip: context.l10n.overviewNewTerminal,
               iconSize: 21,
               onPressed: focusedPane != null
                   ? () => unawaited(
@@ -462,7 +463,7 @@ class _PaneOverviewViewState extends State<PaneOverviewView> {
             ),
           if (space != null)
             PopupMenuButton<String>(
-              tooltip: 'Space actions',
+              tooltip: context.l10n.overviewSpaceActions,
               onSelected: (value) {
                 switch (value) {
                   case 'split_h':
@@ -505,32 +506,32 @@ class _PaneOverviewViewState extends State<PaneOverviewView> {
                     unawaited(_renameSpace(context, space));
                 }
               },
-              itemBuilder: (_) => <PopupMenuEntry<String>>[
+              itemBuilder: (menuContext) => <PopupMenuEntry<String>>[
                 if (focusedPane != null) ...<PopupMenuEntry<String>>[
-                  const PopupMenuItem<String>(
+                  PopupMenuItem<String>(
                     value: 'split_h',
-                    child: Text('Split horizontal'),
+                    child: Text(menuContext.l10n.overviewSplitHorizontal),
                   ),
-                  const PopupMenuItem<String>(
+                  PopupMenuItem<String>(
                     value: 'split_v',
-                    child: Text('Split vertical'),
+                    child: Text(menuContext.l10n.overviewSplitVertical),
                   ),
                 ],
-                const PopupMenuItem<String>(
+                PopupMenuItem<String>(
                   value: 'files',
-                  child: Text('Files'),
+                  child: Text(menuContext.l10n.terminalFiles),
                 ),
-                const PopupMenuItem<String>(
+                PopupMenuItem<String>(
                   value: 'changes',
-                  child: Text('Changes'),
+                  child: Text(menuContext.l10n.terminalChanges),
                 ),
-                const PopupMenuItem<String>(
+                PopupMenuItem<String>(
                   value: 'worktrees',
-                  child: Text('Worktrees'),
+                  child: Text(menuContext.l10n.terminalWorktrees),
                 ),
-                const PopupMenuItem<String>(
+                PopupMenuItem<String>(
                   value: 'rename_space',
-                  child: Text('Rename Space'),
+                  child: Text(menuContext.l10n.overviewRenameSpace),
                 ),
               ],
               child: ConstrainedBox(
@@ -578,7 +579,7 @@ class _PaneOverviewViewState extends State<PaneOverviewView> {
             InstrumentIconButton(
               key: const Key('overview-new-tab-btn'),
               icon: LucideIcons300.plus,
-              tooltip: 'New tab',
+              tooltip: context.l10n.overviewNewTab,
               iconSize: 18,
               iconColor: tokens.fgSecondary,
               onPressed: () => unawaited(_createTab(space)),
@@ -603,7 +604,7 @@ class _PaneOverviewViewState extends State<PaneOverviewView> {
       button: true,
       selected: selected,
       label: label,
-      hint: 'Long press to rename',
+      hint: context.l10n.overviewLongPressRename,
       child: InkWell(
         key: Key('overview-tab-${tab.id}'),
         onTap: () => unawaited(_selectTab(tab)),
@@ -844,7 +845,7 @@ class _PaneOverviewViewState extends State<PaneOverviewView> {
                   const SizedBox(width: 2),
                   if (needs)
                     Semantics(
-                      label: 'Needs you',
+                      label: context.l10n.statusNeedsYou,
                       child: Container(
                         key: const Key('overview-needs-dot'),
                         width: 8,

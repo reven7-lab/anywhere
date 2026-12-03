@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/anywhere_client.dart';
 import '../../core/snapshot_queries.dart';
+import '../../l10n/l10n.dart';
 import '../../theme/anywhere_theme.dart';
 import '../../ui/anywhere_ui.dart';
 
@@ -93,7 +94,7 @@ class _NewTerminalMenuSheetState extends State<NewTerminalMenuSheet> {
       setState(() {
         _loading = false;
         _refreshing = false;
-        _error = 'Connect a Machine first to discover Agents and Templates.';
+        _error = context.l10n.newMenuConnectFirst;
       });
       return;
     }
@@ -200,15 +201,19 @@ class _NewTerminalMenuSheetState extends State<NewTerminalMenuSheet> {
     final templates = bundle?.templates ?? const <FfiTemplateInfo>[];
 
     return HerdrSheetFrame(
-      title: 'New Terminal / Agent',
-      subtitle: machineId == null ? 'No connected Machine' : '$machineId · $_effectiveCwd',
+      title: context.l10n.newMenuTitle,
+      subtitle: machineId == null
+          ? context.l10n.newMenuNoMachine
+          : '$machineId · $_effectiveCwd',
       leadingIcon: LucideIcons300.plus,
       actions: <Widget>[
         if (bundle != null && (bundle.fromCache || bundle.stale))
           Padding(
             padding: const EdgeInsets.only(right: 4),
             child: InstrumentBadge(
-              label: bundle.stale ? 'Stale' : 'Cached',
+              label: bundle.stale
+                  ? context.l10n.newMenuStale
+                  : context.l10n.newMenuCached,
               foreground: bundle.stale
                   ? tokens.signalNeedsYou
                   : tokens.fgMuted,
@@ -218,7 +223,7 @@ class _NewTerminalMenuSheetState extends State<NewTerminalMenuSheet> {
         InstrumentIconButton(
           key: const ValueKey<String>('new-menu-refresh-btn'),
           icon: LucideIcons300.refreshCw,
-          tooltip: 'Refresh installed agents and templates',
+          tooltip: context.l10n.newMenuRefresh,
           onPressed: _refreshing
               ? null
               : () => _loadBundle(forceRefresh: true),
@@ -230,7 +235,7 @@ class _NewTerminalMenuSheetState extends State<NewTerminalMenuSheet> {
           if (_error != null) ...<Widget>[
             InstrumentCallout(
               icon: LucideIcons300.triangleAlert,
-              title: 'Action failed',
+              title: context.l10n.newMenuActionFailed,
               body: _error,
               accentColor: tokens.signalDanger,
             ),
@@ -246,9 +251,11 @@ class _NewTerminalMenuSheetState extends State<NewTerminalMenuSheet> {
                     color: tokens.fgSecondary,
                   ),
                   const SizedBox(width: 12),
-                  Text(
-                    'Loading cached agents and templates...',
-                    style: AnywhereTypography.cardSecondary(tokens),
+                  Expanded(
+                    child: Text(
+                      context.l10n.newMenuLoading,
+                      style: AnywhereTypography.cardSecondary(tokens),
+                    ),
                   ),
                 ],
               ),
@@ -287,11 +294,11 @@ class _NewTerminalMenuSheetState extends State<NewTerminalMenuSheet> {
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: <Widget>[
                                 Text(
-                                  'Default Shell (Terminal)',
+                                  context.l10n.newMenuDefaultShell,
                                   style: AnywhereTypography.cardPrimary(tokens),
                                 ),
                                 Text(
-                                  'Open default login shell in $_effectiveCwd',
+                                  context.l10n.newMenuDefaultShellSubtitle(_effectiveCwd),
                                   style: AnywhereTypography.caption(tokens),
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
@@ -318,7 +325,7 @@ class _NewTerminalMenuSheetState extends State<NewTerminalMenuSheet> {
           // 1. Installed Agents
           if (!_loading) ...<Widget>[
             InstrumentSectionHeader(
-              'Installed Agents',
+              context.l10n.newMenuInstalledAgents,
               trailing: Text(
                 '${installedAgents.length}',
                 style: AnywhereTypography.microMeta(tokens),
@@ -329,7 +336,7 @@ class _NewTerminalMenuSheetState extends State<NewTerminalMenuSheet> {
               HerdrGroupCard(
                 padding: const EdgeInsets.all(14),
                 child: Text(
-                  'No installed agent CLIs reported on this Machine.',
+                  context.l10n.newMenuNoInstalledAgents,
                   style: AnywhereTypography.cardSecondary(tokens),
                 ),
               )
@@ -353,7 +360,7 @@ class _NewTerminalMenuSheetState extends State<NewTerminalMenuSheet> {
               ),
 
             if (uninstalledAgents.isNotEmpty) ...<Widget>[
-              const InstrumentSectionHeader('Not Detected on Machine'),
+              InstrumentSectionHeader(context.l10n.newMenuNotDetected),
               ...uninstalledAgents.map(
                 (agent) => Padding(
                   padding: const EdgeInsets.only(bottom: 6),
@@ -368,7 +375,7 @@ class _NewTerminalMenuSheetState extends State<NewTerminalMenuSheet> {
 
             // 2. Templates
             InstrumentSectionHeader(
-              'Templates',
+              context.l10n.newMenuTemplates,
               trailing: Text(
                 '${templates.length}',
                 style: AnywhereTypography.microMeta(tokens),
@@ -378,7 +385,7 @@ class _NewTerminalMenuSheetState extends State<NewTerminalMenuSheet> {
               HerdrGroupCard(
                 padding: const EdgeInsets.all(14),
                 child: Text(
-                  'No agent Templates configured on this Machine.',
+                  context.l10n.newMenuNoTemplates,
                   style: AnywhereTypography.cardSecondary(tokens),
                 ),
               )
@@ -474,7 +481,7 @@ class _NewTerminalMenuSheetState extends State<NewTerminalMenuSheet> {
           ],
 
           // 3. Custom Command
-          const InstrumentSectionHeader('Custom Command'),
+          InstrumentSectionHeader(context.l10n.newMenuCustomCommand),
           HerdrGroupCard(
             padding: const EdgeInsets.all(12),
             child: Form(
@@ -491,8 +498,8 @@ class _NewTerminalMenuSheetState extends State<NewTerminalMenuSheet> {
                     ),
                     decoration: instrumentInputDecoration(
                       tokens,
-                      labelText: 'Command',
-                      hintText: 'e.g. zsh, claude, or cargo test',
+                      labelText: context.l10n.newMenuCommand,
+                      hintText: context.l10n.newMenuCommandHint,
                       prefixIcon: ExcludeSemantics(
                         child: Icon(
                           LucideIcons300.terminal,
@@ -503,7 +510,7 @@ class _NewTerminalMenuSheetState extends State<NewTerminalMenuSheet> {
                     ),
                     validator: (String? value) {
                       if (value == null || splitCommandArgv(value).isEmpty) {
-                        return 'Enter a command to launch';
+                        return context.l10n.newMenuCommandRequired;
                       }
                       return null;
                     },
@@ -518,7 +525,7 @@ class _NewTerminalMenuSheetState extends State<NewTerminalMenuSheet> {
                     ),
                     decoration: instrumentInputDecoration(
                       tokens,
-                      labelText: 'Working Directory (optional)',
+                      labelText: context.l10n.newMenuWorkingDirectory,
                       hintText: '/path/to/repo',
                       prefixIcon: ExcludeSemantics(
                         child: Icon(
@@ -553,7 +560,7 @@ class _NewTerminalMenuSheetState extends State<NewTerminalMenuSheet> {
                             );
                           },
                     icon: const Icon(LucideIcons300.play, size: 16),
-                    label: const Text('Launch Terminal'),
+                    label: Text(context.l10n.newMenuLaunch),
                   ),
                 ],
               ),
@@ -561,7 +568,7 @@ class _NewTerminalMenuSheetState extends State<NewTerminalMenuSheet> {
           ),
 
           // 4. Workspace Actions
-          const InstrumentSectionHeader('Space & Worktree Actions'),
+          InstrumentSectionHeader(context.l10n.newMenuSpaceActions),
           Wrap(
             spacing: 8,
             runSpacing: 8,
@@ -569,13 +576,13 @@ class _NewTerminalMenuSheetState extends State<NewTerminalMenuSheet> {
               _WorkspaceActionChip(
                 key: const ValueKey<String>('action-new-space'),
                 icon: LucideIcons300.folderPlus,
-                label: 'New Space',
+                label: context.l10n.newMenuNewSpace,
                 onTap: machineId == null ? null : _openNewSpaceDialog,
               ),
               _WorkspaceActionChip(
                 key: const ValueKey<String>('action-new-worktree'),
                 icon: LucideIcons300.gitBranch,
-                label: 'New Worktree',
+                label: context.l10n.newMenuNewWorktree,
                 onTap: widget.onOpenNewWorktree == null
                     ? null
                     : () async {
@@ -586,7 +593,7 @@ class _NewTerminalMenuSheetState extends State<NewTerminalMenuSheet> {
               _WorkspaceActionChip(
                 key: const ValueKey<String>('action-open-worktree'),
                 icon: LucideIcons300.folderGit2,
-                label: 'Open Worktree',
+                label: context.l10n.newMenuOpenWorktree,
                 onTap: widget.onOpenExistingWorktree == null
                     ? null
                     : () async {
@@ -656,8 +663,8 @@ class _AgentLaunchTile extends StatelessWidget {
                           const SizedBox(width: 8),
                           InstrumentBadge(
                             label: agent.installed
-                                ? 'Installed'
-                                : 'Not Installed',
+                                ? context.l10n.newMenuInstalled
+                                : context.l10n.newMenuNotInstalled,
                             foreground: agent.installed
                                 ? tokens.fgSecondary
                                 : tokens.fgMuted,
@@ -804,7 +811,7 @@ class _NewSpaceDialogState extends State<_NewSpaceDialog> {
           const SizedBox(width: 12),
           Expanded(
             child: Text(
-              'New Space',
+              context.l10n.newMenuNewSpace,
               style: AnywhereTypography.cardPrimary(tokens),
             ),
           ),
@@ -823,11 +830,13 @@ class _NewSpaceDialogState extends State<_NewSpaceDialog> {
                 onChanged: (_) => setState(() {}),
                 decoration: instrumentInputDecoration(
                   tokens,
-                  labelText: 'Space Name',
-                  hintText: 'e.g. billing-api',
+                  labelText: context.l10n.newMenuSpaceName,
+                  hintText: context.l10n.newMenuSpaceNameHint,
                 ),
                 validator: (String? v) =>
-                    (v == null || v.trim().isEmpty) ? 'Required' : null,
+                    (v == null || v.trim().isEmpty)
+                    ? context.l10n.newMenuRequired
+                    : null,
               ),
               const SizedBox(height: 10),
               TextFormField(
@@ -839,11 +848,13 @@ class _NewSpaceDialogState extends State<_NewSpaceDialog> {
                 ),
                 decoration: instrumentInputDecoration(
                   tokens,
-                  labelText: 'Remote Folder',
+                  labelText: context.l10n.newMenuRemoteFolder,
                   hintText: '/home/user/repo',
                 ),
                 validator: (String? v) =>
-                    (v == null || v.trim().isEmpty) ? 'Required' : null,
+                    (v == null || v.trim().isEmpty)
+                    ? context.l10n.newMenuRequired
+                    : null,
               ),
               const SizedBox(height: 10),
               TextFormField(
@@ -852,13 +863,13 @@ class _NewSpaceDialogState extends State<_NewSpaceDialog> {
                 onChanged: (_) => setState(() {}),
                 decoration: instrumentInputDecoration(
                   tokens,
-                  labelText: 'Leading Emoji (optional)',
-                  helperText: 'Optional user-chosen Space avatar badge',
+                  labelText: context.l10n.newMenuEmoji,
+                  helperText: context.l10n.newMenuEmojiHelper,
                 ),
               ),
               const SizedBox(height: 12),
               Text(
-                'Identity tone',
+                context.l10n.newMenuIdentityTone,
                 style: AnywhereTypography.sectionKicker(tokens),
               ),
               const SizedBox(height: 8),
@@ -873,7 +884,7 @@ class _NewSpaceDialogState extends State<_NewSpaceDialog> {
                   return Semantics(
                     button: true,
                     selected: selected,
-                    label: 'Space color ${preset.name}',
+                    label: context.l10n.newMenuSpaceColor(preset.name),
                     child: InkWell(
                       borderRadius: BorderRadius.circular(10),
                       onTap: () => setState(() => _colorPreset = preset),
@@ -916,7 +927,7 @@ class _NewSpaceDialogState extends State<_NewSpaceDialog> {
         TextButton(
           onPressed: _saving ? null : () => Navigator.of(context).pop(false),
           style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
-          child: const Text('Cancel'),
+          child: Text(context.l10n.commonCancel),
         ),
         FilledButton(
           key: const ValueKey<String>('new-space-submit'),
@@ -939,7 +950,7 @@ class _NewSpaceDialogState extends State<_NewSpaceDialog> {
                     Navigator.of(context).pop(true);
                   }
                 },
-          child: const Text('Create Space'),
+          child: Text(context.l10n.newMenuCreateSpace),
         ),
       ],
     );

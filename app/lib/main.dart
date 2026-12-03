@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import 'core/anywhere_client.dart';
 import 'core/frb_anywhere_client.dart';
 import 'features/shell/anywhere_shell.dart';
+import 'l10n/l10n.dart';
 import 'theme/anywhere_theme.dart';
 import 'theme/instrument_spinner.dart';
 
@@ -112,9 +113,13 @@ class _AnywhereAppState extends State<AnywhereApp> {
 
   @override
   Widget build(BuildContext context) {
-    return ValueListenableBuilder<FfiThemePreset>(
-      valueListenable: _controller.themePresetListenable,
-      builder: (context, preference, _) {
+    return ListenableBuilder(
+      listenable: Listenable.merge(<Listenable>[
+        _controller.themePresetListenable,
+        _controller.localeListenable,
+      ]),
+      builder: (context, _) {
+        final preference = _controller.themePresetListenable.value;
         final mode = _controller.snapshot != null
             ? themeModeFor(preference)
             : (widget.preset == AnywhereThemePreset.paper
@@ -126,6 +131,9 @@ class _AnywhereAppState extends State<AnywhereApp> {
           theme: buildAnywhereTheme(AnywhereThemePreset.paper),
           darkTheme: buildAnywhereTheme(AnywhereThemePreset.graphite),
           themeMode: mode,
+          locale: localeForPreference(_controller.localeListenable.value),
+          supportedLocales: AppLocalizations.supportedLocales,
+          localizationsDelegates: anywhereLocalizationsDelegates,
           builder: (context, child) {
             final isDark = Theme.of(context).brightness == Brightness.dark;
             return AnnotatedRegion<SystemUiOverlayStyle>(
@@ -143,14 +151,14 @@ class _AnywhereAppState extends State<AnywhereApp> {
             );
           },
           home: Builder(
-            builder: (context) => _buildHome(AnywhereTokens.of(context)),
+            builder: (context) => _buildHome(context, AnywhereTokens.of(context)),
           ),
         );
       },
     );
   }
 
-  Widget _buildHome(AnywhereTokens tokens) {
+  Widget _buildHome(BuildContext context, AnywhereTokens tokens) {
     if (_initError != null) {
       return Scaffold(
         backgroundColor: tokens.bgCanvas,
@@ -164,7 +172,7 @@ class _AnywhereAppState extends State<AnywhereApp> {
                   mainAxisSize: MainAxisSize.min,
                   children: <Widget>[
                     Text(
-                      'Unable to start anywhere core',
+                      context.l10n.appStartFailed,
                       style: AnywhereTypography.cardPrimary(tokens),
                       textAlign: TextAlign.center,
                     ),
@@ -177,7 +185,7 @@ class _AnywhereAppState extends State<AnywhereApp> {
                     const SizedBox(height: 16),
                     FilledButton(
                       onPressed: () => unawaited(_bootstrap()),
-                      child: const Text('Retry'),
+                      child: Text(context.l10n.commonRetry),
                     ),
                   ],
                 ),

@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../theme/anywhere_theme.dart';
 import 'controls.dart';
+import '../l10n/l10n.dart';
 
 /// Opens a matte modal bottom sheet framed with [HerdrSheetFrame].
 Future<T?> showHerdrSheet<T>({
@@ -30,7 +31,7 @@ class HerdrSheetFrame extends StatelessWidget {
     this.leading,
     this.actions = const <Widget>[],
     this.showCloseButton = true,
-    this.closeTooltip = 'Close',
+    this.closeTooltip,
     this.showHeaderDivider = false,
     required this.child,
     this.bottomBar,
@@ -43,7 +44,8 @@ class HerdrSheetFrame extends StatelessWidget {
   final Widget? leading;
   final List<Widget> actions;
   final bool showCloseButton;
-  final String closeTooltip;
+  /// Defaults to the localized Close label.
+  final String? closeTooltip;
   final bool showHeaderDivider;
   final Widget child;
   final Widget? bottomBar;
@@ -135,7 +137,7 @@ class HerdrSheetFrame extends StatelessWidget {
                       if (showCloseButton)
                         InstrumentIconButton(
                           icon: LucideIcons300.x,
-                          tooltip: closeTooltip,
+                          tooltip: closeTooltip ?? context.l10n.commonClose,
                           iconSize: 18,
                           iconColor: tokens.fgSecondary,
                           onPressed: () => Navigator.of(context).maybePop(),
@@ -272,12 +274,12 @@ class _HerdrRenameDialogState extends State<HerdrRenameDialog> {
       actions: <Widget>[
         TextButton(
           onPressed: () => Navigator.of(context).pop(),
-          child: const Text('Cancel'),
+          child: Text(context.l10n.commonCancel),
         ),
         FilledButton(
           style: instrumentPrimaryButtonStyle(context),
           onPressed: () => Navigator.of(context).pop(_ctrl.text),
-          child: const Text('Save'),
+          child: Text(context.l10n.commonSave),
         ),
       ],
     );
