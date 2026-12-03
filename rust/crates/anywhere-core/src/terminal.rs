@@ -10,8 +10,8 @@ use anywhere_protocol::{
 };
 use anywhere_vt::{
     ClipboardWriteEvent, DesktopNotification, KeyInput, KittyImageFrame, LinkContext, LinkHit,
-    ScrollViewport, SearchScrollPolicy, SearchState, SearchStatus, SelectionAdjust,
-    TerminalFrameDelta, TerminalTheme, ViewportPos, VtTerminal,
+    KeyCode, ScrollViewport, SearchScrollPolicy, SearchState, SearchStatus, SelectionAdjust,
+    TerminalFrameDelta, TerminalScreen, TerminalTheme, ViewportPos, VtTerminal,
 };
 use base64::Engine;
 use serde::{Deserialize, Serialize};
@@ -23,6 +23,9 @@ pub const DEFAULT_MAX_ACTIVE_TERMINALS: usize = 3;
 pub const DEFAULT_MAX_THUMBNAIL_PREVIEWS: usize = 8;
 /// Payload size threshold above which `terminal.paste_image` uses chunked transfer (32 KiB).
 pub const PUT_CHUNK_THRESHOLD_BYTES: usize = 32 * 1024;
+/// Scrollback lines replayed when a Terminal is first opened.
+// shortcut: a fixed 2000 lines (the Core keeps about 7400), raise it if people miss older output.
+pub const INITIAL_HISTORY_LINES: usize = 2000;
 /// Chunk size for `terminal.put_chunk` uploads (32 KiB).
 pub const PUT_CHUNK_SIZE_BYTES: usize = 32 * 1024;
 
@@ -246,14 +249,45 @@ impl TerminalManager {
             }
         }
 
-        // Default attach is ALWAYS Observer mode so desktop PTY dimensions stay untouched.
-        let params =
-            TerminalAttachParams::observer(&key.terminal_addr, viewport_cols.max(1), viewport_rows.max(1));
+        self.open_terminal(transport, key, AttachMode::Observer, viewport_cols, viewport_rows)
+            .await
+    }
+
+    /// Opens a new cached session with one attach in `mode`, replaying the Terminal's scrollback.
+    /// Later re-attaches of the same session pass `history: 0` so it is never replayed twice.
+    async fn open_terminal<T: CoreTransport + ?Sized>(
+        &mut self,
+        transport: &T,
+        key: &TerminalKey,
+        mode: AttachMode,
+        viewport_cols: u16,
+        viewport_rows: u16,
+    ) -> Result<TerminalFrameOutput, CoreError> {
+        let (cols, rows) = match mode {
+            AttachMode::Observer => (viewport_cols.max(1), viewport_rows.max(1)),
+            AttachMode::FitPhone { cols, rows } => (cols.max(1), rows.max(1)),
+        };
+        let mut params = match mode {
+            AttachMode::Observer => TerminalAttachParams::observer(&key.terminal_addr, cols, rows),
+            AttachMode::FitPhone { .. } => {
+                TerminalAttachParams::interactive(&key.terminal_addr, cols, rows)
+            }
+        };
+        params.history = INITIAL_HISTORY_LINES;
         let stream = transport.attach_terminal(&params).await?;
         let auto_ok =
             transport.capabilities().supports_automatic_input() && stream.automatic_input;
-        let vt_cols = stream.terminal.cols.max(1);
-        let vt_rows = stream.terminal.rows.max(1);
+        let (vt_cols, vt_rows, mode) = match mode {
+            AttachMode::Observer => (
+                stream.terminal.cols.max(1),
+                stream.terminal.rows.max(1),
+                AttachMode::Observer,
+            ),
+            AttachMode::FitPhone { .. } => {
+                stream.resize(cols, rows)?;
+                (cols, rows, AttachMode::FitPhone { cols, rows })
+            }
+        };
         let mut vt = VtTerminal::new(vt_cols, vt_rows)?;
         if let Some(theme) = &self.theme {
             let _ = vt.set_theme(theme);
@@ -264,7 +298,7 @@ impl TerminalManager {
             is_thumbnail: false,
             vt,
             stream: Some(stream),
-            mode: AttachMode::Observer,
+            mode,
             last_viewport: (viewport_cols.max(1), viewport_rows.max(1)),
             cell_px: (8, 16),
             automatic_input_enabled: auto_ok,
@@ -296,6 +330,11 @@ impl TerminalManager {
         viewport_cols: u16,
         viewport_rows: u16,
     ) -> Result<TerminalFrameOutput, CoreError> {
+        if !self.active.contains_key(key) {
+            return self
+                .open_terminal(transport, key, mode, viewport_cols, viewport_rows)
+                .await;
+        }
         let mut out = self
             .show_terminal(transport, key, viewport_cols, viewport_rows)
             .await?;
@@ -550,6 +589,17 @@ impl TerminalManager {
             .active
             .get_mut(key)
             .ok_or_else(|| CoreError::TerminalNotFound(key.qualified()))?;
+        if let ScrollViewport::Delta(lines) = command
+            && matches!(session.mode, AttachMode::FitPhone { .. })
+            && let Some(bytes) = program_scroll_input(&session.vt, lines)?
+        {
+            if !bytes.is_empty()
+                && let Some(stream) = &session.stream
+            {
+                stream.send_input(&bytes)?;
+            }
+            return Ok(session.vt.extract_frame_delta()?);
+        }
         session.vt.scroll_viewport(command)?;
         Ok(session.vt.extract_frame_delta()?)
     }
@@ -936,4 +986,31 @@ impl TerminalManager {
         self.thumbnail_lru.retain(|k| k != key);
         self.thumbnail_lru.push_back(key.clone());
     }
+}
+
+/// What a swipe of `lines` sends to a full-screen program, as a desktop terminal does with its
+/// wheel: wheel events when the program tracks the mouse, otherwise arrow keys unless it turned
+/// alternate scroll (1007) off. `None` on the main screen, where the swipe scrolls local history.
+fn program_scroll_input(vt: &VtTerminal, lines: isize) -> Result<Option<Vec<u8>>, CoreError> {
+    if lines == 0 || vt.active_screen() != TerminalScreen::Alternate {
+        return Ok(None);
+    }
+    let count = lines.unsigned_abs();
+    let up = lines < 0;
+    if vt.mode(1000, false)? || vt.mode(1002, false)? || vt.mode(1003, false)? {
+        let button: u16 = if up { 64 } else { 65 };
+        let (col, row) = (vt.cols() / 2 + 1, vt.rows() / 2 + 1);
+        let event = if vt.mode(1006, false)? {
+            format!("\x1b[<{button};{col};{row}M").into_bytes()
+        } else {
+            let at = |v: u16| (32 + v.min(223)) as u8;
+            vec![0x1b, b'[', b'M', (32 + button) as u8, at(col), at(row)]
+        };
+        return Ok(Some(event.repeat(count)));
+    }
+    if !vt.mode(1007, false)? {
+        return Ok(Some(Vec::new()));
+    }
+    let key = if up { KeyCode::ArrowUp } else { KeyCode::ArrowDown };
+    Ok(Some(vt.encode_key(&KeyInput::press(key))?.repeat(count)))
 }

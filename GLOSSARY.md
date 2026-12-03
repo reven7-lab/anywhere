@@ -63,6 +63,14 @@ _Avoid_: Notification, Note
 **Settled**:
 客户端本地将仍在后台运行的安静 `Tab` 暂时归档隐藏的状态，需要人类介入时自动唤回。
 
+**Fit Phone**:
+手机打开 `Terminal` 时的默认尺寸方式：手机作为交互式客户端，按自己的屏幕行列数接管 `Terminal` 的尺寸，其他客户端再次活跃时会把尺寸拿回去。
+_Avoid_: Resize mode, Mobile mode
+
+**Observe**:
+只看不抢尺寸的打开方式：手机按 `Terminal` 当前尺寸显示，不改变其他客户端看到的布局。
+_Avoid_: Read-only mode, Watch mode
+
 **Key bar**:
 终端底部的可横滑快捷按键栏，承载控制键、方向键与常用审批短语宏。
 

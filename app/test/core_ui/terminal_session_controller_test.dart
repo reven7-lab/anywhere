@@ -35,8 +35,8 @@ class _FakeTerminalInputDelegate implements NativeTerminalInputDelegate {
 class _RecordingTerminalClient extends FakeAnywhereClient {
   _RecordingTerminalClient() : super(startWithDemoData: true);
 
-  final List<({String machineId, String terminalAddr, FfiAttachMode mode})>
-      attaches = <({String machineId, String terminalAddr, FfiAttachMode mode})>[];
+  final List<({String machineId, String terminalAddr, FfiAttachMode mode, int cols, int rows})>
+      attaches = <({String machineId, String terminalAddr, FfiAttachMode mode, int cols, int rows})>[];
   final List<FfiAttachMode> setModes = <FfiAttachMode>[];
   final List<({int cols, int rows, int cellWidthPx, int cellHeightPx})>
       resizes = <({int cols, int rows, int cellWidthPx, int cellHeightPx})>[];
@@ -56,7 +56,7 @@ class _RecordingTerminalClient extends FakeAnywhereClient {
     required int cols,
     required int rows,
   }) {
-    attaches.add((machineId: machineId, terminalAddr: terminalAddr, mode: mode));
+    attaches.add((machineId: machineId, terminalAddr: terminalAddr, mode: mode, cols: cols, rows: rows));
     return super.attachTerminal(
       machineId: machineId,
       terminalAddr: terminalAddr,
@@ -228,17 +228,31 @@ void main() {
     await client.dispose();
   });
 
-  test('attaches in observer mode, toggles to fitPhone with resize, and resets state on target switch', () async {
+  test('opens fitted to the phone once its size is measured, and can switch to observe and back', () async {
+    // Nothing is attached before the view has measured itself.
     await session.attach();
-    expect(client.attaches, hasLength(1));
-    expect(session.attachMode, FfiAttachMode.observer);
+    expect(client.attaches, isEmpty);
 
     session.updateViewportSize(const Size(400, 720));
     session.updateCellMetrics(8.0, 20.0);
-    expect(session.measuredGridSize(), (cols: 50, rows: 36));
-    expect(client.resizes, isEmpty);
+    await Future<void>.delayed(Duration.zero);
+    expect(client.attaches, hasLength(1));
+    expect(client.attaches.single.mode, FfiAttachMode.fitPhone);
+    expect((client.attaches.single.cols, client.attaches.single.rows), (50, 36));
+    expect(session.attachMode, FfiAttachMode.fitPhone);
+    expect(client.resizes, isEmpty, reason: 'the attach already carries the measured size');
 
-    // Horizontal pan works in Observer mode and clamps to maxPan.
+    // Metrics that change after attaching resize the Terminal.
+    session.updateCellMetrics(10.0, 20.0);
+    await Future<void>.delayed(Duration.zero);
+    expect(client.resizes.last, (cols: 40, rows: 36, cellWidthPx: 10, cellHeightPx: 20));
+    session.updateCellMetrics(8.0, 20.0);
+    await Future<void>.delayed(Duration.zero);
+
+    // Observe keeps the remote size and pans horizontally.
+    await session.toggleAttachMode();
+    expect(session.attachMode, FfiAttachMode.observer);
+    expect(client.setModes, <FfiAttachMode>[FfiAttachMode.observer]);
     session.beginGesture(const Offset(100, 100));
     session.updateGesture(
       localFocalPoint: const Offset(-200, 100),
@@ -248,11 +262,10 @@ void main() {
     );
     expect(session.panOffsetX, 150.0);
 
-    // Switching to Fit Phone resets pan and sends resizeTerminal.
+    // Back to Fit Phone resets pan and sends the measured size.
     await session.toggleAttachMode();
     expect(session.attachMode, FfiAttachMode.fitPhone);
     expect(session.panOffsetX, 0.0);
-    expect(client.setModes, <FfiAttachMode>[FfiAttachMode.fitPhone]);
     expect(client.resizes.last, (cols: 50, rows: 36, cellWidthPx: 8, cellHeightPx: 20));
 
     // Switching target resets copy mode, search, and pan, and attaches new terminal.

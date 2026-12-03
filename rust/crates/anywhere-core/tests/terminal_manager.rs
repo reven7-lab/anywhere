@@ -1,4 +1,6 @@
-use anywhere_core::terminal::{AttachMode, PUT_CHUNK_THRESHOLD_BYTES, TerminalKey, TerminalManager};
+use anywhere_core::terminal::{
+    AttachMode, INITIAL_HISTORY_LINES, PUT_CHUNK_THRESHOLD_BYTES, TerminalKey, TerminalManager,
+};
 use anywhere_core::transport::{FakeCoreTransport, make_test_terminal};
 use anywhere_protocol::{
     FEATURE_ATTACH, FEATURE_AUTOMATIC_INPUT, FEATURE_EVENTS, FEATURE_FRAMED, FEATURE_PUT_CHUNKS,
@@ -249,4 +251,106 @@ async fn attach_thumbnail_preview_returns_populated_rows_from_initial_history_an
             non_empty_runs
         );
     }
+}
+
+#[tokio::test]
+async fn opening_a_terminal_attaches_once_at_phone_size_with_its_scrollback() {
+    let fake = FakeCoreTransport::new("c1", "box1");
+    fake.insert_terminal(make_test_terminal("t1", "/work", vec!["sh"]));
+    let mut mgr = TerminalManager::new(3);
+    let key = TerminalKey::new("m1", "t1");
+
+    let frame = mgr
+        .attach_terminal(&fake, &key, AttachMode::FitPhone { cols: 40, rows: 20 }, 40, 20)
+        .await
+        .unwrap();
+    assert_eq!((frame.delta.cols, frame.delta.rows), (40, 20));
+
+    let attaches = fake.recorded_attach_params();
+    assert_eq!(attaches.len(), 1);
+    assert!(!attaches[0].observe);
+    assert_eq!((attaches[0].cols, attaches[0].rows), (40, 20));
+    assert_eq!(attaches[0].history, INITIAL_HISTORY_LINES);
+
+    // Switching mode re-attaches the same local screen, so the scrollback is not replayed again.
+    mgr.set_fit_phone(&fake, &key, false, 40, 20).await.unwrap();
+    mgr.set_fit_phone(&fake, &key, true, 40, 20).await.unwrap();
+    assert!(fake.recorded_attach_params()[1..].iter().all(|a| a.history == 0));
+}
+
+async fn fit_phone_session(fake: &FakeCoreTransport, setup: &str) -> (TerminalManager, TerminalKey) {
+    fake.insert_terminal(make_test_terminal("t1", "/work", vec!["agent"]));
+    let mut mgr = TerminalManager::new(3);
+    let key = TerminalKey::new("m1", "t1");
+    mgr.attach_terminal(fake, &key, AttachMode::FitPhone { cols: 40, rows: 20 }, 40, 20)
+        .await
+        .unwrap();
+    fake.push_terminal_event("t1", TerminalStreamEvent::Data(setup.as_bytes().to_vec()));
+    mgr.poll_session(&key).unwrap();
+    (mgr, key)
+}
+
+fn typed(fake: &FakeCoreTransport) -> String {
+    fake.recorded_inputs()
+        .into_iter()
+        .map(|i| String::from_utf8(i.bytes).unwrap())
+        .collect()
+}
+
+#[tokio::test]
+async fn swiping_in_a_full_screen_program_sends_arrow_keys() {
+    let fake = FakeCoreTransport::new("c1", "box1");
+    let (mut mgr, key) = fit_phone_session(&fake, "\x1b[?1049h").await;
+
+    mgr.scroll_terminal(&key, ScrollViewport::Delta(-3)).unwrap();
+    assert_eq!(typed(&fake), "\x1b[A\x1b[A\x1b[A");
+    mgr.scroll_terminal(&key, ScrollViewport::Delta(2)).unwrap();
+    assert_eq!(typed(&fake), "\x1b[A\x1b[A\x1b[A\x1b[B\x1b[B");
+}
+
+#[tokio::test]
+async fn swiping_in_a_program_that_tracks_the_mouse_sends_wheel_events() {
+    let fake = FakeCoreTransport::new("c1", "box1");
+    let (mut mgr, key) = fit_phone_session(&fake, "\x1b[?1049h\x1b[?1000h\x1b[?1006h").await;
+
+    mgr.scroll_terminal(&key, ScrollViewport::Delta(-2)).unwrap();
+    mgr.scroll_terminal(&key, ScrollViewport::Delta(1)).unwrap();
+    assert_eq!(typed(&fake), "\x1b[<64;21;11M\x1b[<64;21;11M\x1b[<65;21;11M");
+}
+
+#[tokio::test]
+async fn swiping_on_the_main_screen_scrolls_history_without_typing() {
+    let fake = FakeCoreTransport::new("c1", "box1");
+    let (mut mgr, key) = fit_phone_session(&fake, "hello\r\n").await;
+
+    mgr.scroll_terminal(&key, ScrollViewport::Delta(-3)).unwrap();
+    assert!(fake.recorded_inputs().is_empty());
+}
+
+#[tokio::test]
+async fn swiping_uses_legacy_wheel_encoding_without_sgr() {
+    let fake = FakeCoreTransport::new("c1", "box1");
+    let (mut mgr, key) = fit_phone_session(&fake, "\x1b[?1049h\x1b[?1000h").await;
+
+    mgr.scroll_terminal(&key, ScrollViewport::Delta(-1)).unwrap();
+    assert_eq!(fake.recorded_inputs()[0].bytes, vec![0x1b, b'[', b'M', 96, 53, 43]);
+}
+
+#[tokio::test]
+async fn swiping_sends_nothing_when_the_program_turned_alternate_scroll_off() {
+    let fake = FakeCoreTransport::new("c1", "box1");
+    let (mut mgr, key) = fit_phone_session(&fake, "\x1b[?1049h\x1b[?1007l").await;
+
+    mgr.scroll_terminal(&key, ScrollViewport::Delta(-3)).unwrap();
+    assert!(fake.recorded_inputs().is_empty());
+}
+
+#[tokio::test]
+async fn swiping_while_observing_never_types_into_the_program() {
+    let fake = FakeCoreTransport::new("c1", "box1");
+    let (mut mgr, key) = fit_phone_session(&fake, "\x1b[?1049h\x1b[?1000h\x1b[?1006h").await;
+    mgr.set_fit_phone(&fake, &key, false, 40, 20).await.unwrap();
+
+    mgr.scroll_terminal(&key, ScrollViewport::Delta(-3)).unwrap();
+    assert!(fake.recorded_inputs().is_empty());
 }

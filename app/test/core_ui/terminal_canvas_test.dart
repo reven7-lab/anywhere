@@ -302,7 +302,7 @@ void main() {
   );
 
   testWidgets(
-    'TerminalScreen supports Observer vs Fit Phone menu toggle, search bar, Copy Mode, and clickable file links',
+    'TerminalScreen opens fitted to the phone, toggles Observe and Fit Phone from the menu, search bar, Copy Mode, and clickable file links',
     (WidgetTester tester) async {
       final client = _LinkFakeClient();
       final platform = PlatformServices.fake();
@@ -338,16 +338,19 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      // Starts in Observer mode without resizing desktop PTY.
-      expect(client.recordedResizes, isEmpty);
-
-      // Toggle Fit Phone from Terminal actions menu -> switches mode and sends measured resize.
+      // Starts fitted to the phone; the menu offers Observe, then Fit Phone again.
+      await tester.tap(find.byTooltip('Terminal actions'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Switch to Observe'));
+      await tester.pumpAndSettle();
+      expect(client.recordedModes, <FfiAttachMode>[FfiAttachMode.observer]);
+      final resizesBefore = client.recordedResizes.length;
       await tester.tap(find.byTooltip('Terminal actions'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Switch to Fit Phone'));
       await tester.pumpAndSettle();
-      expect(client.recordedModes, contains(FfiAttachMode.fitPhone));
-      expect(client.recordedResizes, isNotEmpty);
+      expect(client.recordedModes.last, FfiAttachMode.fitPhone);
+      expect(client.recordedResizes.length, greaterThan(resizesBefore));
 
       // Tap clickable remoteFile link -> opens Files viewer at file:line.
       client.nextLinkHit = const FfiLinkHit(
@@ -415,9 +418,14 @@ void main() {
       await tester.pumpAndSettle();
 
       // Horizontal drag in Observer mode pans without triggering PTY resize.
+      await tester.tap(find.byTooltip('Terminal actions'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Switch to Observe'));
+      await tester.pumpAndSettle();
+      final resizesBefore = client.recordedResizes.length;
       await tester.drag(find.byType(TerminalCanvasLeaf), const Offset(-120, 0));
       await tester.pump();
-      expect(client.recordedResizes, isEmpty);
+      expect(client.recordedResizes, hasLength(resizesBefore));
 
       // URL link tap opens confirmation sheet with Copy URL action.
       client.nextLinkHit = const FfiLinkHit(
