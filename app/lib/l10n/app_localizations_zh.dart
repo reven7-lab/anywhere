@@ -1973,4 +1973,55 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get credentialsImportLabelHint => '例如 corp-id-ed25519';
+
+  @override
+  String get newMenuLaunchDirectory => '启动目录';
+
+  @override
+  String get newMenuBrowseDirectory => '浏览';
+
+  @override
+  String get newMenuChooseDirectoryTitle => '选择目录';
+
+  @override
+  String get newMenuParentDirectory => '上级目录';
+
+  @override
+  String get newMenuUseDirectory => '使用此目录';
+
+  @override
+  String get newMenuNoSubfolders => '这里没有子文件夹。';
+
+  @override
+  String get newMenuShowHiddenFolders => '显示隐藏文件夹';
+
+  @override
+  String get newMenuHideHiddenFolders => '隐藏点文件夹';
+
+  @override
+  String get newMenuRefreshFolder => '刷新目录';
+
+  @override
+  String get composeCommandsTitle => '命令';
+
+  @override
+  String get composeSkillsTitle => '技能';
+
+  @override
+  String get composeSyncingCommands => '同步中…';
+
+  @override
+  String get composeRefreshCommands => '同步命令';
+
+  @override
+  String get composeCommandSourceBuiltin => '内置';
+
+  @override
+  String get composeCommandSourceProject => '项目';
+
+  @override
+  String get composeCommandSourceCustom => '自定义';
+
+  @override
+  String get composeCommandSourceSkill => '技能';
 }

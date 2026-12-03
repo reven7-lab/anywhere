@@ -152,7 +152,13 @@ void main() {
     await tester.pumpAndSettle();
 
     // Launch template
-    await tester.tap(find.byKey(const ValueKey<String>('template-tile-reviewer')));
+    final listScroll = find.byType(Scrollable).first;
+    final templateTile = find.byKey(
+      const ValueKey<String>('template-tile-reviewer'),
+    );
+    await tester.ensureVisible(templateTile);
+    await tester.pumpAndSettle();
+    await tester.tap(templateTile);
     await tester.pumpAndSettle();
     expect(client.recordedLaunchedRuns, hasLength(1));
     expect(
@@ -162,7 +168,6 @@ void main() {
     expect(openedTerminal, 1);
 
     // Scroll to custom command section and launch with custom cwd
-    final listScroll = find.byType(Scrollable).first;
     final cmdField = find.byKey(const ValueKey<String>('custom-cmd-field'));
     await tester.scrollUntilVisible(cmdField, 200, scrollable: listScroll);
     await tester.enterText(cmdField, 'cargo test --workspace');
@@ -243,4 +248,89 @@ void main() {
       isTrue,
     );
   });
+
+  testWidgets(
+    'picks a launch directory graphically, navigates parent/child folders, toggles hidden folders, and launches agent in the chosen folder',
+    (WidgetTester tester) async {
+      await initController(tester);
+      client.directoryListingsByRoot['/home/demo/lumen-api'] =
+          const FfiDirectoryListing(
+            root: '/home/demo/lumen-api',
+            relPath: '',
+            entries: <FfiFileEntry>[
+              FfiFileEntry(name: '.cache', relPath: '.cache', isDir: true),
+              FfiFileEntry(name: 'crates', relPath: 'crates', isDir: true),
+              FfiFileEntry(name: 'README.md', relPath: 'README.md', isDir: false),
+            ],
+            limited: false,
+          );
+      client.directoryListingsByRoot['/home/demo'] = const FfiDirectoryListing(
+        root: '/home/demo',
+        relPath: '',
+        entries: <FfiFileEntry>[
+          FfiFileEntry(name: 'lumen-api', relPath: 'lumen-api', isDir: true),
+          FfiFileEntry(name: 'other-repo', relPath: 'other-repo', isDir: true),
+        ],
+        limited: false,
+      );
+      client.directoryListingsByRoot['/home/demo/other-repo'] =
+          const FfiDirectoryListing(
+            root: '/home/demo/other-repo',
+            relPath: '',
+            entries: <FfiFileEntry>[],
+            limited: false,
+          );
+
+      await tester.pumpWidget(
+        buildTestHost(
+          controller: controller,
+          child: NewTerminalMenuSheet(
+            controller: controller,
+            machineId: 'demo-studio',
+            spaceId: 'demo-studio/s-lumen',
+            cwd: '/home/demo/lumen-api',
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Open graphical folder picker from the top launch-directory row.
+      await tester.tap(
+        find.byKey(const ValueKey<String>('new-menu-launch-dir-btn')),
+      );
+      await tester.pumpAndSettle();
+
+      // Only non-hidden subdirectories show by default (files and dot-dirs stay hidden).
+      expect(find.text('crates'), findsOneWidget);
+      expect(find.text('README.md'), findsNothing);
+      expect(find.text('.cache'), findsNothing);
+
+      // Toggling hidden folders reveals '.cache'.
+      await tester.tap(
+        find.byKey(const ValueKey<String>('dir-picker-toggle-hidden')),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('.cache'), findsOneWidget);
+
+      // Navigate up to parent '/home/demo' and enter 'other-repo'.
+      await tester.tap(find.byKey(const ValueKey<String>('dir-picker-parent')));
+      await tester.pumpAndSettle();
+      expect(find.text('other-repo'), findsOneWidget);
+
+      await tester.tap(find.text('other-repo'));
+      await tester.pumpAndSettle();
+
+      // Confirm selected directory.
+      await tester.tap(find.byKey(const ValueKey<String>('dir-picker-confirm')));
+      await tester.pumpAndSettle();
+
+      // Launch an installed agent: uses '/home/demo/other-repo' and does not force the old Space.
+      await tester.tap(find.byKey(const ValueKey<String>('agent-tile-claude')));
+      await tester.pumpAndSettle();
+
+      expect(client.recordedLaunchedRuns, hasLength(1));
+      expect(client.recordedLaunchedRuns.single.cwd, '/home/demo/other-repo');
+      expect(client.recordedLaunchedRuns.single.spaceId, isNull);
+    },
+  );
 }

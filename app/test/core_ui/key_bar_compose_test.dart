@@ -2,6 +2,7 @@ import 'dart:typed_data';
 
 import 'package:anywhere/core/anywhere_client.dart';
 import '../support/fake_anywhere_client.dart';
+import 'package:anywhere/features/shell/compose_command_suggestions.dart';
 import 'package:anywhere/features/shell/key_bar_and_compose.dart';
 import 'package:anywhere/theme/anywhere_theme.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -352,6 +353,98 @@ void main() {
         await platform.dispose();
         await client.dispose();
       }
+    },
+  );
+
+  testWidgets(
+    'FloatingComposeCard syncs remote slash and dollar commands, filters live on / and \$, inserts without sending, and supports manual resync',
+    (WidgetTester tester) async {
+      final client = _RecordingComposeClient()
+        ..failUnmatchedDirectoryRoots = true;
+      client.directoryListingsByRoot['~/.agents/skills'] =
+          const FfiDirectoryListing(
+            root: '/home/demo/.agents/skills',
+            relPath: '',
+            entries: <FfiFileEntry>[
+              FfiFileEntry(name: 'wayfinder', relPath: 'wayfinder', isDir: true),
+              FfiFileEntry(name: 'tdd', relPath: 'tdd', isDir: true),
+            ],
+            limited: false,
+          );
+      client.directoryListingsByRoot['/home/demo/lumen-api/.claude/commands'] =
+          const FfiDirectoryListing(
+            root: '/home/demo/lumen-api/.claude/commands',
+            relPath: '',
+            entries: <FfiFileEntry>[
+              FfiFileEntry(name: 'ship.md', relPath: 'ship.md', isDir: false),
+            ],
+            limited: false,
+          );
+      final platform = PlatformServices.fake();
+      final controller = AnywhereController(client: client, platform: platform);
+      await controller.initialize(dbPath: ':memory:');
+      final catalog = ComposeCommandCatalog();
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: buildAnywhereTheme(AnywhereThemePreset.graphite),
+          home: Scaffold(
+            body: Align(
+              alignment: Alignment.bottomCenter,
+              child: FloatingComposeCard(
+                controller: controller,
+                machineId: FakeAnywhereClient.demoMachineId,
+                terminalAddr: 't1',
+                commandCatalog: catalog,
+                onClose: () {},
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Typing '/' surfaces synced slash commands (project custom + built-in).
+      await tester.enterText(find.byType(TextField), '/sh');
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('compose-command-suggestions')), findsOneWidget);
+      expect(find.text('/ship'), findsOneWidget);
+
+      // Tapping '/ship' completes the command with trailing space and does not send yet.
+      await tester.tap(find.text('/ship'));
+      await tester.pumpAndSettle();
+      final field = tester.widget<TextField>(find.byType(TextField));
+      expect(field.controller!.text, '/ship ');
+      expect(client.recordedSentTexts, isEmpty);
+
+      // Typing '$' mid-message surfaces synced skills and preserves leading text on tap.
+      await tester.enterText(find.byType(TextField), r'run $way');
+      await tester.pumpAndSettle();
+      expect(find.text(r'$wayfinder'), findsOneWidget);
+
+      // Add a new remote skill and tap manual sync button to pull it live.
+      client.directoryListingsByRoot['~/.agents/skills'] =
+          const FfiDirectoryListing(
+            root: '/home/demo/.agents/skills',
+            relPath: '',
+            entries: <FfiFileEntry>[
+              FfiFileEntry(name: 'wayfinder', relPath: 'wayfinder', isDir: true),
+              FfiFileEntry(name: 'way-extra', relPath: 'way-extra', isDir: true),
+            ],
+            limited: false,
+          );
+      await tester.tap(find.byKey(const Key('compose-commands-refresh-btn')));
+      await tester.pumpAndSettle();
+      expect(find.text(r'$way-extra'), findsOneWidget);
+
+      await tester.tap(find.text(r'$way-extra'));
+      await tester.pumpAndSettle();
+      expect(field.controller!.text, r'run $way-extra ');
+      expect(client.recordedSentTexts, isEmpty);
+
+      controller.dispose();
+      await platform.dispose();
+      await client.dispose();
     },
   );
 }

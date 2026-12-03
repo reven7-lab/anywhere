@@ -617,5 +617,22 @@
   "credentialsUpdating": "更新中…",
   "credentialsReplaceCertificate": "替换证书",
   "credentialsKeygenLabelHint": "例如 phone-ed25519",
-  "credentialsImportLabelHint": "例如 corp-id-ed25519"
+  "credentialsImportLabelHint": "例如 corp-id-ed25519",
+  "newMenuLaunchDirectory": "启动目录",
+  "newMenuBrowseDirectory": "浏览",
+  "newMenuChooseDirectoryTitle": "选择目录",
+  "newMenuParentDirectory": "上级目录",
+  "newMenuUseDirectory": "使用此目录",
+  "newMenuNoSubfolders": "这里没有子文件夹。",
+  "newMenuShowHiddenFolders": "显示隐藏文件夹",
+  "newMenuHideHiddenFolders": "隐藏点文件夹",
+  "newMenuRefreshFolder": "刷新目录",
+  "composeCommandsTitle": "命令",
+  "composeSkillsTitle": "技能",
+  "composeSyncingCommands": "同步中…",
+  "composeRefreshCommands": "同步命令",
+  "composeCommandSourceBuiltin": "内置",
+  "composeCommandSourceProject": "项目",
+  "composeCommandSourceCustom": "自定义",
+  "composeCommandSourceSkill": "技能"
 }

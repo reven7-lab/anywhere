@@ -2054,9 +2054,10 @@ impl AnywhereCore {
         rel_path: &str,
         total_so_far: usize,
     ) -> Result<DirectoryListing, CoreError> {
+        let root = self.resolve_remote_folder(machine_id, root).await?;
         let transport = self.transport_for(machine_id)?;
         let sched = self.scheduler_for(machine_id);
-        list_directory(&sched, transport.as_ref(), root, rel_path, total_so_far).await
+        list_directory(&sched, transport.as_ref(), &root, rel_path, total_so_far).await
     }
 
     pub async fn preview_file(
@@ -2471,11 +2472,10 @@ impl AnywhereCore {
             return Ok(qaddr);
         }
 
-        let space_name = name.as_deref().unwrap_or("");
         let new_space_id = self
             .create_space(
                 machine_id,
-                space_name,
+                "",
                 cwd,
                 argv,
                 SpaceColor::Slate,

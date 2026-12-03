@@ -3805,6 +3805,108 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'e.g. corp-id-ed25519'**
   String get credentialsImportLabelHint;
+
+  /// No description provided for @newMenuLaunchDirectory.
+  ///
+  /// In en, this message translates to:
+  /// **'Launch directory'**
+  String get newMenuLaunchDirectory;
+
+  /// No description provided for @newMenuBrowseDirectory.
+  ///
+  /// In en, this message translates to:
+  /// **'Browse'**
+  String get newMenuBrowseDirectory;
+
+  /// No description provided for @newMenuChooseDirectoryTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose directory'**
+  String get newMenuChooseDirectoryTitle;
+
+  /// No description provided for @newMenuParentDirectory.
+  ///
+  /// In en, this message translates to:
+  /// **'Parent folder'**
+  String get newMenuParentDirectory;
+
+  /// No description provided for @newMenuUseDirectory.
+  ///
+  /// In en, this message translates to:
+  /// **'Use this folder'**
+  String get newMenuUseDirectory;
+
+  /// No description provided for @newMenuNoSubfolders.
+  ///
+  /// In en, this message translates to:
+  /// **'No subfolders here.'**
+  String get newMenuNoSubfolders;
+
+  /// No description provided for @newMenuShowHiddenFolders.
+  ///
+  /// In en, this message translates to:
+  /// **'Show hidden folders'**
+  String get newMenuShowHiddenFolders;
+
+  /// No description provided for @newMenuHideHiddenFolders.
+  ///
+  /// In en, this message translates to:
+  /// **'Hide hidden folders'**
+  String get newMenuHideHiddenFolders;
+
+  /// No description provided for @newMenuRefreshFolder.
+  ///
+  /// In en, this message translates to:
+  /// **'Refresh folder'**
+  String get newMenuRefreshFolder;
+
+  /// No description provided for @composeCommandsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Commands'**
+  String get composeCommandsTitle;
+
+  /// No description provided for @composeSkillsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Skills'**
+  String get composeSkillsTitle;
+
+  /// No description provided for @composeSyncingCommands.
+  ///
+  /// In en, this message translates to:
+  /// **'Syncing...'**
+  String get composeSyncingCommands;
+
+  /// No description provided for @composeRefreshCommands.
+  ///
+  /// In en, this message translates to:
+  /// **'Sync commands'**
+  String get composeRefreshCommands;
+
+  /// No description provided for @composeCommandSourceBuiltin.
+  ///
+  /// In en, this message translates to:
+  /// **'built-in'**
+  String get composeCommandSourceBuiltin;
+
+  /// No description provided for @composeCommandSourceProject.
+  ///
+  /// In en, this message translates to:
+  /// **'project'**
+  String get composeCommandSourceProject;
+
+  /// No description provided for @composeCommandSourceCustom.
+  ///
+  /// In en, this message translates to:
+  /// **'custom'**
+  String get composeCommandSourceCustom;
+
+  /// No description provided for @composeCommandSourceSkill.
+  ///
+  /// In en, this message translates to:
+  /// **'skill'**
+  String get composeCommandSourceSkill;
 }
 
 class _AppLocalizationsDelegate

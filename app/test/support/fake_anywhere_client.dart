@@ -113,6 +113,9 @@ class FakeAnywhereClient implements AnywhereClient {
 
   Map<String, FfiDirectoryListing> directoryListingsByRelPath =
       <String, FfiDirectoryListing>{};
+  Map<String, FfiDirectoryListing> directoryListingsByRoot =
+      <String, FfiDirectoryListing>{};
+  bool failUnmatchedDirectoryRoots = false;
   Map<String, FfiFilePreview> filePreviewsByPath = <String, FfiFilePreview>{};
   FfiRepoStatus? repoStatusOverride;
   FfiFileDiff? fileDiffOverride;
@@ -1638,6 +1641,13 @@ class FakeAnywhereClient implements AnywhereClient {
     required String relPath,
     required int totalSoFar,
   }) async {
+    if (relPath.isEmpty) {
+      final rootOverride = directoryListingsByRoot[root];
+      if (rootOverride != null) return rootOverride;
+      if (failUnmatchedDirectoryRoots) {
+        throw StateError('directory not found: $root');
+      }
+    }
     final override = directoryListingsByRelPath[relPath];
     if (override != null) return override;
     return FfiDirectoryListing(
