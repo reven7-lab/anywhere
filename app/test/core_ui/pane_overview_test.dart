@@ -92,7 +92,7 @@ class _OverviewTestClient extends FakeAnywhereClient {
 
 void main() {
   testWidgets(
-    'PaneOverviewView renders tab pills, proportional live split panes, bottom + Terminal / Rename buttons, and long-press pane actions',
+    'PaneOverviewView renders text tabs, proportional live split panes labelled underneath, a header + for new terminals, and long-press pane actions',
     (WidgetTester tester) async {
       final client = _OverviewTestClient();
       final platform = PlatformServices.fake();
@@ -144,12 +144,44 @@ void main() {
       expect(p1Rect.height, greaterThan(p2Rect.height));
       expect(p3Rect.top, greaterThan(p2Rect.bottom));
 
-      // + New tab pill creates a tab.
+      // Each pane names itself in a label row below its live thumbnail.
+      final thumbRect = tester.getRect(
+        find.byKey(const Key('pane-thumb-frame-1')),
+      );
+      final labelRect = tester.getRect(
+        find.byKey(
+          const Key('overview-pane-label-${FakeAnywhereClient.demoMachineId}/p2'),
+        ),
+      );
+      expect(labelRect.top, greaterThanOrEqualTo(thumbRect.bottom));
+      expect(
+        find.descendant(
+          of: find.byKey(
+            const Key(
+              'overview-pane-label-${FakeAnywhereClient.demoMachineId}/p2',
+            ),
+          ),
+          matching: find.text('Codex'),
+        ),
+        findsOneWidget,
+      );
+
+      // + New tab creates a tab.
       await tester.tap(find.byKey(const Key('overview-new-tab-btn')));
       await tester.pump();
       expect(client.createdTabs, hasLength(1));
 
-      // Bottom + Terminal button splits the active pane.
+      // The header + splits the active pane; there is no docked bottom bar.
+      expect(find.text('Terminal'), findsNothing);
+      final addRect = tester.getRect(
+        find.byKey(const Key('overview-add-terminal-btn')),
+      );
+      expect(
+        addRect.bottom,
+        lessThanOrEqualTo(
+          tester.getRect(find.byKey(const Key('overview-header'))).bottom,
+        ),
+      );
       await tester.tap(find.byKey(const Key('overview-add-terminal-btn')));
       await tester.pump();
       expect(client.splitAxes, <FfiLayoutAxis>[FfiLayoutAxis.column]);

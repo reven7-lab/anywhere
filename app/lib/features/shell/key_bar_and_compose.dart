@@ -146,120 +146,96 @@ class _TactileKeyBarState extends State<TactileKeyBar> {
   @override
   Widget build(BuildContext context) {
     final tokens = AnywhereTokens.of(context);
-    final isLight = Theme.of(context).brightness == Brightness.light;
     final macros = _resolveMacros();
 
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(10, 2, 10, 6),
-      child: SizedBox(
-        height: 48,
-        child: Row(
-          children: <Widget>[
-            Expanded(
-              child: LayoutBuilder(
-                builder: (context, constraints) {
-                  final showDpadShortcut = constraints.maxWidth >= 360;
-                  return Container(
-                    key: const Key('keybar-pill'),
-                    height: 44,
-                    decoration: BoxDecoration(
-                      color: tokens.bgSurface,
-                      gradient: tokens.surfaceGradient(),
-                      borderRadius: BorderRadius.circular(999),
-                      border: Border.all(
-                        color: isLight
-                            ? tokens.borderHairline
-                            : tokens.borderTopHighlight,
-                        width: 1,
+    return Container(
+      key: const Key('keybar-strip'),
+      height: 52,
+      decoration: BoxDecoration(
+        color: tokens.bgSurface,
+        border: Border(top: BorderSide(color: tokens.borderHairline)),
+      ),
+      child: Row(
+        children: <Widget>[
+          Expanded(
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                final showDpadShortcut = constraints.maxWidth >= 300;
+                return SizedBox(
+                  key: const Key('keybar-pill'),
+                  height: 52,
+                  child: Stack(
+                    children: <Widget>[
+                      PageView(
+                        key: const Key('keybar-pageview'),
+                        controller: _pageCtrl,
+                        onPageChanged: (index) =>
+                            setState(() => _pageIndex = index),
+                        children: <Widget>[
+                          _buildPageOne(
+                            tokens,
+                            showDpadShortcut: showDpadShortcut,
+                          ),
+                          _buildPageTwo(tokens, macros),
+                        ],
                       ),
-                      boxShadow: <BoxShadow>[
-                        BoxShadow(
-                          color: isLight
-                              ? const Color(0x1014171F)
-                              : const Color(0x38000000),
-                          blurRadius: 10,
-                          offset: const Offset(0, 3),
-                        ),
-                      ],
-                    ),
-                    clipBehavior: Clip.antiAlias,
-                    child: Stack(
-                      children: <Widget>[
-                        PageView(
-                          key: const Key('keybar-pageview'),
-                          controller: _pageCtrl,
-                          onPageChanged: (index) =>
-                              setState(() => _pageIndex = index),
-                          children: <Widget>[
-                            _buildPageOne(
-                              tokens,
-                              showDpadShortcut: showDpadShortcut,
-                            ),
-                            _buildPageTwo(tokens, macros),
-                          ],
-                        ),
-                        Positioned(
-                          left: 0,
-                          right: 0,
-                          bottom: 3.5,
-                          child: GestureDetector(
-                            behavior: HitTestBehavior.translucent,
-                            onTap: () => _goToPage(_pageIndex == 0 ? 1 : 0),
-                            child: Row(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              children: List<Widget>.generate(2, (i) {
-                                final active = i == _pageIndex;
-                                return Container(
-                                  width: active ? 10 : 3.5,
-                                  height: 3,
-                                  margin: const EdgeInsets.symmetric(
-                                    horizontal: 2,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    color: active
-                                        ? tokens.signalDone
-                                        : tokens.fgMuted.withValues(alpha: 0.45),
-                                    borderRadius: BorderRadius.circular(999),
-                                  ),
-                                );
-                              }),
-                            ),
+                      Positioned(
+                        left: 0,
+                        right: 0,
+                        bottom: 4,
+                        child: GestureDetector(
+                          behavior: HitTestBehavior.translucent,
+                          onTap: () => _goToPage(_pageIndex == 0 ? 1 : 0),
+                          child: Row(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: List<Widget>.generate(2, (i) {
+                              final active = i == _pageIndex;
+                              return Container(
+                                width: active ? 10 : 4,
+                                height: 3,
+                                margin: const EdgeInsets.symmetric(
+                                  horizontal: 2,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: active
+                                      ? tokens.fgPrimary
+                                      : tokens.fgMuted.withValues(alpha: 0.5),
+                                  borderRadius: BorderRadius.circular(999),
+                                ),
+                              );
+                            }),
                           ),
                         ),
-                      ],
-                    ),
-                  );
-                },
-              ),
+                      ),
+                    ],
+                  ),
+                );
+              },
             ),
-            const SizedBox(width: 6),
-            InstrumentIconButton(
-              key: const Key('keybar-keyboard-btn'),
-              icon: LucideIcons300.keyboard,
-              tooltip: 'Direct keyboard',
-              onPressed: widget.onToggleDirectKeyboard,
-              active: widget.directKeyboardActive,
-              accentColor: tokens.signalDone,
-              filled: true,
-              fillColor: tokens.bgSurface,
-              visualSize: 44,
-              iconSize: 19,
-            ),
-            const SizedBox(width: 2),
-            InstrumentIconButton(
-              key: const Key('keybar-compose-btn'),
-              icon: LucideIcons300.pencil,
-              tooltip: widget.composeOpen ? 'Close compose' : 'Compose prompt',
-              onPressed: widget.onToggleCompose,
-              active: widget.composeOpen,
-              accentColor: tokens.signalNeedsYou,
-              filled: true,
-              fillColor: tokens.bgSurface,
-              visualSize: 44,
-              iconSize: 19,
-            ),
-          ],
-        ),
+          ),
+          Container(width: 1, height: 24, color: tokens.borderHairline),
+          InstrumentIconButton(
+            key: const Key('keybar-keyboard-btn'),
+            icon: LucideIcons300.keyboard,
+            tooltip: 'Direct keyboard',
+            onPressed: widget.onToggleDirectKeyboard,
+            active: widget.directKeyboardActive,
+            circular: false,
+            visualSize: 40,
+            iconSize: 20,
+          ),
+          InstrumentIconButton(
+            key: const Key('keybar-compose-btn'),
+            icon: LucideIcons300.pencil,
+            tooltip: widget.composeOpen ? 'Close compose' : 'Compose prompt',
+            onPressed: widget.onToggleCompose,
+            active: widget.composeOpen,
+            circular: false,
+            visualSize: 40,
+            iconSize: 20,
+          ),
+          const SizedBox(width: 4),
+        ],
       ),
     );
   }
@@ -390,7 +366,7 @@ class _PillKeyItem extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tokens = AnywhereTokens.of(context);
-    final fg = (active || accent) ? tokens.signalDone : tokens.fgPrimary;
+    final fg = (active || accent) ? tokens.fgPrimary : tokens.fgSecondary;
 
     return Expanded(
       child: Semantics(
@@ -403,27 +379,21 @@ class _PillKeyItem extends StatelessWidget {
             color: Colors.transparent,
             child: InkWell(
               onTap: onTap,
-              borderRadius: BorderRadius.circular(999),
-              hoverColor: tokens.bgSurfaceHover,
-              splashColor: tokens.bgSurfaceHover,
+              borderRadius: BorderRadius.circular(8),
               child: SizedBox(
-                height: 44,
+                height: 52,
                 child: Padding(
-                  padding: const EdgeInsets.only(bottom: 4),
+                  padding: const EdgeInsets.only(bottom: 6),
                   child: Center(
                     child: Container(
                       padding: const EdgeInsets.symmetric(
-                        horizontal: 5,
-                        vertical: 3.5,
+                        horizontal: 6,
+                        vertical: 4,
                       ),
                       decoration: active
                           ? BoxDecoration(
-                              color: tokens.signalDone.withValues(alpha: 0.16),
+                              color: tokens.navIndicator,
                               borderRadius: BorderRadius.circular(8),
-                              border: Border.all(
-                                color: tokens.signalDone.withValues(alpha: 0.4),
-                                width: 1,
-                              ),
                             )
                           : null,
                       child: FittedBox(
@@ -434,8 +404,10 @@ class _PillKeyItem extends StatelessWidget {
                                 label,
                                 style: AnywhereTypography.terminalMono(
                                   color: fg,
-                                  fontSize: 12.5,
-                                  fontWeight: FontWeight.w500,
+                                  fontSize: 13,
+                                  fontWeight: (active || accent)
+                                      ? FontWeight.w600
+                                      : FontWeight.w500,
                                   height: 1.0,
                                 ),
                                 maxLines: 1,
@@ -499,10 +471,10 @@ class AnswerStrip extends StatelessWidget {
         label: tooltip,
         child: InkWell(
           onTap: onTap,
-          borderRadius: BorderRadius.circular(999),
+          borderRadius: BorderRadius.circular(8),
           child: ExcludeSemantics(
             child: SizedBox(
-              width: 42,
+              width: 44,
               height: 48,
               child: Center(
                 child: Text(
@@ -521,81 +493,80 @@ class AnswerStrip extends StatelessWidget {
       );
     }
 
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(10, 0, 10, 4),
-      child: Container(
-        key: const Key('answer-strip'),
-        height: 48,
-        padding: const EdgeInsets.only(left: 14, right: 4),
-        decoration: BoxDecoration(
-          color: tokens.signalNeedsYouBg,
-          borderRadius: BorderRadius.circular(999),
-          border: Border.all(color: amber.withValues(alpha: 0.38)),
-        ),
-        child: Material(
-          color: Colors.transparent,
-          child: Row(
-            children: <Widget>[
-              InstrumentStatusDot(color: amber, size: 7),
-              const SizedBox(width: 7),
-              Expanded(
-                child: Text(
-                  'Needs you',
-                  style: AnywhereTypography.microMeta(tokens).copyWith(
-                    fontSize: 12.5,
-                    fontWeight: FontWeight.w600,
-                    color: amber,
-                  ),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
+    return Container(
+      key: const Key('answer-strip'),
+      height: 52,
+      padding: const EdgeInsets.only(left: 16, right: 8),
+      decoration: BoxDecoration(
+        color: tokens.signalNeedsYouBg,
+        border: Border(top: BorderSide(color: amber.withValues(alpha: 0.4))),
+      ),
+      child: Material(
+        color: Colors.transparent,
+        child: Row(
+          children: <Widget>[
+            InstrumentStatusDot(color: amber, size: 7),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                'NEEDS YOU',
+                style: AnywhereTypography.sectionKicker(
+                  tokens,
+                ).copyWith(color: amber),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
               ),
-              key('1', 'Answer 1', () => unawaited(_sendText('1'))),
-              key('2', 'Answer 2', () => unawaited(_sendText('2'))),
-              key('3', 'Answer 3', () => unawaited(_sendText('3'))),
-              key('esc', 'Decline with Escape', () => unawaited(_sendEscape())),
-              const SizedBox(width: 4),
-              Semantics(
-                button: true,
-                label: 'Reply',
-                child: InkWell(
-                  onTap: () {
-                    HapticFeedback.selectionClick();
-                    onReply();
-                  },
-                  borderRadius: BorderRadius.circular(999),
-                  child: ExcludeSemantics(
-                    child: Container(
-                      height: 40,
-                      padding: const EdgeInsets.symmetric(horizontal: 14),
-                      decoration: BoxDecoration(
-                        color: tokens.badgeFill,
-                        borderRadius: BorderRadius.circular(999),
-                      ),
-                      alignment: Alignment.center,
-                      child: Text(
-                        'Reply',
-                        style: AnywhereTypography.microMeta(tokens).copyWith(
-                          fontSize: 13,
-                          fontWeight: FontWeight.w700,
-                          color: tokens.badgeForeground,
+            ),
+            key('1', 'Answer 1', () => unawaited(_sendText('1'))),
+            key('2', 'Answer 2', () => unawaited(_sendText('2'))),
+            key('3', 'Answer 3', () => unawaited(_sendText('3'))),
+            key('esc', 'Decline with Escape', () => unawaited(_sendEscape())),
+            const SizedBox(width: 6),
+            Semantics(
+              button: true,
+              label: 'Reply',
+              child: InkWell(
+                onTap: () {
+                  HapticFeedback.selectionClick();
+                  onReply();
+                },
+                borderRadius: BorderRadius.circular(10),
+                child: ExcludeSemantics(
+                  child: SizedBox(
+                    height: 48,
+                    child: Center(
+                      child: Container(
+                        height: 36,
+                        padding: const EdgeInsets.symmetric(horizontal: 14),
+                        decoration: BoxDecoration(
+                          color: tokens.badgeFill,
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        alignment: Alignment.center,
+                        child: Text(
+                          'Reply',
+                          style: AnywhereTypography.cardPrimary(tokens)
+                              .copyWith(
+                                fontSize: 14,
+                                fontWeight: FontWeight.w600,
+                                color: tokens.badgeForeground,
+                              ),
                         ),
                       ),
                     ),
                   ),
                 ),
               ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     );
   }
 }
 
-/// Matte floating compose card sitting directly above the Key Bar with
-/// attachment thumbnails, borderless editor, clipboard paste, paperclip attach,
-/// amber listening indicator + Mic circle, and periwinkle Send circle.
+/// Raised compose panel above the Key Bar: attachment thumbnails, borderless
+/// editor, clipboard paste, image attach, dictation, and an inverted Send circle.
 class FloatingComposeCard extends StatefulWidget {
   const FloatingComposeCard({
     super.key,
@@ -615,8 +586,6 @@ class FloatingComposeCard extends StatefulWidget {
 }
 
 class _FloatingComposeCardState extends State<FloatingComposeCard> {
-  static const Color _listeningAmber = Color(0xFFF2A33C);
-
   final TextEditingController _textCtrl = TextEditingController();
   final FocusNode _focusNode = FocusNode();
   final List<PickedFile> _attachments = <PickedFile>[];
@@ -815,36 +784,22 @@ class _FloatingComposeCardState extends State<FloatingComposeCard> {
   @override
   Widget build(BuildContext context) {
     final tokens = AnywhereTokens.of(context);
-    final isLight = Theme.of(context).brightness == Brightness.light;
-    final onPrimary = Theme.of(context).colorScheme.onPrimary;
     final screenH = MediaQuery.sizeOf(context).height;
     final maxCardHeight = math.max(176.0, screenH * 0.44);
     final isListening = _speechState == SpeechDictationState.listening;
-    final listeningColor = isLight ? tokens.signalNeedsYou : _listeningAmber;
+    final listeningColor = tokens.signalNeedsYou;
 
     return ConstrainedBox(
       constraints: BoxConstraints(maxHeight: maxCardHeight),
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(10, 6, 10, 6),
+        padding: const EdgeInsets.fromLTRB(8, 6, 8, 6),
         child: Container(
           key: const Key('floating-compose-card'),
           decoration: BoxDecoration(
-            color: tokens.bgSurface,
-            gradient: tokens.surfaceGradient(),
-            borderRadius: BorderRadius.circular(20),
-            border: Border.all(
-              color: isLight ? tokens.borderHairline : tokens.borderTopHighlight,
-              width: 1,
-            ),
-            boxShadow: <BoxShadow>[
-              BoxShadow(
-                color: isLight
-                    ? const Color(0x1814171F)
-                    : const Color(0x52000000),
-                blurRadius: 18,
-                offset: const Offset(0, 8),
-              ),
-            ],
+            color: tokens.bgSurfaceRaised,
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: tokens.borderHairline),
+            boxShadow: instrumentFloatShadow(tokens),
           ),
           clipBehavior: Clip.antiAlias,
           child: SingleChildScrollView(
@@ -979,23 +934,20 @@ class _FloatingComposeCardState extends State<FloatingComposeCard> {
                       key: const Key('compose-mic-btn'),
                       icon: LucideIcons300.mic,
                       tooltip: 'Voice dictation',
-                      backgroundColor:
-                          isListening ? _listeningAmber : tokens.bgSurfaceRaised,
+                      backgroundColor: isListening
+                          ? tokens.badgeFill
+                          : Colors.transparent,
                       foregroundColor: isListening
-                          ? const Color(0xFF111214)
-                          : tokens.fgPrimary,
-                      borderColor: isListening
-                          ? _listeningAmber
-                          : tokens.borderTopHighlight,
+                          ? tokens.badgeForeground
+                          : tokens.fgSecondary,
                       onTap: () => unawaited(_toggleVoiceDictation()),
                     ),
                     _CircleActionButton(
                       key: const Key('compose-send-btn'),
-                      icon: LucideIcons300.cornerDownLeft,
+                      icon: LucideIcons300.arrowUp,
                       tooltip: 'Send prompt',
                       backgroundColor: tokens.accentButton,
-                      foregroundColor: onPrimary,
-                      elevated: true,
+                      foregroundColor: tokens.onAccent,
                       onTap: _sending ? null : () => unawaited(_submit()),
                     ),
                   ],
@@ -1065,8 +1017,6 @@ class _CircleActionButton extends StatelessWidget {
     required this.backgroundColor,
     required this.foregroundColor,
     required this.onTap,
-    this.borderColor,
-    this.elevated = false,
   });
 
   final IconData icon;
@@ -1074,8 +1024,6 @@ class _CircleActionButton extends StatelessWidget {
   final Color backgroundColor;
   final Color foregroundColor;
   final VoidCallback? onTap;
-  final Color? borderColor;
-  final bool elevated;
 
   @override
   Widget build(BuildContext context) {
@@ -1104,18 +1052,6 @@ class _CircleActionButton extends StatelessWidget {
                   decoration: BoxDecoration(
                     color: backgroundColor,
                     shape: BoxShape.circle,
-                    border: borderColor != null
-                        ? Border.all(color: borderColor!, width: 1)
-                        : null,
-                    boxShadow: elevated
-                        ? <BoxShadow>[
-                            BoxShadow(
-                              color: backgroundColor.withValues(alpha: 0.35),
-                              blurRadius: 10,
-                              offset: const Offset(0, 3),
-                            ),
-                          ]
-                        : null,
                   ),
                   alignment: Alignment.center,
                   child: Icon(

@@ -96,6 +96,20 @@ void main() {
       expect(find.byKey(const Key('keybar-pill')), findsOneWidget);
       expect(find.byType(BackdropFilter), findsNothing);
 
+      // One flat strip docked edge to edge, holding the keyboard and compose
+      // buttons too (no floating capsule).
+      final strip = find.byKey(const Key('keybar-strip'));
+      expect(tester.getSize(strip).width, tester.view.physicalSize.width);
+      for (final key in const <String>[
+        'keybar-keyboard-btn',
+        'keybar-compose-btn',
+      ]) {
+        expect(
+          find.descendant(of: strip, matching: find.byKey(Key(key))),
+          findsOneWidget,
+        );
+      }
+
       // Page 1: esc and ^C.
       await tester.tap(find.text('esc').first);
       await tester.pump();
