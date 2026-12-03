@@ -2,6 +2,7 @@ import 'package:lucide_icons_flutter/lucide_icons_300.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/anywhere_client.dart';
+import '../../l10n/l10n.dart';
 import '../../core/anywhere_router.dart';
 import '../../theme/anywhere_theme.dart';
 import '../../ui/anywhere_ui.dart';
@@ -272,6 +273,19 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       label: 'Appearance',
                       value: themePreferenceLabel(prefs.themePreset),
                       onTap: () => showAppearancePickerSheet(
+                        context: context,
+                        controller: widget.controller,
+                      ),
+                    ),
+                    HerdrSettingsRow(
+                      key: const ValueKey<String>('settings-row-language'),
+                      leading: SettingsBadgeIcon(
+                        color: tokens.fgSecondary,
+                        icon: LucideIcons300.languages,
+                      ),
+                      label: context.l10n.settingsLanguage,
+                      value: languageLabel(context, prefs.locale),
+                      onTap: () => showLanguagePickerSheet(
                         context: context,
                         controller: widget.controller,
                       ),

@@ -1,0 +1,82 @@
+{
+  "@@locale": "en",
+  "commonCancel": "Cancel",
+  "commonSave": "Save",
+  "commonClose": "Close",
+  "commonBack": "Back",
+  "commonDelete": "Delete",
+  "commonRename": "Rename",
+  "commonRetry": "Retry",
+  "commonConnect": "Connect",
+  "commonDisconnect": "Disconnect",
+  "commonEdit": "Edit",
+  "commonAdd": "Add",
+  "commonOpen": "Open",
+  "commonCopy": "Copy",
+  "commonApply": "Apply",
+  "commonSettings": "Settings",
+  "commonNew": "New",
+  "navInbox": "Inbox",
+  "navSpaces": "Spaces",
+  "navInboxUnread": "Inbox, {count} unread",
+  "@navInboxUnread": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "settingsLanguage": "Language",
+  "languageSystem": "System",
+  "languageEnglish": "English",
+  "languageChinese": "简体中文",
+  "themeSystem": "System",
+  "themeDark": "Dark",
+  "themeLight": "Light",
+  "statusNeedsYou": "Needs you",
+  "statusDone": "Done",
+  "statusWorking": "Working",
+  "statusIdle": "Idle",
+  "statusPinned": "Pinned",
+  "ageNow": "now",
+  "ageSeconds": "{n}s",
+  "@ageSeconds": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "ageMinutes": "{n}m",
+  "@ageMinutes": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "ageHours": "{n}h",
+  "@ageHours": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "ageDays": "{n}d",
+  "@ageDays": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "ageMonths": "{n}mo",
+  "@ageMonths": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  }
+}

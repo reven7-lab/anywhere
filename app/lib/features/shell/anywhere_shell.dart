@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/anywhere_client.dart';
 import '../../core/anywhere_router.dart';
 import '../../core/snapshot_queries.dart';
+import '../../l10n/l10n.dart';
 import '../../terminal/terminal_screen.dart';
 import '../../theme/anywhere_theme.dart';
 import '../../ui/anywhere_ui.dart';
@@ -719,7 +720,7 @@ class _CompactHeader extends StatelessWidget {
                     children: <Widget>[
                       _SwitcherWord(
                         key: const Key('nav-tab-inbox'),
-                        label: 'Inbox',
+                        label: context.l10n.navInbox,
                         selected: activeTab == _CompactTab.inbox,
                         count: inboxCount,
                         onTap: () => onSelectTab(_CompactTab.inbox),
@@ -727,7 +728,7 @@ class _CompactHeader extends StatelessWidget {
                       const SizedBox(width: 18),
                       _SwitcherWord(
                         key: const Key('nav-tab-spaces'),
-                        label: 'Spaces',
+                        label: context.l10n.navSpaces,
                         selected: activeTab == _CompactTab.spaces,
                         count: 0,
                         onTap: () => onSelectTab(_CompactTab.spaces),

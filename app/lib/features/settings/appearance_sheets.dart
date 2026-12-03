@@ -4,6 +4,7 @@ import 'package:lucide_icons_flutter/lucide_icons_300.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/anywhere_client.dart';
+import '../../l10n/l10n.dart';
 import '../../theme/anywhere_theme.dart';
 import '../../ui/anywhere_ui.dart';
 
@@ -69,6 +70,64 @@ Future<void> showAppearancePickerSheet({
                     },
                   );
                 }).toList(growable: false),
+              ),
+            ),
+          );
+        },
+      );
+    },
+  );
+}
+
+/// Language choices: stored code and the name shown in its own language.
+const List<String> kLanguageCodes = <String>['', 'en', 'zh'];
+
+String languageLabel(BuildContext context, String code) => switch (code) {
+  'en' => context.l10n.languageEnglish,
+  'zh' => context.l10n.languageChinese,
+  _ => context.l10n.languageSystem,
+};
+
+/// Opens the UI language picker (System / English / 简体中文).
+Future<void> showLanguagePickerSheet({
+  required BuildContext context,
+  required AnywhereController controller,
+}) {
+  return showHerdrSheet<void>(
+    context: context,
+    builder: (BuildContext sheetContext) {
+      return ValueListenableBuilder<FfiAppSnapshot?>(
+        valueListenable: controller.snapshotListenable,
+        builder: (BuildContext ctx, _, _) {
+          final tokens = AnywhereTokens.of(ctx);
+          final gutter = instrumentGutter(ctx);
+          final current = _prefsOf(controller).locale;
+          return HerdrSheetFrame(
+            title: ctx.l10n.settingsLanguage,
+            maxHeightFactor: 0.6,
+            child: SingleChildScrollView(
+              padding: EdgeInsets.fromLTRB(gutter, 14, gutter, 20),
+              child: HerdrGroupCard.list(
+                children: <Widget>[
+                  for (final code in kLanguageCodes)
+                    HerdrSettingsRow(
+                      key: ValueKey<String>(
+                        'language-option-${code.isEmpty ? 'system' : code}',
+                      ),
+                      label: languageLabel(ctx, code),
+                      trailing: code == current
+                          ? Icon(
+                              LucideIcons300.check,
+                              size: 18,
+                              color: tokens.fgPrimary,
+                            )
+                          : const SizedBox(width: 18),
+                      onTap: () async {
+                        await controller.updateLocale(code);
+                        if (ctx.mounted) Navigator.of(ctx).pop();
+                      },
+                    ),
+                ],
               ),
             ),
           );

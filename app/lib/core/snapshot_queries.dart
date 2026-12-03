@@ -1,4 +1,7 @@
+import 'package:flutter/widgets.dart' show Locale;
+
 import '../bridge/types.dart';
+import '../l10n/l10n.dart';
 
 /// Resolved navigation context for a specific Terminal or Pane inside [FfiAppSnapshot].
 class ResolvedPaneContext {
@@ -131,22 +134,28 @@ bool spaceIsWorking(FfiSpaceSnapshot space) {
   );
 }
 
-/// Formats relative elapsed time using compact tabular labels.
-String formatRelativeAge(BigInt sinceMs, {int? nowMs}) {
+/// Formats relative elapsed time using compact tabular labels in the
+/// language of [l10n] (English when omitted).
+String formatRelativeAge(
+  BigInt sinceMs, {
+  int? nowMs,
+  AppLocalizations? l10n,
+}) {
+  final t = l10n ?? lookupAppLocalizations(const Locale('en'));
   final reference = nowMs ?? DateTime.now().millisecondsSinceEpoch;
   final since = sinceMs.toInt();
-  if (since <= 0) return 'now';
+  if (since <= 0) return t.ageNow;
   final diffMs = reference - since;
-  if (diffMs < 15000) return 'now';
+  if (diffMs < 15000) return t.ageNow;
   final seconds = diffMs ~/ 1000;
-  if (seconds < 60) return '${seconds}s';
+  if (seconds < 60) return t.ageSeconds(seconds);
   final minutes = seconds ~/ 60;
-  if (minutes < 60) return '${minutes}m';
+  if (minutes < 60) return t.ageMinutes(minutes);
   final hours = minutes ~/ 60;
-  if (hours < 24) return '${hours}h';
+  if (hours < 24) return t.ageHours(hours);
   final days = hours ~/ 24;
-  if (days < 30) return '${days}d';
-  return '${days ~/ 30}mo';
+  if (days < 30) return t.ageDays(days);
+  return t.ageMonths(days ~/ 30);
 }
 
 final RegExp _digitsOnlyRe = RegExp(r'^\d+$');

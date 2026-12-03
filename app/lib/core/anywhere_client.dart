@@ -587,6 +587,7 @@ class AnywhereController {
       ValueNotifier<FfiAppSnapshot?>(null);
   final ValueNotifier<FfiThemePreset> _themePresetNotifier =
       ValueNotifier<FfiThemePreset>(FfiThemePreset.system);
+  final ValueNotifier<String> _localeNotifier = ValueNotifier<String>('');
   final ValueNotifier<List<FfiAlertEvent>> _alertsNotifier =
       ValueNotifier<List<FfiAlertEvent>>(const <FfiAlertEvent>[]);
   final ValueNotifier<FfiHostKeyPrompt?> _hostKeyPromptNotifier =
@@ -620,6 +621,9 @@ class AnywhereController {
 
   ValueListenable<FfiThemePreset> get themePresetListenable =>
       _themePresetNotifier;
+
+  /// Stored UI language code; empty follows the device.
+  ValueListenable<String> get localeListenable => _localeNotifier;
 
   ValueListenable<List<FfiAlertEvent>> get alertsListenable => _alertsNotifier;
 
@@ -696,6 +700,7 @@ class AnywhereController {
     if (_themePresetNotifier.value != nextPreset) {
       _themePresetNotifier.value = nextPreset;
     }
+    _localeNotifier.value = snap.preferences.locale;
   }
 
   void _bindStreams() {
@@ -932,6 +937,12 @@ class AnywhereController {
     return snap;
   }
 
+  /// Persists the UI language (`''` follows the device, else `en` / `zh`).
+  Future<void> updateLocale(String code) async {
+    final current = _snapshot?.preferences ?? defaultUserPreferences();
+    await client.updatePreferences(prefs: current.copyWith(locale: code));
+  }
+
   /// Persists appearance preferences and immediately pushes the resolved
   /// [FfiTerminalTheme] to the Rust VT engine.
   Future<void> updateAppearance({
@@ -1082,6 +1093,7 @@ class AnywhereController {
     _subs.clear();
     _snapshotNotifier.dispose();
     _themePresetNotifier.dispose();
+    _localeNotifier.dispose();
     _alertsNotifier.dispose();
     _hostKeyPromptNotifier.dispose();
     _authPromptNotifier.dispose();
