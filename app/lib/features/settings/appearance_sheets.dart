@@ -42,18 +42,25 @@ Future<void> showAppearancePickerSheet({
                 dividerIndent: 58,
                 children: FfiThemePreset.values.map((preset) {
                   final swatchTokens = AnywhereTokens.forPreset(
-                    AnywhereThemePresetMapping.fromFfi(preset),
+                    preset == FfiThemePreset.paper
+                        ? AnywhereThemePreset.paper
+                        : AnywhereThemePreset.graphite,
                   );
                   final selected = preset == activePreference;
                   return HerdrSettingsRow(
                     key: ValueKey<String>('theme-option-${preset.name}'),
-                    leading: _ThemeSwatchSquare(tokens: swatchTokens),
+                    leading: _ThemeSwatchSquare(
+                      tokens: swatchTokens,
+                      splitTokens: preset == FfiThemePreset.system
+                          ? AnywhereTokens.paper
+                          : null,
+                    ),
                     label: themePreferenceLabel(preset),
                     trailing: selected
                         ? Icon(
                             LucideIcons300.check,
                             size: 18,
-                            color: tokens.signalDone,
+                            color: tokens.fgPrimary,
                           )
                         : const SizedBox(width: 18),
                     onTap: () async {
@@ -135,7 +142,7 @@ Future<void> showTerminalThemeSheet({
                           ? Icon(
                               LucideIcons300.check,
                               size: 18,
-                              color: tokens.signalDone,
+                              color: tokens.fgPrimary,
                             )
                           : const SizedBox(width: 18),
                       onTap: () async {
@@ -188,10 +195,10 @@ Future<void> showFontSettingsSheet({
           }.toList(growable: false);
 
           final sliderTheme = SliderTheme.of(ctx).copyWith(
-            activeTrackColor: tokens.signalDone,
+            activeTrackColor: tokens.fgPrimary,
             inactiveTrackColor: tokens.bgSurfaceRaised,
-            thumbColor: tokens.signalDone,
-            overlayColor: tokens.signalDone.withValues(alpha: 0.16),
+            thumbColor: tokens.fgPrimary,
+            overlayColor: tokens.fgPrimary.withValues(alpha: 0.16),
             trackHeight: 3.5,
             thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 7),
           );
@@ -211,6 +218,12 @@ Future<void> showFontSettingsSheet({
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: <Widget>[
                         DropdownButtonFormField<String>(
+                          isExpanded: true,
+                          icon: Icon(
+                            LucideIcons300.chevronDown,
+                            size: 18,
+                            color: tokens.fgMuted,
+                          ),
                           key: const ValueKey<String>('settings-font-family'),
                           initialValue: fontChoices.contains(prefs.fontFamily)
                               ? prefs.fontFamily
@@ -254,9 +267,8 @@ Future<void> showFontSettingsSheet({
                             const Spacer(),
                             InstrumentBadge(
                               label: '${prefs.fontSize.toStringAsFixed(0)} sp',
-                              foreground: tokens.signalDone,
-                              background:
-                                  tokens.signalDone.withValues(alpha: 0.14),
+                              foreground: tokens.fgSecondary,
+                              background: tokens.bgSurfaceHover,
                             ),
                           ],
                         ),
@@ -377,19 +389,31 @@ Future<void> showFontSettingsSheet({
 }
 
 class _ThemeSwatchSquare extends StatelessWidget {
-  const _ThemeSwatchSquare({required this.tokens});
+  const _ThemeSwatchSquare({required this.tokens, this.splitTokens});
 
   final AnywhereTokens tokens;
+
+  /// When set, the right half shows this palette (the System option).
+  final AnywhereTokens? splitTokens;
 
   @override
   Widget build(BuildContext context) {
     final hostTokens = AnywhereTokens.of(context);
+    final split = splitTokens;
     return ExcludeSemantics(
       child: Container(
         width: 34,
         height: 34,
         decoration: BoxDecoration(
-          color: tokens.bgCanvas,
+          color: split == null ? tokens.bgCanvas : null,
+          gradient: split == null
+              ? null
+              : LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  stops: const <double>[0.5, 0.5],
+                  colors: <Color>[tokens.bgCanvas, split.bgCanvas],
+                ),
           borderRadius: BorderRadius.circular(9),
           border: Border.all(
             color: hostTokens.borderTopHighlight,
@@ -399,9 +423,11 @@ class _ThemeSwatchSquare extends StatelessWidget {
         padding: const EdgeInsets.all(4),
         child: Container(
           decoration: BoxDecoration(
-            gradient: tokens.surfaceGradient(),
             borderRadius: BorderRadius.circular(5),
-            border: Border.all(color: tokens.borderHairline, width: 0.75),
+            border: Border.all(
+              color: (split ?? tokens).borderTopHighlight,
+              width: 0.75,
+            ),
           ),
           alignment: Alignment.bottomRight,
           padding: const EdgeInsets.all(3),
@@ -409,7 +435,7 @@ class _ThemeSwatchSquare extends StatelessWidget {
             width: 8,
             height: 8,
             decoration: BoxDecoration(
-              color: tokens.signalDone,
+              color: (split ?? tokens).fgPrimary,
               shape: BoxShape.circle,
             ),
           ),
@@ -507,12 +533,12 @@ class _GhosttyConfigDialogState extends State<_GhosttyConfigDialog> {
       fallback: fallback,
     );
     return AlertDialog(
-      backgroundColor: dTokens.bgSurface,
+      backgroundColor: dTokens.bgSurfaceRaised,
       surfaceTintColor: Colors.transparent,
       shape: instrumentDialogShape(dTokens),
       title: Text(
         'Paste Ghostty Theme Config',
-        style: AnywhereTypography.cardPrimary(dTokens),
+        style: AnywhereTypography.title(dTokens),
       ),
       content: SingleChildScrollView(
         child: Column(

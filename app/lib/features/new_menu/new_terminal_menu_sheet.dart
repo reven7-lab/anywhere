@@ -243,7 +243,7 @@ class _NewTerminalMenuSheetState extends State<NewTerminalMenuSheet> {
                 children: <Widget>[
                   InstrumentSpinner(
                     size: 16,
-                    color: tokens.signalDone,
+                    color: tokens.fgSecondary,
                   ),
                   const SizedBox(width: 12),
                   Text(
@@ -277,8 +277,8 @@ class _NewTerminalMenuSheetState extends State<NewTerminalMenuSheet> {
                       ),
                       child: Row(
                         children: <Widget>[
-                          const SettingsBadgeIcon(
-                            color: Color(0xFF5E606B),
+                          SettingsBadgeIcon(
+                            color: tokens.fgSecondary,
                             icon: LucideIcons300.terminal,
                           ),
                           const SizedBox(width: 12),
@@ -292,7 +292,7 @@ class _NewTerminalMenuSheetState extends State<NewTerminalMenuSheet> {
                                 ),
                                 Text(
                                   'Open default login shell in $_effectiveCwd',
-                                  style: AnywhereTypography.microMeta(tokens),
+                                  style: AnywhereTypography.caption(tokens),
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
                                 ),
@@ -407,9 +407,10 @@ class _NewTerminalMenuSheetState extends State<NewTerminalMenuSheet> {
                           child: Row(
                             children: <Widget>[
                               SettingsBadgeIcon(
-                                color: tpl.error != null
+                                color: tokens.fgSecondary,
+                                iconColor: tpl.error != null
                                     ? tokens.signalDanger
-                                    : tokens.signalDone,
+                                    : null,
                                 icon: LucideIcons300.sparkles,
                               ),
                               const SizedBox(width: 12),
@@ -626,13 +627,10 @@ class _AgentLaunchTile extends StatelessWidget {
             child: Row(
               children: <Widget>[
                 SettingsBadgeIcon(
-                  color: agent.installed
-                      ? (agent.tint
-                          ? const Color(0xFFE07A47)
-                          : tokens.signalDone)
-                      : tokens.bgSurfaceRaised,
+                  color: tokens.fgSecondary,
                   icon: LucideIcons300.bot,
-                  iconColor: agent.installed ? Colors.white : tokens.fgMuted,
+                  iconColor:
+                      agent.installed ? tokens.fgSecondary : tokens.fgMuted,
                 ),
                 const SizedBox(width: 12),
                 Expanded(
@@ -661,11 +659,9 @@ class _AgentLaunchTile extends StatelessWidget {
                                 ? 'Installed'
                                 : 'Not Installed',
                             foreground: agent.installed
-                                ? tokens.signalPositive
+                                ? tokens.fgSecondary
                                 : tokens.fgMuted,
-                            background: agent.installed
-                                ? tokens.signalPositive.withValues(alpha: 0.12)
-                                : tokens.bgSurface,
+                            background: tokens.bgSurfaceHover,
                           ),
                         ],
                       ),
@@ -784,7 +780,7 @@ class _NewSpaceDialogState extends State<_NewSpaceDialog> {
               : 'S');
 
     return AlertDialog(
-      backgroundColor: tokens.bgSurface,
+      backgroundColor: tokens.bgSurfaceRaised,
       surfaceTintColor: Colors.transparent,
       shape: instrumentDialogShape(tokens),
       title: Row(

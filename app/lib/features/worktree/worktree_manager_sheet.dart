@@ -240,7 +240,7 @@ class _WorktreeManagerSheetState extends State<WorktreeManagerSheet> {
                 children: <Widget>[
                   InstrumentSpinner(
                     size: 16,
-                    color: tokens.signalDone,
+                    color: tokens.fgSecondary,
                   ),
                   const SizedBox(width: 10),
                   Text(
@@ -263,7 +263,7 @@ class _WorktreeManagerSheetState extends State<WorktreeManagerSheet> {
               final isLocked = wt.locked != null && wt.locked!.isNotEmpty;
               final accent = isLocked
                   ? tokens.signalNeedsYou
-                  : (wt.isMain ? tokens.signalDone : tokens.signalPositive);
+                  : tokens.fgSecondary;
               return Padding(
                 padding: const EdgeInsets.only(bottom: 10),
                 child: HerdrGroupCard(
@@ -292,13 +292,8 @@ class _WorktreeManagerSheetState extends State<WorktreeManagerSheet> {
                           const SizedBox(width: 6),
                           InstrumentBadge(
                             label: wt.isMain ? 'Main' : 'Linked',
-                            foreground: wt.isMain
-                                ? tokens.signalDone
-                                : tokens.signalPositive,
-                            background: (wt.isMain
-                                    ? tokens.signalDone
-                                    : tokens.signalPositive)
-                                .withValues(alpha: 0.14),
+                            foreground: tokens.fgSecondary,
+                            background: tokens.bgSurfaceHover,
                           ),
                           if (isLocked) ...<Widget>[
                             const SizedBox(width: 6),
@@ -318,9 +313,8 @@ class _WorktreeManagerSheetState extends State<WorktreeManagerSheet> {
                           vertical: 4,
                         ),
                         decoration: BoxDecoration(
-                          color: tokens.bgSurfaceRaised,
+                          color: tokens.bgSurfaceHover,
                           borderRadius: BorderRadius.circular(8),
-                          border: Border.all(color: tokens.borderHairline),
                         ),
                         child: Text(
                           wt.path,
@@ -412,12 +406,12 @@ class _OpenWorktreePathDialogState extends State<_OpenWorktreePathDialog> {
   Widget build(BuildContext context) {
     final tokens = AnywhereTokens.of(context);
     return AlertDialog(
-      backgroundColor: tokens.bgSurface,
+      backgroundColor: tokens.bgSurfaceRaised,
       surfaceTintColor: Colors.transparent,
       shape: instrumentDialogShape(tokens),
       title: Text(
         'Open Existing Worktree',
-        style: AnywhereTypography.cardPrimary(tokens),
+        style: AnywhereTypography.title(tokens),
       ),
       content: Form(
         key: _formKey,
@@ -516,12 +510,12 @@ class _CreateWorktreeDialogState extends State<_CreateWorktreeDialog> {
   Widget build(BuildContext context) {
     final tokens = AnywhereTokens.of(context);
     return AlertDialog(
-      backgroundColor: tokens.bgSurface,
+      backgroundColor: tokens.bgSurfaceRaised,
       surfaceTintColor: Colors.transparent,
       shape: instrumentDialogShape(tokens),
       title: Text(
         'New Worktree',
-        style: AnywhereTypography.cardPrimary(tokens),
+        style: AnywhereTypography.title(tokens),
       ),
       content: SingleChildScrollView(
         child: Form(
@@ -703,7 +697,7 @@ class _RemoveWorktreeDialogState extends State<_RemoveWorktreeDialog> {
     final check = widget.check;
 
     return AlertDialog(
-      backgroundColor: tokens.bgSurface,
+      backgroundColor: tokens.bgSurfaceRaised,
       surfaceTintColor: Colors.transparent,
       shape: instrumentDialogShape(tokens),
       title: Row(
@@ -719,7 +713,7 @@ class _RemoveWorktreeDialogState extends State<_RemoveWorktreeDialog> {
           Expanded(
             child: Text(
               'Remove Worktree',
-              style: AnywhereTypography.cardPrimary(tokens),
+              style: AnywhereTypography.title(tokens),
             ),
           ),
         ],
@@ -788,8 +782,7 @@ class _RemoveWorktreeDialogState extends State<_RemoveWorktreeDialog> {
             if (_hasForceableGuards && !_hasLocked) ...<Widget>[
               const SizedBox(height: 4),
               HerdrGroupCard(
-                backgroundColor: tokens.bgSurfaceRaised,
-                borderColor: tokens.signalDanger.withValues(alpha: 0.4),
+                backgroundColor: tokens.bgSurfaceHover,
                 child: CheckboxListTile(
                   key: const ValueKey<String>('wt-force-confirm-toggle'),
                   value: _forceConfirmed,
@@ -806,7 +799,7 @@ class _RemoveWorktreeDialogState extends State<_RemoveWorktreeDialog> {
                   ),
                   subtitle: Text(
                     'Override safety guards and permanently discard local worktree state.',
-                    style: AnywhereTypography.microMeta(tokens),
+                    style: AnywhereTypography.caption(tokens),
                   ),
                 ),
               ),

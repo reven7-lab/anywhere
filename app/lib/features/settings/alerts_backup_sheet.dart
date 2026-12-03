@@ -31,12 +31,12 @@ Future<void> showAlertsAndBackupSheet({
         builder: (BuildContext ctx) {
           final dTokens = AnywhereTokens.of(ctx);
           return AlertDialog(
-            backgroundColor: dTokens.bgSurface,
+            backgroundColor: dTokens.bgSurfaceRaised,
             surfaceTintColor: Colors.transparent,
             shape: instrumentDialogShape(dTokens),
             title: Text(
               'Export Config JSON',
-              style: AnywhereTypography.cardPrimary(dTokens),
+              style: AnywhereTypography.title(dTokens),
             ),
             content: SingleChildScrollView(
               child: Column(
@@ -53,7 +53,7 @@ Future<void> showAlertsAndBackupSheet({
                   const SizedBox(height: 10),
                   HerdrGroupCard(
                     borderRadius: BorderRadius.circular(12),
-                    backgroundColor: dTokens.bgSurfaceRaised,
+                    backgroundColor: dTokens.bgSurfaceHover,
                     padding: const EdgeInsets.all(10),
                     child: SelectableText(
                       jsonText,
@@ -158,8 +158,6 @@ Future<void> showAlertsAndBackupSheet({
                             style: instrumentSecondaryButtonStyle(
                               ctx,
                               foreground: tokens.signalNeedsYou,
-                              borderColor:
-                                  tokens.signalNeedsYou.withValues(alpha: 0.42),
                             ),
                             onPressed: () => controller
                                 .platform.soundAlertPlayer
@@ -176,8 +174,6 @@ Future<void> showAlertsAndBackupSheet({
                             style: instrumentSecondaryButtonStyle(
                               ctx,
                               foreground: tokens.signalDone,
-                              borderColor:
-                                  tokens.signalDone.withValues(alpha: 0.42),
                             ),
                             onPressed: () => controller
                                 .platform.soundAlertPlayer
@@ -276,20 +272,20 @@ Future<void> showAboutAnywhereDialog(BuildContext context) {
     builder: (BuildContext dialogContext) {
       final tokens = AnywhereTokens.of(dialogContext);
       return AlertDialog(
-        backgroundColor: tokens.bgSurface,
+        backgroundColor: tokens.bgSurfaceRaised,
         surfaceTintColor: Colors.transparent,
         shape: instrumentDialogShape(tokens),
         title: Row(
           children: <Widget>[
-            const SettingsBadgeIcon(
-              color: Color(0xFF6E707A),
+            SettingsBadgeIcon(
+              color: tokens.fgSecondary,
               icon: LucideIcons300.info,
             ),
             const SizedBox(width: 10),
             Expanded(
               child: Text(
                 'Anywhere',
-                style: AnywhereTypography.cardPrimary(tokens),
+                style: AnywhereTypography.title(tokens),
               ),
             ),
           ],
@@ -360,12 +356,12 @@ class _ImportConfigJsonDialogState extends State<_ImportConfigJsonDialog> {
   Widget build(BuildContext context) {
     final dTokens = AnywhereTokens.of(context);
     return AlertDialog(
-      backgroundColor: dTokens.bgSurface,
+      backgroundColor: dTokens.bgSurfaceRaised,
       surfaceTintColor: Colors.transparent,
       shape: instrumentDialogShape(dTokens),
       title: Text(
         'Import Config JSON',
-        style: AnywhereTypography.cardPrimary(dTokens),
+        style: AnywhereTypography.title(dTokens),
       ),
       content: SingleChildScrollView(
         child: Column(

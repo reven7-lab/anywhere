@@ -95,26 +95,21 @@ class _AuthPromptDialogState extends State<AuthPromptDialog> {
     };
 
     return AlertDialog(
-      backgroundColor: tokens.bgSurface,
+      backgroundColor: tokens.bgSurfaceRaised,
       surfaceTintColor: Colors.transparent,
       shape: instrumentDialogShape(tokens),
       title: Row(
         children: <Widget>[
-          SettingsBadgeIcon(
-            color: tokens.signalDone,
-            icon: LucideIcons300.keyRound,
-          ),
-          const SizedBox(width: 10),
           Expanded(
             child: Text(
               prompt.title.isEmpty ? 'SSH Authentication' : prompt.title,
-              style: AnywhereTypography.cardPrimary(tokens),
+              style: AnywhereTypography.title(tokens),
             ),
           ),
           InstrumentBadge(
             label: hopLabel,
-            foreground: tokens.signalDone,
-            background: tokens.signalDone.withValues(alpha: 0.14),
+            foreground: tokens.fgSecondary,
+            background: tokens.bgSurfaceHover,
           ),
         ],
       ),
@@ -124,11 +119,10 @@ class _AuthPromptDialogState extends State<AuthPromptDialog> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: <Widget>[
             Container(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
               decoration: BoxDecoration(
-                color: tokens.bgSurfaceRaised,
+                color: tokens.bgSurfaceHover,
                 borderRadius: BorderRadius.circular(10),
-                border: Border.all(color: tokens.borderHairline),
               ),
               child: Row(
                 children: <Widget>[
@@ -142,11 +136,9 @@ class _AuthPromptDialogState extends State<AuthPromptDialog> {
                     ),
                   ),
                   const SizedBox(width: 8),
-                  InstrumentBadge(
-                    label: kindLabel,
-                    foreground: tokens.fgSecondary,
-                    background: tokens.bgSurface,
-                    borderColor: tokens.borderHairline,
+                  Text(
+                    kindLabel,
+                    style: AnywhereTypography.microMeta(tokens),
                   ),
                 ],
               ),
@@ -182,13 +174,16 @@ class _AuthPromptDialogState extends State<AuthPromptDialog> {
                   tokens,
                   labelText: _fields[i].prompt,
                   suffixIcon: !_fields[i].echo
-                      ? InstrumentIconButton(
+                      ? SizedBox.square(
+                          dimension: 48,
+                          child: InstrumentIconButton(
                           icon: _obscured[i]
                               ? LucideIcons300.eye
                               : LucideIcons300.eyeOff,
                           tooltip: _obscured[i] ? 'Show value' : 'Hide value',
                           onPressed: () =>
                               setState(() => _obscured[i] = !_obscured[i]),
+                          ),
                         )
                       : null,
                 ),
@@ -197,7 +192,7 @@ class _AuthPromptDialogState extends State<AuthPromptDialog> {
             const SizedBox(height: 10),
             Text(
               'Entered secrets stay in memory only and are never written to SQLite.',
-              style: AnywhereTypography.microMeta(tokens),
+              style: AnywhereTypography.caption(tokens),
             ),
           ],
         ),
@@ -206,7 +201,6 @@ class _AuthPromptDialogState extends State<AuthPromptDialog> {
         TextButton(
           key: const ValueKey<String>('auth-cancel'),
           onPressed: _submitting ? null : () => _submit(cancelled: true),
-          style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
           child: const Text('Cancel'),
         ),
         FilledButton(

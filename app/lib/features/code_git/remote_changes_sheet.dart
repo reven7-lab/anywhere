@@ -256,8 +256,8 @@ class _RemoteChangesSheetState extends State<RemoteChangesSheet> {
           ),
           InstrumentBadge(
             label: '↑${status.ahead} ↓${status.behind}',
-            foreground: tokens.signalDone,
-            background: tokens.signalDone.withValues(alpha: 0.12),
+            foreground: tokens.fgSecondary,
+            background: tokens.bgSurfaceHover,
           ),
           InstrumentBadge(
             label: '${status.dirtyCount} dirty',
@@ -286,7 +286,7 @@ class _RemoteChangesSheetState extends State<RemoteChangesSheet> {
           children: <Widget>[
             InstrumentSpinner(
               size: 16,
-              color: tokens.signalDone,
+              color: tokens.fgSecondary,
             ),
             const SizedBox(width: 10),
             Text(
@@ -440,7 +440,7 @@ class _RemoteChangesSheetState extends State<RemoteChangesSheet> {
           children: <Widget>[
             InstrumentSpinner(
               size: 16,
-              color: tokens.signalDone,
+              color: tokens.fgSecondary,
             ),
             const SizedBox(width: 10),
             Text(
@@ -473,7 +473,7 @@ class _RemoteChangesSheetState extends State<RemoteChangesSheet> {
                 child: Icon(
                   LucideIcons300.fileDiff,
                   size: 14,
-                  color: tokens.signalDone,
+                  color: tokens.fgSecondary,
                 ),
               ),
               const SizedBox(width: 8),
@@ -589,19 +589,19 @@ class _RemoteChangesSheetState extends State<RemoteChangesSheet> {
                             vertical: 6,
                           ),
                           decoration: BoxDecoration(
-                            color: tokens.signalDone.withValues(
+                            color: tokens.signalWorking.withValues(
                               alpha: isLight ? 0.09 : 0.14,
                             ),
                             border: Border(
                               top: index == 0
                                   ? BorderSide.none
                                   : BorderSide(
-                                      color: tokens.signalDone
+                                      color: tokens.signalWorking
                                           .withValues(alpha: 0.22),
                                       width: 1,
                                     ),
                               bottom: BorderSide(
-                                color: tokens.signalDone.withValues(alpha: 0.22),
+                                color: tokens.signalWorking.withValues(alpha: 0.22),
                                 width: 1,
                               ),
                             ),
@@ -612,7 +612,7 @@ class _RemoteChangesSheetState extends State<RemoteChangesSheet> {
                                 width: 2.5,
                                 height: 14,
                                 decoration: BoxDecoration(
-                                  color: tokens.signalDone,
+                                  color: tokens.signalWorking,
                                   borderRadius: BorderRadius.circular(999),
                                 ),
                               ),
@@ -621,7 +621,7 @@ class _RemoteChangesSheetState extends State<RemoteChangesSheet> {
                                 child: Text(
                                   row.line.text,
                                   style: AnywhereTypography.terminalMono(
-                                    color: tokens.signalDone,
+                                    color: tokens.signalWorking,
                                     fontSize: 11.5,
                                     fontWeight: FontWeight.w600,
                                   ),
@@ -796,7 +796,7 @@ class _RemoteChangesSheetState extends State<RemoteChangesSheet> {
       'A' => tokens.signalPositive,
       'D' => tokens.signalDanger,
       'M' || 'R' => tokens.signalNeedsYou,
-      _ => tokens.signalDone,
+      _ => tokens.fgMuted,
     };
   }
 }

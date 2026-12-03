@@ -137,7 +137,7 @@ Future<void> showKeyBarSettingsSheet({
                               InstrumentIconButton(
                                 icon: LucideIcons300.trash2,
                                 tooltip: 'Delete macro',
-                                iconColor: tokens.signalDanger,
+                                iconColor: tokens.fgMuted,
                                 onPressed: () => deleteMacro(i),
                               ),
                             ],
@@ -251,7 +251,7 @@ Future<void> showDictationSettingsSheet({
                               ? Icon(
                                   LucideIcons300.check,
                                   size: 18,
-                                  color: tokens.signalDone,
+                                  color: tokens.fgPrimary,
                                 )
                               : const SizedBox(width: 18),
                           onTap: () =>
@@ -344,8 +344,8 @@ Widget _offlineStatusBadge(
       ),
     OfflineModelStatus.downloading => InstrumentBadge(
         label: 'Downloading',
-        foreground: tokens.signalDone,
-        background: tokens.signalDone.withValues(alpha: 0.14),
+        foreground: tokens.signalWorking,
+        background: tokens.signalWorking.withValues(alpha: 0.14),
       ),
     OfflineModelStatus.blockedNeedsWifi => InstrumentBadge(
         label: 'Needs Wi-Fi',
@@ -397,12 +397,12 @@ class _KeyBarMacroDialogState extends State<_KeyBarMacroDialog> {
   Widget build(BuildContext context) {
     final dTokens = AnywhereTokens.of(context);
     return AlertDialog(
-      backgroundColor: dTokens.bgSurface,
+      backgroundColor: dTokens.bgSurfaceRaised,
       surfaceTintColor: Colors.transparent,
       shape: instrumentDialogShape(dTokens),
       title: Text(
         widget.existing == null ? 'Add Key Bar Macro' : 'Edit Key Bar Macro',
-        style: AnywhereTypography.cardPrimary(dTokens),
+        style: AnywhereTypography.title(dTokens),
       ),
       content: SingleChildScrollView(
         child: Form(
