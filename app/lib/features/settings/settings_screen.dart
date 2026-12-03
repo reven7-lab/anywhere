@@ -421,7 +421,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         icon: LucideIcons300.info,
                       ),
                       label: l10n.settingsAbout,
-                      value: 'v1.1.2',
+                      value: 'v1.1.3',
                       onTap: () => showAboutAnywhereDialog(context),
                     ),
                   ],
