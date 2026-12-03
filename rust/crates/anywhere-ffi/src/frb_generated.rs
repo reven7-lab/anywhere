@@ -5630,6 +5630,7 @@ impl SseDecode for crate::types::FfiMachineStatus {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
         let mut var_machineId = <String>::sse_decode(deserializer);
+        let mut var_name = <String>::sse_decode(deserializer);
         let mut var_state = <crate::types::FfiMachineConnectionState>::sse_decode(deserializer);
         let mut var_hintKind = <crate::types::FfiDisconnectHintKind>::sse_decode(deserializer);
         let mut var_hintLabel = <Option<String>>::sse_decode(deserializer);
@@ -5642,6 +5643,7 @@ impl SseDecode for crate::types::FfiMachineStatus {
         let mut var_lastInboundMs = <u64>::sse_decode(deserializer);
         return crate::types::FfiMachineStatus {
             machine_id: var_machineId,
+            name: var_name,
             state: var_state,
             hint_kind: var_hintKind,
             hint_label: var_hintLabel,
@@ -8955,6 +8957,7 @@ impl flutter_rust_bridge::IntoDart for crate::types::FfiMachineStatus {
     fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
         [
             self.machine_id.into_into_dart().into_dart(),
+            self.name.into_into_dart().into_dart(),
             self.state.into_into_dart().into_dart(),
             self.hint_kind.into_into_dart().into_dart(),
             self.hint_label.into_into_dart().into_dart(),
@@ -11028,6 +11031,7 @@ impl SseEncode for crate::types::FfiMachineStatus {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
         <String>::sse_encode(self.machine_id, serializer);
+        <String>::sse_encode(self.name, serializer);
         <crate::types::FfiMachineConnectionState>::sse_encode(self.state, serializer);
         <crate::types::FfiDisconnectHintKind>::sse_encode(self.hint_kind, serializer);
         <Option<String>>::sse_encode(self.hint_label, serializer);

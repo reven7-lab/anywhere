@@ -203,6 +203,7 @@ impl AnywhereCore {
         let mut lifecycle = MachineConnectionManager::new(Arc::clone(&clock));
         for profile in store.list_ssh_profiles()? {
             lifecycle.register_machine(&profile.id, true, profile.enabled);
+            lifecycle.name_machine(&profile.id, &profile.name);
         }
 
         let store = Arc::new(store);
@@ -2314,11 +2315,11 @@ impl AnywhereCore {
 
     pub fn upsert_ssh_profile(&self, record: &SshProfileRecord) -> Result<(), CoreError> {
         self.store.upsert_ssh_profile(record)?;
-        self.state
-            .lock()
-            .unwrap()
-            .lifecycle
-            .register_machine(&record.id, true, record.enabled);
+        {
+            let lifecycle = &mut self.state.lock().unwrap().lifecycle;
+            lifecycle.register_machine(&record.id, true, record.enabled);
+            lifecycle.name_machine(&record.id, &record.name);
+        }
         self.notify_snapshot();
         Ok(())
     }
@@ -2488,6 +2489,7 @@ impl AnywhereCore {
             guard.preferences = prefs;
             for p in profiles {
                 guard.lifecycle.register_machine(&p.id, true, p.enabled);
+                guard.lifecycle.name_machine(&p.id, &p.name);
             }
         }
         self.notify_snapshot();

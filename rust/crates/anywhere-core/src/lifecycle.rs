@@ -115,6 +115,8 @@ pub enum LifecycleAction {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct MachineConnectionStatus {
     pub machine_id: String,
+    /// What to call the Machine: its SSH Profile name, or the id when it has none.
+    pub name: String,
     pub state: MachineConnectionState,
     pub hint: DisconnectHint,
     pub core_id: Option<String>,
@@ -128,6 +130,7 @@ pub struct MachineConnectionStatus {
 
 struct MachineSlot {
     machine_id: String,
+    name: String,
     is_direct: bool,
     enabled: bool,
     state: MachineConnectionState,
@@ -182,6 +185,7 @@ impl MachineConnectionManager {
             })
             .or_insert_with(|| MachineSlot {
                 machine_id: machine_id.to_owned(),
+                name: machine_id.to_owned(),
                 is_direct,
                 enabled,
                 state: MachineConnectionState::Disconnected,
@@ -193,6 +197,13 @@ impl MachineConnectionManager {
                 last_inbound_ms: now,
                 last_probe_ms: now,
             });
+    }
+
+    /// Names a registered Machine after its SSH Profile.
+    pub fn name_machine(&mut self, machine_id: &str, name: &str) {
+        if let Some(slot) = self.machines.get_mut(machine_id) {
+            slot.name = name.to_owned();
+        }
     }
 
     pub fn unregister_machine(&mut self, machine_id: &str) {
@@ -225,6 +236,7 @@ impl MachineConnectionManager {
             .values()
             .map(|s| MachineConnectionStatus {
                 machine_id: s.machine_id.clone(),
+                name: s.name.clone(),
                 state: s.state,
                 hint: s.hint.clone(),
                 core_id: s.core_id.clone(),

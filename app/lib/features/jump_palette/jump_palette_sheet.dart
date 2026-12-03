@@ -411,7 +411,7 @@ class _JumpPaletteSheetState extends State<JumpPaletteSheet> {
       final machineEntry = _JumpEntry(
         key: ValueKey<String>('jump-machine-${machine.machineId}'),
         kind: _JumpKind.machine,
-        title: machine.machineId,
+        title: machine.name,
         subtitle: machine.state.name,
         spaceName: context.l10n.jumpMachineKind,
         machineId: machine.machineId,
@@ -419,7 +419,7 @@ class _JumpPaletteSheetState extends State<JumpPaletteSheet> {
             ? 'connected'
             : 'idle',
         indentLevel: 0,
-        searchText: '${machine.machineId} ${machine.state.name} machine',
+        searchText: '${machine.name} ${machine.state.name} machine',
         onTap: () async {
           if (AnywhereRouter.maybeOf(context) != null) {
             await _runWithRouterContext(

@@ -583,6 +583,7 @@ class _SpacesViewState extends State<SpacesView> {
         _readinessByMachine[machineId] ?? const <FfiHostReadinessIssue>[];
 
     final label = AnywhereTypography.sectionKicker(tokens);
+    final machineName = status?.name ?? machineId;
     final machineState =
         status?.state ?? FfiMachineConnectionState.disconnected;
 
@@ -608,8 +609,8 @@ class _SpacesViewState extends State<SpacesView> {
                   header: true,
                   child: Text(
                     spaces.isEmpty
-                        ? machineId.toUpperCase()
-                        : '${machineId.toUpperCase()}  ${spaces.length}',
+                        ? machineName.toUpperCase()
+                        : '${machineName.toUpperCase()}  ${spaces.length}',
                     style: label,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,

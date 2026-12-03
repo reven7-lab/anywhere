@@ -1845,6 +1845,7 @@ enum FfiMachineConnectionState {
 
 class FfiMachineStatus {
   final String machineId;
+  final String name;
   final FfiMachineConnectionState state;
   final FfiDisconnectHintKind hintKind;
   final String? hintLabel;
@@ -1858,6 +1859,7 @@ class FfiMachineStatus {
 
   const FfiMachineStatus({
     required this.machineId,
+    required this.name,
     required this.state,
     required this.hintKind,
     this.hintLabel,
@@ -1873,6 +1875,7 @@ class FfiMachineStatus {
   @override
   int get hashCode =>
       machineId.hashCode ^
+      name.hashCode ^
       state.hashCode ^
       hintKind.hashCode ^
       hintLabel.hashCode ^
@@ -1890,6 +1893,7 @@ class FfiMachineStatus {
       other is FfiMachineStatus &&
           runtimeType == other.runtimeType &&
           machineId == other.machineId &&
+          name == other.name &&
           state == other.state &&
           hintKind == other.hintKind &&
           hintLabel == other.hintLabel &&
