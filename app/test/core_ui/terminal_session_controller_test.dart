@@ -44,6 +44,8 @@ class _RecordingTerminalClient extends FakeAnywhereClient {
   final List<List<int>> sentBytes = <List<int>>[];
   final List<FfiKeyInput> sentKeyEvents = <FfiKeyInput>[];
   final List<FfiScrollCommand> scrollCommands = <FfiScrollCommand>[];
+  Completer<FfiTerminalFrameDelta>? holdNextScroll;
+  FfiTerminalFrameDelta? nextScrollDelta;
   final List<FfiSelectionCommand> selectionCommands = <FfiSelectionCommand>[];
   final List<String?> searchQueries = <String?>[];
   int searchNextCalls = 0;
@@ -138,13 +140,19 @@ class _RecordingTerminalClient extends FakeAnywhereClient {
     required String machineId,
     required String terminalAddr,
     required FfiScrollCommand command,
-  }) {
+  }) async {
     scrollCommands.add(command);
-    return super.scrollTerminal(
-      machineId: machineId,
-      terminalAddr: terminalAddr,
-      command: command,
-    );
+    final held = holdNextScroll;
+    if (held != null) {
+      holdNextScroll = null;
+      return held.future;
+    }
+    return nextScrollDelta ??
+        super.scrollTerminal(
+          machineId: machineId,
+          terminalAddr: terminalAddr,
+          command: command,
+        );
   }
 
   @override
@@ -495,4 +503,304 @@ void main() {
     final prev = await session.switchSiblingPane(panes, -1);
     expect(prev?.terminalAddr, 't3');
   });
+
+  test('accumulates sub-half-pixel vertical drags without dropping them', () async {
+    session.updateViewportSize(const Size(390, 620));
+    session.updateCellMetrics(8.0, 20.0);
+
+    session.beginGesture(const Offset(50, 100));
+    for (var i = 1; i <= 50; i++) {
+      session.updateGesture(
+        localFocalPoint: Offset(50, 100 + i * 0.4), // 50 * 0.4 = 20px -> 1 line
+        pointerCount: 1,
+        scale: 1.0,
+        contentWidth: 390.0,
+      );
+    }
+    await Future<void>.delayed(Duration.zero);
+
+    expect(client.scrollCommands, hasLength(1));
+    expect(client.scrollCommands.single.kind, FfiScrollKind.delta);
+    expect(client.scrollCommands.single.value, -1);
+  });
+
+  test('coalesces vertical scroll deltas while a scroll request is in flight', () async {
+    session.updateViewportSize(const Size(390, 620));
+    session.updateCellMetrics(8.0, 20.0);
+
+    final pending = Completer<FfiTerminalFrameDelta>();
+    client.holdNextScroll = pending;
+
+    session.beginGesture(const Offset(50, 100));
+    // First drag crosses 1 line and starts the first in-flight scroll.
+    session.updateGesture(
+      localFocalPoint: const Offset(50, 120),
+      pointerCount: 1,
+      scale: 1.0,
+      contentWidth: 390.0,
+    );
+    expect(client.scrollCommands, hasLength(1));
+    expect(client.scrollCommands.single.value, -1);
+
+    // Three more single-line drags arrive before the first call completes.
+    session.updateGesture(
+      localFocalPoint: const Offset(50, 140),
+      pointerCount: 1,
+      scale: 1.0,
+      contentWidth: 390.0,
+    );
+    session.updateGesture(
+      localFocalPoint: const Offset(50, 160),
+      pointerCount: 1,
+      scale: 1.0,
+      contentWidth: 390.0,
+    );
+    session.updateGesture(
+      localFocalPoint: const Offset(50, 180),
+      pointerCount: 1,
+      scale: 1.0,
+      contentWidth: 390.0,
+    );
+    // Still only 1 in-flight call.
+    expect(client.scrollCommands, hasLength(1));
+
+    // Completing the first call flushes the queued 3 lines as one batched call.
+    final resolvedDelta = await FakeAnywhereClient(startWithDemoData: true).scrollTerminal(
+      machineId: FakeAnywhereClient.demoMachineId,
+      terminalAddr: 't1',
+      command: const FfiScrollCommand(kind: FfiScrollKind.delta, value: -1),
+    );
+    pending.complete(resolvedDelta);
+    await Future<void>.delayed(Duration.zero);
+    await Future<void>.delayed(Duration.zero);
+
+    expect(client.scrollCommands, hasLength(2));
+    expect(client.scrollCommands[1].value, -3);
+  });
+
+  test('tracks sub-cell scrollPixelOffsetY on main screen scrollback, clamps at edges, and keeps it zero on alt screen', () async {
+    FfiTerminalFrame frameWith({
+      required int scrollOffset,
+      required int totalLines,
+      required bool isAltScreen,
+    }) {
+      return FfiTerminalFrame(
+        machineId: FakeAnywhereClient.demoMachineId,
+        terminalAddr: 't1',
+        isThumbnail: false,
+        delta: FfiTerminalFrameDelta(
+          dirty: FfiDirtyKind.full,
+          cols: 40,
+          rows: 20,
+          defaultFg: const FfiRgb(r: 230, g: 230, b: 230),
+          defaultBg: const FfiRgb(r: 11, g: 11, b: 10),
+          cursor: const FfiCursorState(
+            visible: true,
+            blinking: false,
+            passwordInput: false,
+            style: FfiCursorStyle.block,
+            wideTail: false,
+          ),
+          dirtyRows: const <FfiDirtyRow>[],
+          hyperlinks: const <String>[],
+          selectionRanges: const <FfiSelectionRange>[],
+          searchMatches: const <FfiSearchHighlight>[],
+          scrollOffset: BigInt.from(scrollOffset),
+          totalLines: BigInt.from(totalLines),
+          isAltScreen: isAltScreen,
+          imagePlacementsGeneration: BigInt.zero,
+          imagePlacements: const <FfiImagePlacement>[],
+          kittyFrames: const <FfiKittyImageFrame>[],
+          removedImageIds: Uint32List(0),
+        ),
+        clipboardWrites: const <FfiClipboardWriteEvent>[],
+        notifications: const <FfiDesktopNotification>[],
+        bellCount: BigInt.zero,
+        streamClosed: false,
+      );
+    }
+
+    session.updateViewportSize(const Size(390, 400));
+    session.updateCellMetrics(8.0, 20.0);
+
+    // Main screen in the middle of scrollback: sub-cell drag moves pixel offset 1:1.
+    client.emitTerminalFrame(frameWith(scrollOffset: 30, totalLines: 100, isAltScreen: false));
+    await Future<void>.delayed(Duration.zero);
+
+    session.beginGesture(const Offset(50, 100));
+    session.updateGesture(
+      localFocalPoint: const Offset(50, 110),
+      pointerCount: 1,
+      scale: 1.0,
+      contentWidth: 390.0,
+    );
+    expect(session.scrollPixelOffsetY, closeTo(10.0, 0.01));
+
+    // Clamped at the top edge (scrollOffset == 0) when dragging further down.
+    client.emitTerminalFrame(frameWith(scrollOffset: 0, totalLines: 100, isAltScreen: false));
+    await Future<void>.delayed(Duration.zero);
+    session.beginGesture(const Offset(50, 100));
+    session.updateGesture(
+      localFocalPoint: const Offset(50, 110),
+      pointerCount: 1,
+      scale: 1.0,
+      contentWidth: 390.0,
+    );
+    expect(session.scrollPixelOffsetY, 0.0);
+
+    // Clamped at the bottom edge (scrollOffset + rows == totalLines) when dragging up.
+    client.emitTerminalFrame(frameWith(scrollOffset: 80, totalLines: 100, isAltScreen: false));
+    await Future<void>.delayed(Duration.zero);
+    session.beginGesture(const Offset(50, 100));
+    session.updateGesture(
+      localFocalPoint: const Offset(50, 90),
+      pointerCount: 1,
+      scale: 1.0,
+      contentWidth: 390.0,
+    );
+    expect(session.scrollPixelOffsetY, 0.0);
+
+    // Alternate screen never shifts the fixed canvas vertically.
+    client.emitTerminalFrame(frameWith(scrollOffset: 30, totalLines: 100, isAltScreen: true));
+    await Future<void>.delayed(Duration.zero);
+    session.beginGesture(const Offset(50, 100));
+    session.updateGesture(
+      localFocalPoint: const Offset(50, 110),
+      pointerCount: 1,
+      scale: 1.0,
+      contentWidth: 390.0,
+    );
+    expect(session.scrollPixelOffsetY, 0.0);
+  });
+
+  test(
+    'flings with friction after a swipe, coasts gentler on alt screen, stops on touch or edges, and skips fling on pinch or disableAnimations',
+    () async {
+      FfiTerminalFrame frameWith({
+        required int scrollOffset,
+        required int totalLines,
+        required bool isAltScreen,
+      }) {
+        return FfiTerminalFrame(
+          machineId: FakeAnywhereClient.demoMachineId,
+          terminalAddr: 't1',
+          isThumbnail: false,
+          delta: FfiTerminalFrameDelta(
+            dirty: FfiDirtyKind.full,
+            cols: 40,
+            rows: 20,
+            defaultFg: const FfiRgb(r: 230, g: 230, b: 230),
+            defaultBg: const FfiRgb(r: 11, g: 11, b: 10),
+            cursor: const FfiCursorState(
+              visible: true,
+              blinking: false,
+              passwordInput: false,
+              style: FfiCursorStyle.block,
+              wideTail: false,
+            ),
+            dirtyRows: const <FfiDirtyRow>[],
+            hyperlinks: const <String>[],
+            selectionRanges: const <FfiSelectionRange>[],
+            searchMatches: const <FfiSearchHighlight>[],
+            scrollOffset: BigInt.from(scrollOffset),
+            totalLines: BigInt.from(totalLines),
+            isAltScreen: isAltScreen,
+            imagePlacementsGeneration: BigInt.zero,
+            imagePlacements: const <FfiImagePlacement>[],
+            kittyFrames: const <FfiKittyImageFrame>[],
+            removedImageIds: Uint32List(0),
+          ),
+          clipboardWrites: const <FfiClipboardWriteEvent>[],
+          notifications: const <FfiDesktopNotification>[],
+          bellCount: BigInt.zero,
+          streamClosed: false,
+        );
+      }
+
+      void setFrameState({
+        required int scrollOffset,
+        required int totalLines,
+        required bool isAltScreen,
+      }) {
+        final frame = frameWith(
+          scrollOffset: scrollOffset,
+          totalLines: totalLines,
+          isAltScreen: isAltScreen,
+        );
+        client.nextScrollDelta = frame.delta;
+        client.emitTerminalFrame(frame);
+      }
+
+      session.updateViewportSize(const Size(390, 400));
+      session.updateCellMetrics(8.0, 20.0);
+      setFrameState(scrollOffset: 80, totalLines: 200, isAltScreen: false);
+      await Future<void>.delayed(Duration.zero);
+
+      // Pinch gesture never triggers a vertical fling on release.
+      session.beginGesture(const Offset(50, 100));
+      session.updateGesture(
+        localFocalPoint: const Offset(50, 100),
+        pointerCount: 2,
+        scale: 1.4,
+        contentWidth: 390.0,
+      );
+      session.endGesture(velocityY: 2000.0);
+      expect(session.isFlinging, isFalse);
+
+      // Reduced motion disables fling coasting.
+      session.beginGesture(const Offset(50, 100));
+      session.endGesture(velocityY: 2000.0, disableAnimations: true);
+      expect(session.isFlinging, isFalse);
+
+      // Main-screen flick coasts over multiple frames until stopped by friction.
+      session.beginGesture(const Offset(50, 100));
+      session.endGesture(velocityY: 2400.0);
+      expect(session.isFlinging, isTrue);
+
+      for (var ms = 16; ms <= 2500 && session.isFlinging; ms += 16) {
+        session.stepFling(Duration(milliseconds: ms));
+        await Future<void>.delayed(Duration.zero);
+      }
+      expect(session.isFlinging, isFalse);
+      final mainScreenLines = client.scrollCommands
+          .where((c) => c.kind == FfiScrollKind.delta)
+          .fold<int>(0, (sum, c) => sum + c.value.abs());
+      expect(mainScreenLines, greaterThan(30));
+
+      // Alt screen uses gentler fling coasting for remote full-screen programs.
+      client.scrollCommands.clear();
+      setFrameState(scrollOffset: 0, totalLines: 20, isAltScreen: true);
+      await Future<void>.delayed(Duration.zero);
+      session.beginGesture(const Offset(50, 100));
+      session.endGesture(velocityY: 2400.0);
+      expect(session.isFlinging, isTrue);
+      for (var ms = 16; ms <= 2500 && session.isFlinging; ms += 16) {
+        session.stepFling(Duration(milliseconds: ms));
+        await Future<void>.delayed(Duration.zero);
+      }
+      final altScreenLines = client.scrollCommands
+          .where((c) => c.kind == FfiScrollKind.delta)
+          .fold<int>(0, (sum, c) => sum + c.value.abs());
+      expect(altScreenLines, greaterThan(5));
+      expect(altScreenLines, lessThan(mainScreenLines));
+
+      // Touching down arrests an active fling immediately and reports true.
+      setFrameState(scrollOffset: 80, totalLines: 200, isAltScreen: false);
+      await Future<void>.delayed(Duration.zero);
+      session.beginGesture(const Offset(50, 100));
+      session.endGesture(velocityY: 2400.0);
+      expect(session.isFlinging, isTrue);
+      expect(session.cancelFling(), isTrue);
+      expect(session.isFlinging, isFalse);
+      expect(session.cancelFling(), isFalse);
+
+      // Hitting the top of scrollback stops a downward fling immediately.
+      setFrameState(scrollOffset: 0, totalLines: 200, isAltScreen: false);
+      await Future<void>.delayed(Duration.zero);
+      session.beginGesture(const Offset(50, 100));
+      session.endGesture(velocityY: 2400.0);
+      session.stepFling(const Duration(milliseconds: 16));
+      expect(session.isFlinging, isFalse);
+    },
+  );
 }

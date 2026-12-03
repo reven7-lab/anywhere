@@ -4,6 +4,8 @@ import 'dart:math' as math;
 import 'dart:ui' show Offset, Size;
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/physics.dart' show FrictionSimulation;
+import 'package:flutter/scheduler.dart' show Ticker, TickerProvider;
 
 import '../core/anywhere_client.dart';
 import '../core/snapshot_queries.dart';
@@ -19,6 +21,7 @@ class TerminalSessionController extends ChangeNotifier {
     required this.controller,
     required this._machineId,
     required this._terminalAddr,
+    this._vsync,
   }) {
     _inputSub = controller.platform.terminalInputDelegate.events.listen(
       handleDirectInput,
@@ -35,8 +38,15 @@ class TerminalSessionController extends ChangeNotifier {
   static const double minZoomScale = 0.65;
   static const double maxZoomScale = 2.2;
   static const Duration viewportSettleDelay = Duration(milliseconds: 150);
+  static const double minFlingVelocity = 120.0;
+  static const double stopFlingVelocity = 45.0;
+  static const double mainFlingDrag = 0.12;
+  static const double maxMainFlingVelocity = 5000.0;
+  static const double altFlingDrag = 0.03;
+  static const double maxAltFlingVelocity = 1400.0;
 
   final AnywhereController controller;
+  final TickerProvider? _vsync;
 
   String _machineId;
   String _terminalAddr;
@@ -67,12 +77,22 @@ class TerminalSessionController extends ChangeNotifier {
   FfiMachineConnectionState? _machineState;
   double _keyboardInset = 0.0;
   double _verticalScrollRemainder = 0.0;
+  double _scrollPixelOffsetY = 0.0;
+  int _queuedScrollLines = 0;
+  int _inFlightScrollLines = 0;
+  bool _scrollInFlight = false;
+  bool _pinching = false;
+  FrictionSimulation? _flingSimulation;
+  Ticker? _flingTicker;
+  double _lastFlingX = 0.0;
   bool _disposed = false;
 
   String get machineId => _machineId;
   String get terminalAddr => _terminalAddr;
   FfiAttachMode get attachMode => _attachMode;
   double get panOffsetX => _panOffsetX;
+  double get scrollPixelOffsetY => _scrollPixelOffsetY;
+  bool get isFlinging => _flingSimulation != null;
   double get zoomScale => _zoomScale;
   double get cellWidth => _cellWidth;
   double get cellHeight => _cellHeight;
@@ -170,7 +190,12 @@ class TerminalSessionController extends ChangeNotifier {
     _copyMode = false;
     _searchOpen = false;
     _searchState = null;
+    cancelFling();
     _verticalScrollRemainder = 0.0;
+    _scrollPixelOffsetY = 0.0;
+    _queuedScrollLines = 0;
+    _inFlightScrollLines = 0;
+    _pinching = false;
     _notify();
     await attach();
   }
@@ -328,8 +353,12 @@ class TerminalSessionController extends ChangeNotifier {
   }
 
   void beginGesture(Offset localFocalPoint) {
+    cancelFling();
     _scaleStartZoom = _zoomScale;
     _lastFocalPoint = localFocalPoint;
+    _pinching = false;
+    _verticalScrollRemainder = 0.0;
+    _syncScrollPixelOffset();
   }
 
   void updateGesture({
@@ -342,17 +371,21 @@ class TerminalSessionController extends ChangeNotifier {
     final delta = localFocalPoint - prev;
     _lastFocalPoint = localFocalPoint;
 
-    if (pointerCount >= 2 && (scale - 1.0).abs() > 0.02) {
-      final nextZoom =
-          (_scaleStartZoom * scale).clamp(minZoomScale, maxZoomScale);
-      if (nextZoom != _zoomScale) {
-        _zoomScale = nextZoom;
-        _notify();
+    if (pointerCount >= 2) {
+      _pinching = true;
+      if ((scale - 1.0).abs() > 0.02) {
+        final nextZoom =
+            (_scaleStartZoom * scale).clamp(minZoomScale, maxZoomScale);
+        if (nextZoom != _zoomScale) {
+          _zoomScale = nextZoom;
+          _notify();
+        }
       }
       return;
     }
+    if (_pinching) return;
 
-    if (_attachMode == FfiAttachMode.observer && delta.dx.abs() > 0.5) {
+    if (_attachMode == FfiAttachMode.observer && delta.dx != 0.0) {
       final maxPan = math.max(0.0, contentWidth - _viewportSize.width);
       if (maxPan > 0) {
         final nextPan = (_panOffsetX - delta.dx).clamp(0.0, maxPan);
@@ -363,24 +396,169 @@ class TerminalSessionController extends ChangeNotifier {
       }
     }
 
-    if (delta.dy.abs() > 0.5) {
+    if (delta.dy != 0.0) {
       final speed = controller.snapshot?.preferences.scrollSpeed ?? 1.0;
-      _verticalScrollRemainder += delta.dy * speed;
-      final stepPx = math.max(10.0, _cellHeight);
-      final lines = (_verticalScrollRemainder / stepPx).truncate();
-      if (lines != 0) {
-        _verticalScrollRemainder -= lines * stepPx;
-        unawaited(
-          controller.client.scrollTerminal(
-            machineId: _machineId,
-            terminalAddr: _terminalAddr,
-            command: FfiScrollCommand(
-              kind: FfiScrollKind.delta,
-              value: -lines,
-            ),
+      _consumeVerticalScrollPx(delta.dy * speed);
+    }
+  }
+
+  /// Finishes a drag gesture and launches inertial coasting when released with
+  /// vertical velocity (unless pinching or reduced motion is enabled).
+  void endGesture({
+    required double velocityY,
+    bool disableAnimations = false,
+  }) {
+    final wasPinching = _pinching;
+    _pinching = false;
+    if (wasPinching ||
+        disableAnimations ||
+        velocityY.abs() < minFlingVelocity) {
+      _verticalScrollRemainder = 0.0;
+      _syncScrollPixelOffset();
+      return;
+    }
+
+    final delta = controller.activeFrameFor(_machineId, _terminalAddr)?.delta;
+    final isAlt = delta?.isAltScreen ?? false;
+    final speed = controller.snapshot?.preferences.scrollSpeed ?? 1.0;
+    final drag = isAlt ? altFlingDrag : mainFlingDrag;
+    final maxV = isAlt ? maxAltFlingVelocity : maxMainFlingVelocity;
+    final initialV = (velocityY * speed).clamp(-maxV, maxV);
+
+    _flingSimulation = FrictionSimulation(drag, 0.0, initialV);
+    _lastFlingX = 0.0;
+    _flingTicker?.stop();
+    if (_vsync != null) {
+      _flingTicker ??= _vsync.createTicker(stepFling);
+      _flingTicker!.start();
+    }
+  }
+
+  /// Advances active inertial scroll physics to [elapsed] since fling start.
+  void stepFling(Duration elapsed) {
+    final sim = _flingSimulation;
+    if (sim == null || _disposed) {
+      cancelFling();
+      return;
+    }
+    final t = elapsed.inMicroseconds / Duration.microsecondsPerSecond;
+    final nextX = sim.x(t);
+    final dy = nextX - _lastFlingX;
+    _lastFlingX = nextX;
+    final velocity = sim.dx(t);
+
+    final delta = controller.activeFrameFor(_machineId, _terminalAddr)?.delta;
+    if (delta != null && !delta.isAltScreen) {
+      final maxOffset = math.max(0, delta.totalLines.toInt() - delta.rows);
+      final renderedOffset = delta.scrollOffset.toInt();
+      if (_queuedScrollLines == 0 && _inFlightScrollLines == 0) {
+        if ((dy > 0 && renderedOffset <= 0) ||
+            (dy < 0 && renderedOffset >= maxOffset)) {
+          cancelFling();
+          return;
+        }
+      }
+    }
+
+    _consumeVerticalScrollPx(dy);
+    if (velocity.abs() < stopFlingVelocity) {
+      cancelFling();
+    }
+  }
+
+  /// Stops any active fling immediately and settles sub-cell offset to whole rows.
+  /// Returns `true` if a fling was actively running.
+  bool cancelFling() {
+    final wasFlinging = _flingSimulation != null;
+    _flingSimulation = null;
+    _lastFlingX = 0.0;
+    _flingTicker?.stop();
+    _verticalScrollRemainder = 0.0;
+    _syncScrollPixelOffset();
+    return wasFlinging;
+  }
+
+  void _consumeVerticalScrollPx(double dyPx) {
+    if (dyPx == 0.0) return;
+    _verticalScrollRemainder += dyPx;
+    final stepPx = math.max(10.0, _cellHeight);
+    final lines = (_verticalScrollRemainder / stepPx).truncate();
+    if (lines != 0) {
+      _verticalScrollRemainder -= lines * stepPx;
+      _enqueueScrollLines(-lines);
+    }
+    _syncScrollPixelOffset();
+  }
+
+  void _enqueueScrollLines(int deltaLines) {
+    if (deltaLines == 0) return;
+    _queuedScrollLines += deltaLines;
+    if (!_scrollInFlight) {
+      unawaited(_pumpScrollQueue());
+    }
+  }
+
+  Future<void> _pumpScrollQueue() async {
+    if (_scrollInFlight || _disposed) return;
+    while (!_disposed && _queuedScrollLines != 0) {
+      final batch = _queuedScrollLines;
+      _queuedScrollLines = 0;
+      _inFlightScrollLines = batch;
+      _scrollInFlight = true;
+      final targetMachine = _machineId;
+      final targetAddr = _terminalAddr;
+      try {
+        final delta = await controller.client.scrollTerminal(
+          machineId: targetMachine,
+          terminalAddr: targetAddr,
+          command: FfiScrollCommand(
+            kind: FfiScrollKind.delta,
+            value: batch,
           ),
         );
+        if (!_disposed &&
+            targetMachine == _machineId &&
+            targetAddr == _terminalAddr) {
+          controller.applyTerminalDelta(
+            machineId: targetMachine,
+            terminalAddr: targetAddr,
+            delta: delta,
+          );
+        }
+      } catch (_) {
+        // Ignore transient bridge errors while scrolling.
+      } finally {
+        _inFlightScrollLines = 0;
+        _scrollInFlight = false;
       }
+      if (!_disposed &&
+          targetMachine == _machineId &&
+          targetAddr == _terminalAddr) {
+        _syncScrollPixelOffset();
+      }
+    }
+  }
+
+  double _computeScrollPixelOffset() {
+    final delta = controller.activeFrameFor(_machineId, _terminalAddr)?.delta;
+    if (delta == null || delta.isAltScreen) return 0.0;
+    final maxOffset = math.max(0, delta.totalLines.toInt() - delta.rows);
+    if (maxOffset <= 0) return 0.0;
+    final stepPx = math.max(10.0, _cellHeight);
+    final unapplied = _queuedScrollLines + _inFlightScrollLines;
+    var px = _verticalScrollRemainder - unapplied * stepPx;
+    final renderedOffset = delta.scrollOffset.toInt();
+    if (renderedOffset <= 0 && px > 0) px = 0.0;
+    if (renderedOffset >= maxOffset && px < 0) px = 0.0;
+    return px.clamp(-stepPx, stepPx);
+  }
+
+  void _syncScrollPixelOffset() {
+    final next = _computeScrollPixelOffset();
+    if ((next - _scrollPixelOffsetY).abs() >= 0.05 ||
+        (next == 0.0 && _scrollPixelOffsetY != 0.0)) {
+      _scrollPixelOffsetY = next;
+      _notify();
     }
   }
 
@@ -626,6 +804,10 @@ class TerminalSessionController extends ChangeNotifier {
   }
 
   Future<void> scrollToBottom() {
+    cancelFling();
+    _queuedScrollLines = 0;
+    _verticalScrollRemainder = 0.0;
+    _syncScrollPixelOffset();
     return controller.client.scrollTerminal(
       machineId: _machineId,
       terminalAddr: _terminalAddr,
@@ -639,6 +821,9 @@ class TerminalSessionController extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    _flingSimulation = null;
+    _flingTicker?.dispose();
+    _flingTicker = null;
     _settleTimer?.cancel();
     _inputSub?.cancel();
     _lifecycleSub?.cancel();
