@@ -323,32 +323,36 @@ class InboxView extends StatelessWidget {
                 indent: horizontalGutter + 32,
                 endIndent: horizontalGutter,
               ),
-            _InboxItemRow(
-              item: items[i],
-              gutter: horizontalGutter,
-              showSpaceInRow: showSpaceInRow,
-              onTap: () => unawaited(_openItem(items[i])),
-              onLongPress: () =>
-                  unawaited(_showItemActionSheet(context, items[i])),
-              onSwipePin: () async {
-                HapticFeedback.selectionClick();
-                await controller.client.togglePinned(
-                  qualifiedTerminal: items[i].qualifiedTerminal,
-                  pinned: !items[i].pinned,
-                );
-              },
-              onSwipeInterrupt: () async {
-                HapticFeedback.mediumImpact();
-                await controller.client.interruptTerminal(
-                  machineId: items[i].machineId,
-                  terminalAddr: items[i].terminalAddr,
-                );
-              },
-              onOpenSubAgents: () => unawaited(
-                showSubAgentPeekSheet(
-                  context,
-                  controller: controller,
-                  parentItem: items[i],
+            Entrance(
+              key: ValueKey<String>('enter-${items[i].qualifiedTerminal}'),
+              index: i,
+              child: _InboxItemRow(
+                item: items[i],
+                gutter: horizontalGutter,
+                showSpaceInRow: showSpaceInRow,
+                onTap: () => unawaited(_openItem(items[i])),
+                onLongPress: () =>
+                    unawaited(_showItemActionSheet(context, items[i])),
+                onSwipePin: () async {
+                  HapticFeedback.selectionClick();
+                  await controller.client.togglePinned(
+                    qualifiedTerminal: items[i].qualifiedTerminal,
+                    pinned: !items[i].pinned,
+                  );
+                },
+                onSwipeInterrupt: () async {
+                  HapticFeedback.mediumImpact();
+                  await controller.client.interruptTerminal(
+                    machineId: items[i].machineId,
+                    terminalAddr: items[i].terminalAddr,
+                  );
+                },
+                onOpenSubAgents: () => unawaited(
+                  showSubAgentPeekSheet(
+                    context,
+                    controller: controller,
+                    parentItem: items[i],
+                  ),
                 ),
               ),
             ),
@@ -388,7 +392,9 @@ class _InboxItemRow extends StatelessWidget {
     final working = item.subAgents
         .where((s) => s.bucket == FfiInboxBucket.working)
         .length;
-    if (needs > 0) return '$subAgentLabel · ${l10n.inboxSubAgentsNeedYou(needs)}';
+    if (needs > 0) {
+      return '$subAgentLabel · ${l10n.inboxSubAgentsNeedYou(needs)}';
+    }
     if (working > 0) {
       return '$subAgentLabel · ${l10n.inboxSubAgentsWorking(working)}';
     }
@@ -435,132 +441,138 @@ class _InboxItemRow extends StatelessWidget {
         }
         return false;
       },
-      child: Material(
-        color: Colors.transparent,
-        child: InkWell(
-          key: Key('inbox-row-${item.qualifiedTerminal}'),
-          onTap: onTap,
-          onLongPress: onLongPress,
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              border: Border(
-                left: BorderSide(
-                  color: needsYou ? tokens.signalNeedsYou : Colors.transparent,
-                  width: 2,
+      child: PressScale(
+        child: Material(
+          color: Colors.transparent,
+          child: InkWell(
+            key: Key('inbox-row-${item.qualifiedTerminal}'),
+            onTap: onTap,
+            onLongPress: onLongPress,
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                border: Border(
+                  left: BorderSide(
+                    color: needsYou
+                        ? tokens.signalNeedsYou
+                        : Colors.transparent,
+                    width: 2,
+                  ),
                 ),
               ),
-            ),
-            child: Padding(
-              padding: EdgeInsets.fromLTRB(gutter - 2, 14, gutter, 14),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: <Widget>[
-                  Padding(
-                    padding: const EdgeInsets.only(top: 2),
-                    child: StatusGlyph(
-                      bucket: bucket,
-                      size: 18,
-                      unread: item.unread,
+              child: Padding(
+                padding: EdgeInsets.fromLTRB(gutter - 2, 14, gutter, 14),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    Padding(
+                      padding: const EdgeInsets.only(top: 2),
+                      child: StatusGlyph(
+                        bucket: bucket,
+                        size: 18,
+                        unread: item.unread,
+                      ),
                     ),
-                  ),
-                  const SizedBox(width: 14),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      mainAxisSize: MainAxisSize.min,
-                      children: <Widget>[
-                        Row(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: <Widget>[
-                            Expanded(
-                              child: Text(
-                                item.title,
-                                style: AnywhereTypography.cardPrimary(tokens)
-                                    .copyWith(
-                                      fontWeight: item.unread || needsYou
-                                          ? FontWeight.w600
-                                          : FontWeight.w500,
-                                    ),
-                                maxLines: 2,
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                            ),
-                            if (showNeedsPill) ...<Widget>[
-                              const SizedBox(width: 8),
-                              const NeedsYouPill(),
-                            ],
-                          ],
-                        ),
-                        const SizedBox(height: 4),
-                        Row(
-                          children: <Widget>[
-                            if (item.pinned) ...<Widget>[
-                              Icon(
-                                LucideIcons300.pin,
-                                size: 12,
-                                color: tokens.fgSecondary,
-                              ),
-                              const SizedBox(width: 4),
-                            ],
-                            Expanded(
-                              child: Text(
-                                showSpaceInRow
-                                    ? '${item.spaceName} · ${item.machineId}'
-                                    : item.machineId,
-                                style: meta,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                            ),
-                            const SizedBox(width: 8),
-                            Text(
-                              formatRelativeAge(
-                                item.sinceMs,
-                                l10n: context.l10n,
-                              ),
-                              style: meta,
-                            ),
-                          ],
-                        ),
-                        if (item.subAgents.isNotEmpty)
-                          GestureDetector(
-                            key: Key(
-                              'inbox-subagents-${item.qualifiedTerminal}',
-                            ),
-                            behavior: HitTestBehavior.opaque,
-                            onTap: onOpenSubAgents,
-                            child: ConstrainedBox(
-                              constraints: const BoxConstraints(minHeight: 32),
-                              child: Row(
-                                children: <Widget>[
-                                  Icon(
-                                    LucideIcons300.cornerDownRight,
-                                    size: 13,
-                                    color: subAgentNeeds
-                                        ? tokens.signalNeedsYou
-                                        : tokens.fgSecondary,
-                                  ),
-                                  const SizedBox(width: 6),
-                                  Flexible(
-                                    child: Text(
-                                      _subAgentSummary(context.l10n),
-                                      style: meta.copyWith(
-                                        color: subAgentNeeds
-                                            ? tokens.signalNeedsYou
-                                            : tokens.fgSecondary,
+                    const SizedBox(width: 14),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisSize: MainAxisSize.min,
+                        children: <Widget>[
+                          Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: <Widget>[
+                              Expanded(
+                                child: Text(
+                                  item.title,
+                                  style: AnywhereTypography.cardPrimary(tokens)
+                                      .copyWith(
+                                        fontWeight: item.unread || needsYou
+                                            ? FontWeight.w600
+                                            : FontWeight.w500,
                                       ),
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
+                              if (showNeedsPill) ...<Widget>[
+                                const SizedBox(width: 8),
+                                const NeedsYouPill(),
+                              ],
+                            ],
+                          ),
+                          const SizedBox(height: 4),
+                          Row(
+                            children: <Widget>[
+                              if (item.pinned) ...<Widget>[
+                                Icon(
+                                  LucideIcons300.pin,
+                                  size: 12,
+                                  color: tokens.fgSecondary,
+                                ),
+                                const SizedBox(width: 4),
+                              ],
+                              Expanded(
+                                child: Text(
+                                  showSpaceInRow
+                                      ? '${item.spaceName} · ${item.machineId}'
+                                      : item.machineId,
+                                  style: meta,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              Text(
+                                formatRelativeAge(
+                                  item.sinceMs,
+                                  l10n: context.l10n,
+                                ),
+                                style: meta,
+                              ),
+                            ],
+                          ),
+                          if (item.subAgents.isNotEmpty)
+                            GestureDetector(
+                              key: Key(
+                                'inbox-subagents-${item.qualifiedTerminal}',
+                              ),
+                              behavior: HitTestBehavior.opaque,
+                              onTap: onOpenSubAgents,
+                              child: ConstrainedBox(
+                                constraints: const BoxConstraints(
+                                  minHeight: 32,
+                                ),
+                                child: Row(
+                                  children: <Widget>[
+                                    Icon(
+                                      LucideIcons300.cornerDownRight,
+                                      size: 13,
+                                      color: subAgentNeeds
+                                          ? tokens.signalNeedsYou
+                                          : tokens.fgSecondary,
                                     ),
-                                  ),
-                                ],
+                                    const SizedBox(width: 6),
+                                    Flexible(
+                                      child: Text(
+                                        _subAgentSummary(context.l10n),
+                                        style: meta.copyWith(
+                                          color: subAgentNeeds
+                                              ? tokens.signalNeedsYou
+                                              : tokens.fgSecondary,
+                                        ),
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                      ),
+                                    ),
+                                  ],
+                                ),
                               ),
                             ),
-                          ),
-                      ],
+                        ],
+                      ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
           ),

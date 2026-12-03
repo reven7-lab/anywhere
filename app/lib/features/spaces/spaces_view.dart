@@ -681,15 +681,20 @@ class _SpacesViewState extends State<SpacesView> {
               indent: widget.horizontalGutter + 34,
               endIndent: widget.horizontalGutter,
             ),
-          _SpaceListRow(
-            space: spaces[i],
-            gutter: widget.horizontalGutter,
-            worktreeParentName: spaces[i].worktreeParentId != null
-                ? spacesById[spaces[i].worktreeParentId!]?.name
-                : null,
-            onTap: () => unawaited(_openSpace(spaces[i])),
-            onLongPress: () =>
-                unawaited(_showSpaceMenu(context, spaces[i], i, spaces.length)),
+          Entrance(
+            key: ValueKey<String>('enter-${spaces[i].id}'),
+            index: i,
+            child: _SpaceListRow(
+              space: spaces[i],
+              gutter: widget.horizontalGutter,
+              worktreeParentName: spaces[i].worktreeParentId != null
+                  ? spacesById[spaces[i].worktreeParentId!]?.name
+                  : null,
+              onTap: () => unawaited(_openSpace(spaces[i])),
+              onLongPress: () => unawaited(
+                _showSpaceMenu(context, spaces[i], i, spaces.length),
+              ),
+            ),
           ),
         ],
       ],
@@ -749,86 +754,90 @@ class _SpaceListRow extends StatelessWidget {
         ? const StatusGlyph(bucket: FfiInboxBucket.done, size: 18)
         : null;
 
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
-        key: Key('space-row-${space.id}'),
-        onTap: onTap,
-        onLongPress: onLongPress,
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: 64),
-          child: Padding(
-            padding: EdgeInsets.fromLTRB(gutter, 13, gutter, 13),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: <Widget>[
-                Padding(
-                  padding: const EdgeInsets.only(top: 1),
-                  child: SpaceIdentityTile(
-                    name: space.name,
-                    color: space.color,
-                    emoji: space.emoji,
-                    size: 20,
+    return PressScale(
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          key: Key('space-row-${space.id}'),
+          onTap: onTap,
+          onLongPress: onLongPress,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 64),
+            child: Padding(
+              padding: EdgeInsets.fromLTRB(gutter, 13, gutter, 13),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  Padding(
+                    padding: const EdgeInsets.only(top: 1),
+                    child: SpaceIdentityTile(
+                      name: space.name,
+                      color: space.color,
+                      emoji: space.emoji,
+                      size: 20,
+                    ),
                   ),
-                ),
-                const SizedBox(width: 14),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisSize: MainAxisSize.min,
-                    children: <Widget>[
-                      Text(
-                        space.name,
-                        style: AnywhereTypography.cardPrimary(tokens),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                      const SizedBox(height: 3),
-                      if (branch != null && branch.isNotEmpty)
-                        Row(
-                          children: <Widget>[
-                            ExcludeSemantics(
-                              child: Icon(
-                                LucideIcons300.gitBranch,
-                                size: 12,
-                                color: tokens.fgSecondary,
-                              ),
-                            ),
-                            const SizedBox(width: 4),
-                            Flexible(
-                              child: Text(
-                                branch,
-                                style: meta.copyWith(color: tokens.fgSecondary),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                            ),
-                            if (space.gitDirtyCount > 0)
-                              Text(
-                                ' ±${space.gitDirtyCount}',
-                                style: meta.copyWith(
-                                  color: tokens.signalNeedsYou,
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: <Widget>[
+                        Text(
+                          space.name,
+                          style: AnywhereTypography.cardPrimary(tokens),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                        const SizedBox(height: 3),
+                        if (branch != null && branch.isNotEmpty)
+                          Row(
+                            children: <Widget>[
+                              ExcludeSemantics(
+                                child: Icon(
+                                  LucideIcons300.gitBranch,
+                                  size: 12,
+                                  color: tokens.fgSecondary,
                                 ),
                               ),
-                          ],
+                              const SizedBox(width: 4),
+                              Flexible(
+                                child: Text(
+                                  branch,
+                                  style: meta.copyWith(
+                                    color: tokens.fgSecondary,
+                                  ),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
+                              if (space.gitDirtyCount > 0)
+                                Text(
+                                  ' ±${space.gitDirtyCount}',
+                                  style: meta.copyWith(
+                                    color: tokens.signalNeedsYou,
+                                  ),
+                                ),
+                            ],
+                          ),
+                        Text(
+                          _summarySubtitle(context.l10n),
+                          style: meta,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
                         ),
-                      Text(
-                        _summarySubtitle(context.l10n),
-                        style: meta,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
-                ),
-                if (status != null) ...<Widget>[
-                  const SizedBox(width: 12),
-                  Padding(
-                    padding: const EdgeInsets.only(top: 2),
-                    child: status,
-                  ),
+                  if (status != null) ...<Widget>[
+                    const SizedBox(width: 12),
+                    Padding(
+                      padding: const EdgeInsets.only(top: 2),
+                      child: status,
+                    ),
+                  ],
                 ],
-              ],
+              ),
             ),
           ),
         ),

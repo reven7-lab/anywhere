@@ -46,11 +46,11 @@ class _FloatingAlertBannerState extends State<FloatingAlertBanner> {
     final tailText = isBlocked
         ? context.l10n.statusNeedsYou.toLowerCase()
         : context.l10n.statusDone.toLowerCase();
-    final duration = AnywhereMotion.resolve(context, AnywhereMotion.banner);
+    final duration = Motion.of(context).short;
 
     return AnimatedSlide(
       duration: duration,
-      curve: AnywhereMotion.enterCurve,
+      curve: Motion.enter,
       offset: _visible || duration == Duration.zero
           ? Offset.zero
           : const Offset(0, -0.35),

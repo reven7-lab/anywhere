@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../theme/anywhere_theme.dart';
 import 'controls.dart';
+import 'motion.dart';
 import '../l10n/l10n.dart';
 
 /// Opens a matte modal bottom sheet framed with [HerdrSheetFrame].
@@ -16,6 +17,7 @@ Future<T?> showHerdrSheet<T>({
     useSafeArea: true,
     backgroundColor: Colors.transparent,
     elevation: 0,
+    sheetAnimationStyle: Motion.of(context).sheet,
     builder: builder,
   );
 }

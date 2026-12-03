@@ -129,7 +129,7 @@ class _TactileKeyBarState extends State<TactileKeyBar> {
     final clamped = index.clamp(0, 1);
     setState(() => _pageIndex = clamped);
     if (_pageCtrl.hasClients) {
-      final duration = AnywhereMotion.resolve(context, AnywhereMotion.fluent);
+      final duration = Motion.of(context).short;
       if (duration == Duration.zero) {
         _pageCtrl.jumpToPage(clamped);
       } else {
@@ -137,7 +137,7 @@ class _TactileKeyBarState extends State<TactileKeyBar> {
           _pageCtrl.animateToPage(
             clamped,
             duration: duration,
-            curve: AnywhereMotion.enterCurve,
+            curve: Motion.change,
           ),
         );
       }

@@ -76,11 +76,14 @@ class _AnywhereShellState extends State<AnywhereShell> {
       _compactTab = tab;
       _overviewOpen = false;
     });
-    if (!_pageController.hasClients) return;
-    final duration = AnywhereMotion.resolve(
-      context,
-      const Duration(milliseconds: 280),
-    );
+    if (!_pageController.hasClients) {
+      // The pages are not attached yet; follow the header once they are.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (_pageController.hasClients) _pageController.jumpToPage(tab.index);
+      });
+      return;
+    }
+    final duration = Motion.of(context).medium;
     if (duration == Duration.zero) {
       _pageController.jumpToPage(tab.index);
     } else {
@@ -88,7 +91,7 @@ class _AnywhereShellState extends State<AnywhereShell> {
         _pageController.animateToPage(
           tab.index,
           duration: duration,
-          curve: Curves.easeInOutCubic,
+          curve: Motion.change,
         ),
       );
     }
@@ -297,7 +300,10 @@ class _AnywhereShellState extends State<AnywhereShell> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: <Widget>[
-                        Row(
+                        Entrance(
+                          index: 0,
+                          step: const Duration(milliseconds: 50),
+                          child: Row(
                           children: <Widget>[
                             Container(
                               key: const Key('welcome-emblem'),
@@ -333,8 +339,12 @@ class _AnywhereShellState extends State<AnywhereShell> {
                             ),
                           ],
                         ),
+                        ),
                         const Spacer(),
-                        Text(
+                        Entrance(
+                          index: 1,
+                          step: const Duration(milliseconds: 50),
+                          child: Text(
                           context.l10n.shellWelcomeHeadline,
                           style: AnywhereTypography.screenTitle(tokens)
                               .copyWith(
@@ -343,35 +353,54 @@ class _AnywhereShellState extends State<AnywhereShell> {
                                 letterSpacing: -1.0,
                               ),
                         ),
+                        ),
                         const SizedBox(height: 16),
-                        Text(
+                        Entrance(
+                          index: 2,
+                          step: const Duration(milliseconds: 50),
+                          child: Text(
                           context.l10n.shellWelcomeBody,
                           style: AnywhereTypography.cardSecondary(tokens)
                               .copyWith(fontSize: 15, height: 1.5),
                         ),
-                        const SizedBox(height: 40),
-                        FilledButton.icon(
-                          style: instrumentPrimaryButtonStyle(
-                            context,
-                            minimumSize: const Size.fromHeight(52),
-                          ),
-                          onPressed: () {
-                            HapticFeedback.selectionClick();
-                            unawaited(_router.openMachines(context));
-                          },
-                          icon: const Icon(LucideIcons300.plugZap, size: 18),
-                          label: Text(context.l10n.shellConnectMachine),
                         ),
-                        const SizedBox(height: 8),
-                        TextButton(
-                          style: TextButton.styleFrom(
-                            minimumSize: const Size.fromHeight(52),
+                        const SizedBox(height: 40),
+                        Entrance(
+                          index: 3,
+                          step: const Duration(milliseconds: 50),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: <Widget>[
+                              PressScale(
+                                child: FilledButton.icon(
+                                  style: instrumentPrimaryButtonStyle(
+                                    context,
+                                    minimumSize: const Size.fromHeight(52),
+                                  ),
+                                  onPressed: () {
+                                    HapticFeedback.selectionClick();
+                                    unawaited(_router.openMachines(context));
+                                  },
+                                  icon: const Icon(
+                                    LucideIcons300.plugZap,
+                                    size: 18,
+                                  ),
+                                  label: Text(context.l10n.shellConnectMachine),
+                                ),
+                              ),
+                              const SizedBox(height: 8),
+                              TextButton(
+                                style: TextButton.styleFrom(
+                                  minimumSize: const Size.fromHeight(52),
+                                ),
+                                onPressed: () {
+                                  HapticFeedback.selectionClick();
+                                  unawaited(widget.controller.enableDemoMode());
+                                },
+                                child: Text(context.l10n.shellTryDemo),
+                              ),
+                            ],
                           ),
-                          onPressed: () {
-                            HapticFeedback.selectionClick();
-                            unawaited(widget.controller.enableDemoMode());
-                          },
-                          child: Text(context.l10n.shellTryDemo),
                         ),
                       ],
                     ),
@@ -404,23 +433,21 @@ class _AnywhereShellState extends State<AnywhereShell> {
     final top = _buildCompactTopLayer();
     // The home pages stay mounted underneath so their page and scroll
     // positions survive a trip into a Space or Terminal.
-    return Stack(
-      children: <Widget>[
-        Offstage(
-          offstage: top != null,
-          child: TickerMode(
-            enabled: top == null,
-            child: _buildCompactHome(context, tokens, snapshot),
-          ),
-        ),
-        ?top,
-      ],
+    return SharedAxisStack(
+      base: _buildCompactHome(context, tokens, snapshot),
+      top: top,
+      depth: switch ((top?.key as ValueKey<String>?)?.value) {
+        'compact-pane-map' => 3,
+        'compact-terminal' => 2,
+        _ => 1,
+      },
     );
   }
 
   Widget? _buildCompactTopLayer() {
     if (_overviewOpen && _overviewFromTerminal) {
       return PaneOverviewView(
+        key: const ValueKey<String>('compact-pane-map'),
         controller: widget.controller,
         spaceId: _overviewSpaceId,
         tabId: _overviewTabId,
@@ -432,6 +459,7 @@ class _AnywhereShellState extends State<AnywhereShell> {
 
     if (_openMachineId != null && _openTerminalAddr != null) {
       return TerminalScreen(
+        key: const ValueKey<String>('compact-terminal'),
         controller: widget.controller,
         machineId: _openMachineId!,
         terminalAddr: _openTerminalAddr!,
@@ -444,6 +472,7 @@ class _AnywhereShellState extends State<AnywhereShell> {
 
     if (_overviewOpen) {
       return SafeArea(
+        key: const ValueKey<String>('compact-overview'),
         bottom: false,
         child: PaneOverviewView(
           controller: widget.controller,
@@ -705,11 +734,14 @@ class _CompactHeader extends StatelessWidget {
               ...actions,
             ],
           ),
-          if (demoChip != null)
-            Transform.translate(
-              offset: const Offset(-12, -10),
-              child: Row(children: <Widget>[demoChip!]),
-            ),
+          Reveal(
+            child: demoChip == null
+                ? null
+                : Transform.translate(
+                    offset: const Offset(-12, -10),
+                    child: Row(children: <Widget>[demoChip!]),
+                  ),
+          ),
           Divider(height: 1, endIndent: 12, color: tokens.borderHairline),
         ],
       ),
@@ -750,21 +782,23 @@ class _SwitcherWord extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.center,
               children: <Widget>[
                 AnimatedDefaultTextStyle(
-                  duration: AnywhereMotion.resolve(
-                    context,
-                    const Duration(milliseconds: 280),
-                  ),
-                  curve: Curves.easeInOutCubic,
+                  duration: Motion.of(context).medium,
+                  curve: Motion.change,
                   style: AnywhereTypography.screenTitle(tokens).copyWith(
                     color: selected ? tokens.fgPrimary : tokens.fgMuted,
                   ),
                   child: Text(label),
                 ),
-                if (count > 0)
-                  Padding(
-                    padding: const EdgeInsets.only(left: 6, bottom: 14),
-                    child: AttentionCountPill(count: count),
-                  ),
+                AnimatedSwitcher(
+                  duration: Motion.of(context).short,
+                  child: count > 0
+                      ? Padding(
+                          key: ValueKey<int>(count),
+                          padding: const EdgeInsets.only(left: 6, bottom: 14),
+                          child: AttentionCountPill(count: count),
+                        )
+                      : const SizedBox.shrink(),
+                ),
               ],
             ),
           ),
@@ -788,7 +822,8 @@ class _JumpPill extends StatelessWidget {
       label: context.l10n.shellJumpAndSearch,
       child: Tooltip(
         message: context.l10n.shellJumpAndSearch,
-        child: HerdrMattePill(
+        child: PressScale(
+          child: HerdrMattePill(
           key: const Key('jump-pill'),
           backgroundColor: tokens.bgSurfaceRaised,
           borderColor: tokens.borderTopHighlight,
@@ -846,6 +881,7 @@ class _JumpPill extends StatelessWidget {
               ),
             ),
           ),
+        ),
         ),
       ),
     );
