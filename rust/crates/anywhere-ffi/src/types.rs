@@ -32,6 +32,11 @@ use anywhere_vt::{
 use std::fmt;
 
 /// Structured FFI error returned to Dart callers.
+// Dart shows errors with toString; without one a release build prints only the obfuscated class name.
+#[flutter_rust_bridge::frb(dart_code = "
+  @override
+  String toString() => '[$code] $message';
+")]
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FfiError {
     pub code: String,

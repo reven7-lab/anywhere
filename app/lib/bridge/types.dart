@@ -760,6 +760,9 @@ class FfiError implements FrbException {
   const FfiError({required this.code, required this.message});
 
   @override
+  String toString() => '[$code] $message';
+
+  @override
   int get hashCode => code.hashCode ^ message.hashCode;
 
   @override
