@@ -80,5 +80,5 @@ _Avoid_: Bastion, Proxy Server, Relay
 _Avoid_: Connection Config, Machine Config
 
 **SSH Credential**:
-用于 SSH 身份认证的凭据，包括标准 SSH 私钥或由 SSH CA 签发的短期证书及对应私钥。
+用于 SSH 身份认证的凭据，包括标准 SSH 私钥、由 SSH CA 签发的短期证书及对应私钥，或保存的登录密码。
 _Avoid_: Key File, Token

@@ -29,7 +29,7 @@ void main() {
   }
 
   testWidgets(
-    'toggles Try the demo, performs Jump Host and 0/1-hop SSH Profile CRUD, and displays FDA & linger readiness cards',
+    'has no demo toggle, performs Jump Host and 0/1-hop SSH Profile CRUD in full-screen forms, and displays FDA & linger readiness cards',
     (WidgetTester tester) async {
       await initController(tester);
       client.readinessIssuesOverride = const <FfiHostReadinessIssue>[
@@ -53,11 +53,20 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      // Toggle Try the demo ON
-      expect(controller.snapshot!.demoMode, isFalse);
-      await tester.tap(find.byKey(const ValueKey<String>('demo-mode-toggle')));
+      // Demo mode lives in Settings only.
+      expect(find.text('Try the Demo'), findsNothing);
+      expect(find.byKey(const ValueKey<String>('demo-mode-toggle')), findsNothing);
+      await controller.enableDemoMode();
       await tester.pumpAndSettle();
       expect(controller.snapshot!.demoMode, isTrue);
+
+      // Machine rows: status label and mono route line, no button-styled hint chip.
+      expect(
+        find.byKey(
+          const ValueKey<String>('machine-state-${FakeAnywhereClient.demoMachineId}'),
+        ),
+        findsOneWidget,
+      );
 
       // Connected demo machine triggers readiness cards (macOS FDA + Linux linger)
       expect(find.text('macOS Full Disk Access Required'), findsOneWidget);
@@ -107,6 +116,28 @@ void main() {
 
       await tester.tap(find.byKey(const ValueKey<String>('add-profile-btn')));
       await tester.pumpAndSettle();
+
+      // Full-screen form: required fields first, optional fields behind Advanced.
+      expect(find.byType(AlertDialog), findsNothing);
+      expect(find.text('New SSH profile'), findsOneWidget);
+      expect(find.text('AUTHENTICATION'), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey<String>('profile-hc-session-field')),
+        findsNothing,
+      );
+      final advancedToggle = find.byKey(
+        const ValueKey<String>('editor-advanced-toggle'),
+      );
+      await tester.ensureVisible(advancedToggle);
+      await tester.pumpAndSettle();
+      await tester.tap(advancedToggle);
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const ValueKey<String>('profile-hc-session-field')),
+        findsOneWidget,
+      );
+      expect(find.text('Windows'), findsOneWidget);
+
       await tester.enterText(
         find.byKey(const ValueKey<String>('profile-name-field')),
         'gpu-box',
@@ -120,9 +151,12 @@ void main() {
         'ubuntu',
       );
       // Select the Jump Host
-      await tester.tap(
-        find.byKey(const ValueKey<String>('profile-jump-picker')),
+      final jumpPicker = find.byKey(
+        const ValueKey<String>('profile-jump-picker'),
       );
+      await tester.ensureVisible(jumpPicker);
+      await tester.pumpAndSettle();
+      await tester.tap(jumpPicker);
       await tester.pumpAndSettle();
       await tester.tap(find.text('corp-jump (jump.corp.example)').last);
       await tester.pumpAndSettle();

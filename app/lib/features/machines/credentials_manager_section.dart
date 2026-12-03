@@ -53,7 +53,7 @@ class _CredentialsManagerSectionState extends State<CredentialsManagerSection> {
       builder: (BuildContext dialogContext) {
         final tokens = AnywhereTokens.of(dialogContext);
         return AlertDialog(
-          backgroundColor: tokens.bgSurface,
+          backgroundColor: tokens.bgSurfaceRaised,
           surfaceTintColor: Colors.transparent,
           shape: instrumentDialogShape(tokens),
           title: Row(
@@ -69,7 +69,7 @@ class _CredentialsManagerSectionState extends State<CredentialsManagerSection> {
               Expanded(
                 child: Text(
                   'Key Generated',
-                  style: AnywhereTypography.cardPrimary(tokens),
+                  style: AnywhereTypography.title(tokens),
                 ),
               ),
             ],
@@ -103,7 +103,7 @@ class _CredentialsManagerSectionState extends State<CredentialsManagerSection> {
                 ),
                 const SizedBox(height: 4),
                 HerdrGroupCard(
-                  backgroundColor: tokens.bgSurfaceRaised,
+                  backgroundColor: tokens.bgSurfaceHover,
                   padding: const EdgeInsets.all(10),
                   child: SelectableText(
                     kp.publicKeyOpenssh,
@@ -242,12 +242,12 @@ class _CredentialsManagerSectionState extends State<CredentialsManagerSection> {
         builder: (BuildContext dialogContext) {
           final tokens = AnywhereTokens.of(dialogContext);
           return AlertDialog(
-            backgroundColor: tokens.bgSurface,
+            backgroundColor: tokens.bgSurfaceRaised,
             surfaceTintColor: Colors.transparent,
             shape: instrumentDialogShape(tokens),
             title: Text(
               'OpenSSH CA Certificate',
-              style: AnywhereTypography.cardPrimary(tokens),
+              style: AnywhereTypography.title(tokens),
             ),
             content: SingleChildScrollView(
               child: Column(
@@ -311,25 +311,34 @@ class _CredentialsManagerSectionState extends State<CredentialsManagerSection> {
     final gutter = instrumentGutter(context);
 
     return ListView(
-      padding: EdgeInsets.fromLTRB(gutter, 12, gutter, 32),
+      padding: EdgeInsets.fromLTRB(gutter, 8, gutter, 32),
       children: <Widget>[
-        Wrap(
-          spacing: 8,
-          runSpacing: 8,
+        Row(
           children: <Widget>[
-            FilledButton.icon(
-              key: const ValueKey<String>('cred-keygen-btn'),
-              style: instrumentPrimaryButtonStyle(context),
-              onPressed: _openKeygenDialog,
-              icon: const Icon(LucideIcons300.keyRound, size: 16),
-              label: const Text('Generate Keypair'),
+            Expanded(
+              child: FilledButton.icon(
+                key: const ValueKey<String>('cred-keygen-btn'),
+                style: instrumentPrimaryButtonStyle(
+                  context,
+                  minimumSize: const Size(48, 52),
+                ),
+                onPressed: _openKeygenDialog,
+                icon: const Icon(LucideIcons300.keyRound, size: 16),
+                label: const Text('Generate key'),
+              ),
             ),
-            OutlinedButton.icon(
-              key: const ValueKey<String>('cred-import-btn'),
-              style: instrumentSecondaryButtonStyle(context),
-              onPressed: _openImportKeyDialog,
-              icon: const Icon(LucideIcons300.upload, size: 16),
-              label: const Text('Import Key / Cert'),
+            const SizedBox(width: 10),
+            Expanded(
+              child: OutlinedButton.icon(
+                key: const ValueKey<String>('cred-import-btn'),
+                style: instrumentSecondaryButtonStyle(
+                  context,
+                  minimumSize: const Size(48, 52),
+                ),
+                onPressed: _openImportKeyDialog,
+                icon: const Icon(LucideIcons300.upload, size: 16),
+                label: const Text('Import key'),
+              ),
             ),
           ],
         ),
@@ -351,15 +360,15 @@ class _CredentialsManagerSectionState extends State<CredentialsManagerSection> {
           ),
         ],
         InstrumentSectionHeader(
-          'Vault Credentials & CA Certificates',
+          'Credentials & CA certificates',
           trailing: Text(
             '${widget.credentials.length}',
             style: AnywhereTypography.microMeta(tokens),
           ),
         ),
         if (widget.credentials.isEmpty)
-          HerdrGroupCard(
-            padding: const EdgeInsets.all(14),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
             child: Text(
               'No SSH credentials stored yet. Generate an Ed25519 keypair or import an existing key and OpenSSH CA certificate.',
               style: AnywhereTypography.cardSecondary(tokens),
@@ -387,7 +396,6 @@ class _CredentialsManagerSectionState extends State<CredentialsManagerSection> {
       tokens: tokens,
     );
 
-    final accentColor = expiry?.color ?? tokens.signalDone;
     final certRows = <(String, String)>[
       if (hasCert) ('Key ID', meta.certKeyId!),
       if (hasCert && meta.certPrincipals.isNotEmpty)
@@ -411,10 +419,11 @@ class _CredentialsManagerSectionState extends State<CredentialsManagerSection> {
           Row(
             children: <Widget>[
               SettingsBadgeIcon(
-                color: accentColor,
+                color: tokens.fgSecondary,
+                iconColor: expiry?.color,
                 icon: LucideIcons300.keyRound,
               ),
-              const SizedBox(width: 10),
+              const SizedBox(width: 12),
               Expanded(
                 child: Text(
                   meta.label,
@@ -427,8 +436,7 @@ class _CredentialsManagerSectionState extends State<CredentialsManagerSection> {
               InstrumentBadge(
                 label: meta.algorithm,
                 foreground: tokens.fgSecondary,
-                background: tokens.bgSurfaceRaised,
-                borderColor: tokens.borderHairline,
+                background: tokens.bgSurfaceHover,
               ),
               if (hasCert && expiry != null) ...<Widget>[
                 const SizedBox(width: 6),
@@ -441,27 +449,19 @@ class _CredentialsManagerSectionState extends State<CredentialsManagerSection> {
               ],
             ],
           ),
-          const SizedBox(height: 8),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-            decoration: BoxDecoration(
-              color: tokens.bgSurfaceRaised,
-              borderRadius: BorderRadius.circular(8),
-              border: Border.all(color: tokens.borderHairline),
-            ),
+          const SizedBox(height: 6),
+          Padding(
+            padding: const EdgeInsets.only(left: 36),
             child: Text(
               meta.fingerprintSha256,
-              style: AnywhereTypography.terminalMono(
-                color: tokens.fgSecondary,
-                fontSize: 11.5,
-              ),
+              style: AnywhereTypography.microMeta(tokens),
             ),
           ),
           if (certRows.isNotEmpty) ...<Widget>[
             const SizedBox(height: 10),
             HerdrGroupCard(
               borderRadius: BorderRadius.circular(12),
-              backgroundColor: tokens.bgSurfaceRaised,
+              backgroundColor: tokens.bgSurfaceHover,
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -516,11 +516,7 @@ class _CredentialsManagerSectionState extends State<CredentialsManagerSection> {
               ),
               OutlinedButton.icon(
                 key: ValueKey<String>('cred-replace-cert-${meta.slotId}'),
-                style: instrumentSecondaryButtonStyle(
-                  context,
-                  foreground: tokens.signalDone,
-                  borderColor: tokens.signalDone.withValues(alpha: 0.42),
-                ),
+                style: instrumentSecondaryButtonStyle(context),
                 onPressed: () => _openReplaceCertDialog(meta),
                 icon: const Icon(LucideIcons300.badgeCheck, size: 15),
                 label: Text(hasCert ? 'Replace CA Cert' : 'Attach CA Cert'),
@@ -655,12 +651,12 @@ class _KeygenDialogState extends State<_KeygenDialog> {
   Widget build(BuildContext context) {
     final tokens = AnywhereTokens.of(context);
     return AlertDialog(
-      backgroundColor: tokens.bgSurface,
+      backgroundColor: tokens.bgSurfaceRaised,
       surfaceTintColor: Colors.transparent,
       shape: instrumentDialogShape(tokens),
       title: Text(
         'Generate SSH Keypair',
-        style: AnywhereTypography.cardPrimary(tokens),
+        style: AnywhereTypography.title(tokens),
       ),
       content: SingleChildScrollView(
         child: Form(
@@ -867,12 +863,12 @@ class _ImportCredentialDialogState extends State<_ImportCredentialDialog> {
   Widget build(BuildContext context) {
     final tokens = AnywhereTokens.of(context);
     return AlertDialog(
-      backgroundColor: tokens.bgSurface,
+      backgroundColor: tokens.bgSurfaceRaised,
       surfaceTintColor: Colors.transparent,
       shape: instrumentDialogShape(tokens),
       title: Text(
         'Import SSH Key / CA Cert',
-        style: AnywhereTypography.cardPrimary(tokens),
+        style: AnywhereTypography.title(tokens),
       ),
       content: SingleChildScrollView(
         child: Form(
@@ -1098,12 +1094,12 @@ class _ReplaceCertificateDialogState extends State<_ReplaceCertificateDialog> {
   Widget build(BuildContext context) {
     final tokens = AnywhereTokens.of(context);
     return AlertDialog(
-      backgroundColor: tokens.bgSurface,
+      backgroundColor: tokens.bgSurfaceRaised,
       surfaceTintColor: Colors.transparent,
       shape: instrumentDialogShape(tokens),
       title: Text(
         'Replace OpenSSH CA Certificate',
-        style: AnywhereTypography.cardPrimary(tokens),
+        style: AnywhereTypography.title(tokens),
       ),
       content: SingleChildScrollView(
         child: Column(

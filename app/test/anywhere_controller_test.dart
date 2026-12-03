@@ -481,13 +481,13 @@ void main() {
       final controller = AnywhereController(client: client, platform: platform);
 
       await controller.initialize(dbPath: ':memory:');
-      expect(controller.themePresetListenable.value, AnywhereThemePreset.graphite);
+      expect(controller.themePresetListenable.value, FfiThemePreset.system);
 
-      await controller.updateAppearance(preset: AnywhereThemePreset.paper);
+      await controller.updateAppearance(preset: FfiThemePreset.paper);
       await Future<void>.delayed(Duration.zero);
 
       expect(controller.snapshot!.preferences.themePreset, FfiThemePreset.paper);
-      expect(controller.themePresetListenable.value, AnywhereThemePreset.paper);
+      expect(controller.themePresetListenable.value, FfiThemePreset.paper);
       expect(client.recordedTerminalThemes, hasLength(1));
 
       final expectedPaper = GhosttyTerminalPalette.resolve(

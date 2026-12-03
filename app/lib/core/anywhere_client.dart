@@ -28,6 +28,7 @@ extension FfiUserPreferencesX on FfiUserPreferences {
     bool? voiceOfflineWifiOnly,
     String? defaultWorktreeDir,
     bool? demoMode,
+    String? locale,
   }) {
     return FfiUserPreferences(
       themePreset: themePreset ?? this.themePreset,
@@ -44,6 +45,7 @@ extension FfiUserPreferencesX on FfiUserPreferences {
       voiceOfflineWifiOnly: voiceOfflineWifiOnly ?? this.voiceOfflineWifiOnly,
       defaultWorktreeDir: defaultWorktreeDir ?? this.defaultWorktreeDir,
       demoMode: demoMode ?? this.demoMode,
+      locale: locale ?? this.locale,
     );
   }
 
@@ -583,8 +585,8 @@ class AnywhereController {
 
   final ValueNotifier<FfiAppSnapshot?> _snapshotNotifier =
       ValueNotifier<FfiAppSnapshot?>(null);
-  final ValueNotifier<AnywhereThemePreset> _themePresetNotifier =
-      ValueNotifier<AnywhereThemePreset>(AnywhereThemePreset.graphite);
+  final ValueNotifier<FfiThemePreset> _themePresetNotifier =
+      ValueNotifier<FfiThemePreset>(FfiThemePreset.system);
   final ValueNotifier<List<FfiAlertEvent>> _alertsNotifier =
       ValueNotifier<List<FfiAlertEvent>>(const <FfiAlertEvent>[]);
   final ValueNotifier<FfiHostKeyPrompt?> _hostKeyPromptNotifier =
@@ -616,7 +618,7 @@ class AnywhereController {
 
   ValueListenable<FfiAppSnapshot?> get snapshotListenable => _snapshotNotifier;
 
-  ValueListenable<AnywhereThemePreset> get themePresetListenable =>
+  ValueListenable<FfiThemePreset> get themePresetListenable =>
       _themePresetNotifier;
 
   ValueListenable<List<FfiAlertEvent>> get alertsListenable => _alertsNotifier;
@@ -690,9 +692,7 @@ class AnywhereController {
     if (_disposed) return;
     _snapshot = snap;
     _snapshotNotifier.value = snap;
-    final nextPreset = AnywhereThemePresetMapping.fromFfi(
-      snap.preferences.themePreset,
-    );
+    final nextPreset = snap.preferences.themePreset;
     if (_themePresetNotifier.value != nextPreset) {
       _themePresetNotifier.value = nextPreset;
     }
@@ -935,18 +935,18 @@ class AnywhereController {
   /// Persists appearance preferences and immediately pushes the resolved
   /// [FfiTerminalTheme] to the Rust VT engine.
   Future<void> updateAppearance({
-    AnywhereThemePreset? preset,
+    FfiThemePreset? preset,
     String? ghosttyScheme,
   }) async {
     final current = _snapshot?.preferences ?? defaultUserPreferences();
-    final nextPreset = preset ??
-        AnywhereThemePresetMapping.fromFfi(current.themePreset);
+    final nextPreference = preset ?? current.themePreset;
     final nextScheme = ghosttyScheme ?? current.ghosttyScheme;
     final updated = current.copyWith(
-      themePreset: nextPreset.toFfi(),
+      themePreset: nextPreference,
       ghosttyScheme: nextScheme,
     );
     await client.updatePreferences(prefs: updated);
+    final nextPreset = AnywhereThemePresetMapping.fromFfi(nextPreference);
     final tokens = AnywhereTokens.forPreset(nextPreset);
     final palette = GhosttyTerminalPalette.resolve(
       schemeIdOrConfig: nextScheme,

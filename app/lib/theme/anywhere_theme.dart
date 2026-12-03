@@ -2,45 +2,62 @@ import 'package:material_ui/material_ui.dart';
 
 import '../bridge/types.dart';
 
-enum AnywhereThemePreset { graphite, ink, moss, paper }
+/// The two UI palettes. The stored preference may also be
+/// [FfiThemePreset.system], which picks one from the device brightness.
+enum AnywhereThemePreset { graphite, paper }
 
 extension AnywhereThemePresetMapping on AnywhereThemePreset {
-  static AnywhereThemePreset fromFfi(FfiThemePreset preset) {
+  static AnywhereThemePreset fromFfi(
+    FfiThemePreset preset, {
+    Brightness? platformBrightness,
+  }) {
     return switch (preset) {
       FfiThemePreset.graphite => AnywhereThemePreset.graphite,
-      FfiThemePreset.ink => AnywhereThemePreset.ink,
-      FfiThemePreset.moss => AnywhereThemePreset.moss,
       FfiThemePreset.paper => AnywhereThemePreset.paper,
+      FfiThemePreset.system =>
+        (platformBrightness ??
+                    WidgetsBinding.instance.platformDispatcher
+                        .platformBrightness) ==
+                Brightness.light
+            ? AnywhereThemePreset.paper
+            : AnywhereThemePreset.graphite,
     };
   }
+
+  /// The palette the surrounding theme was built from.
+  static AnywhereThemePreset of(BuildContext context) =>
+      AnywhereTokens.of(context).isLight
+          ? AnywhereThemePreset.paper
+          : AnywhereThemePreset.graphite;
 
   FfiThemePreset toFfi() {
     return switch (this) {
       AnywhereThemePreset.graphite => FfiThemePreset.graphite,
-      AnywhereThemePreset.ink => FfiThemePreset.ink,
-      AnywhereThemePreset.moss => FfiThemePreset.moss,
       AnywhereThemePreset.paper => FfiThemePreset.paper,
     };
   }
 
   String get displayName {
     return switch (this) {
-      AnywhereThemePreset.graphite => 'Graphite',
-      AnywhereThemePreset.ink => 'Ink',
-      AnywhereThemePreset.moss => 'Moss',
-      AnywhereThemePreset.paper => 'Paper',
-    };
-  }
-
-  String get subtitle {
-    return switch (this) {
-      AnywhereThemePreset.graphite => 'Smoked obsidian & sapphire',
-      AnywhereThemePreset.ink => 'Deep OLED midnight',
-      AnywhereThemePreset.moss => 'Calm slate-emerald dark',
-      AnywhereThemePreset.paper => 'Ceramic porcelain daylight',
+      AnywhereThemePreset.graphite => 'Dark',
+      AnywhereThemePreset.paper => 'Light',
     };
   }
 }
+
+/// User-facing name of a stored theme preference.
+String themePreferenceLabel(FfiThemePreset preset) => switch (preset) {
+  FfiThemePreset.system => 'System',
+  FfiThemePreset.graphite => 'Dark',
+  FfiThemePreset.paper => 'Light',
+};
+
+/// Maps the stored theme preference onto [ThemeMode].
+ThemeMode themeModeFor(FfiThemePreset preset) => switch (preset) {
+  FfiThemePreset.system => ThemeMode.system,
+  FfiThemePreset.graphite => ThemeMode.dark,
+  FfiThemePreset.paper => ThemeMode.light,
+};
 
 @immutable
 class AnywhereTokens extends ThemeExtension<AnywhereTokens> {
@@ -66,6 +83,7 @@ class AnywhereTokens extends ThemeExtension<AnywhereTokens> {
     required this.signalDanger,
     required this.badgeFill,
     required this.badgeForeground,
+    required this.onAccent,
   });
 
   final Color bgCanvas;
@@ -90,74 +108,33 @@ class AnywhereTokens extends ThemeExtension<AnywhereTokens> {
   final Color badgeFill;
   final Color badgeForeground;
 
+  /// Text and icons drawn on [accentButton].
+  final Color onAccent;
+
   bool get isLight => bgCanvas.computeLuminance() > 0.5;
 
-  /// Top-lit micro-gradient for elevated cards without BackdropFilter overhead.
+  /// Flat fill kept as a gradient for callers that paint with `gradient:`.
   LinearGradient surfaceGradient({Color? base}) {
     final fill = base ?? bgSurface;
-    if (isLight) {
-      return LinearGradient(
-        begin: Alignment.topCenter,
-        end: Alignment.bottomCenter,
-        colors: <Color>[
-          fill,
-          Color.lerp(fill, bgCanvas, 0.16)!,
-        ],
-      );
-    }
-    return LinearGradient(
-      begin: Alignment.topCenter,
-      end: Alignment.bottomCenter,
-      colors: <Color>[
-        Color.lerp(fill, Colors.white, 0.032)!,
-        fill,
-      ],
-    );
+    return LinearGradient(colors: <Color>[fill, fill]);
   }
 
-  /// Delicate warm-amber surface wash reserved for urgent `Needs you` cards.
-  LinearGradient urgentSurfaceGradient() {
-    if (isLight) {
-      return LinearGradient(
-        begin: Alignment.topLeft,
-        end: Alignment.bottomRight,
-        colors: <Color>[
-          Color.lerp(bgSurface, signalNeedsYouBg, 0.45)!,
-          bgSurface,
-        ],
-      );
-    }
-    return LinearGradient(
-      begin: Alignment.topLeft,
-      end: Alignment.bottomRight,
-      colors: <Color>[
-        Color.lerp(bgSurface, signalNeedsYou, 0.085)!,
-        bgSurface,
-      ],
-    );
-  }
+  LinearGradient urgentSurfaceGradient() =>
+      LinearGradient(colors: <Color>[bgSurface, bgSurface]);
 
-  /// Calibrated jewel-toned gradient for primary action buttons.
   LinearGradient primaryButtonGradient({Color? accent}) {
     final base = accent ?? accentButton;
-    return LinearGradient(
-      begin: Alignment.topCenter,
-      end: Alignment.bottomCenter,
-      colors: <Color>[
-        Color.lerp(base, Colors.white, 0.09)!,
-        Color.lerp(base, Colors.black, 0.08)!,
-      ],
-    );
+    return LinearGradient(colors: <Color>[base, base]);
   }
 
   /// Calibrated anodized enamel Space monogram hues.
   static const List<Color> spaceMonogramPalette = <Color>[
-    Color(0xFF1FB5A5), // teal
-    Color(0xFFE47D44), // terracotta / amber
-    Color(0xFF4D7EF0), // sapphire / indigo
-    Color(0xFF866EEB), // violet / slate
-    Color(0xFF2EB87D), // emerald / moss
-    Color(0xFFDE5B86), // rose
+    Color(0xFF2BB5A0), // teal
+    Color(0xFFE0894A), // amber
+    Color(0xFF6E8BF5), // indigo
+    Color(0xFF9A93A8), // slate
+    Color(0xFF6FAF5F), // moss
+    Color(0xFFE06C8C), // rose
   ];
 
   static Color resolveSpaceColor(FfiSpaceColor color) {
@@ -187,107 +164,61 @@ class AnywhereTokens extends ThemeExtension<AnywhereTokens> {
     return null;
   }
 
+  /// Dark: warm ink, colour reserved for agent status.
   static const AnywhereTokens graphite = AnywhereTokens(
-    bgCanvas: Color(0xFF0C0E14),
-    bgSidebar: Color(0xFF11141C),
-    bgSurface: Color(0xFF151923),
-    bgSurfaceRaised: Color(0xFF1E2433),
-    bgSurfaceHover: Color(0xFF262E41),
-    bgTerminal: Color(0xFF121620),
-    navIndicator: Color(0xFF1E2840),
-    borderHairline: Color(0xFF242A3A),
-    borderTopHighlight: Color(0xFF323B52),
-    fgPrimary: Color(0xFFF3F5FA),
-    fgSecondary: Color(0xFFA6B0C3),
-    fgMuted: Color(0xFF8792A8),
-    signalNeedsYou: Color(0xFFFFB547),
-    signalNeedsYouBg: Color(0xFF322414),
-    signalDone: Color(0xFF82ACFF),
-    accentButton: Color(0xFF3B6BE8),
-    signalWorking: Color(0xFF82ACFF),
+    bgCanvas: Color(0xFF0B0B0A),
+    bgSidebar: Color(0xFF1C1C19),
+    bgSurface: Color(0xFF151513),
+    bgSurfaceRaised: Color(0xFF1C1C19),
+    bgSurfaceHover: Color(0xFF262622),
+    bgTerminal: Color(0xFF0B0B0A),
+    navIndicator: Color(0xFF262622),
+    borderHairline: Color(0xFF262620),
+    borderTopHighlight: Color(0xFF34342D),
+    fgPrimary: Color(0xFFEDEDE8),
+    fgSecondary: Color(0xFFA3A39A),
+    fgMuted: Color(0xFF8A8A81),
+    signalNeedsYou: Color(0xFFF5A524),
+    signalNeedsYouBg: Color(0xFF2A1F0C),
+    signalDone: Color(0xFF3DD68C),
+    accentButton: Color(0xFFEDEDE8),
+    signalWorking: Color(0xFF6CB6FF),
     signalPositive: Color(0xFF3DD68C),
-    signalDanger: Color(0xFFF87171),
-    badgeFill: Color(0xFFFFB547),
-    badgeForeground: Color(0xFF191106),
+    signalDanger: Color(0xFFFF6B5E),
+    badgeFill: Color(0xFFF5A524),
+    badgeForeground: Color(0xFF1A1206),
+    onAccent: Color(0xFF0B0B0A),
   );
 
-  static const AnywhereTokens ink = AnywhereTokens(
-    bgCanvas: Color(0xFF06080D),
-    bgSidebar: Color(0xFF0B0E16),
-    bgSurface: Color(0xFF111520),
-    bgSurfaceRaised: Color(0xFF1A2030),
-    bgSurfaceHover: Color(0xFF232B40),
-    bgTerminal: Color(0xFF0B0E15),
-    navIndicator: Color(0xFF1A2540),
-    borderHairline: Color(0xFF1F2536),
-    borderTopHighlight: Color(0xFF2C354D),
-    fgPrimary: Color(0xFFF5F7FC),
-    fgSecondary: Color(0xFFA2AEC4),
-    fgMuted: Color(0xFF8390A8),
-    signalNeedsYou: Color(0xFFFFC05C),
-    signalNeedsYouBg: Color(0xFF332412),
-    signalDone: Color(0xFF82B0FF),
-    accentButton: Color(0xFF3866E3),
-    signalWorking: Color(0xFF82B0FF),
-    signalPositive: Color(0xFF3DD68C),
-    signalDanger: Color(0xFFF87171),
-    badgeFill: Color(0xFFFFC05C),
-    badgeForeground: Color(0xFF181005),
-  );
-
-  static const AnywhereTokens moss = AnywhereTokens(
-    bgCanvas: Color(0xFF0B110F),
-    bgSidebar: Color(0xFF101815),
-    bgSurface: Color(0xFF15201C),
-    bgSurfaceRaised: Color(0xFF1F2E28),
-    bgSurfaceHover: Color(0xFF283B33),
-    bgTerminal: Color(0xFF101714),
-    navIndicator: Color(0xFF1C342E),
-    borderHairline: Color(0xFF25362F),
-    borderTopHighlight: Color(0xFF334A40),
-    fgPrimary: Color(0xFFEEF6F2),
-    fgSecondary: Color(0xFF9EB5AA),
-    fgMuted: Color(0xFF829B8F),
-    signalNeedsYou: Color(0xFFFFB547),
-    signalNeedsYouBg: Color(0xFF322616),
-    signalDone: Color(0xFF6ECBF0),
-    accentButton: Color(0xFF247BA0),
-    signalWorking: Color(0xFF6ECBF0),
-    signalPositive: Color(0xFF42DC93),
-    signalDanger: Color(0xFFF87171),
-    badgeFill: Color(0xFFFFB547),
-    badgeForeground: Color(0xFF191206),
-  );
-
+  /// Light: warm paper with the same single-ink hierarchy.
   static const AnywhereTokens paper = AnywhereTokens(
-    bgCanvas: Color(0xFFF2F4F8),
+    bgCanvas: Color(0xFFF7F6F2),
     bgSidebar: Color(0xFFFFFFFF),
     bgSurface: Color(0xFFFFFFFF),
-    bgSurfaceRaised: Color(0xFFE9EEF6),
-    bgSurfaceHover: Color(0xFFDDE4F0),
-    bgTerminal: Color(0xFFF6F8FC),
-    navIndicator: Color(0xFFE2EBFF),
-    borderHairline: Color(0xFFDCE2EE),
-    borderTopHighlight: Color(0xFFCBD4E4),
-    fgPrimary: Color(0xFF12151D),
-    fgSecondary: Color(0xFF4B5366),
-    fgMuted: Color(0xFF5B6478),
-    signalNeedsYou: Color(0xFF9A4D00),
-    signalNeedsYouBg: Color(0xFFFEF0D8),
-    signalDone: Color(0xFF2D5FD9),
-    accentButton: Color(0xFF2D5FD9),
-    signalWorking: Color(0xFF2D5FD9),
-    signalPositive: Color(0xFF15804B),
-    signalDanger: Color(0xFFDC2626),
-    badgeFill: Color(0xFFB45309),
+    bgSurfaceRaised: Color(0xFFFFFFFF),
+    bgSurfaceHover: Color(0xFFECEAE4),
+    bgTerminal: Color(0xFFFBFAF7),
+    navIndicator: Color(0xFFECEAE4),
+    borderHairline: Color(0xFFE3E1DA),
+    borderTopHighlight: Color(0xFFD2D0C7),
+    fgPrimary: Color(0xFF1A1A18),
+    fgSecondary: Color(0xFF55544E),
+    fgMuted: Color(0xFF6C6B64),
+    signalNeedsYou: Color(0xFF9A5800),
+    signalNeedsYouBg: Color(0xFFFCEFD9),
+    signalDone: Color(0xFF1B8752),
+    accentButton: Color(0xFF1A1A18),
+    signalWorking: Color(0xFF2563C9),
+    signalPositive: Color(0xFF1B8752),
+    signalDanger: Color(0xFFC93A2E),
+    badgeFill: Color(0xFF9A5800),
     badgeForeground: Color(0xFFFFFFFF),
+    onAccent: Color(0xFFF7F6F2),
   );
 
   static AnywhereTokens forPreset(AnywhereThemePreset preset) {
     return switch (preset) {
       AnywhereThemePreset.graphite => graphite,
-      AnywhereThemePreset.ink => ink,
-      AnywhereThemePreset.moss => moss,
       AnywhereThemePreset.paper => paper,
     };
   }
@@ -337,6 +268,7 @@ class AnywhereTokens extends ThemeExtension<AnywhereTokens> {
     Color? signalDanger,
     Color? badgeFill,
     Color? badgeForeground,
+    Color? onAccent,
   }) {
     return AnywhereTokens(
       bgCanvas: bgCanvas ?? this.bgCanvas,
@@ -360,6 +292,7 @@ class AnywhereTokens extends ThemeExtension<AnywhereTokens> {
       signalDanger: signalDanger ?? this.signalDanger,
       badgeFill: badgeFill ?? this.badgeFill,
       badgeForeground: badgeForeground ?? this.badgeForeground,
+      onAccent: onAccent ?? this.onAccent,
     );
   }
 
@@ -396,6 +329,7 @@ class AnywhereTokens extends ThemeExtension<AnywhereTokens> {
       signalDanger: Color.lerp(signalDanger, other.signalDanger, t)!,
       badgeFill: Color.lerp(badgeFill, other.badgeFill, t)!,
       badgeForeground: Color.lerp(badgeForeground, other.badgeForeground, t)!,
+      onAccent: Color.lerp(onAccent, other.onAccent, t)!,
     );
   }
 }
@@ -469,9 +403,9 @@ class GhosttyTerminalPalette {
       id: 'default',
       name: 'Ghostty Default',
       background: tokens.bgTerminal,
-      foreground: isLight ? const Color(0xFF1C2230) : const Color(0xFFE7ECF5),
-      cursor: isLight ? const Color(0xFF2D5FD9) : const Color(0xFF82ACFF),
-      selectionBackground: tokens.signalDone.withValues(alpha: 0.28),
+      foreground: isLight ? const Color(0xFF1F1F1C) : const Color(0xFFE6E6E0),
+      cursor: tokens.fgPrimary,
+      selectionBackground: tokens.signalWorking.withValues(alpha: 0.28),
       ansi16: isLight ? _defaultLightAnsi16 : _defaultDarkAnsi16,
     );
   }
@@ -704,54 +638,80 @@ class AnywhereTypography {
     FontFeature.tabularFigures(),
   ];
 
+  /// Screen titles and the Inbox / Spaces switcher (`30/36 w600`).
   static TextStyle screenTitle(AnywhereTokens tokens) => TextStyle(
     fontFamily: uiFontFamily,
     fontFamilyFallback: uiFontFallback,
-    fontSize: 27,
-    fontWeight: FontWeight.w700,
+    fontSize: 30,
+    fontWeight: FontWeight.w600,
     letterSpacing: -0.6,
-    height: 1.18,
+    height: 1.2,
     color: tokens.fgPrimary,
   );
 
-  static TextStyle sectionKicker(AnywhereTokens tokens) => TextStyle(
+  /// Bar and sheet titles (`17 w600`).
+  static TextStyle title(AnywhereTokens tokens) => TextStyle(
     fontFamily: uiFontFamily,
     fontFamilyFallback: uiFontFallback,
-    fontSize: 12.5,
+    fontSize: 17,
     fontWeight: FontWeight.w600,
-    letterSpacing: 0.15,
+    letterSpacing: -0.2,
+    height: 1.3,
+    color: tokens.fgPrimary,
+  );
+
+  /// Group labels: uppercase mono (`11 w600 +0.8`). Callers pass upper-cased text.
+  static TextStyle sectionKicker(AnywhereTokens tokens) => TextStyle(
+    fontFamily: defaultMonoFontFamily,
+    fontFamilyFallback: monoFontFallback,
+    fontSize: 11,
+    fontWeight: FontWeight.w600,
+    letterSpacing: 0.8,
     height: 1.3,
     color: tokens.fgMuted,
     fontFeatures: tabular,
   );
 
+  /// Primary line of a row (`15 w500`).
   static TextStyle cardPrimary(AnywhereTokens tokens) => TextStyle(
     fontFamily: uiFontFamily,
     fontFamilyFallback: uiFontFallback,
     fontSize: 15,
-    fontWeight: FontWeight.w600,
-    letterSpacing: -0.15,
-    height: 1.3,
+    fontWeight: FontWeight.w500,
+    letterSpacing: -0.1,
+    height: 1.35,
     color: tokens.fgPrimary,
   );
 
+  /// Supporting prose (`13`).
   static TextStyle cardSecondary(AnywhereTokens tokens) => TextStyle(
     fontFamily: uiFontFamily,
     fontFamilyFallback: uiFontFallback,
-    fontSize: 13.5,
+    fontSize: 13,
     fontWeight: FontWeight.w400,
-    height: 1.38,
+    height: 1.45,
     color: tokens.fgSecondary,
   );
 
+  /// Data: machine and space names, ages, counts (`mono 12 w500`).
   static TextStyle microMeta(AnywhereTokens tokens) => TextStyle(
+    fontFamily: defaultMonoFontFamily,
+    fontFamilyFallback: monoFontFallback,
+    fontSize: 12,
+    fontWeight: FontWeight.w500,
+    height: 1.4,
+    color: tokens.fgMuted,
+    fontFeatures: tabular,
+  );
+
+  /// Helper and hint text in forms (`12.5`).
+  static TextStyle caption(AnywhereTokens tokens) => TextStyle(
     fontFamily: uiFontFamily,
     fontFamilyFallback: uiFontFallback,
     fontSize: 12.5,
     fontWeight: FontWeight.w400,
-    height: 1.3,
+    height: 1.4,
     color: tokens.fgMuted,
-    fontFeatures: tabular,
   );
 
   static TextStyle terminalMono({
@@ -781,58 +741,141 @@ class AnywhereTypography {
 
 ThemeData buildAnywhereTheme(AnywhereThemePreset preset) {
   final tokens = AnywhereTokens.forPreset(preset);
-  final brightness = preset == AnywhereThemePreset.paper
-      ? Brightness.light
-      : Brightness.dark;
+  final brightness = tokens.isLight ? Brightness.light : Brightness.dark;
   final colorScheme = ColorScheme(
     brightness: brightness,
     primary: tokens.accentButton,
-    onPrimary: Colors.white,
+    onPrimary: tokens.onAccent,
     secondary: tokens.signalNeedsYou,
-    onSecondary: tokens.bgCanvas,
+    onSecondary: tokens.badgeForeground,
     error: tokens.signalDanger,
-    onError: Colors.white,
+    onError: tokens.onAccent,
     surface: tokens.bgSurface,
     onSurface: tokens.fgPrimary,
+    surfaceContainerHighest: tokens.bgSurfaceRaised,
+    outline: tokens.borderTopHighlight,
+    outlineVariant: tokens.borderHairline,
+  );
+  final sheetShape = const RoundedRectangleBorder(
+    borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+  );
+  final raisedShape = RoundedRectangleBorder(
+    borderRadius: BorderRadius.circular(16),
+    side: BorderSide(color: tokens.borderHairline),
   );
 
   return ThemeData(
     useMaterial3: true,
     brightness: brightness,
     fontFamily: AnywhereTypography.uiFontFamily,
+    fontFamilyFallback: AnywhereTypography.uiFontFallback,
     colorScheme: colorScheme,
     scaffoldBackgroundColor: tokens.bgCanvas,
+    canvasColor: tokens.bgCanvas,
     dividerColor: tokens.borderHairline,
+    dividerTheme: DividerThemeData(
+      color: tokens.borderHairline,
+      thickness: 1,
+      space: 1,
+    ),
     cardColor: tokens.bgSurface,
+    // Pressed fills replace ripples, which barely show on ink surfaces.
+    splashColor: Colors.transparent,
+    highlightColor: tokens.bgSurfaceHover,
+    hoverColor: tokens.bgSurfaceHover,
+    focusColor: tokens.bgSurfaceHover,
+    textSelectionTheme: TextSelectionThemeData(
+      cursorColor: tokens.fgPrimary,
+      selectionColor: tokens.signalWorking.withValues(alpha: 0.3),
+      selectionHandleColor: tokens.fgPrimary,
+    ),
+    iconTheme: IconThemeData(color: tokens.fgSecondary, size: 20),
     switchTheme: SwitchThemeData(
       thumbColor: WidgetStateProperty.resolveWith<Color>(
         (Set<WidgetState> states) => states.contains(WidgetState.selected)
-            ? Colors.white
-            : tokens.fgSecondary,
+            ? tokens.onAccent
+            : tokens.fgMuted,
       ),
       trackColor: WidgetStateProperty.resolveWith<Color>(
         (Set<WidgetState> states) => states.contains(WidgetState.selected)
             ? tokens.accentButton
-            : tokens.bgSurfaceRaised,
+            : tokens.bgSurfaceHover,
       ),
-      trackOutlineColor: WidgetStateProperty.resolveWith<Color?>(
+      trackOutlineColor: WidgetStateProperty.all(Colors.transparent),
+    ),
+    checkboxTheme: CheckboxThemeData(
+      fillColor: WidgetStateProperty.resolveWith<Color>(
         (Set<WidgetState> states) => states.contains(WidgetState.selected)
-            ? Colors.transparent
-            : tokens.borderTopHighlight,
+            ? tokens.accentButton
+            : Colors.transparent,
+      ),
+      checkColor: WidgetStateProperty.all(tokens.onAccent),
+      side: BorderSide(color: tokens.fgMuted, width: 1.5),
+    ),
+    radioTheme: RadioThemeData(
+      fillColor: WidgetStateProperty.resolveWith<Color>(
+        (Set<WidgetState> states) => states.contains(WidgetState.selected)
+            ? tokens.fgPrimary
+            : tokens.fgMuted,
+      ),
+    ),
+    progressIndicatorTheme: ProgressIndicatorThemeData(
+      color: tokens.fgPrimary,
+      linearTrackColor: tokens.bgSurfaceHover,
+      circularTrackColor: Colors.transparent,
+    ),
+    textButtonTheme: TextButtonThemeData(
+      style: TextButton.styleFrom(
+        foregroundColor: tokens.fgPrimary,
+        minimumSize: const Size(48, 48),
+        textStyle: AnywhereTypography.cardPrimary(
+          tokens,
+        ).copyWith(fontWeight: FontWeight.w600, fontSize: 14.5),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
       ),
     ),
     dialogTheme: DialogThemeData(
-      backgroundColor: tokens.bgSurface,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(18),
-        side: BorderSide(color: tokens.borderTopHighlight),
-      ),
+      backgroundColor: tokens.bgSurfaceRaised,
+      surfaceTintColor: Colors.transparent,
+      shape: raisedShape,
+      titleTextStyle: AnywhereTypography.title(tokens),
+      contentTextStyle: AnywhereTypography.cardSecondary(tokens),
     ),
     bottomSheetTheme: BottomSheetThemeData(
       backgroundColor: tokens.bgSidebar,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      surfaceTintColor: Colors.transparent,
+      shape: sheetShape,
+    ),
+    popupMenuTheme: PopupMenuThemeData(
+      color: tokens.bgSurfaceRaised,
+      surfaceTintColor: Colors.transparent,
+      shape: raisedShape,
+      textStyle: AnywhereTypography.cardPrimary(tokens),
+    ),
+    menuTheme: MenuThemeData(
+      style: MenuStyle(
+        backgroundColor: WidgetStateProperty.all(tokens.bgSurfaceRaised),
+        surfaceTintColor: WidgetStateProperty.all(Colors.transparent),
+        shape: WidgetStateProperty.all(raisedShape),
       ),
+    ),
+    tooltipTheme: TooltipThemeData(
+      decoration: BoxDecoration(
+        color: tokens.fgPrimary,
+        borderRadius: BorderRadius.circular(8),
+      ),
+      textStyle: AnywhereTypography.caption(
+        tokens,
+      ).copyWith(color: tokens.bgCanvas, fontWeight: FontWeight.w500),
+    ),
+    snackBarTheme: SnackBarThemeData(
+      backgroundColor: tokens.fgPrimary,
+      contentTextStyle: AnywhereTypography.cardSecondary(
+        tokens,
+      ).copyWith(color: tokens.bgCanvas, fontWeight: FontWeight.w500),
+      actionTextColor: tokens.bgCanvas,
+      behavior: SnackBarBehavior.floating,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
     ),
     extensions: <ThemeExtension<dynamic>>[tokens],
   );

@@ -31,7 +31,7 @@ double _contrastRatio(Color a, Color b) {
 }
 
 void main() {
-  test('all four theme presets satisfy WCAG AA (>= 4.5:1) contrast across primary tokens', () {
+  test('dark and light palettes satisfy WCAG AA (>= 4.5:1) for every text and signal pairing', () {
     for (final preset in AnywhereThemePreset.values) {
       final t = AnywhereTokens.forPreset(preset);
       final pairs = <(String, Color, Color)>[
@@ -41,8 +41,11 @@ void main() {
         ('fgMuted/bgSurface', t.fgMuted, t.bgSurface),
         ('fgMuted/bgCanvas', t.fgMuted, t.bgCanvas),
         ('signalNeedsYou/bg', t.signalNeedsYou, t.signalNeedsYouBg),
+        ('signalNeedsYou/bgCanvas', t.signalNeedsYou, t.bgCanvas),
         ('signalDone/bgSurface', t.signalDone, t.bgSurface),
-        ('white/accentButton', Colors.white, t.accentButton),
+        ('signalWorking/bgSurface', t.signalWorking, t.bgSurface),
+        ('onAccent/accentButton', t.onAccent, t.accentButton),
+        ('fgMuted/bgSurfaceRaised', t.fgMuted, t.bgSurfaceRaised),
         ('badgeFg/badgeFill', t.badgeForeground, t.badgeFill),
         ('signalPositive/bgSurface', t.signalPositive, t.bgSurface),
         ('signalDanger/bgSurface', t.signalDanger, t.bgSurface),
@@ -233,25 +236,13 @@ void main() {
           await tester.pumpAndSettle();
 
           expect(find.text('Matte Sheet'), findsOneWidget);
-          expect(find.text('Look'), findsOneWidget);
-          expect(find.text('LOOK'), findsNothing);
+          expect(find.text('LOOK'), findsOneWidget);
           expect(find.text('Appearance'), findsOneWidget);
           expect(find.text('Flat Matte Card'), findsOneWidget);
           expect(find.text('Guard Warning'), findsOneWidget);
           expect(find.text('Bottom Dock'), findsOneWidget);
           expect(find.byType(BackdropFilter), findsNothing);
           expect(find.byType(SettingsBadgeIcon), findsNWidgets(2));
-
-          // HerdrGroupCard always paints its border in DecorationPosition.foreground.
-          final accentBox = tester.widget<DecoratedBox>(
-            find
-                .descendant(
-                  of: find.byKey(const ValueKey<String>('accent-card')),
-                  matching: find.byType(DecoratedBox),
-                )
-                .first,
-          );
-          expect(accentBox.position, DecorationPosition.foreground);
 
           final rowRect = tester.getRect(
             find.byKey(const ValueKey<String>('row-appearance')),

@@ -4,19 +4,19 @@
 
 **面向 `herdr-core` 的跨平台移动端客户端** —— 通过直连 SSH 或单级跳板机（`Jump Host`）统一管理多台 `Machine` 上的持久终端与 AI 编程代理（`Agent`），随时查看阻塞状态、阅读执行结果并即时回复。
 
-`anywhere` 采用 Flutter 移动端界面（适配手机竖屏与折叠屏/平板双栏，已预留 iOS 工程骨架）+ Rust 核心引擎，内置 **`libghostty-vt`** 高保真终端仿真、**OpenSSH CA 短期证书**认证，以及零 `BackdropFilter` 开销的精密深浅双色设计系统（**Obsidian Precision & Ceramic Paper**）。
+`anywhere` 采用 Flutter 移动端界面（适配手机竖屏与折叠屏/平板双栏，已预留 iOS 工程骨架）+ Rust 核心引擎，内置 **`libghostty-vt`** 高保真终端仿真、**OpenSSH CA 短期证书**认证，以及“颜色只表示 Agent 状态”的单色墨设计系统（**Signal**）。
 
 ---
 
 ## 实机截图
 
-| Welcome（Graphite 深色） | Agent 收件箱（Inbox） | Spaces | Space（分屏总览） |
+| Welcome | Agent 收件箱（Inbox） | Spaces | Space（分屏总览） |
 | :---: | :---: | :---: | :---: |
-| ![Welcome](https://github.com/the-loki/anywhere/blob/verification/ux-review-screenshots/after/a01.png?raw=true) | ![Inbox](https://github.com/the-loki/anywhere/blob/verification/ux-review-screenshots/after/a02.png?raw=true) | ![Spaces](https://github.com/the-loki/anywhere/blob/verification/ux-review-screenshots/after/a03.png?raw=true) | ![Space](https://github.com/the-loki/anywhere/blob/verification/ux-review-screenshots/after/a04.png?raw=true) |
+| ![Welcome](https://github.com/the-loki/anywhere/blob/verification/i18n-motion-password/redesign/welcome.png?raw=true) | ![Inbox](https://github.com/the-loki/anywhere/blob/verification/i18n-motion-password/redesign/inbox.png?raw=true) | ![Spaces](https://github.com/the-loki/anywhere/blob/verification/i18n-motion-password/redesign/spaces.png?raw=true) | ![Space](https://github.com/the-loki/anywhere/blob/verification/i18n-motion-password/redesign/overview.png?raw=true) |
 
 | 作答条（Needs you） | 折叠屏双栏 | 远程 Diff 与提交 | 设置 |
 | :---: | :---: | :---: | :---: |
-| ![Answer strip](https://github.com/the-loki/anywhere/blob/verification/ux-review-screenshots/after/a05.png?raw=true) | ![Foldable](https://github.com/the-loki/anywhere/blob/verification/ux-review-screenshots/after/a08.png?raw=true) | ![Unified Diff](https://github.com/the-loki/anywhere/blob/verification/spaces-drilldown-screenshots/screenshots/10b_live_remote_diff_commit.png?raw=true) | ![Settings](https://github.com/the-loki/anywhere/blob/verification/ux-review-screenshots/after/a09.png?raw=true) |
+| ![Answer strip](https://github.com/the-loki/anywhere/blob/verification/i18n-motion-password/redesign/terminal.png?raw=true) | ![Foldable](https://github.com/the-loki/anywhere/blob/verification/i18n-motion-password/redesign/foldable.png?raw=true) | ![Unified Diff](https://github.com/the-loki/anywhere/blob/verification/spaces-drilldown-screenshots/screenshots/10b_live_remote_diff_commit.png?raw=true) | ![Settings](https://github.com/the-loki/anywhere/blob/verification/i18n-motion-password/redesign/settings.png?raw=true) |
 
 
 ---
@@ -24,7 +24,7 @@
 ## 核心特性
 
 - **跨机 Agent 优先级收件箱（Inbox）**：聚合所有已连接 `Machine` 上的 `Agent`，按 **Needs you / Done / Working / Idle** 四态分组，每个状态只表达一次，按优先级或按 `Space` 排序、内联 `Sub-agent` 展开徽章、置顶与 `Settled` 静音归档。
-- **Spaces 三级导航**：按 `Machine` 分组呈现零树形嵌套的 `Space` 卡片（阳极微渐变标识磁贴、Git 分支与脏状态指示），`Spaces` → `Space`（带 Tab 胶囊的实时分屏总览）→ `Terminal`，返回键回到来处；折叠屏侧栏保留 `Spaces` → `Tabs` → `Panes` 栏内下钻，右侧终端常驻。
+- **Spaces 三级导航**：按 `Machine` 分组呈现零树形嵌套的平铺 `Space` 行（Space 色块或表情、Git 分支与改动数），`Spaces` → `Space`（带 Tab 胶囊的实时分屏总览）→ `Terminal`，返回键回到来处；折叠屏侧栏保留 `Spaces` → `Tabs` → `Panes` 栏内下钻，右侧终端常驻。
 - **实时多分屏总览（Pane Overview）**：按真实分屏比例展示当前 `Tab` 内所有 `Pane` 的实时终端缩略画面，阻塞 `Pane` 带琥珀高亮框，支持一键新建、分屏、重命名与点入全屏终端。
 - **`libghostty-vt` 终端引擎**：完整支持真彩色、中文/宽字符、Kitty 图形协议、内置与自定义 Ghostty 主题导入、Observe / Fit Phone 两种挂载模式、终端内搜索、Copy Mode 选区手柄以及可点击文件路径/URL/终端地址。
 - **一键作答**：`Agent` 处于 Needs you 时，Key bar 上方浮出琥珀作答条，一键发送 `1` / `2` / `3` / `esc` 或展开 `Compose`；终端标题直接显示任务名与 `程序 · Space`，不再是裸 Pane 名。
@@ -32,7 +32,7 @@
 - **直连 SSH、单级跳板机与 OpenSSH CA 证书**：纯 Rust SSH 传输层，支持 0 跳直连与最多 1 跳 `Jump Host` 转发、硬件级凭据保管库（Android Keystore）、OpenSSH 用户/主机 CA 证书校验、`~/.ssh/config` 导入以及主机就绪诊断（Linux `loginctl` linger / macOS Full Disk Access）。
 - **远程文件、Git Diff 与 Worktree 管理**：直接通过 `Core` 浏览远程代码目录、查看带双行号槽与内联 `+N/-M` 统计的统一 Diff、一键暂存并提交，以及创建/打开/移除 Git Worktree。
 - **全局跳转与命令面板（Jump & Command Palette）**：支持对 `Terminal`、树状缩进 `Sub-agent`、`Space` 与 `Machine` 的模糊快搜，输入 `>` 即可切换命令面板执行终端缩放、主题切换与工作区操作。
-- **4 套 WCAG AA 主题**：内置 **Graphite**、**Ink**、**Moss** 与 **Paper** 四套主题，全部通过 `>= 4.5:1` 对比度数学验证，全程零 `BackdropFilter` 开销并完整尊重系统减弱动态效果设置。
+- **跟随系统 / 深色 / 浅色主题**：暖墨配色，彩色只留给 Agent 状态；全部通过 `>= 4.5:1` 对比度验证，零 `BackdropFilter` 开销，并完整尊重系统减弱动态效果设置。
 - **离线演示模式（Demo mode）**：点击 **Try the demo** 即可零配置离线体验 Inbox、Spaces、多分屏总览、终端、Compose、Sub-agent 与远程 Diff 全流程。
 
 ---
@@ -60,7 +60,7 @@ app/（Flutter + Dart 移动端界面，Material 3 / LucideIcons300）
 │   ├── build-libghostty-vt.sh  # 基于固定版本 Zig 容器构建 libghostty-vt 静态库
 │   └── build-android-rust.sh   # 交叉编译 anywhere-ffi 动态库并安装至 jniLibs/
 ├── docs/
-│   ├── design-system.md     # Obsidian Precision & Ceramic Paper 设计令牌与屏幕规范
+│   ├── design-system.md     # Signal 设计令牌与屏幕规范
 │   ├── testing.md           # 测试分层与隔离目录 herdr-core 集成测试规范
 │   ├── conventions.md       # 代码与提交约定
 │   └── adr/                 # 架构决策记录（ADR）

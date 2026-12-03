@@ -12,8 +12,8 @@ import '../../theme/anywhere_theme.dart';
 import '../../ui/anywhere_ui.dart';
 import '../inbox/inbox_view.dart';
 
-/// Matte Space Detail & Multi-Pane Thumbnail Overview with capsule tab pills,
-/// proportional live split-pane previews, and a docked `+ Terminal` action.
+/// Space overview: a quiet header with `+` (new terminal), underlined text tabs,
+/// and proportional live pane previews labelled underneath with their status.
 class PaneOverviewView extends StatefulWidget {
   const PaneOverviewView({
     super.key,
@@ -320,9 +320,7 @@ class _PaneOverviewViewState extends State<PaneOverviewView> {
         final focusedPane = resolved?.focusedPane;
 
         final prefs = snapshot?.preferences;
-        final preset = prefs != null
-            ? AnywhereThemePresetMapping.fromFfi(prefs.themePreset)
-            : AnywhereThemePreset.graphite;
+        final preset = AnywhereThemePresetMapping.of(context);
         final terminalBg = GhosttyTerminalPalette.resolve(
           schemeIdOrConfig: prefs?.ghosttyScheme,
           tokens: tokens,
@@ -371,14 +369,7 @@ class _PaneOverviewViewState extends State<PaneOverviewView> {
                           },
                         ),
                 ),
-                if (space != null && tab != null)
-                  _buildBottomActionRow(
-                    context,
-                    tokens,
-                    space: space,
-                    tab: tab,
-                    focusedPane: focusedPane,
-                  ),
+                const SizedBox(height: 12),
               ],
             ),
           ),
@@ -393,10 +384,10 @@ class _PaneOverviewViewState extends State<PaneOverviewView> {
     required FfiSpaceSnapshot? space,
     required FfiPaneSnapshot? focusedPane,
   }) {
-    final showSubtitle = !widget.compactMode && space != null;
+    final showFolder = !widget.compactMode && space != null;
     return Padding(
       key: const Key('overview-header'),
-      padding: const EdgeInsets.fromLTRB(4, 6, 4, 4),
+      padding: const EdgeInsets.fromLTRB(4, 4, 4, 0),
       child: Row(
         children: <Widget>[
           if (widget.compactMode)
@@ -414,59 +405,64 @@ class _PaneOverviewViewState extends State<PaneOverviewView> {
               iconSize: 20,
             )
           else
-            const SizedBox(width: 12),
-          if (space != null) ...<Widget>[
-            SpaceIdentityTile(
-              name: space.name,
-              color: space.color,
-              emoji: space.emoji,
-              size: 28,
-              radius: 8,
-            ),
-            const SizedBox(width: 10),
-          ],
+            const SizedBox(width: 16),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisSize: MainAxisSize.min,
               children: <Widget>[
-                Text(
-                  space?.name ?? 'Space',
-                  style: AnywhereTypography.screenTitle(tokens).copyWith(
-                    fontSize: 20,
-                    letterSpacing: -0.35,
-                  ),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
+                Row(
+                  children: <Widget>[
+                    if (space != null) ...<Widget>[
+                      SpaceIdentityTile(
+                        name: space.name,
+                        color: space.color,
+                        emoji: space.emoji,
+                        size: 16,
+                      ),
+                      const SizedBox(width: 6),
+                    ],
+                    Flexible(
+                      child: Text(
+                        space?.name ?? 'Space',
+                        style: AnywhereTypography.title(tokens),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                  ],
                 ),
-                if (space != null) ...<Widget>[
-                  const SizedBox(height: 1),
+                if (space != null)
                   Text(
-                    showSubtitle
-                        ? '${space.machineId} · ${space.folder}'
-                        : <String>[
-                            if (space.gitBranch != null &&
-                                space.gitBranch!.isNotEmpty)
-                              space.gitBranch!,
-                            space.machineId,
-                          ].join(' · '),
-                    style: AnywhereTypography.microMeta(tokens)
-                        .copyWith(fontSize: 12),
+                    <String>[
+                      if (space.gitBranch != null &&
+                          space.gitBranch!.isNotEmpty)
+                        space.gitBranch!,
+                      space.machineId,
+                      if (showFolder) space.folder,
+                    ].join(' · '),
+                    style: AnywhereTypography.microMeta(tokens),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                   ),
-                ],
               ],
             ),
           ),
           if (space != null)
+            InstrumentIconButton(
+              key: const Key('overview-add-terminal-btn'),
+              icon: LucideIcons300.plus,
+              tooltip: 'New terminal',
+              iconSize: 21,
+              onPressed: focusedPane != null
+                  ? () => unawaited(
+                      _splitPane(focusedPane, FfiLayoutAxis.column),
+                    )
+                  : () => unawaited(_createTab(space)),
+            ),
+          if (space != null)
             PopupMenuButton<String>(
               tooltip: 'Space actions',
-              color: tokens.bgSurface,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(14),
-                side: BorderSide(color: tokens.borderHairline),
-              ),
               onSelected: (value) {
                 switch (value) {
                   case 'split_h':
@@ -545,7 +541,7 @@ class _PaneOverviewViewState extends State<PaneOverviewView> {
                 child: Center(
                   child: Icon(
                     LucideIcons300.ellipsisVertical,
-                    size: 19,
+                    size: 20,
                     color: tokens.fgSecondary,
                   ),
                 ),
@@ -562,65 +558,30 @@ class _PaneOverviewViewState extends State<PaneOverviewView> {
     required FfiSpaceSnapshot space,
     required FfiTabSnapshot activeTab,
   }) {
-    final isLight = Theme.of(context).brightness == Brightness.light;
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 8),
+    return Container(
+      margin: const EdgeInsets.only(bottom: 12),
+      decoration: BoxDecoration(
+        border: Border(bottom: BorderSide(color: tokens.borderHairline)),
+      ),
       child: SingleChildScrollView(
         key: const Key('overview-tab-strip'),
         scrollDirection: Axis.horizontal,
-        padding: const EdgeInsets.symmetric(horizontal: 16),
+        padding: const EdgeInsets.symmetric(horizontal: 8),
         child: Row(
           children: <Widget>[
-            for (var i = 0; i < space.tabs.length; i++) ...<Widget>[
-              if (i > 0) const SizedBox(width: 8),
-              _buildTabPill(
+            for (final tab in space.tabs)
+              _buildTabLabel(
                 tokens,
-                tab: space.tabs[i],
-                selected: space.tabs[i].id == activeTab.id,
-                isLight: isLight,
+                tab: tab,
+                selected: tab.id == activeTab.id,
               ),
-            ],
-            const SizedBox(width: 8),
-            Semantics(
-              button: true,
-              label: 'New tab',
-              child: Tooltip(
-                message: 'New tab',
-                child: Material(
-                  color: Colors.transparent,
-                  child: InkWell(
-                    key: const Key('overview-new-tab-btn'),
-                    onTap: () => unawaited(_createTab(space)),
-                    borderRadius: BorderRadius.circular(999),
-                    child: ConstrainedBox(
-                      constraints: const BoxConstraints(
-                        minWidth: 48,
-                        minHeight: 48,
-                      ),
-                      child: Center(
-                        child: Container(
-                          width: 34,
-                          height: 34,
-                          decoration: BoxDecoration(
-                            color: tokens.bgSurface,
-                            shape: BoxShape.circle,
-                            border: isLight
-                                ? Border.all(color: tokens.borderHairline)
-                                : null,
-                          ),
-                          alignment: Alignment.center,
-                          child: Icon(
-                            LucideIcons300.plus,
-                            size: 16,
-                            color: tokens.signalDone,
-                            semanticLabel: '',
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
+            InstrumentIconButton(
+              key: const Key('overview-new-tab-btn'),
+              icon: LucideIcons300.plus,
+              tooltip: 'New tab',
+              iconSize: 18,
+              iconColor: tokens.fgSecondary,
+              onPressed: () => unawaited(_createTab(space)),
             ),
           ],
         ),
@@ -628,11 +589,10 @@ class _PaneOverviewViewState extends State<PaneOverviewView> {
     );
   }
 
-  Widget _buildTabPill(
+  Widget _buildTabLabel(
     AnywhereTokens tokens, {
     required FfiTabSnapshot tab,
     required bool selected,
-    required bool isLight,
   }) {
     final needs = tab.panes.any(paneNeedsAttention);
     final label = spaceTabDisplayLabel(
@@ -644,55 +604,45 @@ class _PaneOverviewViewState extends State<PaneOverviewView> {
       selected: selected,
       label: label,
       hint: 'Long press to rename',
-      child: Material(
-        color: Colors.transparent,
-        child: InkWell(
-          key: Key('overview-tab-${tab.id}'),
-          onTap: () => unawaited(_selectTab(tab)),
-          onLongPress: () => unawaited(_renameTab(context, tab)),
-          borderRadius: BorderRadius.circular(999),
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(minHeight: 48),
-            child: Center(
-              child: Container(
-                height: 36,
-                padding: const EdgeInsets.symmetric(horizontal: 14),
-                decoration: BoxDecoration(
-                  color: selected ? tokens.navIndicator : tokens.bgSurface,
-                  borderRadius: BorderRadius.circular(999),
-                  border: Border.all(
-                    color: selected
-                        ? tokens.signalDone.withValues(alpha: 0.36)
-                        : tokens.borderHairline,
-                  ),
-                ),
-                alignment: Alignment.center,
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: <Widget>[
-                    Text(
-                      label,
-                      style: AnywhereTypography.cardPrimary(tokens).copyWith(
-                        fontSize: 13.5,
-                        fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
-                        color: selected ? tokens.fgPrimary : tokens.fgSecondary,
-                      ),
-                    ),
-                    if (needs) ...<Widget>[
-                      const SizedBox(width: 6),
-                      Container(
-                        width: 6,
-                        height: 6,
-                        decoration: BoxDecoration(
-                          color: tokens.signalNeedsYou,
-                          shape: BoxShape.circle,
-                        ),
-                      ),
-                    ],
-                  ],
-                ),
+      child: InkWell(
+        key: Key('overview-tab-${tab.id}'),
+        onTap: () => unawaited(_selectTab(tab)),
+        onLongPress: () => unawaited(_renameTab(context, tab)),
+        child: Container(
+          constraints: const BoxConstraints(minHeight: 48),
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          decoration: BoxDecoration(
+            border: Border(
+              bottom: BorderSide(
+                color: selected ? tokens.fgPrimary : Colors.transparent,
+                width: 2,
               ),
             ),
+          ),
+          alignment: Alignment.center,
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              Text(
+                label,
+                style: AnywhereTypography.cardPrimary(tokens).copyWith(
+                  fontSize: 14,
+                  fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+                  color: selected ? tokens.fgPrimary : tokens.fgMuted,
+                ),
+              ),
+              if (needs) ...<Widget>[
+                const SizedBox(width: 6),
+                Container(
+                  width: 6,
+                  height: 6,
+                  decoration: BoxDecoration(
+                    color: tokens.signalNeedsYou,
+                    shape: BoxShape.circle,
+                  ),
+                ),
+              ],
+            ],
           ),
         ),
       ),
@@ -841,225 +791,87 @@ class _PaneOverviewViewState extends State<PaneOverviewView> {
     );
     final bucket = StatusGlyph.bucketForStatus(pane.status);
     final needs = bucket == FfiInboxBucket.needsYou;
-    final shell = isShellPaneName(pane.name);
+    final radius = BorderRadius.circular(12);
 
-    return HerdrGroupCard(
+    return Material(
       key: Key('overview-pane-card-${pane.id}'),
-      borderRadius: BorderRadius.circular(16),
-      urgent: needs,
-      borderColor: needs
-          ? tokens.signalNeedsYou.withValues(alpha: 0.85)
-          : tokens.borderTopHighlight,
-      borderWidth: needs ? 1.5 : 1.0,
-      backgroundColor: terminalBg,
-      child: Material(
-        color: Colors.transparent,
-        child: InkWell(
-          onTap: () => unawaited(_focusPane(space, pane)),
-          onLongPress: () => unawaited(
-            _showPaneActionsSheet(context, panes: tab.panes, pane: pane),
-          ),
-          hoverColor: tokens.bgSurfaceHover.withValues(alpha: 0.25),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: <Widget>[
-              Container(
-                height: 38,
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: () => unawaited(_focusPane(space, pane)),
+        onLongPress: () => unawaited(
+          _showPaneActionsSheet(context, panes: tab.panes, pane: pane),
+        ),
+        borderRadius: radius,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: <Widget>[
+            Expanded(
+              child: DecoratedBox(
+                position: DecorationPosition.foreground,
                 decoration: BoxDecoration(
-                  color: needs
-                      ? Color.lerp(tokens.bgSurface, tokens.signalNeedsYou, 0.10)
-                      : tokens.bgSurface,
-                  border: Border(
-                    bottom: BorderSide(
-                      color: needs
-                          ? tokens.signalNeedsYou.withValues(alpha: 0.22)
-                          : tokens.borderHairline,
-                      width: 1,
+                  borderRadius: radius,
+                  border: Border.all(
+                    color: needs
+                        ? tokens.signalNeedsYou
+                        : tokens.borderHairline,
+                  ),
+                ),
+                child: ClipRRect(
+                  borderRadius: radius,
+                  child: ColoredBox(
+                    key: Key('pane-thumb-frame-$paneIndex'),
+                    color: terminalBg,
+                    child: Padding(
+                      padding: const EdgeInsets.all(8),
+                      child: pane.terminalAddr != null
+                          ? TerminalCanvasView(
+                              controller: widget.controller,
+                              machineId: space.machineId,
+                              terminalAddr: pane.terminalAddr!,
+                              isThumbnail: true,
+                            )
+                          : const SizedBox.expand(),
                     ),
                   ),
                 ),
-                padding: const EdgeInsets.symmetric(horizontal: 10),
-                child: Row(
-                  children: <Widget>[
-                    Container(
-                      width: 22,
-                      height: 22,
-                      decoration: BoxDecoration(
-                        color: shell
-                            ? tokens.bgSurfaceRaised
-                            : const Color(0xFFE47D44).withValues(alpha: 0.16),
-                        borderRadius: BorderRadius.circular(6),
-                      ),
-                      alignment: Alignment.center,
-                      child: Icon(
-                        shell
-                            ? LucideIcons300.squareTerminal
-                            : LucideIcons300.bot,
-                        size: 13,
-                        color: shell
-                            ? tokens.fgSecondary
-                            : const Color(0xFFE47D44),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      flex: 3,
-                      child: Text(
-                        label,
-                        style: AnywhereTypography.cardPrimary(tokens).copyWith(
-                          fontSize: 13.5,
-                          height: 1.2,
-                        ),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
-                    if (needs) ...<Widget>[
-                      const SizedBox(width: 6),
-                      // The amber frame already says it; a pill would truncate the name.
-                      Semantics(
-                        label: 'Needs you',
-                        child: Container(
-                          key: const Key('overview-needs-dot'),
-                          width: 7,
-                          height: 7,
-                          decoration: BoxDecoration(
-                            color: tokens.signalNeedsYou,
-                            shape: BoxShape.circle,
-                          ),
-                        ),
-                      ),
-                    ] else if (bucket == FfiInboxBucket.working) ...<Widget>[
-                      const SizedBox(width: 6),
-                      InstrumentSpinner(size: 13, color: tokens.signalWorking),
-                    ] else if (bucket == FfiInboxBucket.done) ...<Widget>[
-                      const SizedBox(width: 6),
-                      Container(
-                        width: 7,
-                        height: 7,
+              ),
+            ),
+            SizedBox(
+              key: Key('overview-pane-label-${pane.id}'),
+              height: 32,
+              child: Row(
+                children: <Widget>[
+                  const SizedBox(width: 2),
+                  if (needs)
+                    Semantics(
+                      label: 'Needs you',
+                      child: Container(
+                        key: const Key('overview-needs-dot'),
+                        width: 8,
+                        height: 8,
                         decoration: BoxDecoration(
-                          color: tokens.signalDone,
+                          color: tokens.signalNeedsYou,
                           shape: BoxShape.circle,
                         ),
                       ),
-                    ],
-                  ],
-                ),
-              ),
-              Expanded(
-                child: ColoredBox(
-                  key: Key('pane-thumb-frame-$paneIndex'),
-                  color: terminalBg,
-                  child: Padding(
-                    padding: const EdgeInsets.all(8),
-                    child: pane.terminalAddr != null
-                        ? TerminalCanvasView(
-                            controller: widget.controller,
-                            machineId: space.machineId,
-                            terminalAddr: pane.terminalAddr!,
-                            isThumbnail: true,
-                          )
-                        : const SizedBox.expand(),
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildBottomActionRow(
-    BuildContext context,
-    AnywhereTokens tokens, {
-    required FfiSpaceSnapshot space,
-    required FfiTabSnapshot tab,
-    required FfiPaneSnapshot? focusedPane,
-  }) {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
-      child: Row(
-        children: <Widget>[
-          Expanded(
-            child: _BottomFlatButton(
-              key: const Key('overview-add-terminal-btn'),
-              icon: LucideIcons300.plus,
-              label: 'Terminal',
-              onTap: focusedPane != null
-                  ? () => unawaited(_splitPane(focusedPane, FfiLayoutAxis.column))
-                  : () => unawaited(_createTab(space)),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _BottomFlatButton extends StatelessWidget {
-  const _BottomFlatButton({
-    super.key,
-    this.icon,
-    required this.label,
-    required this.onTap,
-  });
-
-  final IconData? icon;
-  final String label;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final tokens = AnywhereTokens.of(context);
-    return Semantics(
-      button: true,
-      label: icon != null ? '+ $label' : label,
-      child: Material(
-        color: Colors.transparent,
-        child: InkWell(
-          onTap: () {
-            HapticFeedback.selectionClick();
-            onTap();
-          },
-          borderRadius: BorderRadius.circular(12),
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(minHeight: 48),
-            child: Center(
-              child: Container(
-                height: 46,
-                width: double.infinity,
-                decoration: BoxDecoration(
-                  gradient: tokens.surfaceGradient(),
-                  borderRadius: BorderRadius.circular(13),
-                  border: Border.all(
-                    color: tokens.borderTopHighlight,
-                    width: 1,
-                  ),
-                ),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: <Widget>[
-                    if (icon != null) ...<Widget>[
-                      Icon(icon, size: 16, color: tokens.signalDone),
-                      const SizedBox(width: 6),
-                    ],
-                    Flexible(
-                      child: Text(
-                        label,
-                        style: AnywhereTypography.cardPrimary(tokens).copyWith(
-                          fontSize: 14,
-                          fontWeight: FontWeight.w500,
-                        ),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
+                    )
+                  else
+                    StatusGlyph(bucket: bucket, size: 12),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      label,
+                      style: AnywhereTypography.cardPrimary(
+                        tokens,
+                      ).copyWith(fontSize: 13.5, height: 1.2),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                     ),
-                  ],
-                ),
+                  ),
+                ],
               ),
             ),
-          ),
+          ],
         ),
       ),
     );

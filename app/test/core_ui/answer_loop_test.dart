@@ -5,6 +5,7 @@ import 'package:anywhere/features/shell/anywhere_shell.dart';
 import 'package:anywhere/features/shell/key_bar_and_compose.dart';
 import 'package:anywhere/terminal/terminal_screen.dart';
 import 'package:anywhere/theme/anywhere_theme.dart';
+import 'package:anywhere/ui/anywhere_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -98,6 +99,11 @@ void main() {
 
     expect(find.text('Approve edit to src/retry.py'), findsOneWidget);
     expect(find.text('Claude Code · lumen-api'), findsOneWidget);
+    // Left-aligned next to Back, not centred.
+    expect(
+      tester.getRect(find.text('Approve edit to src/retry.py')).left,
+      lessThan(64),
+    );
     await _teardown(h);
   });
 
@@ -108,6 +114,16 @@ void main() {
 
     final strip = find.byKey(const Key('answer-strip'));
     expect(strip, findsOneWidget);
+    expect(
+      find.descendant(of: strip, matching: find.text('NEEDS YOU')),
+      findsOneWidget,
+    );
+    expect(
+      tester.getRect(strip).bottom,
+      lessThanOrEqualTo(
+        tester.getRect(find.byKey(const Key('keybar-strip'))).top,
+      ),
+    );
 
     await tester.tap(find.descendant(of: strip, matching: find.text('1')));
     await tester.pumpAndSettle();
@@ -138,7 +154,8 @@ void main() {
       'Needs you pill under the Needs you section', (tester) async {
     final h = await _pumpShell(tester);
     expect(find.text('1 needs you'), findsNothing);
-    expect(find.text('Needs you'), findsOneWidget);
+    expect(find.text('NEEDS YOU  1'), findsOneWidget);
+    expect(find.byType(NeedsYouPill), findsNothing);
     await _teardown(h);
   });
 

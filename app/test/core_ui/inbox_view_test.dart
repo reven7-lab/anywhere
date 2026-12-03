@@ -161,7 +161,7 @@ void main() {
   });
 
   testWidgets(
-    'InboxView renders Title-Case sections, recessed Jump bar, inline space/task rows, sort toggle, long-press actions, and Sub-agent Peek sheet',
+    'InboxView renders uppercase sections, flat agent rows, both sort modes, long-press actions, and Sub-agent Peek sheet',
     (WidgetTester tester) async {
       final client = _InboxTestClient();
       final platform = PlatformServices.fake();
@@ -169,13 +169,10 @@ void main() {
       await controller.initialize(dbPath: ':memory:');
 
       String? openedTerminal;
-      var jumpOpened = false;
-      var settingsOpened = false;
-
       final router = _SpyRouter(
         controller: controller,
-        onJump: () => jumpOpened = true,
-        onSettings: () => settingsOpened = true,
+        onJump: () {},
+        onSettings: () {},
       );
 
       await tester.pumpWidget(
@@ -200,16 +197,15 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      // Title-Case sections, single-letter Space tiles, NeedsYouPill, inline rows.
-      expect(find.text('Inbox'), findsOneWidget);
-      expect(find.text('Jump to a terminal...'), findsOneWidget);
-      expect(find.text('Needs you'), findsWidgets);
-      expect(find.text('Done'), findsOneWidget);
-      expect(find.text('Working'), findsOneWidget);
-      expect(find.text('NEEDS YOU'), findsNothing);
+      // Uppercase mono section labels over flat rows; the shell owns the header.
+      expect(find.text('Inbox'), findsNothing);
+      expect(find.text('NEEDS YOU  1'), findsOneWidget);
+      expect(find.text('DONE  1'), findsOneWidget);
+      expect(find.text('WORKING  1'), findsOneWidget);
       expect(find.textContaining('sub-agent'), findsOneWidget);
       expect(find.textContaining('helper'), findsNothing);
-      expect(find.byType(HerdrGroupCard), findsNWidgets(3));
+      expect(find.byType(HerdrGroupCard), findsNothing);
+      expect(find.byType(StatusGlyph), findsAtLeastNWidgets(3));
       // The `Needs you` header already names the bucket: rows carry a dot, not a pill.
       expect(find.byType(NeedsYouPill), findsNothing);
       expect(
@@ -221,26 +217,19 @@ void main() {
         findsOneWidget,
       );
 
-      // Jump bar & Settings icon route via AnywhereRouter.
-      await tester.tap(find.byTooltip('Jump and search'));
-      await tester.tap(find.byTooltip('Settings'));
-      await tester.pump();
-      expect(jumpOpened, isTrue);
-      expect(settingsOpened, isTrue);
-
-      // Quiet sort toggle switches Priority -> By Space -> Priority.
-      await tester.tap(find.byTooltip('Sort inbox'));
+      // By Space -> Priority sorting.
+      await client.setInboxSort(mode: FfiInboxSortMode.groupedBySpace);
       await tester.pumpAndSettle();
       expect(
         controller.snapshot?.inbox.sortMode,
         FfiInboxSortMode.groupedBySpace,
       );
-      expect(find.text('lumen-api'), findsOneWidget);
-      expect(find.text('jitter'), findsOneWidget);
+      expect(find.textContaining('LUMEN-API'), findsOneWidget);
+      expect(find.textContaining('JITTER'), findsOneWidget);
       // Space headers are not statuses, so the pill returns.
       expect(find.byType(NeedsYouPill), findsOneWidget);
 
-      await tester.tap(find.byTooltip('Sort inbox'));
+      await client.setInboxSort(mode: FfiInboxSortMode.priority);
       await tester.pumpAndSettle();
       expect(controller.snapshot?.inbox.sortMode, FfiInboxSortMode.priority);
 
@@ -253,7 +242,7 @@ void main() {
       await tester.tap(find.text('Pin'));
       await tester.pumpAndSettle();
       expect(controller.snapshot!.inbox.pinned, hasLength(1));
-      expect(find.text('Pinned'), findsOneWidget);
+      expect(find.text('PINNED  1'), findsOneWidget);
 
       await tester.longPress(firstRow);
       await tester.pumpAndSettle();
@@ -315,7 +304,7 @@ void main() {
   );
 
   testWidgets(
-    'InboxView supports right/left swipe detents and Title-Case Idle collapse persistence',
+    'InboxView supports right/left swipe detents and Idle collapse persistence',
     (WidgetTester tester) async {
       final client = _InboxTestClient()..includeIdleItem = true;
       final platform = PlatformServices.fake();
@@ -360,13 +349,13 @@ void main() {
       );
 
       // Tap Idle header -> collapses Idle items and persists via setIdleCollapsed.
-      await tester.scrollUntilVisible(find.text('Idle'), 200);
+      await tester.scrollUntilVisible(find.textContaining('IDLE'), 200);
       await tester.pump(const Duration(milliseconds: 50));
       expect(
         find.textContaining('zsh idle shell', findRichText: true),
         findsOneWidget,
       );
-      await tester.tap(find.text('Idle'));
+      await tester.tap(find.textContaining('IDLE'));
       await tester.pump(const Duration(milliseconds: 100));
       expect(controller.snapshot!.idleCollapsed, isTrue);
       expect(
@@ -381,7 +370,7 @@ void main() {
   );
 
   testWidgets(
-    'InboxView renders flat matte grouped cards without overflow at 360dp 1.3x scale across all four themes',
+    'InboxView renders flat rows without overflow at 360dp 1.3x scale in dark and light themes',
     (WidgetTester tester) async {
       tester.view.physicalSize = const Size(360, 740);
       tester.view.devicePixelRatio = 1.0;
@@ -413,10 +402,16 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        expect(find.byType(HerdrGroupCard), findsAtLeastNWidgets(1));
+        expect(find.byType(StatusGlyph), findsAtLeastNWidgets(1));
         expect(find.byType(BackdropFilter), findsNothing);
         expect(
-          tester.getSize(find.byKey(const Key('inbox-jump-bar'))).height,
+          tester
+              .getSize(
+                find.byKey(
+                  const Key('inbox-row-${FakeAnywhereClient.demoMachineId}/t1'),
+                ),
+              )
+              .height,
           greaterThanOrEqualTo(48.0),
         );
         expect(tester.takeException(), isNull);

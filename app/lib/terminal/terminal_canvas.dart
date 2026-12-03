@@ -218,9 +218,7 @@ class _TerminalCanvasViewState extends State<TerminalCanvasView> {
   Widget build(BuildContext context) {
     final tokens = AnywhereTokens.of(context);
     final prefs = widget.controller.snapshot?.preferences;
-    final preset = prefs != null
-        ? AnywhereThemePresetMapping.fromFfi(prefs.themePreset)
-        : AnywhereThemePreset.graphite;
+    final preset = AnywhereThemePresetMapping.of(context);
     final palette = GhosttyTerminalPalette.resolve(
       schemeIdOrConfig: prefs?.ghosttyScheme,
       tokens: tokens,

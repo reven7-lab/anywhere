@@ -58,13 +58,14 @@ class _HostKeyPromptDialogState extends State<HostKeyPromptDialog> {
     final reasonColor = _reasonColor(prompt.failureReason, tokens);
 
     return AlertDialog(
-      backgroundColor: tokens.bgSurface,
+      backgroundColor: tokens.bgSurfaceRaised,
       surfaceTintColor: Colors.transparent,
       shape: instrumentDialogShape(tokens),
       title: Row(
         children: <Widget>[
           SettingsBadgeIcon(
             color: reasonColor,
+            iconColor: reasonColor,
             icon: _isRevoked
                 ? LucideIcons300.shieldX
                 : prompt.failureReason == FfiHostKeyFailureReason.keyChanged
@@ -75,13 +76,13 @@ class _HostKeyPromptDialogState extends State<HostKeyPromptDialog> {
           Expanded(
             child: Text(
               'Verify Host Key',
-              style: AnywhereTypography.cardPrimary(tokens),
+              style: AnywhereTypography.title(tokens),
             ),
           ),
           InstrumentBadge(
             label: hopLabel,
-            foreground: tokens.signalDone,
-            background: tokens.signalDone.withValues(alpha: 0.14),
+            foreground: tokens.fgSecondary,
+            background: tokens.bgSurfaceHover,
           ),
         ],
       ),
@@ -94,7 +95,7 @@ class _HostKeyPromptDialogState extends State<HostKeyPromptDialog> {
             const SizedBox(height: 12),
             HerdrGroupCard(
               borderRadius: BorderRadius.circular(12),
-              backgroundColor: tokens.bgSurfaceRaised,
+              backgroundColor: tokens.bgSurfaceHover,
               padding: const EdgeInsets.all(12),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -141,7 +142,7 @@ class _HostKeyPromptDialogState extends State<HostKeyPromptDialog> {
               const SizedBox(height: 10),
               HerdrGroupCard(
                 borderRadius: BorderRadius.circular(12),
-                backgroundColor: tokens.bgSurfaceRaised,
+                backgroundColor: tokens.bgSurfaceHover,
                 padding: const EdgeInsets.all(12),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -152,7 +153,7 @@ class _HostKeyPromptDialogState extends State<HostKeyPromptDialog> {
                           child: Icon(
                             LucideIcons300.badgeCheck,
                             size: 15,
-                            color: tokens.signalDone,
+                            color: tokens.fgSecondary,
                           ),
                         ),
                         const SizedBox(width: 6),
@@ -233,7 +234,7 @@ class _HostKeyPromptDialogState extends State<HostKeyPromptDialog> {
           title: 'Unknown host key',
           body:
               'Verify this fingerprint out-of-band before trusting the remote Machine.',
-          accentColor: tokens.signalDone,
+          accentColor: tokens.signalNeedsYou,
         ),
       FfiHostKeyFailureReason.keyChanged => InstrumentCallout(
           icon: LucideIcons300.shieldAlert,
@@ -261,7 +262,7 @@ class _HostKeyPromptDialogState extends State<HostKeyPromptDialog> {
 
   Color _reasonColor(FfiHostKeyFailureReason reason, AnywhereTokens tokens) {
     return switch (reason) {
-      FfiHostKeyFailureReason.unknown => tokens.signalDone,
+      FfiHostKeyFailureReason.unknown => tokens.signalNeedsYou,
       FfiHostKeyFailureReason.keyChanged ||
       FfiHostKeyFailureReason.revoked ||
       FfiHostKeyFailureReason.certificateInvalid =>
@@ -274,7 +275,7 @@ class _HostKeyPromptDialogState extends State<HostKeyPromptDialog> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
         SizedBox(
-          width: 102,
+          width: 80,
           child: Text(label, style: AnywhereTypography.microMeta(tokens)),
         ),
         Expanded(

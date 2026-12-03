@@ -11,12 +11,14 @@ Widget buildTestHost({
   bool disableAnimations = false,
   Size? mediaSize,
 }) {
-  return ValueListenableBuilder<AnywhereThemePreset>(
+  return ValueListenableBuilder<FfiThemePreset>(
     valueListenable: controller.themePresetListenable,
-    builder: (BuildContext context, AnywhereThemePreset preset, _) {
+    builder: (BuildContext context, FfiThemePreset preset, _) {
       Widget app = MaterialApp(
         debugShowCheckedModeBanner: false,
-        theme: buildAnywhereTheme(preset),
+        theme: buildAnywhereTheme(AnywhereThemePreset.paper),
+        darkTheme: buildAnywhereTheme(AnywhereThemePreset.graphite),
+        themeMode: themeModeFor(preset),
         home: Scaffold(body: child),
       );
       if (disableAnimations || mediaSize != null) {

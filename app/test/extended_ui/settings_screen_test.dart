@@ -42,11 +42,11 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      // Title-Case grouped section headers
-      expect(find.text('Machines'), findsOneWidget);
-      expect(find.text('Look'), findsOneWidget);
-      expect(find.text('Input'), findsOneWidget);
-      expect(find.text('More'), findsOneWidget);
+      // Uppercase mono group labels
+      expect(find.text('MACHINES'), findsOneWidget);
+      expect(find.text('LOOK'), findsOneWidget);
+      expect(find.text('INPUT'), findsOneWidget);
+      expect(find.text('MORE'), findsOneWidget);
 
       // Machines list shows active machine with direct route and + Add machine
       expect(find.text('demo-studio'), findsOneWidget);
@@ -55,14 +55,20 @@ void main() {
 
       // Look rows show current values and rounded icon badges
       expect(find.text('Appearance'), findsOneWidget);
-      expect(find.text('Graphite'), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byKey(const ValueKey<String>('settings-row-appearance')),
+          matching: find.text('System'),
+        ),
+        findsOneWidget,
+      );
       expect(find.text('Terminal theme'), findsOneWidget);
       expect(find.text('Ghostty Default'), findsOneWidget);
       expect(find.text('Font'), findsOneWidget);
       expect(find.text('JetBrains Mono 13'), findsOneWidget);
       expect(find.byType(SettingsBadgeIcon), findsWidgets);
 
-      // 1. Appearance picker switches to Paper, pushes resolved terminal theme, and closes cleanly in 2 taps
+      // 1. Appearance picker switches to Light, pushes resolved terminal theme, and closes cleanly in 2 taps
       await tester.tap(
         find.byKey(const ValueKey<String>('settings-row-appearance')),
       );
@@ -71,16 +77,16 @@ void main() {
       await tester.pumpAndSettle();
       expect(controller.snapshot!.preferences.themePreset, FfiThemePreset.paper);
       expect(client.recordedTerminalThemes, hasLength(1));
-      expect(find.text('Paper'), findsOneWidget);
+      expect(find.text('Light'), findsOneWidget);
 
-      // Switch back to Moss via Appearance picker
+      // Switch to Dark via Appearance picker
       await tester.tap(
         find.byKey(const ValueKey<String>('settings-row-appearance')),
       );
       await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const ValueKey<String>('theme-option-moss')));
+      await tester.tap(find.byKey(const ValueKey<String>('theme-option-graphite')));
       await tester.pumpAndSettle();
-      expect(controller.snapshot!.preferences.themePreset, FfiThemePreset.moss);
+      expect(controller.snapshot!.preferences.themePreset, FfiThemePreset.graphite);
       expect(client.recordedTerminalThemes, hasLength(2));
 
       // 2. Terminal theme sheet selects Tokyo Night and custom Ghostty paste
@@ -271,6 +277,7 @@ void main() {
       final machinesRow = find.byKey(
         const ValueKey<String>('settings-add-machine'),
       );
+      await tester.scrollUntilVisible(machinesRow, -200);
       tester.widget<HerdrSettingsRow>(machinesRow).onTap!();
       await tester.pumpAndSettle();
       expect(openedMachines, 1);
@@ -280,6 +287,8 @@ void main() {
         const ValueKey<String>('settings-row-alerts-backup'),
       );
       await tester.scrollUntilVisible(alertsRow, 160, scrollable: mainScroll);
+      await tester.ensureVisible(alertsRow);
+      await tester.pumpAndSettle();
       await tester.tap(alertsRow);
       await tester.pumpAndSettle();
 

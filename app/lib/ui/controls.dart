@@ -59,21 +59,16 @@ class InstrumentIconButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tokens = AnywhereTokens.of(context);
-    final isLight = Theme.of(context).brightness == Brightness.light;
     final enabled = onPressed != null;
-    final radius = BorderRadius.circular(circular ? 999 : 10);
-    final resolvedAccent = accentColor ?? tokens.signalDone;
+    final radius = BorderRadius.circular(circular ? 999 : 12);
     final bgColor = filled
         ? (fillColor ?? tokens.bgSurface)
         : (active ? tokens.navIndicator : Colors.transparent);
-    final borderColor = active
-        ? resolvedAccent.withValues(alpha: 0.45)
-        : (filled
-            ? (isLight ? tokens.borderHairline : tokens.borderTopHighlight)
-            : Colors.transparent);
     final fgColor = !enabled
         ? tokens.fgMuted.withValues(alpha: 0.5)
-        : (active ? resolvedAccent : (iconColor ?? tokens.fgPrimary));
+        : (active
+              ? (accentColor ?? tokens.fgPrimary)
+              : (iconColor ?? tokens.fgPrimary));
 
     return Semantics(
       button: true,
@@ -92,9 +87,6 @@ class InstrumentIconButton extends StatelessWidget {
                   }
                 : null,
             borderRadius: radius,
-            hoverColor: tokens.bgSurfaceHover,
-            splashColor: tokens.bgSurfaceHover,
-            highlightColor: tokens.bgSurfaceHover,
             child: ConstrainedBox(
               constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
               child: Center(
@@ -112,9 +104,6 @@ class InstrumentIconButton extends StatelessWidget {
                       decoration: BoxDecoration(
                         color: bgColor,
                         borderRadius: radius,
-                        border: borderColor != Colors.transparent
-                            ? Border.all(color: borderColor, width: 1)
-                            : null,
                       ),
                       child: Center(
                         child: Icon(
@@ -192,27 +181,24 @@ class InstrumentSegmentedControl<T> extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tokens = AnywhereTokens.of(context);
-    final isLight = Theme.of(context).brightness == Brightness.light;
     final animDuration = AnywhereMotion.resolve(
       context,
       const Duration(milliseconds: 140),
     );
-
-    final trackColor = isLight ? tokens.bgSurfaceRaised : tokens.bgSurface;
-    final thumbColor = isLight ? tokens.bgSurface : tokens.bgSurfaceRaised;
+    final trackColor = tokens.bgSurface;
+    final thumbColor = tokens.bgSurfaceHover;
 
     return Container(
-      constraints: const BoxConstraints(minHeight: 54),
+      constraints: const BoxConstraints(minHeight: 52),
       decoration: BoxDecoration(
         color: trackColor,
-        borderRadius: BorderRadius.circular(13),
-        border: Border.all(color: tokens.borderHairline, width: 1),
+        borderRadius: BorderRadius.circular(12),
       ),
-      padding: const EdgeInsets.all(3.5),
+      padding: const EdgeInsets.all(2),
       child: Row(
         children: segments.map((seg) {
           final isSelected = seg.value == selected;
-          final fg = isSelected ? tokens.fgPrimary : tokens.fgSecondary;
+          final fg = isSelected ? tokens.fgPrimary : tokens.fgMuted;
 
           return Expanded(
             flex: seg.flex,
@@ -223,37 +209,18 @@ class InstrumentSegmentedControl<T> extends StatelessWidget {
               child: Material(
                 key: seg.key,
                 color: Colors.transparent,
-                borderRadius: BorderRadius.circular(9.5),
+                borderRadius: BorderRadius.circular(10),
                 clipBehavior: Clip.antiAlias,
                 child: InkWell(
                   onTap: () => onChanged(seg.value),
-                  borderRadius: BorderRadius.circular(9.5),
+                  borderRadius: BorderRadius.circular(10),
                   child: AnimatedContainer(
                     duration: animDuration,
                     curve: Curves.easeOutCubic,
                     constraints: const BoxConstraints(minHeight: 48),
                     decoration: BoxDecoration(
                       color: isSelected ? thumbColor : Colors.transparent,
-                      borderRadius: BorderRadius.circular(9.5),
-                      border: isSelected
-                          ? Border.all(
-                              color: isLight
-                                  ? tokens.borderHairline
-                                  : tokens.borderTopHighlight,
-                              width: 1,
-                            )
-                          : null,
-                      boxShadow: isSelected
-                          ? <BoxShadow>[
-                              BoxShadow(
-                                color: Colors.black.withValues(
-                                  alpha: isLight ? 0.06 : 0.22,
-                                ),
-                                blurRadius: 6,
-                                offset: const Offset(0, 2),
-                              ),
-                            ]
-                          : null,
+                      borderRadius: BorderRadius.circular(10),
                     ),
                     child: Center(
                       child: Padding(
@@ -272,7 +239,7 @@ class InstrumentSegmentedControl<T> extends StatelessWidget {
                                         seg.icon,
                                         size: 15,
                                         color: isSelected
-                                            ? tokens.signalDone
+                                            ? tokens.fgPrimary
                                             : tokens.fgMuted,
                                       ),
                                     ),
@@ -287,7 +254,7 @@ class InstrumentSegmentedControl<T> extends StatelessWidget {
                                       style: AnywhereTypography.cardPrimary(
                                         tokens,
                                       ).copyWith(
-                                        fontSize: 11.5,
+                                        fontSize: 12,
                                         fontWeight: isSelected
                                             ? FontWeight.w600
                                             : FontWeight.w500,
@@ -307,7 +274,7 @@ class InstrumentSegmentedControl<T> extends StatelessWidget {
                                         seg.icon,
                                         size: 15,
                                         color: isSelected
-                                            ? tokens.signalDone
+                                            ? tokens.fgPrimary
                                             : tokens.fgMuted,
                                       ),
                                     ),
@@ -345,18 +312,20 @@ class InstrumentSegmentedControl<T> extends StatelessWidget {
   }
 }
 
-/// Quiet Title-Case section header (`13sp w500 fgMuted`).
+/// Uppercase mono group label (`11 w600 +0.8 fgMuted`).
 class InstrumentSectionHeader extends StatelessWidget {
   const InstrumentSectionHeader(
     this.label, {
     super.key,
     this.trailing,
-    this.padding = const EdgeInsets.fromLTRB(4, 18, 4, 8),
+    this.padding = const EdgeInsets.fromLTRB(4, 24, 4, 8),
+    this.color,
   });
 
   final String label;
   final Widget? trailing;
   final EdgeInsetsGeometry padding;
+  final Color? color;
 
   @override
   Widget build(BuildContext context) {
@@ -366,9 +335,14 @@ class InstrumentSectionHeader extends StatelessWidget {
       child: Row(
         children: <Widget>[
           Expanded(
-            child: Text(
-              label,
-              style: AnywhereTypography.sectionKicker(tokens),
+            child: Semantics(
+              header: true,
+              child: Text(
+                label.toUpperCase(),
+                style: AnywhereTypography.sectionKicker(
+                  tokens,
+                ).copyWith(color: color),
+              ),
             ),
           ),
           ?trailing,
@@ -378,53 +352,37 @@ class InstrumentSectionHeader extends StatelessWidget {
   }
 }
 
-/// Anodized micro-gradient rounded-square (`28x28dp`, `radius: 8dp`) icon badge
-/// with crisp inner specular highlight for Settings rows.
+/// Monochrome line icon for Settings rows. [color] is accepted for call-site
+/// compatibility; rows stay single-ink so colour keeps meaning status.
 class SettingsBadgeIcon extends StatelessWidget {
   const SettingsBadgeIcon({
     super.key,
     required this.color,
     required this.icon,
-    this.iconColor = Colors.white,
-    this.size = 28,
-    this.iconSize = 15,
+    this.iconColor,
+    this.size = 24,
+    this.iconSize = 19,
   });
 
   final Color color;
   final IconData icon;
-  final Color iconColor;
+  final Color? iconColor;
   final double size;
   final double iconSize;
 
   @override
   Widget build(BuildContext context) {
-    final topColor = Color.lerp(color, Colors.white, 0.14)!;
-    final bottomColor = Color.lerp(color, Colors.black, 0.14)!;
+    final tokens = AnywhereTokens.of(context);
     return ExcludeSemantics(
-      child: Container(
+      child: SizedBox(
         width: size,
         height: size,
-        decoration: BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            colors: <Color>[topColor, bottomColor],
-          ),
-          borderRadius: BorderRadius.circular(8),
-          border: Border.all(
-            color: Colors.white.withValues(alpha: 0.20),
-            width: 0.75,
-          ),
-          boxShadow: <BoxShadow>[
-            BoxShadow(
-              color: color.withValues(alpha: 0.24),
-              blurRadius: 6,
-              offset: const Offset(0, 2),
-            ),
-          ],
-        ),
         child: Center(
-          child: Icon(icon, size: iconSize, color: iconColor),
+          child: Icon(
+            icon,
+            size: iconSize,
+            color: iconColor ?? tokens.fgSecondary,
+          ),
         ),
       ),
     );
@@ -459,9 +417,9 @@ class HerdrSettingsRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final tokens = AnywhereTokens.of(context);
     final rowContent = ConstrainedBox(
-      constraints: const BoxConstraints(minHeight: 50),
+      constraints: const BoxConstraints(minHeight: 52),
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
         child: Row(
           children: <Widget>[
             if (leading != null) ...<Widget>[
@@ -477,11 +435,9 @@ class HerdrSettingsRow extends StatelessWidget {
                     label,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: AnywhereTypography.cardPrimary(tokens).copyWith(
-                      fontSize: 15,
-                      fontWeight: FontWeight.w500,
-                      color: labelColor ?? tokens.fgPrimary,
-                    ),
+                    style: AnywhereTypography.cardPrimary(
+                      tokens,
+                    ).copyWith(color: labelColor ?? tokens.fgPrimary),
                   ),
                   if (subtitle != null && subtitle!.isNotEmpty) ...<Widget>[
                     const SizedBox(height: 2),
@@ -489,7 +445,7 @@ class HerdrSettingsRow extends StatelessWidget {
                       subtitle!,
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
-                      style: AnywhereTypography.microMeta(tokens),
+                      style: AnywhereTypography.caption(tokens),
                     ),
                   ],
                 ],
@@ -510,8 +466,8 @@ class HerdrSettingsRow extends StatelessWidget {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: AnywhereTypography.microMeta(tokens).copyWith(
-                        fontSize: 14,
-                        color: tokens.fgMuted,
+                        fontSize: 12.5,
+                        color: tokens.fgSecondary,
                       ),
                     ),
                   ),
@@ -593,9 +549,9 @@ class InstrumentBadge extends StatelessWidget {
               softWrap: false,
               overflow: TextOverflow.ellipsis,
               style: TextStyle(
-                fontFamily: AnywhereTypography.uiFontFamily,
-                fontFamilyFallback: AnywhereTypography.uiFontFallback,
-                fontSize: 11.5,
+                fontFamily: AnywhereTypography.defaultMonoFontFamily,
+                fontFamilyFallback: AnywhereTypography.monoFontFallback,
+                fontSize: 11,
                 fontWeight: FontWeight.w600,
                 color: foreground,
                 fontFeatures: AnywhereTypography.tabular,
@@ -637,28 +593,23 @@ class DemoModeChip extends StatelessWidget {
                 child: Container(
                   padding: const EdgeInsets.fromLTRB(9, 4, 7, 4),
                   decoration: BoxDecoration(
-                    color: tokens.signalDone.withValues(alpha: 0.12),
                     borderRadius: BorderRadius.circular(999),
-                    border: Border.all(
-                      color: tokens.signalDone.withValues(alpha: 0.28),
-                    ),
+                    border: Border.all(color: tokens.borderTopHighlight),
                   ),
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: <Widget>[
                       Text(
-                        'Demo',
-                        style: AnywhereTypography.microMeta(tokens).copyWith(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w600,
-                          color: tokens.signalDone,
-                        ),
+                        'DEMO',
+                        style: AnywhereTypography.sectionKicker(
+                          tokens,
+                        ).copyWith(color: tokens.fgSecondary),
                       ),
                       const SizedBox(width: 4),
                       Icon(
                         LucideIcons300.x,
                         size: 13,
-                        color: tokens.signalDone,
+                        color: tokens.fgSecondary,
                       ),
                     ],
                   ),
@@ -692,14 +643,13 @@ class InstrumentCallout extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tokens = AnywhereTokens.of(context);
-    final isLight = Theme.of(context).brightness == Brightness.light;
 
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
+      padding: const EdgeInsets.fromLTRB(12, 11, 12, 11),
       decoration: BoxDecoration(
-        color: accentColor.withValues(alpha: isLight ? 0.08 : 0.12),
+        color: tokens.bgSurface,
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: accentColor.withValues(alpha: 0.28)),
+        border: Border(left: BorderSide(color: accentColor, width: 2)),
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -720,15 +670,13 @@ class InstrumentCallout extends StatelessWidget {
                   title,
                   style: AnywhereTypography.cardPrimary(
                     tokens,
-                  ).copyWith(fontSize: 13.5, color: tokens.fgPrimary),
+                  ).copyWith(fontSize: 14, color: tokens.fgPrimary),
                 ),
                 if (body != null && body!.isNotEmpty) ...<Widget>[
                   const SizedBox(height: 3),
                   Text(
                     body!,
-                    style: AnywhereTypography.microMeta(
-                      tokens,
-                    ).copyWith(color: tokens.fgSecondary, height: 1.4),
+                    style: AnywhereTypography.cardSecondary(tokens),
                   ),
                 ],
               ],
@@ -744,7 +692,7 @@ class InstrumentCallout extends StatelessWidget {
   }
 }
 
-/// Builds flat matte input decoration using semantic theme tokens.
+/// Filled input with its label always visible above the value.
 InputDecoration instrumentInputDecoration(
   AnywhereTokens tokens, {
   String? labelText,
@@ -756,43 +704,42 @@ InputDecoration instrumentInputDecoration(
   Color? fillColor,
 }) {
   final radius = BorderRadius.circular(capsule ? 999 : 12);
-  final idleBorder = OutlineInputBorder(
-    borderRadius: radius,
-    borderSide: BorderSide(color: tokens.borderHairline, width: 1),
-  );
+  OutlineInputBorder edge(Color color, [double width = 1]) =>
+      OutlineInputBorder(
+        borderRadius: radius,
+        borderSide: BorderSide(color: color, width: width),
+      );
   return InputDecoration(
     labelText: labelText,
     hintText: hintText,
     helperText: helperText,
-    labelStyle: AnywhereTypography.cardSecondary(tokens),
-    hintStyle: AnywhereTypography.microMeta(tokens),
-    helperStyle: AnywhereTypography.microMeta(tokens),
+    floatingLabelBehavior: FloatingLabelBehavior.always,
+    labelStyle: AnywhereTypography.cardSecondary(
+      tokens,
+    ).copyWith(color: tokens.fgSecondary),
+    floatingLabelStyle: AnywhereTypography.cardSecondary(
+      tokens,
+    ).copyWith(color: tokens.fgSecondary, fontWeight: FontWeight.w500),
+    hintStyle: AnywhereTypography.cardSecondary(
+      tokens,
+    ).copyWith(color: tokens.fgMuted),
+    helperStyle: AnywhereTypography.caption(tokens),
+    helperMaxLines: 3,
+    errorMaxLines: 3,
     filled: true,
-    fillColor: fillColor ?? tokens.bgSurfaceRaised,
+    fillColor: fillColor ?? tokens.bgSurface,
     prefixIcon: prefixIcon,
     suffixIcon: suffixIcon,
-    contentPadding: EdgeInsets.symmetric(
-      horizontal: capsule ? 16 : 12,
-      vertical: 13,
-    ),
-    border: idleBorder,
-    enabledBorder: idleBorder,
-    focusedBorder: OutlineInputBorder(
-      borderRadius: radius,
-      borderSide: BorderSide(color: tokens.signalDone, width: 1.25),
-    ),
-    errorBorder: OutlineInputBorder(
-      borderRadius: radius,
-      borderSide: BorderSide(color: tokens.signalDanger, width: 1),
-    ),
-    focusedErrorBorder: OutlineInputBorder(
-      borderRadius: radius,
-      borderSide: BorderSide(color: tokens.signalDanger, width: 1.25),
-    ),
+    contentPadding: EdgeInsets.fromLTRB(capsule ? 16 : 14, 14, 14, 14),
+    border: edge(tokens.borderHairline),
+    enabledBorder: edge(tokens.borderHairline),
+    focusedBorder: edge(tokens.fgPrimary, 1.25),
+    errorBorder: edge(tokens.signalDanger),
+    focusedErrorBorder: edge(tokens.signalDanger, 1.25),
   );
 }
 
-/// Jewel-toned primary accent button style preserving WCAG AA contrast in all presets.
+/// Primary action: solid ink block (inverted against the canvas).
 ButtonStyle instrumentPrimaryButtonStyle(
   BuildContext context, {
   Color? accent,
@@ -804,18 +751,17 @@ ButtonStyle instrumentPrimaryButtonStyle(
     minimumSize: minimumSize,
     elevation: 0,
     backgroundColor: bg,
-    foregroundColor: Colors.white,
-    disabledBackgroundColor: tokens.bgSurfaceRaised,
+    foregroundColor: accent == null ? tokens.onAccent : tokens.bgCanvas,
+    disabledBackgroundColor: tokens.bgSurfaceHover,
     disabledForegroundColor: tokens.fgMuted,
     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-    textStyle: AnywhereTypography.cardPrimary(tokens).copyWith(
-      fontSize: 14,
-      fontWeight: FontWeight.w600,
-    ),
+    textStyle: AnywhereTypography.cardPrimary(
+      tokens,
+    ).copyWith(fontSize: 15, fontWeight: FontWeight.w600),
   );
 }
 
-/// Tactile secondary button style with raised fill and crisp `1px` border.
+/// Secondary action: quiet surface fill, no outline.
 ButtonStyle instrumentSecondaryButtonStyle(
   BuildContext context, {
   Color? foreground,
@@ -826,21 +772,17 @@ ButtonStyle instrumentSecondaryButtonStyle(
   return OutlinedButton.styleFrom(
     minimumSize: minimumSize,
     elevation: 0,
-    backgroundColor: tokens.bgSurfaceRaised,
+    backgroundColor: tokens.bgSurface,
     foregroundColor: foreground ?? tokens.fgPrimary,
-    side: BorderSide(
-      color: borderColor ?? tokens.borderTopHighlight,
-      width: 1,
-    ),
+    side: BorderSide(color: borderColor ?? Colors.transparent),
     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-    textStyle: AnywhereTypography.cardPrimary(tokens).copyWith(
-      fontSize: 13.5,
-      fontWeight: FontWeight.w500,
-    ),
+    textStyle: AnywhereTypography.cardPrimary(
+      tokens,
+    ).copyWith(fontSize: 14.5, fontWeight: FontWeight.w500),
   );
 }
 
-/// Danger button style preserving WCAG AA contrast in all presets.
+/// Destructive action in the danger signal colour.
 ButtonStyle instrumentDangerButtonStyle(
   BuildContext context, {
   Size minimumSize = const Size(48, 48),
@@ -850,21 +792,20 @@ ButtonStyle instrumentDangerButtonStyle(
     minimumSize: minimumSize,
     elevation: 0,
     backgroundColor: tokens.signalDanger,
-    foregroundColor: Colors.white,
-    disabledBackgroundColor: tokens.bgSurfaceRaised,
+    foregroundColor: tokens.onAccent,
+    disabledBackgroundColor: tokens.bgSurfaceHover,
     disabledForegroundColor: tokens.fgMuted,
     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-    textStyle: AnywhereTypography.cardPrimary(tokens).copyWith(
-      fontSize: 14,
-      fontWeight: FontWeight.w600,
-    ),
+    textStyle: AnywhereTypography.cardPrimary(
+      tokens,
+    ).copyWith(fontSize: 15, fontWeight: FontWeight.w600),
   );
 }
 
-/// Shared modal dialog shape with `1px` top-highlight border and `18dp` radius.
+/// Shared modal dialog shape: `16dp` radius with a hairline edge.
 RoundedRectangleBorder instrumentDialogShape(AnywhereTokens tokens) {
   return RoundedRectangleBorder(
-    borderRadius: BorderRadius.circular(18),
-    side: BorderSide(color: tokens.borderTopHighlight),
+    borderRadius: BorderRadius.circular(16),
+    side: BorderSide(color: tokens.borderHairline),
   );
 }

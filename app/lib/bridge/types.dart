@@ -2932,7 +2932,7 @@ class FfiTerminalTheme {
           palette == other.palette;
 }
 
-enum FfiThemePreset { graphite, ink, moss, paper }
+enum FfiThemePreset { system, graphite, paper }
 
 enum FfiUnderlineStyle { none, single, double, curly, dotted, dashed }
 
@@ -2951,6 +2951,7 @@ class FfiUserPreferences {
   final bool voiceOfflineWifiOnly;
   final String defaultWorktreeDir;
   final bool demoMode;
+  final String locale;
 
   const FfiUserPreferences({
     required this.themePreset,
@@ -2967,6 +2968,7 @@ class FfiUserPreferences {
     required this.voiceOfflineWifiOnly,
     required this.defaultWorktreeDir,
     required this.demoMode,
+    required this.locale,
   });
 
   @override
@@ -2984,7 +2986,8 @@ class FfiUserPreferences {
       voiceEngine.hashCode ^
       voiceOfflineWifiOnly.hashCode ^
       defaultWorktreeDir.hashCode ^
-      demoMode.hashCode;
+      demoMode.hashCode ^
+      locale.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -3004,7 +3007,8 @@ class FfiUserPreferences {
           voiceEngine == other.voiceEngine &&
           voiceOfflineWifiOnly == other.voiceOfflineWifiOnly &&
           defaultWorktreeDir == other.defaultWorktreeDir &&
-          demoMode == other.demoMode;
+          demoMode == other.demoMode &&
+          locale == other.locale;
 }
 
 enum FfiVoiceEngine { system, offlineWhisper, disabled }

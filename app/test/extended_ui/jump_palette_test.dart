@@ -66,7 +66,7 @@ void main() {
 
       // Matte sheet uses zero BackdropFilter and displays Matches label
       expect(find.byType(BackdropFilter), findsNothing);
-      expect(find.text('Matches'), findsOneWidget);
+      expect(find.text('MATCHES'), findsOneWidget);
       expect(find.text('regression-check'), findsOneWidget);
 
       // Tapping subtle '>' toggle switches to Commands mode and back cleanly
@@ -74,12 +74,12 @@ void main() {
         find.byKey(const ValueKey<String>('palette-mode-toggle')),
       );
       await tester.pumpAndSettle();
-      expect(find.text('Commands'), findsOneWidget);
+      expect(find.text('COMMANDS'), findsOneWidget);
       await tester.tap(
         find.byKey(const ValueKey<String>('palette-mode-toggle')),
       );
       await tester.pumpAndSettle();
-      expect(find.text('Matches'), findsOneWidget);
+      expect(find.text('MATCHES'), findsOneWidget);
 
       // Machine state color mapping is unified on AnywhereTokens.
       for (final state in FfiMachineConnectionState.values) {
@@ -190,7 +190,7 @@ void main() {
         '>zoom_in',
       );
       await tester.pumpAndSettle();
-      expect(find.text('Commands'), findsOneWidget);
+      expect(find.text('COMMANDS'), findsOneWidget);
       await tester.tap(find.byKey(const ValueKey<String>('cmd-app.zoom_in')));
       await tester.pumpAndSettle();
       expect(controller.snapshot!.preferences.fontSize, initialSize + 1.0);

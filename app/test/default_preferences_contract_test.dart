@@ -148,6 +148,10 @@ void main() {
 
     final dartMacros = defaultKeyBarMacros();
     expect(prefs.keyBarMacros, dartMacros);
+    expect(
+      _matchGroup(block, RegExp(r'locale:\s*String::new\(\)()'), 'locale'),
+      prefs.locale,
+    );
     expect(dartMacros, hasLength(macroMatches.length));
 
     for (var i = 0; i < macroMatches.length; i++) {

@@ -1,79 +1,141 @@
-# Anywhere Design System — Obsidian Precision & Ceramic Paper
+# Anywhere Design System — Signal
 
 ## 1. Aesthetic Direction
 
-`anywhere` embodies **Obsidian Precision** (dark presets: **Graphite**, **Ink**, **Moss**) paired with **Ceramic Paper** (light preset: **Paper**): a precision-crafted mobile & foldable coding-agent instrument where layered optical depth, disciplined jewel-toned signals, and effortless scannability come together with **zero `BackdropFilter` overhead** (60/120fps across Impeller OpenGLES, Vulkan, and SwiftShader).
+`anywhere` is a quiet instrument for watching and answering coding agents. **Signal** is a single warm ink: the interface is black, white and grey, and **colour only ever means agent status**. When something is amber, an agent needs you.
 
-### Core Visual Principles
+### Principles
 
-1. **Tactile Layered Depth Without Blur**:
-   - Dark surfaces step deliberately from deep cool obsidian (`#0C0E14`) → navigation chrome (`#11141C`) → top-lit smoked cards (`#181C26 → #141720`) → raised controls (`#1E2433`) → hover/active (`#262E41`).
-   - Every dark card and floating pill carries a crisp `1px` hairline border (`#242A3A`) plus a whisper-subtle top-edge specular sheen (`rgba(255,255,255,0.065)`) so surfaces read like precision bead-blasted aluminum rather than flat gray boxes.
-   - Paper Light uses a cool porcelain canvas (`#F2F4F8`) under crisp `#FFFFFF` ceramic cards with soft elevation shadows (`0 2px 10px rgba(15,23,42,0.05)`) and `#DCE2EE` hairlines.
-2. **Triangular Semantic Accent Discipline (Zero Hue Collisions)**:
-   - **Sapphire Cobalt** (`#3B6BE8` primary CTA with pure white text; `#82ACFF` luminous dark-surface foreground accent; `#2D5FD9` on Paper): primary actions, active navigation, unread `Done` dots, working arcs, and focus rings.
-   - **Burnished Amber** (`#FFB547` on `#322414` dark; `#9A4D00` on `#FEF0D8` Paper): `Needs you` agent triage pills, subtle warm card wash + amber-tinted border on urgent cards, and unread attention counters.
-   - **Emerald** (`#3DD68C` dark; `#15804B` Paper): connected machines, `Draft saved` indicator, Git `+additions`, and positive confirmations.
-3. **Harmonized Seamless Terminal**:
-   - The default Graphite terminal canvas is deep **Obsidian Slate (`#121620`)**, harmonized with `#0C0E14` chrome while keeping crisp, vivid Ghostty ANSI syntax colors.
-   - Terminal headers float cleanly with a subtle vertical gradient scrim, centered agent/pane title capsule, pane dots, and a double-ringed floating Key Bar pill with balanced page indicators and Compose card focus styling.
-4. **Anodized Enamel Space Tiles**:
-   - Each Space tile (`36×36dp`, `radius: 10dp`) renders a calibrated diagonal micro-gradient (`+10%` top-left → `-10%` bottom-right) with an inner `0.5px` light ring (`rgba(255,255,255,0.22)`) and bold single-letter monogram (or user-chosen custom emoji).
-5. **Ergonomics & Accessibility (WCAG AA >= 4.5:1)**:
-   - Every text/background pair, button fill, and badge clears `4.5:1` across all 4 presets.
-   - Minimum `48×48dp` touch targets on Android; zero emojis as structural icons (`LucideIcons300` only); `tabular-nums` for counts, ages, and line numbers; full `MediaQuery.disableAnimations` respect.
+1. **Colour is information.** Surfaces, text, icons and primary buttons stay neutral. Only these carry hue:
+   - status: amber = `Needs you`, green = done, blue = working, red = error or danger;
+   - the colour a user picks for a Space, shown as a small swatch.
+   Primary actions are solid ink blocks (`accent.button` / `on.accent`), never a brand colour.
+2. **No boxes around everything.** Lists are flat rows separated by inset hairlines. Only things that actually float (sheets, menus, inputs, terminal thumbnails, the Jump pill, the Compose panel) get a surface. Grouped settings sit on a quiet `bg.surface` panel with no border and no shadow.
+3. **Two typefaces, two jobs.** **Inter** carries titles and prose. **JetBrains Mono** carries data: machine and Space names in metadata, ages, counts, keys, branch names and uppercase group labels.
+4. **One primary action per screen.** Duplicate entry points are removed.
+5. **Accessible by construction.**
+   - Every text/fill pairing in both palettes clears WCAG AA 4.5:1; tests assert it.
+   - Touch targets are at least `48×48dp`.
+   - Status is encoded by shape as well as colour.
+   - There is no `BackdropFilter` anywhere.
+   - `MediaQuery.disableAnimations` is respected.
 
 ---
 
-## 2. Color Tokens
+## 2. Themes and Colour Tokens
 
-| Token | **Graphite** (Default) | **Ink** (OLED Dark) | **Moss** (Calm Slate-Green) | **Paper** (Ceramic Light) |
-| --- | --- | --- | --- | --- |
-| `bg.canvas` | `#0C0E14` | `#06080D` | `#0B110F` | `#F2F4F8` |
-| `bg.sidebar` | `#11141C` | `#0B0E16` | `#101815` | `#FFFFFF` |
-| `bg.surface` | `#151923` | `#111520` | `#15201C` | `#FFFFFF` |
-| `bg.surfaceRaised` | `#1E2433` | `#1A2030` | `#1F2E28` | `#E9EEF6` |
-| `bg.surfaceHover` | `#262E41` | `#232B40` | `#283B33` | `#DDE4F0` |
-| `bg.terminal` | `#121620` | `#0B0E15` | `#101714` | `#F6F8FC` |
-| `border.hairline` | `#242A3A` | `#1F2536` | `#25362F` | `#DCE2EE` |
-| `border.topHighlight` | `#323B52` | `#2C354D` | `#334A40` | `#CBD4E4` |
-| `fg.primary` | `#F3F5FA` | `#F5F7FC` | `#EEF6F2` | `#12151D` |
-| `fg.secondary` | `#A6B0C3` | `#A2AEC4` | `#9EB5AA` | `#4B5366` |
-| `fg.muted` | `#8792A8` | `#8390A8` | `#829B8F` | `#5B6478` |
-| `signal.needsYou` | `#FFB547` | `#FFC05C` | `#FFB547` | `#9A4D00` |
-| `signal.needsYouBg` | `#322414` | `#332412` | `#322616` | `#FEF0D8` |
-| `signal.done` / accent fg | `#82ACFF` | `#82B0FF` | `#6ECBF0` | `#2D5FD9` |
-| `accent.button` (white fg) | `#3B6BE8` | `#3866E3` | `#247BA0` | `#2D5FD9` |
-| `signal.working` | `#82ACFF` | `#82B0FF` | `#6ECBF0` | `#2D5FD9` |
-| `signal.positive` | `#3DD68C` | `#3DD68C` | `#42DC93` | `#15804B` |
-| `signal.danger` | `#F87171` | `#F87171` | `#F87171` | `#DC2626` |
-| `badge.fill` / `badge.fg` | `#FFB547` / `#191106` | `#FFC05C` / `#181005` | `#FFB547` / `#191206` | `#B45309` / `#FFFFFF` |
+The theme preference is `System` (default, follows the device), `Dark` or `Light`. Retired presets (`ink`, `moss`) load as Dark. Terminal colour schemes (Ghostty) are chosen separately.
 
----
+| Token | Dark | Light |
+| --- | --- | --- |
+| `bg.canvas` | `#0B0B0A` | `#F7F6F2` |
+| `bg.surface` | `#151513` | `#FFFFFF` |
+| `bg.surfaceRaised` / `bg.sidebar` (sheets, menus, dialogs) | `#1C1C19` | `#FFFFFF` |
+| `bg.surfaceHover` / `nav.indicator` (pressed, selected) | `#262622` | `#ECEAE4` |
+| `bg.terminal` | `#0B0B0A` | `#FBFAF7` |
+| `border.hairline` | `#262620` | `#E3E1DA` |
+| `border.topHighlight` (stronger edge) | `#34342D` | `#D2D0C7` |
+| `fg.primary` | `#EDEDE8` | `#1A1A18` |
+| `fg.secondary` | `#A3A39A` | `#55544E` |
+| `fg.muted` | `#8A8A81` | `#6C6B64` |
+| `signal.needsYou` / `signal.needsYouBg` | `#F5A524` / `#2A1F0C` | `#9A5800` / `#FCEFD9` |
+| `signal.done` = `signal.positive` | `#3DD68C` | `#1B8752` |
+| `signal.working` | `#6CB6FF` | `#2563C9` |
+| `signal.danger` | `#FF6B5E` | `#C93A2E` |
+| `accent.button` / `on.accent` | `#EDEDE8` / `#0B0B0A` | `#1A1A18` / `#F7F6F2` |
+| `badge.fill` / `badge.fg` | `#F5A524` / `#1A1206` | `#9A5800` / `#FFFFFF` |
 
-## 3. Screen Architecture & Visual Craft
-
-1. **Welcome**: Subtle zenith radial atmospheric sheen behind a precision double-ringed `56×56dp` cobalt-accent emblem, crisp editorial typography and one-line value statement (no technology badges), jewel-toned sapphire primary CTA (`Connect a machine`), and smoked top-lit secondary CTA (`Try the demo`).
-2. **Inbox**: Title `Inbox` (+ `Demo ×` chip in demo mode) + Settings gear → top-lit Jump bar with subtle `>` command hint + sort toggle → Title-Case section headers with item counts → tactile grouped cards (`Needs you` cards carry a delicate warm amber wash & amber-tinted hairline). Rows use clean non-truncating 2-line hierarchy: Line 1 = full task title + right-aligned status dot/arc (each status is said once: in Priority mode the section header names the bucket, so `Needs you` rows carry an amber dot, not a pill; the pill appears only where the header is not a status — By-Space mode and Pinned); Line 2 = compact Space tag (in Priority mode) + machine + interactive sub-agent pill + right-aligned relative age.
-3. **Spaces (Three Levels, Zero Tree Nesting)**: `Spaces` → `Space` (Pane Overview) → `Terminal`.
-   - **Level 1 (`Spaces`)**: Machine section headers (`dot + machineId · count`) above grouped flat Space cards: anodized `38×38dp` enamel tile, `space.name` + optional Git branch badge, count summary (`1 tab · 3 panes`, or `worktree · <parent> · …`), trailing status and `›`. Tapping a Space opens its Pane Overview on the active Tab; long-press opens the full Space menu (Files, Changes, Worktrees, Rename, Color, Move, Delete).
-   - **Level 2 (`Space` = Pane Overview)**: Tabs live here as capsule pills (tap to switch, long-press to rename, `+` to create). There is no separate Tabs list screen.
-   - **Back stack**: `Terminal` opened from a Space → back to that Space; opened from Inbox → back to Inbox; Overview opened from a Terminal → back to the Terminal.
-   - **Foldable Sidebar (`ExpandedSidebar`)**: keeps its in-sidebar drill-down (`Spaces` → `Tabs` → `Panes`) because the Terminal stays visible on the right; the `Demo ×` chip sits in its brand header.
-4. **Space Pane Overview**: Crisp space header with Space enamel tile + machine/branch subtitle → refined capsule tab pills with subtle border & amber attention indicator → proportional live terminal previews whose headers name the agent (`paneDisplayLabel`: program > custom pane name > `tN`), a refined `1.5px` amber frame + amber dot on `Needs you` panes, and a single docked full-width `+ Terminal` action.
-5. **Terminal & Compose**: Harmonized `#121620` Obsidian Slate canvas → subtle top fade header titled with the agent's task (Inbox title; falls back to `paneDisplayLabel`) and a `program · space` subtitle (`space · machine` for plain shells) + crisp pane dots + right Pane Map icon → floating capsule alert banner → amber **Answer strip** above the Key Bar while the agent is `Needs you` (`● Needs you` · `1` `2` `3` `esc` · filled `Reply` that opens Compose; hidden once the agent moves on or Compose is open) → double-ringed pill Key Bar with clearly separated page dots and refined circular Keyboard / Compose triggers → focused Floating Compose Card with emerald `Draft saved` dot, balanced spacing, and sapphire Send circle.
-6. **Global Jump & Command Palette**: Elevated bottom sheet with sapphire-focused search bar, sleek `>` mode badge, grouped `Terminals` / `Spaces` / `Machines` visual rhythm with clean tree-indented sub-agent branches, and crisp shortcut pills in `Commands` mode.
-7. **Machines & SSH / Unified Diff / Settings**:
-   - **Settings → Machines**: listed once, in the top `Machines` group (no duplicate `Machines & SSH` row).
-   - **Machines**: Full-width tactile `+ Add SSH Profile` action, clean segmented tab bar, crisp endpoint/route pills, balanced full-width `Connect` / `Edit` action bar with quiet danger icon.
-   - **Unified Diff**: Crisp file header with inline `+N -M` stat pills, clean code canvas in harmonized `bg.terminal`, and focused commit bar.
-   - **Settings**: Tonal micro-gradient `28×28dp` squircle icon badges with inner highlight rings inside crisp floating grouped cards across Dark and Ceramic Paper themes.
+Space swatches: teal `#2BB5A0`, amber `#E0894A`, indigo `#6E8BF5`, slate `#9A93A8`, moss `#6FAF5F`, rose `#E06C8C`, or a custom hex.
 
 ---
 
-## 4. Performance & Accessibility Rules
+## 3. Type, Shape and Components
 
-- Wrap live terminal `RenderBox`, animated Kitty frames, worktree connectors, and spinning working arcs in `RepaintBoundary`.
-- Zero `BackdropFilter` anywhere so Impeller OpenGLES/Vulkan and SwiftShader maintain smooth `60/120fps`.
-- Use `tabular-nums` for relative ages, counts, line numbers, and diff summaries.
-- Respect `MediaQuery.disableAnimations` across all transitions and spinners.
+**Type scale** (`AnywhereTypography`):
+
+| Style | Use | Spec |
+| --- | --- | --- |
+| `screenTitle` | Screen titles, the `Inbox  Spaces` switcher | Inter 30/36 w600, -0.6 |
+| `title` | Bars, sheets, dialogs | Inter 17 w600 |
+| `cardPrimary` | Row primary line | Inter 15 w500 |
+| `cardSecondary` | Prose | Inter 13 |
+| `caption` | Form helper and hint text | Inter 12.5 |
+| `microMeta` | Data | JetBrains Mono 12 w500, tabular |
+| `sectionKicker` | Group labels | JetBrains Mono 11 w600, uppercase, +0.8 |
+
+**Shape:**
+- Radius 12 for inputs, buttons and thumbnails; 14 for panels; 16 for dialogs; 20 for sheet tops. Full rounding only for status badges and counters.
+- Page gutter 20; hairlines are inset to the text's leading edge.
+- Rows are at least 56dp tall (52dp for settings rows).
+
+**Status glyphs** (`StatusGlyph`):
+
+| State | Glyph |
+| --- | --- |
+| Needs you | Amber dot with a soft halo |
+| Working | Blue spinning arc |
+| Done | Green check (dimmer once read) |
+| Idle | Hollow grey ring |
+
+**Buttons:**
+- Primary: solid ink, 52dp tall wherever it is the screen's main action.
+- Secondary: `bg.surface` fill with no outline.
+- Tertiary: text button.
+- Danger: `signal.danger` fill with `on.accent` text.
+
+**Inputs:** a filled `bg.surface` field with a hairline edge and a label that is always visible; focus draws the edge in `fg.primary`.
+
+**Group labels:** `InstrumentSectionHeader` upper-cases its label. Inbox labels carry the count (`NEEDS YOU  1`), and the `Needs you` label is amber.
+
+**Settings icons:** monochrome line icons in `fg.secondary`; no coloured tiles.
+
+**Feedback:** ripples are off (transparent splash); pressed rows and buttons show the `bg.surfaceHover` fill.
+
+---
+
+## 4. Screens
+
+1. **Welcome**:
+   - Left-aligned editorial page: mono `anywhere` wordmark with a small ink emblem, then the headline `Your agents, wherever you are.` and one line of value.
+   - Primary ink `Connect a machine` and text `Try the demo` at the bottom.
+2. **Shell (compact)**:
+   - There is no bottom navigation. The header title is the switcher: `Inbox  Spaces` in display type (selected `fg.primary`, other `fg.muted`), with Inbox's amber unread count superscripted.
+   - Pages change from the header only. Inbox rows own horizontal swipes for pin and interrupt.
+   - Right actions: sort (Inbox) or `+` (Spaces), and Settings. In demo mode a `DEMO ×` chip sits under the switcher.
+   - A floating **Jump pill** (`Jump to a terminal…  >`) is docked at thumb height.
+   - The home pages stay mounted under Overview and Terminal.
+3. **Inbox**:
+   - Uppercase mono section labels with counts.
+   - Flat rows: leading status glyph; task title up to 2 lines (bold while unread or needing you); mono `space · machine` and age; optional `↳ 1 sub-agent · 1 working` line that opens Sub-agent Peek.
+   - `Needs you` rows have a 2px amber leading edge.
+   - Each status is said once: the `Needs you` pill appears only where the section label is not a status (By-Space mode, Pinned).
+4. **Spaces**:
+   - Three levels: `Spaces` → `Space` (Pane Overview) → `Terminal`.
+   - The list is grouped by machine (`● DEMO-STUDIO  3`, with readiness warnings as amber mono lines). Each row shows a Space swatch, the name, an optional mono branch with `±dirty`, a mono `1 tab · 3 panes` summary, and a trailing amber count, working arc or done check.
+   - Tap opens the overview on the active Tab; long-press opens the Space menu.
+   - Back: a Terminal opened from a Space returns to that Space, and one opened from the Inbox returns to the Inbox.
+5. **Space Pane Overview**:
+   - Header: back, Space swatch, name, mono branch · machine subtitle, then `+` (new terminal) and the overflow menu.
+   - Tabs are underlined text labels with an amber dot for attention: `+` adds one, long-press renames.
+   - Proportional live thumbnails, each with a `glyph + name` label below it. A `Needs you` pane has a 1px amber outline.
+6. **Terminal & Compose**:
+   - Left-aligned header: back, the task title (falling back to the pane label), and a mono `program · space` subtitle with pane dots; the pane map and overflow menu sit on the right.
+   - The **Answer strip** shows while the agent needs you: amber `NEEDS YOU` · `1 2 3 esc` · filled amber `Reply`.
+   - A flat, docked mono **Key bar** carries the keyboard and Compose buttons in the same strip.
+   - **Compose** is a raised panel with a hairline edge and an inverted round send button.
+7. **Jump & Command palette, sheets, dialogs**: sheets are raised, with a left-aligned `title` and a drag handle; rows are flat, metadata is mono, and agent state uses `StatusGlyph`.
+8. **Settings / Machines & SSH**:
+   - Settings is a flat grouped list with monochrome icons and uppercase group labels; machines are listed once.
+   - Machines & SSH uses a typographic segmented control (`Machines / Jump hosts / Credentials / Import`).
+   - Add and Edit open full-screen forms with persistent labels: required fields first, an `Advanced` section collapsed by default.
+9. **Foldable sidebar**: the same language. A flat list, uppercase group labels, a `nav.indicator` fill for the selection, and status glyphs instead of tiles.
+
+---
+
+## 5. Performance & Accessibility Rules
+
+- Wrap live terminal `RenderBox`, animated Kitty frames and spinning arcs in `RepaintBoundary`.
+- Zero `BackdropFilter`.
+- Use tabular figures for ages, counts, line numbers and diff summaries.
+- Respect `MediaQuery.disableAnimations` everywhere (`AnywhereMotion.resolve`).
+- Group labels are `Semantics(header: true)`. Status glyphs carry semantic labels, and icon-only buttons carry tooltips.

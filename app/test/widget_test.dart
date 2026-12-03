@@ -16,10 +16,10 @@ double _contrastRatio(Color foreground, Color background) {
 }
 
 void main() {
-  test('all four theme presets satisfy WCAG AA text contrast', () {
+  test('dark and light palettes satisfy WCAG AA text contrast', () {
     for (final preset in AnywhereThemePreset.values) {
       final tokens = AnywhereTokens.forPreset(preset);
-      for (final surface in <Color>[tokens.bgCanvas, tokens.bgSurface]) {
+      for (final surface in <Color>[tokens.bgCanvas, tokens.bgSurface, tokens.bgSurfaceRaised]) {
         expect(
           _contrastRatio(tokens.fgPrimary, surface),
           greaterThanOrEqualTo(4.5),
@@ -79,11 +79,11 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 200));
 
-      // Default Graphite theme on root Scaffold.
+      // The default theme follows the device, which is light under test.
       final initialScaffold = tester.widget<Scaffold>(
         find.byType(Scaffold).first,
       );
-      expect(initialScaffold.backgroundColor, AnywhereTokens.graphite.bgCanvas);
+      expect(initialScaffold.backgroundColor, AnywhereTokens.paper.bgCanvas);
 
       // Enable Demo Mode from welcome screen and verify Inbox renders.
       await tester.tap(find.text('Try the demo'));
@@ -91,7 +91,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 300));
       expect(find.text('Inbox'), findsWidgets);
 
-      // Open Settings via AnywhereRouter and switch to Paper theme.
+      // Open Settings via AnywhereRouter and switch to the dark theme.
       await tester.tap(find.byTooltip('Settings').first);
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 350));
@@ -99,14 +99,14 @@ void main() {
       await tester.tap(find.text('Appearance'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 300));
-      await tester.tap(find.text('Paper'));
+      await tester.tap(find.text('Dark'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 300));
 
-      final paperScaffold = tester.widget<Scaffold>(
+      final darkScaffold = tester.widget<Scaffold>(
         find.byType(Scaffold).first,
       );
-      expect(paperScaffold.backgroundColor, AnywhereTokens.paper.bgCanvas);
+      expect(darkScaffold.backgroundColor, AnywhereTokens.graphite.bgCanvas);
       expect(fakeClient.recordedTerminalThemes, isNotEmpty);
 
       controller.dispose();

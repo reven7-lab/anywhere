@@ -776,18 +776,16 @@ impl From<ReopenedTab> for FfiReopenedTab {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum FfiThemePreset {
+    System,
     Graphite,
-    Ink,
-    Moss,
     Paper,
 }
 
 impl From<ThemePreset> for FfiThemePreset {
     fn from(v: ThemePreset) -> Self {
         match v {
+            ThemePreset::System => Self::System,
             ThemePreset::Graphite => Self::Graphite,
-            ThemePreset::Ink => Self::Ink,
-            ThemePreset::Moss => Self::Moss,
             ThemePreset::Paper => Self::Paper,
         }
     }
@@ -796,9 +794,8 @@ impl From<ThemePreset> for FfiThemePreset {
 impl From<FfiThemePreset> for ThemePreset {
     fn from(v: FfiThemePreset) -> Self {
         match v {
+            FfiThemePreset::System => Self::System,
             FfiThemePreset::Graphite => Self::Graphite,
-            FfiThemePreset::Ink => Self::Ink,
-            FfiThemePreset::Moss => Self::Moss,
             FfiThemePreset::Paper => Self::Paper,
         }
     }
@@ -874,6 +871,7 @@ pub struct FfiUserPreferences {
     pub voice_offline_wifi_only: bool,
     pub default_worktree_dir: String,
     pub demo_mode: bool,
+    pub locale: String,
 }
 
 impl From<UserPreferences> for FfiUserPreferences {
@@ -893,6 +891,7 @@ impl From<UserPreferences> for FfiUserPreferences {
             voice_offline_wifi_only: v.voice_offline_wifi_only,
             default_worktree_dir: v.default_worktree_dir,
             demo_mode: v.demo_mode,
+            locale: v.locale,
         }
     }
 }
@@ -914,6 +913,7 @@ impl From<FfiUserPreferences> for UserPreferences {
             voice_offline_wifi_only: v.voice_offline_wifi_only,
             default_worktree_dir: v.default_worktree_dir,
             demo_mode: v.demo_mode,
+            locale: v.locale,
         }
     }
 }
