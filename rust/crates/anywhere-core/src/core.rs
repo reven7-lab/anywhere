@@ -796,6 +796,16 @@ impl AnywhereCore {
         guard.transports.remove(machine_id);
     }
 
+    /// Brings back what the saved preferences ask for after a restart: Demo
+    /// Mode reattaches its workspace, since only the switch is stored.
+    pub async fn resume(&self) -> Result<(), CoreError> {
+        let demo = self.state.lock().unwrap().preferences.demo_mode;
+        if demo {
+            self.enable_demo_mode().await?;
+        }
+        Ok(())
+    }
+
     /// Enables offline Demo Mode by attaching `DemoTransport` through the exact same transport path.
     pub async fn enable_demo_mode(&self) -> Result<(), CoreError> {
         let demo = Arc::new(DemoTransport::new());

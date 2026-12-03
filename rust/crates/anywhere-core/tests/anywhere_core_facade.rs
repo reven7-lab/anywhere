@@ -289,3 +289,41 @@ async fn core_exposes_idle_collapsed_dual_inbox_git_cache_terminal_controls_and_
         .unwrap();
     assert!(new_term.starts_with(&format!("{DEMO_MACHINE_ID}/")));
 }
+
+#[tokio::test]
+async fn demo_mode_comes_back_with_its_workspace_after_a_restart() {
+    let db = std::env::temp_dir().join(format!(
+        "anywhere-demo-restart-{}-{}.db",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos()
+    ));
+    {
+        let core = AnywhereCore::open(&db).unwrap();
+        core.enable_demo_mode().await.unwrap();
+        core.shutdown().await;
+    }
+
+    let core = AnywhereCore::open(&db).unwrap();
+    core.resume().await.unwrap();
+    let snap = core.snapshot();
+    assert!(snap.demo_mode);
+    assert!(snap.spaces.len() >= 3, "demo spaces are back");
+    assert!(snap.inbox.needs_you_count >= 1);
+    core.shutdown().await;
+
+    // A restart with Demo Mode off stays empty.
+    {
+        let core = AnywhereCore::open(&db).unwrap();
+        core.disable_demo_mode().await.unwrap();
+        core.shutdown().await;
+    }
+    let core = AnywhereCore::open(&db).unwrap();
+    core.resume().await.unwrap();
+    assert!(!core.snapshot().demo_mode);
+    assert!(core.snapshot().spaces.is_empty());
+    core.shutdown().await;
+    let _ = std::fs::remove_file(&db);
+}
