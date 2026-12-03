@@ -132,7 +132,38 @@ Space swatches: teal `#2BB5A0`, amber `#E0894A`, indigo `#6E8BF5`, slate `#9A93A
 
 ---
 
-## 5. Performance & Accessibility Rules
+## 5. Copy & Localization
+
+The UI ships in English and Simplified Chinese. Settings → **Language** offers `System` (default: Chinese on a Chinese device, otherwise English), `English` and `简体中文`.
+
+- Every user-visible string lives in `app/lib/l10n/app_en.arb` and `app_zh.arb` and is read with `context.l10n`. Keys are prefixed by area (`inbox*`, `machines*`, `palette*` …); shared words use `common*`, `nav*` and `status*`.
+- Counts use ICU plurals or placeholders, never string concatenation.
+- Data is never translated: task titles, Space, machine and program names, paths, branches, terminal output and error details from the core.
+- Key names (`esc`, `ctrl`, `tab`, `^C`), algorithm names and the `anywhere` wordmark stay as written.
+- Chinese copy is plain and short: no "您", no trailing full stop on labels and buttons, and a full-width full stop on sentences. A space separates Chinese from Latin words or numbers (`1 个标签页`, `你的 Agent`).
+- Chinese has no uppercase, so uppercase mono group labels show the Chinese as is.
+- Every screen is checked at 360dp with 1.3× text in Chinese.
+
+**Terms:**
+
+| English | 中文 |
+| --- | --- |
+| Inbox / Spaces | 收件箱 / 空间 |
+| Needs you · Working · Done · Idle | 待你处理 · 进行中 · 已完成 · 空闲 |
+| Space · Tab · Pane | 空间 · 标签页 · 窗格 |
+| Pane Overview | 分屏总览 |
+| Terminal | 终端 |
+| Jump | 跳转 |
+| Answer strip · Reply | 作答条 · 回复 |
+| Compose · Key bar | 撰写 · 按键栏 |
+| Machine · SSH Profile · Jump Host | 机器 · SSH 配置 · 跳板机 |
+| SSH Credential · password · key | SSH 凭据 · 密码 · 密钥 |
+| Demo | 演示 |
+| Agent, Sub-agent, SSH, Git | kept in English: `Agent`, `子 Agent` |
+
+---
+
+## 6. Performance & Accessibility Rules
 
 - Wrap live terminal `RenderBox`, animated Kitty frames and spinning arcs in `RepaintBoundary`.
 - Zero `BackdropFilter`.

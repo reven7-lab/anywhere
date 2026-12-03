@@ -33,6 +33,7 @@
 - **远程文件、Git Diff 与 Worktree 管理**：直接通过 `Core` 浏览远程代码目录、查看带双行号槽与内联 `+N/-M` 统计的统一 Diff、一键暂存并提交，以及创建/打开/移除 Git Worktree。
 - **全局跳转与命令面板（Jump & Command Palette）**：支持对 `Terminal`、树状缩进 `Sub-agent`、`Space` 与 `Machine` 的模糊快搜，输入 `>` 即可切换命令面板执行终端缩放、主题切换与工作区操作。
 - **跟随系统 / 深色 / 浅色主题**：暖墨配色，彩色只留给 Agent 状态；全部通过 `>= 4.5:1` 对比度验证，零 `BackdropFilter` 开销，并完整尊重系统减弱动态效果设置。
+- **简体中文界面**：全部界面文案支持英文与简体中文，默认跟随系统语言，也可在 设置 → 语言 中手动切换。
 - **离线演示模式（Demo mode）**：点击 **Try the demo** 即可零配置离线体验 Inbox、Spaces、多分屏总览、终端、Compose、Sub-agent 与远程 Diff 全流程。
 
 ---
