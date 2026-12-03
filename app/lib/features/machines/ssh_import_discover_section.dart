@@ -4,6 +4,7 @@ import 'package:lucide_icons_flutter/lucide_icons_300.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/anywhere_client.dart';
+import '../../l10n/l10n.dart';
 import '../../theme/anywhere_theme.dart';
 import '../../ui/anywhere_ui.dart';
 
@@ -64,7 +65,7 @@ class _SshImportDiscoverSectionState extends State<SshImportDiscoverSection> {
   Future<void> _parseConfig() async {
     final text = _configCtrl.text.trim();
     if (text.isEmpty) {
-      setState(() => _error = 'Paste or pick an ~/.ssh/config file first.');
+      setState(() => _error = context.l10n.importerNeedConfig);
       return;
     }
     setState(() {
@@ -131,8 +132,10 @@ class _SshImportDiscoverSectionState extends State<SshImportDiscoverSection> {
       if (!mounted) return;
       setState(() {
         _importing = false;
-        _feedback =
-            'Imported ${res.jumpHosts.length} Jump Host(s) and ${res.profiles.length} SSH Profile(s).';
+        _feedback = context.l10n.importerImported(
+          res.jumpHosts.length,
+          res.profiles.length,
+        );
       });
     } catch (err) {
       if (!mounted) return;
@@ -147,7 +150,7 @@ class _SshImportDiscoverSectionState extends State<SshImportDiscoverSection> {
     final machineId = _effectiveDiscoveryMachineId();
     if (machineId == null) {
       setState(
-        () => _error = 'Connect at least one Machine to run 3-source discovery.',
+        () => _error = context.l10n.importerNeedMachine,
       );
       return;
     }
@@ -192,7 +195,7 @@ class _SshImportDiscoverSectionState extends State<SshImportDiscoverSection> {
     );
     await widget.onImported();
     if (mounted) {
-      setState(() => _feedback = 'Added "${m.name}" as an SSH Profile.');
+      setState(() => _feedback = context.l10n.importerAdded(m.name));
     }
   }
 
@@ -211,7 +214,7 @@ class _SshImportDiscoverSectionState extends State<SshImportDiscoverSection> {
         if (_error != null) ...<Widget>[
           InstrumentCallout(
             icon: LucideIcons300.triangleAlert,
-            title: 'Operation failed',
+            title: context.l10n.importerFailed,
             body: _error,
             accentColor: tokens.signalDanger,
           ),
@@ -227,9 +230,9 @@ class _SshImportDiscoverSectionState extends State<SshImportDiscoverSection> {
         ],
 
         // 1. ~/.ssh/config Single-Hop Importer
-        const InstrumentSectionHeader(
-          '~/.ssh/config Single-Hop Importer',
-          padding: EdgeInsets.fromLTRB(0, 4, 0, 8),
+        InstrumentSectionHeader(
+          context.l10n.importerSection,
+          padding: const EdgeInsets.fromLTRB(0, 4, 0, 8),
         ),
         HerdrGroupCard(
           padding: const EdgeInsets.all(12),
@@ -237,7 +240,7 @@ class _SshImportDiscoverSectionState extends State<SshImportDiscoverSection> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: <Widget>[
               Text(
-                'Imports direct (0-hop) and single Jump Host (1-hop) entries. Multi-hop chains (>1 jump) are listed as skipped.',
+                context.l10n.importerDescription,
                 style: AnywhereTypography.caption(tokens),
               ),
               const SizedBox(height: 10),
@@ -251,7 +254,7 @@ class _SshImportDiscoverSectionState extends State<SshImportDiscoverSection> {
                 ),
                 decoration: instrumentInputDecoration(
                   tokens,
-                  labelText: 'Paste ~/.ssh/config',
+                  labelText: context.l10n.importerPasteConfig,
                   hintText: 'Host dev\n  HostName 10.0.0.5\n  User ubuntu',
                 ),
               ),
@@ -265,14 +268,18 @@ class _SshImportDiscoverSectionState extends State<SshImportDiscoverSection> {
                     style: instrumentSecondaryButtonStyle(context),
                     onPressed: _pickSshConfigFile,
                     icon: const Icon(LucideIcons300.folderOpen, size: 15),
-                    label: const Text('Pick File'),
+                    label: Text(context.l10n.importerPickFile),
                   ),
                   FilledButton.icon(
                     key: const ValueKey<String>('ssh-config-parse-btn'),
                     style: instrumentPrimaryButtonStyle(context),
                     onPressed: _parsing ? null : _parseConfig,
                     icon: const Icon(LucideIcons300.search, size: 15),
-                    label: Text(_parsing ? 'Parsing...' : 'Parse Config'),
+                    label: Text(
+                      _parsing
+                          ? context.l10n.importerParsing
+                          : context.l10n.importerParse,
+                    ),
                   ),
                 ],
               ),
@@ -287,7 +294,10 @@ class _SshImportDiscoverSectionState extends State<SshImportDiscoverSection> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: <Widget>[
                 Text(
-                  'Importable: ${res.profiles.length} profiles · ${res.jumpHosts.length} Jump Hosts',
+                  context.l10n.importerImportable(
+                    res.profiles.length,
+                    res.jumpHosts.length,
+                  ),
                   style: AnywhereTypography.cardPrimary(tokens),
                 ),
                 const SizedBox(height: 8),
@@ -297,7 +307,7 @@ class _SshImportDiscoverSectionState extends State<SshImportDiscoverSection> {
                     child: Row(
                       children: <Widget>[
                         InstrumentBadge(
-                          label: 'Jump Host',
+                          label: context.l10n.importerJumpHostBadge,
                           foreground: tokens.fgSecondary,
                           background: tokens.bgSurfaceHover,
                         ),
@@ -320,7 +330,9 @@ class _SshImportDiscoverSectionState extends State<SshImportDiscoverSection> {
                     child: Row(
                       children: <Widget>[
                         InstrumentBadge(
-                          label: p.jumpHostId != null ? '1-hop' : 'Direct',
+                          label: p.jumpHostId != null
+                              ? context.l10n.importerOneHop
+                              : context.l10n.importerDirect,
                           foreground: tokens.fgSecondary,
                           background: tokens.bgSurfaceHover,
                         ),
@@ -336,7 +348,7 @@ class _SshImportDiscoverSectionState extends State<SshImportDiscoverSection> {
                                 ).copyWith(fontSize: 13),
                               ),
                               Text(
-                                '${p.user ?? 'root'}@${p.host}:${p.port}${p.jumpHostId != null ? ' via ${p.jumpHostId}' : ''}',
+                                '${p.user ?? 'root'}@${p.host}:${p.port}${p.jumpHostId != null ? ' ${context.l10n.machinesVia(p.jumpHostId!)}' : ''}',
                                 style: AnywhereTypography.terminalMono(
                                   color: tokens.fgMuted,
                                   fontSize: 11.5,
@@ -352,7 +364,7 @@ class _SshImportDiscoverSectionState extends State<SshImportDiscoverSection> {
                   const SizedBox(height: 8),
                   InstrumentCallout(
                     icon: LucideIcons300.triangleAlert,
-                    title: 'Skipped entries (${res.skipped.length})',
+                    title: context.l10n.importerSkipped(res.skipped.length),
                     body: res.skipped
                         .map((s) => '${s.alias} [${s.stage}]: ${s.reason}')
                         .join('\n'),
@@ -375,8 +387,11 @@ class _SshImportDiscoverSectionState extends State<SshImportDiscoverSection> {
                   icon: const Icon(LucideIcons300.download, size: 16),
                   label: Text(
                     _importing
-                        ? 'Importing...'
-                        : 'Import ${res.profiles.length} Profile(s) & ${res.jumpHosts.length} Jump Host(s)',
+                        ? context.l10n.importerImporting
+                        : context.l10n.importerImportAll(
+                            res.profiles.length,
+                            res.jumpHosts.length,
+                          ),
                   ),
                 ),
               ],
@@ -385,14 +400,14 @@ class _SshImportDiscoverSectionState extends State<SshImportDiscoverSection> {
         ],
 
         // 2. 3-Source Cascade Discovery
-        const InstrumentSectionHeader('3-Source Cascade Discovery'),
+        InstrumentSectionHeader(context.l10n.importerDiscoverySection),
         HerdrGroupCard(
           padding: const EdgeInsets.all(12),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: <Widget>[
               Text(
-                'Merges hc machine, remote ~/.ssh/config, and tailscale status --json from a connected Machine.',
+                context.l10n.importerDiscoveryDescription,
                 style: AnywhereTypography.caption(tokens),
               ),
               const SizedBox(height: 10),
@@ -407,7 +422,7 @@ class _SshImportDiscoverSectionState extends State<SshImportDiscoverSection> {
                   initialValue: selectedMachineId,
                   decoration: instrumentInputDecoration(
                     tokens,
-                    labelText: 'Discovery Seed Machine',
+                    labelText: context.l10n.importerSeedMachine,
                   ),
                   dropdownColor: tokens.bgSurfaceRaised,
                   items: machines
@@ -436,7 +451,9 @@ class _SshImportDiscoverSectionState extends State<SshImportDiscoverSection> {
                 onPressed: _discovering ? null : _runDiscovery,
                 icon: const Icon(LucideIcons300.network, size: 16),
                 label: Text(
-                  _discovering ? 'Discovering...' : 'Discover Machines',
+                  _discovering
+                      ? context.l10n.importerDiscovering
+                      : context.l10n.importerDiscover,
                 ),
               ),
             ],
@@ -499,7 +516,7 @@ class _SshImportDiscoverSectionState extends State<SshImportDiscoverSection> {
                       style: instrumentSecondaryButtonStyle(context),
                       onPressed: () => _addDiscoveredMachine(m),
                       icon: const Icon(LucideIcons300.plus, size: 15),
-                      label: const Text('Add as SSH Profile'),
+                      label: Text(context.l10n.importerAddAsProfile),
                     ),
                   ],
                 ),

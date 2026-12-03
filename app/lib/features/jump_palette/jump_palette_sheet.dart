@@ -704,7 +704,9 @@ class _JumpPaletteSheetState extends State<JumpPaletteSheet> {
       for (final preset in FfiThemePreset.values)
         _PaletteCommand(
           id: 'theme.${preset.name}',
-          title: context.l10n.paletteSwitchTheme(themePreferenceLabel(preset)),
+          title: context.l10n.paletteSwitchTheme(
+            themePreferenceLabel(context.l10n, preset),
+          ),
           subtitle: context.l10n.paletteAppearance,
           icon: switch (preset) {
             FfiThemePreset.paper => LucideIcons300.sun,

@@ -1108,4 +1108,946 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get appStartFailed => 'Unable to start anywhere core';
+
+  @override
+  String get settingsError => 'Settings error';
+
+  @override
+  String get settingsSectionMachines => 'Machines';
+
+  @override
+  String get settingsAddMachine => 'Add machine';
+
+  @override
+  String get settingsSectionLook => 'Look';
+
+  @override
+  String get settingsAppearance => 'Appearance';
+
+  @override
+  String get settingsTerminalTheme => 'Terminal theme';
+
+  @override
+  String get settingsFont => 'Font';
+
+  @override
+  String get settingsSectionInput => 'Input';
+
+  @override
+  String get settingsKeyBar => 'Key bar';
+
+  @override
+  String settingsKeyBarCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count keys',
+      one: '1 key',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get settingsDictation => 'Dictation';
+
+  @override
+  String get settingsSectionMore => 'More';
+
+  @override
+  String get settingsDemoMode => 'Demo mode';
+
+  @override
+  String get settingsAlertsBackup => 'Alerts & backup';
+
+  @override
+  String get settingsAbout => 'About & licenses';
+
+  @override
+  String get settingsMachineJump => 'jump';
+
+  @override
+  String get settingsMachineDirect => 'direct';
+
+  @override
+  String get settingsMachineConnecting => 'connecting';
+
+  @override
+  String get settingsMachineDegraded => 'degraded';
+
+  @override
+  String get settingsMachineAuth => 'auth';
+
+  @override
+  String get settingsMachineVerify => 'verify';
+
+  @override
+  String get settingsMachineOffline => 'offline';
+
+  @override
+  String get dictationOnDevice => 'On-device';
+
+  @override
+  String get dictationSystem => 'System';
+
+  @override
+  String get dictationOff => 'Off';
+
+  @override
+  String get appearanceGhosttyApplied =>
+      'Applied custom Ghostty terminal theme.';
+
+  @override
+  String get appearancePasteGhosttyButton =>
+      'Paste / Import Ghostty Theme Config';
+
+  @override
+  String get appearanceFontFamily => 'Terminal font family';
+
+  @override
+  String get appearanceFontSize => 'Font size';
+
+  @override
+  String get appearanceLigatures => 'Programming ligatures';
+
+  @override
+  String get appearanceContrastBoost => 'Contrast boost';
+
+  @override
+  String get appearanceContrastBoostHint =>
+      'Increase minimum text contrast in terminal';
+
+  @override
+  String get appearanceScrollSpeed => 'Scroll speed';
+
+  @override
+  String get appearanceGhosttyDialogTitle => 'Paste Ghostty Theme Config';
+
+  @override
+  String get appearanceGhosttyPreview => 'Preview · fg/bg/cursor';
+
+  @override
+  String get appearanceImportThemeFile => 'Import Theme File';
+
+  @override
+  String get appearanceGhosttyLines => 'Ghostty Theme Lines';
+
+  @override
+  String get appearanceApplyTheme => 'Apply Theme';
+
+  @override
+  String get appearanceZoomOut => 'Zoom Out';
+
+  @override
+  String get appearanceZoomReset => 'Reset';
+
+  @override
+  String get appearanceZoomIn => 'Zoom In';
+
+  @override
+  String keybarSettingsConfigured(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count keys configured',
+      one: '1 key configured',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get keybarSettingsMoveUp => 'Move macro up';
+
+  @override
+  String get keybarSettingsMoveDown => 'Move macro down';
+
+  @override
+  String get keybarSettingsEdit => 'Edit macro';
+
+  @override
+  String get keybarSettingsDelete => 'Delete macro';
+
+  @override
+  String get keybarSettingsAdd => 'Add Macro';
+
+  @override
+  String get keybarSettingsReset => 'Reset Defaults';
+
+  @override
+  String get keybarSettingsAddTitle => 'Add Key Bar Macro';
+
+  @override
+  String get keybarSettingsEditTitle => 'Edit Key Bar Macro';
+
+  @override
+  String get keybarSettingsLabel => 'Keycap Label';
+
+  @override
+  String get keybarSettingsLabelHint => 'e.g. yes, ^C, /new';
+
+  @override
+  String get keybarSettingsLabelRequired => 'Label required';
+
+  @override
+  String get keybarSettingsSendText => 'Text to Send (optional)';
+
+  @override
+  String get keybarSettingsSendTextHint => 'e.g. yes';
+
+  @override
+  String get keybarSettingsKeyTokens => 'Key Tokens (comma-separated)';
+
+  @override
+  String get keybarSettingsKeyTokensHint => 'e.g. ctrl+c or enter';
+
+  @override
+  String get dictationSystemHint => 'Platform voice recognition';
+
+  @override
+  String get dictationOnDeviceHint => 'Local offline speech model';
+
+  @override
+  String get dictationOffHint => 'Disable voice dictation';
+
+  @override
+  String get dictationWifiOnly => 'Wi-Fi only model download';
+
+  @override
+  String get dictationPrepareModel => 'Prepare Offline Model';
+
+  @override
+  String get dictationWifiRequired => 'Wi-Fi required for offline speech model';
+
+  @override
+  String get dictationWifiRequiredBody =>
+      'Connect to Wi-Fi or turn off the Wi-Fi-only download guard to download the on-device speech pack.';
+
+  @override
+  String get dictationStatusReady => 'Ready';
+
+  @override
+  String get dictationStatusDownloading => 'Downloading';
+
+  @override
+  String get dictationStatusNeedsWifi => 'Needs Wi-Fi';
+
+  @override
+  String get dictationStatusNotInstalled => 'Not Installed';
+
+  @override
+  String get backupExportTitle => 'Export Config JSON';
+
+  @override
+  String get backupNonSecretTitle => 'Non-secret backup only';
+
+  @override
+  String get backupNonSecretBody =>
+      'Private keys, passphrases, and CA certificates are excluded from JSON export.';
+
+  @override
+  String get backupCopyJson => 'Copy JSON';
+
+  @override
+  String get backupImported => 'Imported configuration JSON.';
+
+  @override
+  String get alertsSection => 'Alerts';
+
+  @override
+  String get alertsSounds => 'Alert sounds';
+
+  @override
+  String get alertsMuteAll => 'Mute all alerts';
+
+  @override
+  String get alertsPreviewBlocked => 'Preview Blocked';
+
+  @override
+  String get alertsPreviewDone => 'Preview Done';
+
+  @override
+  String get backupSection => 'Worktree & config backup';
+
+  @override
+  String get backupWorktreeDir => 'Default worktree directory';
+
+  @override
+  String get backupWorktreeSaved => 'Saved default worktree directory.';
+
+  @override
+  String get backupImportTitle => 'Import Config JSON';
+
+  @override
+  String get backupInvalidJson => 'Invalid JSON';
+
+  @override
+  String get backupPickFile => 'Pick JSON File';
+
+  @override
+  String get backupPasteJson => 'Paste Config JSON';
+
+  @override
+  String get backupExpectedObject => 'Expected a JSON object';
+
+  @override
+  String get backupImport => 'Import';
+
+  @override
+  String get settingsAboutTagline =>
+      'Mobile terminal & coding-agent client for herdr-core.';
+
+  @override
+  String settingsAboutVersion(String version) {
+    return 'Version $version';
+  }
+
+  @override
+  String settingsAboutEngine(String engine) {
+    return 'Terminal engine: $engine';
+  }
+
+  @override
+  String get settingsAboutLicenses => 'Licenses';
+
+  @override
+  String get machinesProfileSaved => 'Saved SSH Profile.';
+
+  @override
+  String get machinesJumpHostSaved => 'Saved Jump Host.';
+
+  @override
+  String get machinesTitle => 'Machines & SSH';
+
+  @override
+  String get machinesRefresh => 'Refresh machines and readiness';
+
+  @override
+  String get machinesTabMachines => 'Machines';
+
+  @override
+  String get machinesTabJumpHosts => 'Jump hosts';
+
+  @override
+  String get machinesTabJumpHostsSemantics => 'Jump Hosts';
+
+  @override
+  String get machinesTabCredentials => 'Credentials';
+
+  @override
+  String get machinesTabImport => 'Import';
+
+  @override
+  String get machinesTabImportSemantics => 'Import and Discover';
+
+  @override
+  String get machinesAddProfile => 'Add SSH profile';
+
+  @override
+  String get machinesEmpty =>
+      'No machines yet. Add an SSH profile or import ~/.ssh/config.';
+
+  @override
+  String get machinesError => 'Machine error';
+
+  @override
+  String machinesVia(String name) {
+    return 'via $name';
+  }
+
+  @override
+  String get machinesRebuiltHint => 'rebuilt · reconnect';
+
+  @override
+  String get machinesDeleteProfile => 'Delete SSH Profile';
+
+  @override
+  String get machinesFdaTitle => 'macOS Full Disk Access Required';
+
+  @override
+  String get machinesLingerTitle => 'Linux loginctl Linger Disabled';
+
+  @override
+  String machinesFdaBody(String binary) {
+    return 'Grant Full Disk Access to $binary so agents can access protected folders.';
+  }
+
+  @override
+  String machinesLingerBody(String user) {
+    return 'Enable linger for $user so Core stays alive after SSH disconnects.';
+  }
+
+  @override
+  String get machinesThisUser => 'this user';
+
+  @override
+  String get machinesCopyFix => 'Copy fix command';
+
+  @override
+  String get machinesFixCopied => 'Copied readiness command to clipboard.';
+
+  @override
+  String get machinesAddJumpHost => 'Add jump host';
+
+  @override
+  String get machinesJumpHostsHeader => 'Jump hosts · max 1 hop';
+
+  @override
+  String get machinesJumpHostsEmpty =>
+      'No jump hosts yet. Add one to reach machines behind a bastion.';
+
+  @override
+  String get machinesEditJumpHost => 'Edit Jump Host';
+
+  @override
+  String get machinesDeleteJumpHost => 'Delete Jump Host';
+
+  @override
+  String get machinesStateConnected => 'connected';
+
+  @override
+  String get machinesStateDegraded => 'degraded';
+
+  @override
+  String get machinesStateAuthPaused => 'auth paused';
+
+  @override
+  String get machinesStateSuspended => 'suspended';
+
+  @override
+  String get machinesStateConnectingJump => 'connecting jump';
+
+  @override
+  String get machinesStateConnecting => 'connecting';
+
+  @override
+  String get machinesStateVerifyingHostKey => 'verifying host key';
+
+  @override
+  String get machinesStateAuthenticating => 'authenticating';
+
+  @override
+  String get machinesStateHandshaking => 'handshaking';
+
+  @override
+  String get machinesStateOffline => 'offline';
+
+  @override
+  String get profileAdvanced => 'ADVANCED';
+
+  @override
+  String get profileHost => 'Host';
+
+  @override
+  String get profileHostHint => 'IP or hostname';
+
+  @override
+  String get profileRequired => 'Required';
+
+  @override
+  String get profilePort => 'Port';
+
+  @override
+  String get profileCredential => 'SSH credential';
+
+  @override
+  String get profileAskEachTime => 'Ask each time (password / MFA)';
+
+  @override
+  String get profileNewTitle => 'New SSH profile';
+
+  @override
+  String get profileEditTitle => 'Edit SSH profile';
+
+  @override
+  String get profileSectionMachine => 'Machine';
+
+  @override
+  String get profileName => 'Name';
+
+  @override
+  String get profileNameHint => 'e.g. gpu-box';
+
+  @override
+  String get profileNameRequired => 'Name required';
+
+  @override
+  String get profileUsername => 'Username';
+
+  @override
+  String get profileUsernameHint => 'e.g. ubuntu';
+
+  @override
+  String get profileUsernameRequired => 'Username required';
+
+  @override
+  String get profileSectionRoute => 'Route';
+
+  @override
+  String get profileJumpHost => 'Jump host';
+
+  @override
+  String get profileJumpHostHelper => 'Direct, or through one jump host.';
+
+  @override
+  String get profileDirect => 'Direct (0-hop)';
+
+  @override
+  String get profileSectionAuth => 'Authentication';
+
+  @override
+  String get profileHcSession => 'HC_SESSION override';
+
+  @override
+  String get profileOptional => 'Optional';
+
+  @override
+  String get profileHerdrBin => 'herdr-core binary';
+
+  @override
+  String get profileHerdrBinHint => 'Optional path override';
+
+  @override
+  String get profileEnabled => 'Enabled';
+
+  @override
+  String get jumpHostNewTitle => 'New jump host';
+
+  @override
+  String get jumpHostEditTitle => 'Edit jump host';
+
+  @override
+  String get jumpHostSection => 'Jump host';
+
+  @override
+  String get jumpHostNameHint => 'e.g. corp-jump';
+
+  @override
+  String get authFieldPassphrase => 'Key Passphrase';
+
+  @override
+  String get authFieldPassword => 'SSH Password';
+
+  @override
+  String get authFieldCode => 'Verification Code';
+
+  @override
+  String get authHopJumpHost => 'Jump Host';
+
+  @override
+  String get authHopTarget => 'Target';
+
+  @override
+  String get authKindPassphrase => 'Passphrase';
+
+  @override
+  String get authKindPassword => 'Password';
+
+  @override
+  String get authKindInteractive => 'MFA / Interactive';
+
+  @override
+  String get authTitle => 'SSH Authentication';
+
+  @override
+  String get authShowValue => 'Show value';
+
+  @override
+  String get authHideValue => 'Hide value';
+
+  @override
+  String get authMemoryOnly =>
+      'Entered secrets stay in memory only and are never written to SQLite.';
+
+  @override
+  String get authSubmit => 'Authenticate';
+
+  @override
+  String get hostKeyTitle => 'Verify Host Key';
+
+  @override
+  String get hostKeyHost => 'Host';
+
+  @override
+  String get hostKeyAlgorithm => 'Algorithm';
+
+  @override
+  String get hostKeyFingerprint => 'SHA-256 fingerprint';
+
+  @override
+  String get hostKeyPreviousFingerprint => 'Previously trusted fingerprint';
+
+  @override
+  String get hostKeyCertificate => 'OpenSSH Host Certificate';
+
+  @override
+  String get hostKeyAnyPrincipal => '(any)';
+
+  @override
+  String get hostKeyReject => 'Reject';
+
+  @override
+  String get hostKeyAcceptOnce => 'Accept Once';
+
+  @override
+  String get hostKeyReplaceTrust => 'Replace & Trust Key';
+
+  @override
+  String get hostKeyAcceptTrust => 'Accept & Trust';
+
+  @override
+  String get hostKeyUnknownTitle => 'Unknown host key';
+
+  @override
+  String get hostKeyUnknownBody =>
+      'Verify this fingerprint out-of-band before trusting the remote Machine.';
+
+  @override
+  String get hostKeyChangedTitle => 'Host key changed — possible MITM warning';
+
+  @override
+  String get hostKeyChangedBody =>
+      'The presented key differs from your saved known_hosts entry. Only proceed if you intentionally rebuilt this host.';
+
+  @override
+  String get hostKeyRevokedTitle => 'Host key is revoked';
+
+  @override
+  String get hostKeyRevokedBody =>
+      'This key is explicitly revoked in known_hosts. Accepting is disabled for your protection.';
+
+  @override
+  String get hostKeyCertInvalidTitle => 'Host certificate validation failed';
+
+  @override
+  String get hostKeyCertInvalidBody =>
+      'The presented OpenSSH host certificate is expired, untrusted, or does not match the hostname.';
+
+  @override
+  String get importerNeedConfig => 'Paste or pick an ~/.ssh/config file first.';
+
+  @override
+  String importerImported(int jumpHosts, int profiles) {
+    String _temp0 = intl.Intl.pluralLogic(
+      jumpHosts,
+      locale: localeName,
+      other: '$jumpHosts jump hosts',
+      one: '1 jump host',
+    );
+    String _temp1 = intl.Intl.pluralLogic(
+      profiles,
+      locale: localeName,
+      other: '$profiles SSH profiles',
+      one: '1 SSH profile',
+    );
+    return 'Imported $_temp0 and $_temp1.';
+  }
+
+  @override
+  String get importerNeedMachine =>
+      'Connect at least one Machine to run 3-source discovery.';
+
+  @override
+  String importerAdded(String name) {
+    return 'Added \"$name\" as an SSH Profile.';
+  }
+
+  @override
+  String get importerFailed => 'Operation failed';
+
+  @override
+  String get importerSection => '~/.ssh/config Single-Hop Importer';
+
+  @override
+  String get importerDescription =>
+      'Imports direct (0-hop) and single Jump Host (1-hop) entries. Multi-hop chains (>1 jump) are listed as skipped.';
+
+  @override
+  String get importerPasteConfig => 'Paste ~/.ssh/config';
+
+  @override
+  String get importerPickFile => 'Pick File';
+
+  @override
+  String get importerParsing => 'Parsing...';
+
+  @override
+  String get importerParse => 'Parse Config';
+
+  @override
+  String importerImportable(int profiles, int jumpHosts) {
+    String _temp0 = intl.Intl.pluralLogic(
+      profiles,
+      locale: localeName,
+      other: '$profiles profiles',
+      one: '1 profile',
+    );
+    String _temp1 = intl.Intl.pluralLogic(
+      jumpHosts,
+      locale: localeName,
+      other: '$jumpHosts jump hosts',
+      one: '1 jump host',
+    );
+    return 'Importable: $_temp0 · $_temp1';
+  }
+
+  @override
+  String get importerJumpHostBadge => 'Jump Host';
+
+  @override
+  String get importerOneHop => '1-hop';
+
+  @override
+  String get importerDirect => 'Direct';
+
+  @override
+  String importerSkipped(int count) {
+    return 'Skipped entries ($count)';
+  }
+
+  @override
+  String get importerImporting => 'Importing...';
+
+  @override
+  String importerImportAll(int profiles, int jumpHosts) {
+    String _temp0 = intl.Intl.pluralLogic(
+      profiles,
+      locale: localeName,
+      other: '$profiles profiles',
+      one: '1 profile',
+    );
+    String _temp1 = intl.Intl.pluralLogic(
+      jumpHosts,
+      locale: localeName,
+      other: '$jumpHosts jump hosts',
+      one: '1 jump host',
+    );
+    return 'Import $_temp0 & $_temp1';
+  }
+
+  @override
+  String get importerDiscoverySection => '3-Source Cascade Discovery';
+
+  @override
+  String get importerDiscoveryDescription =>
+      'Merges hc machine, remote ~/.ssh/config, and tailscale status --json from a connected Machine.';
+
+  @override
+  String get importerSeedMachine => 'Discovery Seed Machine';
+
+  @override
+  String get importerDiscovering => 'Discovering...';
+
+  @override
+  String get importerDiscover => 'Discover Machines';
+
+  @override
+  String get importerAddAsProfile => 'Add as SSH Profile';
+
+  @override
+  String get credentialsKeyGenerated => 'Key Generated';
+
+  @override
+  String get credentialsStoredInVault =>
+      'Private key is stored strictly inside the platform CredentialVault.';
+
+  @override
+  String get credentialsFingerprint => 'SHA-256 fingerprint';
+
+  @override
+  String get credentialsPublicKey => 'Public key (OpenSSH)';
+
+  @override
+  String get credentialsDone => 'Done';
+
+  @override
+  String get credentialsCopyPublicKey => 'Copy Public Key';
+
+  @override
+  String get credentialsImported =>
+      'Imported SSH credential into CredentialVault.';
+
+  @override
+  String credentialsCertReplacedReconnecting(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count paused machines',
+      one: '1 paused machine',
+    );
+    return 'Replaced OpenSSH CA certificate in-place and reconnecting $_temp0.';
+  }
+
+  @override
+  String get credentialsCertReplaced =>
+      'Replaced OpenSSH CA certificate in-place (private key untouched).';
+
+  @override
+  String get credentialsInspectPrompt => 'Inspect certificate';
+
+  @override
+  String credentialsNoCert(String label) {
+    return 'No OpenSSH CA certificate attached to $label.';
+  }
+
+  @override
+  String get credentialsCertTitle => 'OpenSSH CA Certificate';
+
+  @override
+  String credentialsDeleted(String label) {
+    return 'Deleted credential $label.';
+  }
+
+  @override
+  String get credentialsGenerateKey => 'Generate key';
+
+  @override
+  String get credentialsImportKey => 'Import key';
+
+  @override
+  String get credentialsError => 'Credential error';
+
+  @override
+  String get credentialsHeader => 'Credentials & CA certificates';
+
+  @override
+  String get credentialsEmpty =>
+      'No SSH credentials stored yet. Generate an Ed25519 keypair or import an existing key and OpenSSH CA certificate.';
+
+  @override
+  String credentialsPublicKeyCopied(String label) {
+    return 'Copied public key for $label.';
+  }
+
+  @override
+  String credentialsCopyIdCopied(String label) {
+    return 'Copied ssh-copy-id / authorized_keys command for $label.';
+  }
+
+  @override
+  String get credentialsCopySshCopyId => 'Copy ssh-copy-id';
+
+  @override
+  String get credentialsReplaceCert => 'Replace CA Cert';
+
+  @override
+  String get credentialsAttachCert => 'Attach CA Cert';
+
+  @override
+  String get credentialsInspectCert => 'Inspect Cert';
+
+  @override
+  String get credentialsDelete => 'Delete credential';
+
+  @override
+  String get credentialsNotYetValid => 'Not Yet Valid';
+
+  @override
+  String get credentialsExpired => 'Expired';
+
+  @override
+  String credentialsExpiring(String duration) {
+    return 'Expiring $duration';
+  }
+
+  @override
+  String get credentialsValid => 'Valid';
+
+  @override
+  String get credentialsKeygenTitle => 'Generate SSH Keypair';
+
+  @override
+  String get credentialsKeygenFailed => 'Keygen failed';
+
+  @override
+  String get credentialsLabel => 'Credential Label';
+
+  @override
+  String get credentialsLabelRequired => 'Label required';
+
+  @override
+  String get credentialsKeyComment => 'Key Comment';
+
+  @override
+  String get credentialsPassphraseOptional => 'Passphrase (optional)';
+
+  @override
+  String get credentialsRequireBiometric => 'Require Biometric Unlock';
+
+  @override
+  String get credentialsGenerating => 'Generating...';
+
+  @override
+  String get credentialsGenerate => 'Generate';
+
+  @override
+  String get credentialsImportTitle => 'Import SSH Key / CA Cert';
+
+  @override
+  String get credentialsImportFailed => 'Import failed';
+
+  @override
+  String get credentialsPickKeyFile => 'Pick Key File';
+
+  @override
+  String get credentialsPasteClipboard => 'Paste Clipboard';
+
+  @override
+  String get credentialsPrivateKey => 'Private Key PEM / QR Payload';
+
+  @override
+  String get credentialsPrivateKeyRequired => 'Private key required';
+
+  @override
+  String get credentialsCertOptional => 'OpenSSH CA certificate (optional)';
+
+  @override
+  String get credentialsPickCert => 'Pick Cert';
+
+  @override
+  String get credentialsImporting => 'Importing...';
+
+  @override
+  String get credentialsSaveToVault => 'Save to Vault';
+
+  @override
+  String get credentialsReplaceTitle => 'Replace OpenSSH CA Certificate';
+
+  @override
+  String credentialsReplaceDescription(String label) {
+    return 'Updates only the short-lived CA certificate for \"$label\" while keeping the existing private key untouched.';
+  }
+
+  @override
+  String get credentialsCertRejected => 'Certificate rejected';
+
+  @override
+  String get credentialsPickCertFile => 'Pick Cert File';
+
+  @override
+  String get credentialsPaste => 'Paste';
+
+  @override
+  String get credentialsNewCert => 'New OpenSSH CA Certificate';
+
+  @override
+  String get credentialsNeedCert => 'Paste or pick a certificate first.';
+
+  @override
+  String get credentialsVerifyPrompt => 'Verify key for certificate update';
+
+  @override
+  String credentialsKeyMissing(String label) {
+    return 'Private key for $label was not found in CredentialVault.';
+  }
+
+  @override
+  String get credentialsUpdating => 'Updating...';
+
+  @override
+  String get credentialsReplaceCertificate => 'Replace Certificate';
+
+  @override
+  String get credentialsKeygenLabelHint => 'e.g. phone-ed25519';
+
+  @override
+  String get credentialsImportLabelHint => 'e.g. corp-id-ed25519';
 }

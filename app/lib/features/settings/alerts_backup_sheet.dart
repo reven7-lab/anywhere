@@ -4,6 +4,7 @@ import 'package:lucide_icons_flutter/lucide_icons_300.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/anywhere_client.dart';
+import '../../l10n/l10n.dart';
 import '../../theme/anywhere_theme.dart';
 import '../../ui/anywhere_ui.dart';
 
@@ -35,7 +36,7 @@ Future<void> showAlertsAndBackupSheet({
             surfaceTintColor: Colors.transparent,
             shape: instrumentDialogShape(dTokens),
             title: Text(
-              'Export Config JSON',
+              ctx.l10n.backupExportTitle,
               style: AnywhereTypography.title(dTokens),
             ),
             content: SingleChildScrollView(
@@ -45,9 +46,8 @@ Future<void> showAlertsAndBackupSheet({
                 children: <Widget>[
                   InstrumentCallout(
                     icon: LucideIcons300.shieldCheck,
-                    title: 'Non-secret backup only',
-                    body:
-                        'Private keys, passphrases, and CA certificates are excluded from JSON export.',
+                    title: ctx.l10n.backupNonSecretTitle,
+                    body: ctx.l10n.backupNonSecretBody,
                     accentColor: dTokens.signalPositive,
                   ),
                   const SizedBox(height: 10),
@@ -70,7 +70,7 @@ Future<void> showAlertsAndBackupSheet({
               TextButton(
                 onPressed: () => Navigator.of(ctx).pop(),
                 style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
-                child: const Text('Close'),
+                child: Text(ctx.l10n.commonClose),
               ),
               FilledButton.icon(
                 key: const ValueKey<String>('config-export-copy'),
@@ -81,7 +81,7 @@ Future<void> showAlertsAndBackupSheet({
                   if (ctx.mounted) Navigator.of(ctx).pop();
                 },
                 icon: const Icon(LucideIcons300.copy, size: 15),
-                label: const Text('Copy JSON'),
+                label: Text(ctx.l10n.backupCopyJson),
               ),
             ],
           );
@@ -93,13 +93,14 @@ Future<void> showAlertsAndBackupSheet({
   }
 
   Future<void> importConfigJson(BuildContext hostCtx) async {
+    final importedMessage = hostCtx.l10n.backupImported;
     final imported = await showDialog<bool>(
       context: hostCtx,
       builder: (BuildContext ctx) =>
           _ImportConfigJsonDialog(controller: controller),
     );
     if (imported == true) {
-      onFeedback('Imported configuration JSON.');
+      onFeedback(importedMessage);
     }
   }
 
@@ -114,21 +115,21 @@ Future<void> showAlertsAndBackupSheet({
           final prefs = _prefsOf(controller);
 
           return HerdrSheetFrame(
-            title: 'Alerts & backup',
+            title: ctx.l10n.settingsAlertsBackup,
             maxHeightFactor: 0.85,
             child: ListView(
               shrinkWrap: true,
               padding: EdgeInsets.fromLTRB(gutter, 8, gutter, 24),
               children: <Widget>[
-                const InstrumentSectionHeader(
-                  'Alerts',
-                  padding: EdgeInsets.fromLTRB(4, 8, 4, 8),
+                InstrumentSectionHeader(
+                  ctx.l10n.alertsSection,
+                  padding: const EdgeInsets.fromLTRB(4, 8, 4, 8),
                 ),
                 HerdrGroupCard.list(
                   dividerIndent: 14,
                   children: <Widget>[
                     HerdrSettingsRow(
-                      label: 'Alert sounds',
+                      label: ctx.l10n.alertsSounds,
                       trailing: Switch(
                         key: const ValueKey<String>('alert-sound-enabled'),
                         value: prefs.alertSoundEnabled,
@@ -137,7 +138,7 @@ Future<void> showAlertsAndBackupSheet({
                       ),
                     ),
                     HerdrSettingsRow(
-                      label: 'Mute all alerts',
+                      label: ctx.l10n.alertsMuteAll,
                       trailing: Switch(
                         key: const ValueKey<String>('alert-muted-toggle'),
                         value: prefs.alertMuted,
@@ -167,7 +168,7 @@ Future<void> showAlertsAndBackupSheet({
                               preview: true,
                             ),
                             icon: const Icon(LucideIcons300.play, size: 15),
-                            label: const Text('Preview Blocked'),
+                            label: Text(ctx.l10n.alertsPreviewBlocked),
                           ),
                           OutlinedButton.icon(
                             key: const ValueKey<String>('alert-preview-done'),
@@ -183,14 +184,14 @@ Future<void> showAlertsAndBackupSheet({
                               preview: true,
                             ),
                             icon: const Icon(LucideIcons300.play, size: 15),
-                            label: const Text('Preview Done'),
+                            label: Text(ctx.l10n.alertsPreviewDone),
                           ),
                         ],
                       ),
                     ),
                   ],
                 ),
-                const InstrumentSectionHeader('Worktree & config backup'),
+                InstrumentSectionHeader(ctx.l10n.backupSection),
                 HerdrGroupCard(
                   padding: const EdgeInsets.all(14),
                   child: Column(
@@ -210,7 +211,7 @@ Future<void> showAlertsAndBackupSheet({
                               ),
                               decoration: instrumentInputDecoration(
                                 tokens,
-                                labelText: 'Default worktree directory',
+                                labelText: ctx.l10n.backupWorktreeDir,
                               ),
                             ),
                           ),
@@ -223,12 +224,14 @@ Future<void> showAlertsAndBackupSheet({
                             onPressed: () async {
                               final dir = worktreeCtrl.text.trim();
                               if (dir.isEmpty) return;
+                              final savedMessage =
+                                  ctx.l10n.backupWorktreeSaved;
                               await onSavePrefs(
                                 prefs.copyWith(defaultWorktreeDir: dir),
                               );
-                              onFeedback('Saved default worktree directory.');
+                              onFeedback(savedMessage);
                             },
-                            child: const Text('Save'),
+                            child: Text(ctx.l10n.commonSave),
                           ),
                         ],
                       ),
@@ -242,14 +245,14 @@ Future<void> showAlertsAndBackupSheet({
                             style: instrumentSecondaryButtonStyle(ctx),
                             onPressed: () => exportConfigJson(ctx),
                             icon: const Icon(LucideIcons300.share, size: 15),
-                            label: const Text('Export Config JSON'),
+                            label: Text(ctx.l10n.backupExportTitle),
                           ),
                           OutlinedButton.icon(
                             key: const ValueKey<String>('config-import-btn'),
                             style: instrumentSecondaryButtonStyle(ctx),
                             onPressed: () => importConfigJson(ctx),
                             icon: const Icon(LucideIcons300.upload, size: 15),
-                            label: const Text('Import Config JSON'),
+                            label: Text(ctx.l10n.backupImportTitle),
                           ),
                         ],
                       ),
@@ -295,12 +298,13 @@ Future<void> showAboutAnywhereDialog(BuildContext context) {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: <Widget>[
             Text(
-              'Mobile terminal & coding-agent client for herdr-core.',
+              dialogContext.l10n.settingsAboutTagline,
               style: AnywhereTypography.cardSecondary(tokens),
             ),
             const SizedBox(height: 12),
             Text(
-              'Version 1.0.0\nTerminal engine: libghostty-vt',
+              '${dialogContext.l10n.settingsAboutVersion('1.0.0')}\n'
+              '${dialogContext.l10n.settingsAboutEngine('libghostty-vt')}',
               style: AnywhereTypography.terminalMono(
                 color: tokens.fgSecondary,
                 fontSize: 12,
@@ -319,12 +323,12 @@ Future<void> showAboutAnywhereDialog(BuildContext context) {
               );
             },
             style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
-            child: const Text('Licenses'),
+            child: Text(dialogContext.l10n.settingsAboutLicenses),
           ),
           FilledButton(
             style: instrumentPrimaryButtonStyle(dialogContext),
             onPressed: () => Navigator.of(dialogContext).pop(),
-            child: const Text('Close'),
+            child: Text(dialogContext.l10n.commonClose),
           ),
         ],
       );
@@ -360,7 +364,7 @@ class _ImportConfigJsonDialogState extends State<_ImportConfigJsonDialog> {
       surfaceTintColor: Colors.transparent,
       shape: instrumentDialogShape(dTokens),
       title: Text(
-        'Import Config JSON',
+        context.l10n.backupImportTitle,
         style: AnywhereTypography.title(dTokens),
       ),
       content: SingleChildScrollView(
@@ -371,7 +375,7 @@ class _ImportConfigJsonDialogState extends State<_ImportConfigJsonDialog> {
             if (_dialogError != null) ...<Widget>[
               InstrumentCallout(
                 icon: LucideIcons300.triangleAlert,
-                title: 'Invalid JSON',
+                title: context.l10n.backupInvalidJson,
                 body: _dialogError,
                 accentColor: dTokens.signalDanger,
               ),
@@ -392,7 +396,7 @@ class _ImportConfigJsonDialogState extends State<_ImportConfigJsonDialog> {
                 }
               },
               icon: const Icon(LucideIcons300.folderOpen, size: 15),
-              label: const Text('Pick JSON File'),
+              label: Text(context.l10n.backupPickFile),
             ),
             const SizedBox(height: 8),
             TextField(
@@ -405,7 +409,7 @@ class _ImportConfigJsonDialogState extends State<_ImportConfigJsonDialog> {
               ),
               decoration: instrumentInputDecoration(
                 dTokens,
-                labelText: 'Paste Config JSON',
+                labelText: context.l10n.backupPasteJson,
               ),
             ),
           ],
@@ -415,17 +419,18 @@ class _ImportConfigJsonDialogState extends State<_ImportConfigJsonDialog> {
         TextButton(
           onPressed: () => Navigator.of(context).pop(false),
           style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
-          child: const Text('Cancel'),
+          child: Text(context.l10n.commonCancel),
         ),
         FilledButton(
           key: const ValueKey<String>('config-import-submit'),
           style: instrumentPrimaryButtonStyle(context),
           onPressed: () async {
             final raw = _jsonCtrl.text.trim();
+            final expectedObject = context.l10n.backupExpectedObject;
             try {
               final decoded = jsonDecode(raw);
               if (decoded is! Map<String, dynamic>) {
-                throw const FormatException('Expected a JSON object');
+                throw FormatException(expectedObject);
               }
               await widget.controller.client.importConfigJson(jsonText: raw);
               if (context.mounted) Navigator.of(context).pop(true);
@@ -433,7 +438,7 @@ class _ImportConfigJsonDialogState extends State<_ImportConfigJsonDialog> {
               if (mounted) setState(() => _dialogError = '$err');
             }
           },
-          child: const Text('Import'),
+          child: Text(context.l10n.backupImport),
         ),
       ],
     );

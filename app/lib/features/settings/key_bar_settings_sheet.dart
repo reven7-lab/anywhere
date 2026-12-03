@@ -2,6 +2,7 @@ import 'package:lucide_icons_flutter/lucide_icons_300.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/anywhere_client.dart';
+import '../../l10n/l10n.dart';
 import '../../theme/anywhere_theme.dart';
 import '../../ui/anywhere_ui.dart';
 
@@ -61,8 +62,10 @@ Future<void> showKeyBarSettingsSheet({
           final prefs = _prefsOf(controller);
 
           return HerdrSheetFrame(
-            title: 'Key bar',
-            subtitle: '${prefs.keyBarMacros.length} keys configured',
+            title: ctx.l10n.settingsKeyBar,
+            subtitle: ctx.l10n.keybarSettingsConfigured(
+              prefs.keyBarMacros.length,
+            ),
             maxHeightFactor: 0.85,
             child: ListView(
               shrinkWrap: true,
@@ -117,26 +120,26 @@ Future<void> showKeyBarSettingsSheet({
                               ),
                               InstrumentIconButton(
                                 icon: LucideIcons300.arrowUp,
-                                tooltip: 'Move macro up',
+                                tooltip: ctx.l10n.keybarSettingsMoveUp,
                                 onPressed:
                                     i == 0 ? null : () => moveMacro(i, -1),
                               ),
                               InstrumentIconButton(
                                 icon: LucideIcons300.arrowDown,
-                                tooltip: 'Move macro down',
+                                tooltip: ctx.l10n.keybarSettingsMoveDown,
                                 onPressed: i == prefs.keyBarMacros.length - 1
                                     ? null
                                     : () => moveMacro(i, 1),
                               ),
                               InstrumentIconButton(
                                 icon: LucideIcons300.pencil,
-                                tooltip: 'Edit macro',
+                                tooltip: ctx.l10n.keybarSettingsEdit,
                                 onPressed: () =>
                                     openMacroEditor(ctx, editIndex: i),
                               ),
                               InstrumentIconButton(
                                 icon: LucideIcons300.trash2,
-                                tooltip: 'Delete macro',
+                                tooltip: ctx.l10n.keybarSettingsDelete,
                                 iconColor: tokens.fgMuted,
                                 onPressed: () => deleteMacro(i),
                               ),
@@ -155,7 +158,7 @@ Future<void> showKeyBarSettingsSheet({
                       style: instrumentPrimaryButtonStyle(ctx),
                       onPressed: () => openMacroEditor(ctx),
                       icon: const Icon(LucideIcons300.plus, size: 15),
-                      label: const Text('Add Macro'),
+                      label: Text(ctx.l10n.keybarSettingsAdd),
                     ),
                     OutlinedButton.icon(
                       key: const ValueKey<String>('keybar-reset-defaults'),
@@ -164,7 +167,7 @@ Future<void> showKeyBarSettingsSheet({
                         prefs.copyWith(keyBarMacros: defaultKeyBarMacros()),
                       ),
                       icon: const Icon(LucideIcons300.rotateCcw, size: 15),
-                      label: const Text('Reset Defaults'),
+                      label: Text(ctx.l10n.keybarSettingsReset),
                     ),
                   ],
                 ),
@@ -215,22 +218,27 @@ Future<void> showDictationSettingsSheet({
                 }
               }
 
-              const options = <(FfiVoiceEngine, String, String)>[
+              final l10n = bCtx.l10n;
+              final options = <(FfiVoiceEngine, String, String)>[
                 (
                   FfiVoiceEngine.system,
-                  'System',
-                  'Platform voice recognition',
+                  l10n.dictationSystem,
+                  l10n.dictationSystemHint,
                 ),
                 (
                   FfiVoiceEngine.offlineWhisper,
-                  'On-device',
-                  'Local offline speech model',
+                  l10n.dictationOnDevice,
+                  l10n.dictationOnDeviceHint,
                 ),
-                (FfiVoiceEngine.disabled, 'Off', 'Disable voice dictation'),
+                (
+                  FfiVoiceEngine.disabled,
+                  l10n.dictationOff,
+                  l10n.dictationOffHint,
+                ),
               ];
 
               return HerdrSheetFrame(
-                title: 'Dictation',
+                title: l10n.settingsDictation,
                 maxHeightFactor: 0.8,
                 child: ListView(
                   shrinkWrap: true,
@@ -264,7 +272,7 @@ Future<void> showDictationSettingsSheet({
                       dividerIndent: 14,
                       children: <Widget>[
                         HerdrSettingsRow(
-                          label: 'Wi-Fi only model download',
+                          label: l10n.dictationWifiOnly,
                           trailing: Switch(
                             key: const ValueKey<String>(
                               'voice-wifi-only-toggle',
@@ -294,13 +302,15 @@ Future<void> showDictationSettingsSheet({
                                         LucideIcons300.download,
                                         size: 15,
                                       ),
-                                      label: const Text(
-                                        'Prepare Offline Model',
-                                      ),
+                                      label: Text(l10n.dictationPrepareModel),
                                     ),
                                   ),
                                   const SizedBox(width: 8),
-                                  _offlineStatusBadge(tokens, offlineStatus),
+                                  _offlineStatusBadge(
+                                    l10n,
+                                    tokens,
+                                    offlineStatus,
+                                  ),
                                 ],
                               ),
                               if (offlineStatus ==
@@ -309,10 +319,8 @@ Future<void> showDictationSettingsSheet({
                                 const SizedBox(height: 10),
                                 InstrumentCallout(
                                   icon: LucideIcons300.wifiOff,
-                                  title:
-                                      'Wi-Fi required for offline speech model',
-                                  body:
-                                      'Connect to Wi-Fi or turn off the Wi-Fi-only download guard to download the on-device speech pack.',
+                                  title: l10n.dictationWifiRequired,
+                                  body: l10n.dictationWifiRequiredBody,
                                   accentColor: tokens.signalNeedsYou,
                                 ),
                               ],
@@ -333,27 +341,28 @@ Future<void> showDictationSettingsSheet({
 }
 
 Widget _offlineStatusBadge(
+  AppLocalizations l10n,
   AnywhereTokens tokens,
   OfflineModelStatus status,
 ) {
   return switch (status) {
     OfflineModelStatus.ready => InstrumentBadge(
-        label: 'Ready',
+        label: l10n.dictationStatusReady,
         foreground: tokens.signalPositive,
         background: tokens.signalPositive.withValues(alpha: 0.14),
       ),
     OfflineModelStatus.downloading => InstrumentBadge(
-        label: 'Downloading',
+        label: l10n.dictationStatusDownloading,
         foreground: tokens.signalWorking,
         background: tokens.signalWorking.withValues(alpha: 0.14),
       ),
     OfflineModelStatus.blockedNeedsWifi => InstrumentBadge(
-        label: 'Needs Wi-Fi',
+        label: l10n.dictationStatusNeedsWifi,
         foreground: tokens.signalNeedsYou,
         background: tokens.signalNeedsYouBg,
       ),
     OfflineModelStatus.notInstalled => InstrumentBadge(
-        label: 'Not Installed',
+        label: l10n.dictationStatusNotInstalled,
         foreground: tokens.fgMuted,
         background: tokens.bgSurfaceRaised,
       ),
@@ -401,7 +410,9 @@ class _KeyBarMacroDialogState extends State<_KeyBarMacroDialog> {
       surfaceTintColor: Colors.transparent,
       shape: instrumentDialogShape(dTokens),
       title: Text(
-        widget.existing == null ? 'Add Key Bar Macro' : 'Edit Key Bar Macro',
+        widget.existing == null
+            ? context.l10n.keybarSettingsAddTitle
+            : context.l10n.keybarSettingsEditTitle,
         style: AnywhereTypography.title(dTokens),
       ),
       content: SingleChildScrollView(
@@ -415,11 +426,12 @@ class _KeyBarMacroDialogState extends State<_KeyBarMacroDialog> {
                 controller: _labelCtrl,
                 decoration: instrumentInputDecoration(
                   dTokens,
-                  labelText: 'Keycap Label',
-                  hintText: 'e.g. yes, ^C, /new',
+                  labelText: context.l10n.keybarSettingsLabel,
+                  hintText: context.l10n.keybarSettingsLabelHint,
                 ),
-                validator: (String? v) =>
-                    (v == null || v.trim().isEmpty) ? 'Label required' : null,
+                validator: (String? v) => (v == null || v.trim().isEmpty)
+                    ? context.l10n.keybarSettingsLabelRequired
+                    : null,
               ),
               const SizedBox(height: 10),
               TextFormField(
@@ -427,8 +439,8 @@ class _KeyBarMacroDialogState extends State<_KeyBarMacroDialog> {
                 controller: _textCtrl,
                 decoration: instrumentInputDecoration(
                   dTokens,
-                  labelText: 'Text to Send (optional)',
-                  hintText: 'e.g. yes',
+                  labelText: context.l10n.keybarSettingsSendText,
+                  hintText: context.l10n.keybarSettingsSendTextHint,
                 ),
               ),
               const SizedBox(height: 10),
@@ -441,8 +453,8 @@ class _KeyBarMacroDialogState extends State<_KeyBarMacroDialog> {
                 ),
                 decoration: instrumentInputDecoration(
                   dTokens,
-                  labelText: 'Key Tokens (comma-separated)',
-                  hintText: 'e.g. ctrl+c or enter',
+                  labelText: context.l10n.keybarSettingsKeyTokens,
+                  hintText: context.l10n.keybarSettingsKeyTokensHint,
                 ),
               ),
             ],
@@ -453,7 +465,7 @@ class _KeyBarMacroDialogState extends State<_KeyBarMacroDialog> {
         TextButton(
           onPressed: () => Navigator.of(context).pop(),
           style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
-          child: const Text('Cancel'),
+          child: Text(context.l10n.commonCancel),
         ),
         FilledButton(
           key: const ValueKey<String>('macro-save-btn'),
@@ -474,7 +486,7 @@ class _KeyBarMacroDialogState extends State<_KeyBarMacroDialog> {
               ),
             );
           },
-          child: const Text('Save'),
+          child: Text(context.l10n.commonSave),
         ),
       ],
     );

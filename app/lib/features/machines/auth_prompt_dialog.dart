@@ -2,6 +2,7 @@ import 'package:lucide_icons_flutter/lucide_icons_300.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/anywhere_client.dart';
+import '../../l10n/l10n.dart';
 import '../../theme/anywhere_theme.dart';
 import '../../ui/anywhere_ui.dart';
 
@@ -35,14 +36,8 @@ class _AuthPromptDialogState extends State<AuthPromptDialog> {
     _fields = widget.prompt.fields.isNotEmpty
         ? widget.prompt.fields
         : <FfiAuthPromptField>[
-            FfiAuthPromptField(
-              prompt: switch (widget.prompt.kind) {
-                FfiAuthPromptKind.passphrase => 'Key Passphrase',
-                FfiAuthPromptKind.password => 'SSH Password',
-                FfiAuthPromptKind.keyboardInteractive => 'Verification Code',
-              },
-              echo: false,
-            ),
+            // An empty prompt is labelled from the prompt kind at build time.
+            const FfiAuthPromptField(prompt: '', echo: false),
           ];
     _controllers = List<TextEditingController>.generate(
       _fields.length,
@@ -87,11 +82,19 @@ class _AuthPromptDialogState extends State<AuthPromptDialog> {
   Widget build(BuildContext context) {
     final tokens = AnywhereTokens.of(context);
     final prompt = widget.prompt;
-    final hopLabel = prompt.hop == FfiHopKind.jumpHost ? 'Jump Host' : 'Target';
+    final l10n = context.l10n;
+    final hopLabel = prompt.hop == FfiHopKind.jumpHost
+        ? l10n.authHopJumpHost
+        : l10n.authHopTarget;
     final kindLabel = switch (prompt.kind) {
-      FfiAuthPromptKind.passphrase => 'Passphrase',
-      FfiAuthPromptKind.password => 'Password',
-      FfiAuthPromptKind.keyboardInteractive => 'MFA / Interactive',
+      FfiAuthPromptKind.passphrase => l10n.authKindPassphrase,
+      FfiAuthPromptKind.password => l10n.authKindPassword,
+      FfiAuthPromptKind.keyboardInteractive => l10n.authKindInteractive,
+    };
+    final fallbackFieldLabel = switch (prompt.kind) {
+      FfiAuthPromptKind.passphrase => l10n.authFieldPassphrase,
+      FfiAuthPromptKind.password => l10n.authFieldPassword,
+      FfiAuthPromptKind.keyboardInteractive => l10n.authFieldCode,
     };
 
     return AlertDialog(
@@ -102,7 +105,7 @@ class _AuthPromptDialogState extends State<AuthPromptDialog> {
         children: <Widget>[
           Expanded(
             child: Text(
-              prompt.title.isEmpty ? 'SSH Authentication' : prompt.title,
+              prompt.title.isEmpty ? l10n.authTitle : prompt.title,
               style: AnywhereTypography.title(tokens),
             ),
           ),
@@ -172,7 +175,9 @@ class _AuthPromptDialogState extends State<AuthPromptDialog> {
                 ),
                 decoration: instrumentInputDecoration(
                   tokens,
-                  labelText: _fields[i].prompt,
+                  labelText: _fields[i].prompt.isEmpty
+                      ? fallbackFieldLabel
+                      : _fields[i].prompt,
                   suffixIcon: !_fields[i].echo
                       ? SizedBox.square(
                           dimension: 48,
@@ -180,7 +185,9 @@ class _AuthPromptDialogState extends State<AuthPromptDialog> {
                           icon: _obscured[i]
                               ? LucideIcons300.eye
                               : LucideIcons300.eyeOff,
-                          tooltip: _obscured[i] ? 'Show value' : 'Hide value',
+                          tooltip: _obscured[i]
+                              ? l10n.authShowValue
+                              : l10n.authHideValue,
                           onPressed: () =>
                               setState(() => _obscured[i] = !_obscured[i]),
                           ),
@@ -191,7 +198,7 @@ class _AuthPromptDialogState extends State<AuthPromptDialog> {
             ],
             const SizedBox(height: 10),
             Text(
-              'Entered secrets stay in memory only and are never written to SQLite.',
+              l10n.authMemoryOnly,
               style: AnywhereTypography.caption(tokens),
             ),
           ],
@@ -201,13 +208,13 @@ class _AuthPromptDialogState extends State<AuthPromptDialog> {
         TextButton(
           key: const ValueKey<String>('auth-cancel'),
           onPressed: _submitting ? null : () => _submit(cancelled: true),
-          child: const Text('Cancel'),
+          child: Text(l10n.commonCancel),
         ),
         FilledButton(
           key: const ValueKey<String>('auth-submit'),
           onPressed: _submitting ? null : () => _submit(cancelled: false),
           style: instrumentPrimaryButtonStyle(context),
-          child: const Text('Authenticate'),
+          child: Text(l10n.authSubmit),
         ),
       ],
     );
