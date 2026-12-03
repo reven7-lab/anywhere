@@ -165,10 +165,34 @@ The UI ships in English and Simplified Chinese. Settings → **Language** offers
 
 ---
 
-## 6. Performance & Accessibility Rules
+## 6. Motion
+
+Motion only says where something came from, where it went, or what changed. All timings come from `Motion.of(context)` (`app/lib/ui/motion.dart`); under reduced motion every duration is zero, the halo stays still, and pages land in place on the first frame.
+
+| Token | Duration | Used for |
+| --- | --- | --- |
+| `micro` | 120ms | Press feedback, toggles |
+| `short` | 200ms | Status changes, fades, the Answer strip, the demo chip, counts, row entrances |
+| `medium` | 280ms | Page pushes and back, Inbox ↔ Spaces |
+| `long` | 360ms | Sheets |
+
+- **Curves:** `Motion.enter` (emphasized decelerate) for arrivals; `Motion.exit` (emphasized accelerate) for departures, at 0.75× the arrival duration; `Motion.change` (ease-in-out cubic) for changes in place.
+- **Only opacity and transform animate.** A change in size goes through `AnimatedSize`.
+- **Pages:** routes and the shell's in-place pages (Space overview, Terminal, pane map) share an X-axis shared-axis fade-through. The new page arrives from 24dp to the right while the old one leaves 24dp to the left; back reverses it. The home pages stay mounted underneath (`SharedAxisStack`).
+- **Inbox ↔ Spaces:** tapping the header moves the pages over 280ms, and the two words cross-fade. Inbox rows own horizontal swipes, so there is no swipe paging.
+- **Sheets:** rise in 360ms and leave in 270ms.
+- **Status glyphs:** cross-fade with a 0.8→1 scale. The `Needs you` halo breathes three times when it appears, then rests. It is the only repeating motion besides the working spinner.
+- **Rows:** a newly appearing Inbox or Space row (by key) rises 6dp while it fades in. Rows in one batch start 30ms apart, staggering at most six.
+- **Reveal:** the Answer strip and the demo chip rise 8dp and fade in, then leave with a quicker fade. The unread count fades between values.
+- **Press:** rows, the Jump pill and the primary button scale to 0.98 while pressed. Ripples are off.
+- **Welcome:** wordmark, headline, body and buttons rise in 50ms apart.
+
+---
+
+## 7. Performance & Accessibility Rules
 
 - Wrap live terminal `RenderBox`, animated Kitty frames and spinning arcs in `RepaintBoundary`.
 - Zero `BackdropFilter`.
 - Use tabular figures for ages, counts, line numbers and diff summaries.
-- Respect `MediaQuery.disableAnimations` everywhere (`AnywhereMotion.resolve`).
+- Respect `MediaQuery.disableAnimations` everywhere: take every duration from `Motion.of(context)`.
 - Group labels are `Semantics(header: true)`. Status glyphs carry semantic labels, and icon-only buttons carry tooltips.

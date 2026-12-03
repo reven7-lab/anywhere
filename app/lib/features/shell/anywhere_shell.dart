@@ -76,7 +76,13 @@ class _AnywhereShellState extends State<AnywhereShell> {
       _compactTab = tab;
       _overviewOpen = false;
     });
-    if (!_pageController.hasClients) return;
+    if (!_pageController.hasClients) {
+      // The pages are not attached yet; follow the header once they are.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (_pageController.hasClients) _pageController.jumpToPage(tab.index);
+      });
+      return;
+    }
     final duration = Motion.of(context).medium;
     if (duration == Duration.zero) {
       _pageController.jumpToPage(tab.index);
