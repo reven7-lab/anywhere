@@ -803,11 +803,56 @@ class AnywhereController {
         frame.isThumbnail ? _thumbnailFrameNotifiers : _activeFrameNotifiers;
     final hadFrame = frameMap.containsKey(key);
     if (!isEmptyNoOp || !hadFrame) {
-      frameMap[key] = frame;
+      frameMap[key] = _mergeFrame(frameMap[key], frame);
     }
     if (!isEmptyNoOp || !hadFrame || hasKittyChange) {
       notifierMap[key]?.emit(frameMap[key]);
     }
+  }
+
+  /// Folds [next]'s changed rows into the screen kept so far and returns it as a full frame.
+  /// Listeners only see the latest value, so a delta they never drew must not be lost.
+  static FfiTerminalFrame _mergeFrame(FfiTerminalFrame? kept, FfiTerminalFrame next) {
+    final d = next.delta;
+    if (kept == null ||
+        d.dirty == FfiDirtyKind.full ||
+        kept.delta.cols != d.cols ||
+        kept.delta.rows != d.rows) {
+      return next;
+    }
+    final rows = <int, FfiDirtyRow>{
+      for (final r in kept.delta.dirtyRows) r.y: r,
+      for (final r in d.dirtyRows) r.y: r,
+    };
+    return FfiTerminalFrame(
+      machineId: next.machineId,
+      terminalAddr: next.terminalAddr,
+      isThumbnail: next.isThumbnail,
+      delta: FfiTerminalFrameDelta(
+        dirty: FfiDirtyKind.full,
+        cols: d.cols,
+        rows: d.rows,
+        defaultFg: d.defaultFg,
+        defaultBg: d.defaultBg,
+        cursorColor: d.cursorColor,
+        cursor: d.cursor,
+        dirtyRows: (rows.keys.toList()..sort()).map((y) => rows[y]!).toList(),
+        hyperlinks: d.hyperlinks,
+        selectionRanges: d.selectionRanges,
+        searchMatches: d.searchMatches,
+        scrollOffset: d.scrollOffset,
+        totalLines: d.totalLines,
+        isAltScreen: d.isAltScreen,
+        imagePlacementsGeneration: d.imagePlacementsGeneration,
+        imagePlacements: d.imagePlacements,
+        kittyFrames: d.kittyFrames,
+        removedImageIds: d.removedImageIds,
+      ),
+      clipboardWrites: next.clipboardWrites,
+      notifications: next.notifications,
+      bellCount: next.bellCount,
+      streamClosed: next.streamClosed,
+    );
   }
 
   void _handleAlert(FfiAlertEvent alert) {

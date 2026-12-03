@@ -361,13 +361,18 @@ class TerminalCanvasRenderBox extends RenderBox {
   /// Total horizontal pixel width of the remote terminal grid.
   double get contentWidth => _gridCols * _cellWidth;
 
+  /// How far the grid is drawn upward when it is taller than the view (the keyboard has just
+  /// shrunk it and the Terminal is not refitted yet), so the bottom rows stay in sight.
+  double get rowShift =>
+      hasSize ? math.max(0.0, _gridRows * _cellHeight - size.height) : 0.0;
+
   /// Converts a local viewport coordinate into a clamped `(col, row)` cell pair.
   ({int col, int row}) cellAtOffset(Offset localPosition) {
     final col = ((localPosition.dx + _panOffsetX) / _cellWidth)
         .floor()
         .clamp(0, math.max(0, _gridCols - 1))
         .toInt();
-    final row = (localPosition.dy / _cellHeight)
+    final row = ((localPosition.dy + rowShift) / _cellHeight)
         .floor()
         .clamp(0, math.max(0, _gridRows - 1))
         .toInt();
@@ -513,7 +518,7 @@ class TerminalCanvasRenderBox extends RenderBox {
     }
 
     // Apply Observer horizontal pan inside clipped viewport.
-    canvas.translate(offset.dx - _panOffsetX, offset.dy);
+    canvas.translate(offset.dx - _panOffsetX, offset.dy - rowShift);
 
     final placements = delta.imagePlacements;
     // 2. Kitty placements below background.
@@ -521,7 +526,7 @@ class TerminalCanvasRenderBox extends RenderBox {
 
     final visibleRows = math.min(
       _gridRows,
-      (size.height / _cellHeight).ceil() + 1,
+      ((size.height + rowShift) / _cellHeight).ceil() + 1,
     );
 
     // 3. Cell background rectangles.

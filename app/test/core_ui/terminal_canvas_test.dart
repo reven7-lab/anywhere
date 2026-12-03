@@ -2,6 +2,7 @@ import 'dart:typed_data';
 
 import 'package:anywhere/core/anywhere_client.dart';
 import 'package:anywhere/core/anywhere_router.dart';
+import 'package:anywhere/features/shell/key_bar_and_compose.dart';
 import '../support/fake_anywhere_client.dart';
 import 'package:anywhere/terminal/terminal_canvas.dart';
 import 'package:anywhere/terminal/terminal_screen.dart';
@@ -382,6 +383,87 @@ void main() {
       await tester.enterText(find.byType(TextField).first, 'retry');
       await tester.pumpAndSettle();
       expect(client.recordedSearches, contains('retry'));
+
+      controller.dispose();
+      await platform.dispose();
+      await client.dispose();
+    },
+  );
+
+  testWidgets(
+    'while the keyboard slides in, the terminal stays anchored to its bottom row so the prompt stays visible',
+    (WidgetTester tester) async {
+      final client = _LinkFakeClient();
+      final platform = PlatformServices.fake();
+      final controller = AnywhereController(client: client, platform: platform);
+      await controller.initialize(dbPath: ':memory:');
+
+      Widget screen(double keyboard) => MaterialApp(
+            theme: buildAnywhereTheme(AnywhereThemePreset.graphite),
+            home: MediaQuery(
+              data: MediaQueryData(
+                size: const Size(390, 844),
+                viewInsets: EdgeInsets.only(bottom: keyboard),
+              ),
+              child: TerminalScreen(
+                controller: controller,
+                machineId: FakeAnywhereClient.demoMachineId,
+                terminalAddr: 't1',
+              ),
+            ),
+          );
+      await tester.pumpWidget(screen(0));
+      await tester.pumpAndSettle();
+
+      // Mid-animation: the view is shorter than the grid, which is not refitted yet.
+      await tester.pumpWidget(screen(300));
+      await tester.pump();
+      final box = tester.renderObject<TerminalCanvasRenderBox>(find.byType(TerminalCanvasLeaf));
+      expect(box.gridRows * box.cellHeight, greaterThan(box.size.height));
+      expect(box.cellAtOffset(Offset(0, box.size.height - 1)).row, box.gridRows - 1);
+      expect(box.cellAtOffset(Offset.zero).row, greaterThan(0));
+
+      await tester.pumpAndSettle(const Duration(milliseconds: 500));
+      controller.dispose();
+      await platform.dispose();
+      await client.dispose();
+    },
+  );
+
+  testWidgets(
+    'the compose card sits above the key bar and the terminal ends above it, so nothing covers the last rows',
+    (WidgetTester tester) async {
+      final client = _LinkFakeClient();
+      final platform = PlatformServices.fake();
+      final controller = AnywhereController(client: client, platform: platform);
+      await controller.initialize(dbPath: ':memory:');
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: buildAnywhereTheme(AnywhereThemePreset.graphite),
+          home: MediaQuery(
+            data: const MediaQueryData(size: Size(390, 844)),
+            child: TerminalScreen(
+              controller: controller,
+              machineId: FakeAnywhereClient.demoMachineId,
+              terminalAddr: 't1',
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final rowsBefore = client.recordedResizes.isEmpty ? null : client.recordedResizes.last.$2;
+
+      await tester.tap(find.byKey(const Key('keybar-compose-btn')));
+      await tester.pumpAndSettle();
+
+      final terminal = tester.getRect(find.byKey(const Key('terminal-viewport-frame')));
+      final compose = tester.getRect(find.byType(FloatingComposeCard));
+      final keyBar = tester.getRect(find.byKey(const Key('keybar-strip')));
+      expect(terminal.bottom, lessThanOrEqualTo(compose.top));
+      expect(compose.bottom, lessThanOrEqualTo(keyBar.top));
+      // The Terminal is refitted to the rows still visible.
+      expect(client.recordedResizes.last.$2, lessThan(rowsBefore ?? 1 << 30));
 
       controller.dispose();
       await platform.dispose();

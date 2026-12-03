@@ -515,6 +515,64 @@ class FakeAnywhereClient implements AnywhereClient {
     }
   }
 
+  /// A frame whose delta carries exactly [lines] (row → text) as dirty rows.
+  FfiTerminalFrame frameWithLines(
+    String machineId,
+    String terminalAddr, {
+    required Map<int, String> lines,
+    required FfiDirtyKind dirty,
+    int cols = 40,
+    int rows = 20,
+  }) {
+    final base = _makeFrame(machineId, terminalAddr, isThumbnail: false, cols: cols, rows: rows);
+    final template = base.delta.dirtyRows.first.runs.first;
+    final d = base.delta;
+    return FfiTerminalFrame(
+      machineId: machineId,
+      terminalAddr: terminalAddr,
+      isThumbnail: false,
+      delta: FfiTerminalFrameDelta(
+        dirty: dirty,
+        cols: cols,
+        rows: rows,
+        defaultFg: d.defaultFg,
+        defaultBg: d.defaultBg,
+        cursor: d.cursor,
+        dirtyRows: <FfiDirtyRow>[
+          for (final e in lines.entries)
+            FfiDirtyRow(
+              y: e.key,
+              wrapped: false,
+              runs: <FfiStyledRun>[
+                FfiStyledRun(
+                  startCol: 0,
+                  colWidth: e.value.length,
+                  text: e.value,
+                  style: template.style,
+                  wide: false,
+                  grapheme: false,
+                ),
+              ],
+            ),
+        ],
+        hyperlinks: const <String>[],
+        selectionRanges: const <FfiSelectionRange>[],
+        searchMatches: const <FfiSearchHighlight>[],
+        scrollOffset: BigInt.zero,
+        totalLines: BigInt.from(rows),
+        isAltScreen: false,
+        imagePlacementsGeneration: BigInt.zero,
+        imagePlacements: const <FfiImagePlacement>[],
+        kittyFrames: const <FfiKittyImageFrame>[],
+        removedImageIds: Uint32List(0),
+      ),
+      clipboardWrites: const <FfiClipboardWriteEvent>[],
+      notifications: const <FfiDesktopNotification>[],
+      bellCount: BigInt.zero,
+      streamClosed: false,
+    );
+  }
+
   FfiTerminalFrame _makeFrame(
     String machineId,
     String terminalAddr, {

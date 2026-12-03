@@ -27,6 +27,7 @@ class TerminalSessionController extends ChangeNotifier {
 
   static const double minZoomScale = 0.65;
   static const double maxZoomScale = 2.2;
+  static const Duration viewportSettleDelay = Duration(milliseconds: 150);
 
   final AnywhereController controller;
 
@@ -35,6 +36,7 @@ class TerminalSessionController extends ChangeNotifier {
   FfiAttachMode _attachMode = FfiAttachMode.fitPhone;
   bool _attachPending = false;
   bool _attached = false;
+  Timer? _settleTimer;
   double _panOffsetX = 0.0;
   double _zoomScale = 1.0;
   double _scaleStartZoom = 1.0;
@@ -142,7 +144,10 @@ class TerminalSessionController extends ChangeNotifier {
       return;
     }
     if (_attachMode == FfiAttachMode.fitPhone) {
-      scheduleMicrotask(sendFitPhoneResize);
+      // The keyboard animates the viewport every frame; resize the Terminal once it settles and
+      // let the canvas keep its bottom rows in view meanwhile.
+      _settleTimer?.cancel();
+      _settleTimer = Timer(viewportSettleDelay, () => unawaited(sendFitPhoneResize()));
     }
   }
 
@@ -580,6 +585,7 @@ class TerminalSessionController extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    _settleTimer?.cancel();
     _inputSub?.cancel();
     if (_directKeyboardActive) {
       unawaited(controller.platform.terminalInputDelegate.unfocus());

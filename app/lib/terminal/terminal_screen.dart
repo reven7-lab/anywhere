@@ -411,21 +411,18 @@ class _TerminalScreenState extends State<TerminalScreen> {
                       ),
                     if (_session.copyMode)
                       ..._buildCopyModeOverlays(context, tokens),
-                    if (_session.composeOpen)
-                      Positioned(
-                        left: 0,
-                        right: 0,
-                        bottom: 0,
-                        child: FloatingComposeCard(
-                          controller: widget.controller,
-                          machineId: widget.machineId,
-                          terminalAddr: widget.terminalAddr,
-                          onClose: _session.closeCompose,
-                        ),
-                      ),
                   ],
                 ),
               ),
+              // In the layout, not over the canvas: the Terminal ends above it and is refitted,
+              // so the last rows (where an Agent's input sits) stay visible.
+              if (_session.composeOpen)
+                FloatingComposeCard(
+                  controller: widget.controller,
+                  machineId: widget.machineId,
+                  terminalAddr: widget.terminalAddr,
+                  onClose: _session.closeCompose,
+                ),
               Reveal(
                 child: needsYou && !_session.composeOpen
                     ? AnswerStrip(
@@ -795,13 +792,14 @@ class _TerminalScreenState extends State<TerminalScreen> {
     final cellWidth = _session.cellWidth;
     final cellHeight = _session.cellHeight;
     final panOffsetX = _session.panOffsetX;
+    final rowShift = _renderBox?.rowShift ?? 0.0;
 
     final startLeft = _canvasInsetHorizontal +
         (_session.selStartCol * cellWidth - panOffsetX)
             .clamp(0.0, math.max(0.0, viewportSize.width - 24))
             .toDouble();
     final startTop = _canvasInsetTop +
-        (_session.selStartRow * cellHeight)
+        (_session.selStartRow * cellHeight - rowShift)
             .clamp(0.0, math.max(0.0, viewportSize.height - 24))
             .toDouble();
     final endLeft = _canvasInsetHorizontal +
@@ -809,7 +807,7 @@ class _TerminalScreenState extends State<TerminalScreen> {
             .clamp(0.0, math.max(0.0, viewportSize.width - 24))
             .toDouble();
     final endTop = _canvasInsetTop +
-        ((_session.selEndRow + 1) * cellHeight)
+        ((_session.selEndRow + 1) * cellHeight - rowShift)
             .clamp(0.0, math.max(0.0, viewportSize.height - 24))
             .toDouble();
 
