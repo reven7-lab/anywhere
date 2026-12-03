@@ -135,6 +135,15 @@
   "terminalActions": "Terminal actions",
   "terminalSwitchObserve": "Switch to Observe",
   "terminalSwitchFitPhone": "Switch to Fit Phone",
+  "terminalResetLayout": "Reset layout",
+  "terminalResetLayoutWithZoom": "{percent}% · Reset",
+  "@terminalResetLayoutWithZoom": {
+    "placeholders": {
+      "percent": {
+        "type": "int"
+      }
+    }
+  },
   "terminalSearch": "Search",
   "terminalCopyMode": "Copy Mode",
   "terminalFiles": "Files",

@@ -244,6 +244,14 @@ class AppLocalizationsZh extends AppLocalizations {
   String get terminalSwitchFitPhone => '切换到适配手机';
 
   @override
+  String get terminalResetLayout => '重置布局';
+
+  @override
+  String terminalResetLayoutWithZoom(int percent) {
+    return '$percent% · 重置';
+  }
+
+  @override
   String get terminalSearch => '搜索';
 
   @override

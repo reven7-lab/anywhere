@@ -94,6 +94,9 @@ class TerminalSessionController extends ChangeNotifier {
   double get scrollPixelOffsetY => _scrollPixelOffsetY;
   bool get isFlinging => _flingSimulation != null;
   double get zoomScale => _zoomScale;
+  bool get isZoomed => (_zoomScale - 1.0).abs() > 0.01;
+  bool get isLayoutModified =>
+      isZoomed || _attachMode != FfiAttachMode.fitPhone || _panOffsetX > 0.5;
   double get cellWidth => _cellWidth;
   double get cellHeight => _cellHeight;
   Size get viewportSize => _viewportSize;
@@ -247,6 +250,41 @@ class TerminalSessionController extends ChangeNotifier {
     if (next == FfiAttachMode.fitPhone) {
       await sendFitPhoneResize();
     }
+  }
+
+  /// Restores unzoomed 1.0x Fit Phone layout and refits the remote PTY to this viewport.
+  Future<void> resetLayout() async {
+    cancelFling();
+    final prevZoom = _zoomScale;
+    final modeChanged = _attachMode != FfiAttachMode.fitPhone;
+    if ((prevZoom - 1.0).abs() > 0.001) {
+      _zoomScale = 1.0;
+      _scaleStartZoom = 1.0;
+      // Approximate 1.0x cell metrics immediately so the first resize uses unzoomed dimensions
+      // before the next frame's exact font measurement arrives.
+      _cellWidth /= prevZoom;
+      _cellHeight /= prevZoom;
+    } else {
+      _zoomScale = 1.0;
+      _scaleStartZoom = 1.0;
+    }
+    _attachMode = FfiAttachMode.fitPhone;
+    _panOffsetX = 0.0;
+    _verticalScrollRemainder = 0.0;
+    _scrollPixelOffsetY = 0.0;
+    _notify();
+
+    if (modeChanged) {
+      final dims = measuredGridSize();
+      await controller.client.setTerminalMode(
+        machineId: _machineId,
+        terminalAddr: _terminalAddr,
+        mode: FfiAttachMode.fitPhone,
+        cols: dims.cols,
+        rows: dims.rows,
+      );
+    }
+    await sendFitPhoneResize();
   }
 
   Future<void> sendFitPhoneResize() async {

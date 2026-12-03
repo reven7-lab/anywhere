@@ -803,4 +803,65 @@ void main() {
       expect(session.isFlinging, isFalse);
     },
   );
+
+  test(
+    'resetLayout clears pinch zoom, horizontal pan and Observer mode and refits PTY',
+    () async {
+      session.updateViewportSize(const Size(390, 400));
+      session.updateCellMetrics(8.0, 18.0);
+      await session.attach();
+
+      expect(session.isZoomed, isFalse);
+      expect(session.isLayoutModified, isFalse);
+
+      // Pinch zoom to 1.5x, switch to observer mode, and pan horizontally.
+      session.beginGesture(const Offset(100, 100));
+      session.updateGesture(
+        localFocalPoint: const Offset(100, 100),
+        pointerCount: 2,
+        scale: 1.5,
+        contentWidth: 900.0,
+      );
+      session.endGesture(velocityY: 0.0);
+      session.updateCellMetrics(12.0, 27.0);
+      expect(session.zoomScale, closeTo(1.5, 0.01));
+      expect(session.isZoomed, isTrue);
+      expect(session.isLayoutModified, isTrue);
+
+      await session.toggleAttachMode();
+      expect(session.attachMode, FfiAttachMode.observer);
+      session.beginGesture(const Offset(200, 100));
+      session.updateGesture(
+        localFocalPoint: const Offset(120, 100),
+        pointerCount: 1,
+        scale: 1.0,
+        contentWidth: 900.0,
+      );
+      expect(session.panOffsetX, greaterThan(0.0));
+
+      client.setModes.clear();
+      client.resizes.clear();
+
+      await session.resetLayout();
+
+      expect(session.zoomScale, 1.0);
+      expect(session.isZoomed, isFalse);
+      expect(session.panOffsetX, 0.0);
+      expect(session.attachMode, FfiAttachMode.fitPhone);
+      expect(session.isLayoutModified, isFalse);
+      expect(client.setModes, <FfiAttachMode>[FfiAttachMode.fitPhone]);
+      expect(client.resizes, isNotEmpty);
+      expect(client.resizes.last.cols, 48);
+      expect(client.resizes.last.rows, 22);
+
+      // Tapping reset again while already at 1.0x fitPhone still forces a PTY refit.
+      client.setModes.clear();
+      client.resizes.clear();
+      await session.resetLayout();
+      expect(client.setModes, isEmpty);
+      expect(client.resizes, hasLength(1));
+      expect(client.resizes.last.cols, 48);
+      expect(client.resizes.last.rows, 22);
+    },
+  );
 }

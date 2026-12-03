@@ -530,6 +530,18 @@ abstract class AppLocalizations {
   /// **'Switch to Fit Phone'**
   String get terminalSwitchFitPhone;
 
+  /// No description provided for @terminalResetLayout.
+  ///
+  /// In en, this message translates to:
+  /// **'Reset layout'**
+  String get terminalResetLayout;
+
+  /// No description provided for @terminalResetLayoutWithZoom.
+  ///
+  /// In en, this message translates to:
+  /// **'{percent}% · Reset'**
+  String terminalResetLayoutWithZoom(int percent);
+
   /// No description provided for @terminalSearch.
   ///
   /// In en, this message translates to:

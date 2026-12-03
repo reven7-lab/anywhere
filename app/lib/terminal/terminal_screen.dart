@@ -258,6 +258,8 @@ class _TerminalScreenState extends State<TerminalScreen>
     switch (action) {
       case 'attach_mode':
         await _session.toggleAttachMode();
+      case 'reset_layout':
+        await _session.resetLayout();
       case 'search':
         _session.openSearch();
         _searchFocus.requestFocus();
@@ -440,6 +442,21 @@ class _TerminalScreenState extends State<TerminalScreen>
                         right: 12,
                         child: _buildSearchBar(context, tokens),
                       ),
+                    Positioned(
+                      top: _session.searchOpen ? 60 : 8,
+                      right: 12,
+                      child: AnimatedSwitcher(
+                        duration: Motion.of(context).short,
+                        reverseDuration: Motion.of(context).exitOf(
+                          Motion.of(context).short,
+                        ),
+                        switchInCurve: Motion.enter,
+                        switchOutCurve: Motion.exit,
+                        child: _session.isLayoutModified && !_session.copyMode
+                            ? _buildResetLayoutChip(context, tokens)
+                            : const SizedBox.shrink(),
+                      ),
+                    ),
                     if (_session.copyMode)
                       ..._buildCopyModeOverlays(context, tokens),
                   ],
@@ -649,6 +666,12 @@ class _TerminalScreenState extends State<TerminalScreen>
                 ),
                 _menuItem(
                   tokens,
+                  'reset_layout',
+                  LucideIcons300.rotateCcw,
+                  context.l10n.terminalResetLayout,
+                ),
+                _menuItem(
+                  tokens,
                   'search',
                   LucideIcons300.search,
                   context.l10n.terminalSearch,
@@ -745,6 +768,72 @@ class _TerminalScreenState extends State<TerminalScreen>
             ),
           ),
         ],
+      ),
+    );
+  }
+
+  Widget _buildResetLayoutChip(BuildContext context, AnywhereTokens tokens) {
+    final l10n = context.l10n;
+    final label = _session.isZoomed
+        ? l10n.terminalResetLayoutWithZoom((_session.zoomScale * 100).round())
+        : l10n.terminalResetLayout;
+    final maxWidth = math.max(120.0, MediaQuery.sizeOf(context).width - 24);
+    return Semantics(
+      button: true,
+      label: l10n.terminalResetLayout,
+      child: Tooltip(
+        message: l10n.terminalResetLayout,
+        child: Material(
+          color: Colors.transparent,
+          child: InkWell(
+            key: const Key('terminal-reset-layout-chip'),
+            onTap: () {
+              HapticFeedback.selectionClick();
+              unawaited(_session.resetLayout());
+            },
+            splashColor: Colors.transparent,
+            highlightColor: tokens.bgSurfaceHover,
+            borderRadius: BorderRadius.circular(999),
+            child: ConstrainedBox(
+              constraints: BoxConstraints(
+                minWidth: 48,
+                minHeight: 48,
+                maxWidth: maxWidth,
+              ),
+              child: Center(
+                widthFactor: 1,
+                child: HerdrMattePill(
+                  elevated: true,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 7,
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: <Widget>[
+                      Icon(
+                        LucideIcons300.rotateCcw,
+                        size: 14,
+                        color: tokens.fgSecondary,
+                      ),
+                      const SizedBox(width: 6),
+                      Flexible(
+                        child: Text(
+                          label,
+                          style: AnywhereTypography.microMeta(tokens).copyWith(
+                            color: tokens.fgPrimary,
+                          ),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
       ),
     );
   }
