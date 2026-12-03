@@ -29,7 +29,7 @@
 - **`libghostty-vt` 终端引擎**：完整支持真彩色、中文/宽字符、Kitty 图形协议、内置与自定义 Ghostty 主题导入、Observe / Fit Phone 两种挂载模式、终端内搜索、Copy Mode 选区手柄以及可点击文件路径/URL/终端地址。
 - **一键作答**：`Agent` 处于 Needs you 时，Key bar 上方浮出琥珀作答条，一键发送 `1` / `2` / `3` / `esc` 或展开 `Compose`；终端标题直接显示任务名与 `程序 · Space`，不再是裸 Pane 名。
 - **移动端专属输入体验**：可横滑双页 `Key bar`（支持粘滞 `Ctrl`/`Alt` 与自定义审批宏），搭配悬浮 `Compose` 卡片，支持草稿自动保存、图片粘贴附件与系统/离线语音听写。
-- **直连 SSH、单级跳板机与 OpenSSH CA 证书**：纯 Rust SSH 传输层，支持 0 跳直连与最多 1 跳 `Jump Host` 转发、硬件级凭据保管库（Android Keystore）、OpenSSH 用户/主机 CA 证书校验、`~/.ssh/config` 导入以及主机就绪诊断（Linux `loginctl` linger / macOS Full Disk Access）。
+- **直连 SSH、单级跳板机与 OpenSSH CA 证书**：纯 Rust SSH 传输层，支持 0 跳直连与最多 1 跳 `Jump Host` 转发、硬件级凭据保管库（Android Keystore，可存放密钥与登录密码；密码登录同时支持 password 与 PAM keyboard-interactive，MFA 仍会当场询问）、OpenSSH 用户/主机 CA 证书校验、`~/.ssh/config` 导入以及主机就绪诊断（Linux `loginctl` linger / macOS Full Disk Access）。
 - **远程文件、Git Diff 与 Worktree 管理**：直接通过 `Core` 浏览远程代码目录、查看带双行号槽与内联 `+N/-M` 统计的统一 Diff、一键暂存并提交，以及创建/打开/移除 Git Worktree。
 - **全局跳转与命令面板（Jump & Command Palette）**：支持对 `Terminal`、树状缩进 `Sub-agent`、`Space` 与 `Machine` 的模糊快搜，输入 `>` 即可切换命令面板执行终端缩放、主题切换与工作区操作。
 - **跟随系统 / 深色 / 浅色主题**：暖墨配色，彩色只留给 Agent 状态；全部通过 `>= 4.5:1` 对比度验证，零 `BackdropFilter` 开销，并完整尊重系统减弱动态效果设置。
