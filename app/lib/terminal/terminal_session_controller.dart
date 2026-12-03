@@ -32,7 +32,9 @@ class TerminalSessionController extends ChangeNotifier {
 
   String _machineId;
   String _terminalAddr;
-  FfiAttachMode _attachMode = FfiAttachMode.observer;
+  FfiAttachMode _attachMode = FfiAttachMode.fitPhone;
+  bool _attachPending = false;
+  bool _attached = false;
   double _panOffsetX = 0.0;
   double _zoomScale = 1.0;
   double _scaleStartZoom = 1.0;
@@ -90,7 +92,14 @@ class TerminalSessionController extends ChangeNotifier {
     return (cols: cols, rows: rows);
   }
 
+  /// Attaches once the view has measured itself, so the Terminal and its replayed history are
+  /// sized to this screen rather than to a placeholder.
   Future<void> attach() async {
+    if (_viewportSize.isEmpty) {
+      _attachPending = true;
+      return;
+    }
+    _attachPending = false;
     final dims = measuredGridSize();
     try {
       await controller.attachTerminal(
@@ -100,6 +109,8 @@ class TerminalSessionController extends ChangeNotifier {
         cols: dims.cols,
         rows: dims.rows,
       );
+      _attached = true;
+      if (measuredGridSize() != dims) await sendFitPhoneResize();
     } catch (_) {
       // Frame stream updates remain authoritative if attach fails transiently.
     }
@@ -109,6 +120,7 @@ class TerminalSessionController extends ChangeNotifier {
     if (_machineId == machineId && _terminalAddr == terminalAddr) return;
     _machineId = machineId;
     _terminalAddr = terminalAddr;
+    _attached = false;
     _panOffsetX = 0.0;
     _copyMode = false;
     _searchOpen = false;
@@ -124,6 +136,11 @@ class TerminalSessionController extends ChangeNotifier {
       return;
     }
     _viewportSize = nextSize;
+    if (_attachPending) {
+      // A new event-loop turn, so the cell metrics measured in this same frame arrive first.
+      unawaited(Future<void>(attach));
+      return;
+    }
     if (_attachMode == FfiAttachMode.fitPhone) {
       scheduleMicrotask(sendFitPhoneResize);
     }
@@ -160,7 +177,9 @@ class TerminalSessionController extends ChangeNotifier {
   }
 
   Future<void> sendFitPhoneResize() async {
-    if (_disposed || _attachMode != FfiAttachMode.fitPhone) return;
+    if (_disposed || !_attached || _attachMode != FfiAttachMode.fitPhone) {
+      return;
+    }
     final dims = measuredGridSize();
     await controller.client.resizeTerminal(
       machineId: _machineId,

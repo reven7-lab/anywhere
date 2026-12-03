@@ -492,3 +492,81 @@ async fn live_core_starts_a_shell_when_the_folder_is_tilde() {
     let _ = transport.terminal_kill(&local).await;
     let _ = transport.terminal_remove(&local).await;
 }
+
+async fn poll_until<F: Fn(&anywhere_core::terminal::TerminalFrameOutput) -> bool>(
+    core: &AnywhereCore,
+    key: &TerminalKey,
+    done: F,
+) -> anywhere_core::terminal::TerminalFrameOutput {
+    for _ in 0..50 {
+        if let Some(frame) = core.terminal_poll(key).await.unwrap()
+            && done(&frame)
+        {
+            return frame;
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    panic!("terminal never reached the expected state");
+}
+
+#[tokio::test]
+async fn live_core_opens_at_phone_size_with_scrollback_and_swipes_reach_full_screen_programs() {
+    use anywhere_core::terminal::AttachMode;
+    use anywhere_vt::ScrollViewport;
+
+    let mut env = IsolatedHerdrCore::new();
+    let transport = env.connect_stdio().await;
+    let core = AnywhereCore::in_memory().unwrap();
+    core.attach_transport("live-fit", transport.clone(), true)
+        .await
+        .unwrap();
+    let phone = AttachMode::FitPhone { cols: 40, rows: 20 };
+
+    // A shell that printed more than a screen: opened at phone width, its earlier output is scrollable.
+    let shell = transport
+        .terminal_run(&TerminalRunParams {
+            argv: vec!["bash".into(), "-c".into(), "seq 1 300; sleep 30".into()],
+            ..Default::default()
+        })
+        .await
+        .unwrap()
+        .terminal
+        .address;
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    let key = TerminalKey::new("live-fit", &shell);
+    let opened = core.terminal_attach(&key, phone, 40, 20).await.unwrap();
+    assert_eq!((opened.delta.cols, opened.delta.rows), (40, 20));
+    let frame = poll_until(&core, &key, |f| f.delta.total_lines > 200).await;
+    assert!(!frame.delta.is_alt_screen);
+
+    // A full-screen program tracking the mouse: a swipe up reaches it as an SGR wheel event.
+    let tui = transport
+        .terminal_run(&TerminalRunParams {
+            argv: vec![
+                "bash".into(),
+                "-c".into(),
+                r"printf '\e[?1049h\e[?1000h\e[?1006h'; stty -echo raw; exec cat -v".into(),
+            ],
+            ..Default::default()
+        })
+        .await
+        .unwrap()
+        .terminal
+        .address;
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    let tui_key = TerminalKey::new("live-fit", &tui);
+    core.terminal_attach(&tui_key, phone, 40, 20).await.unwrap();
+    poll_until(&core, &tui_key, |f| f.delta.is_alt_screen).await;
+    core.terminal_scroll(&tui_key, ScrollViewport::Delta(-1))
+        .await
+        .unwrap();
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    let _ = core.terminal_poll(&tui_key).await;
+    let echoed = core.terminal_select_all(&tui_key).await.unwrap().unwrap_or_default();
+    assert!(echoed.contains("^[[<64;21;11M"), "program received: {echoed:?}");
+
+    for addr in [shell, tui] {
+        let _ = transport.terminal_kill(&addr).await;
+        let _ = transport.terminal_remove(&addr).await;
+    }
+}

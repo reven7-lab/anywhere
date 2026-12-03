@@ -1688,10 +1688,27 @@ impl AnywhereCore {
         cell_width_px: u32,
         cell_height_px: u32,
     ) -> Result<TerminalFrameDelta, CoreError> {
-        self.terminals
+        let delta = self
+            .terminals
             .lock()
             .await
-            .resize_terminal(key, cols, rows, cell_width_px, cell_height_px)
+            .resize_terminal(key, cols, rows, cell_width_px, cell_height_px)?;
+        self.publish_local_frame(key, &delta);
+        Ok(delta)
+    }
+
+    /// Sends a frame produced by a local view change (scroll, resize) to the frame stream, which
+    /// is what the screen draws from; taking the delta clears its dirty rows, so nothing else would.
+    fn publish_local_frame(&self, key: &TerminalKey, delta: &TerminalFrameDelta) {
+        let _ = self.terminal_frames_tx.send(TerminalFrameOutput {
+            key: key.clone(),
+            is_thumbnail: false,
+            delta: delta.clone(),
+            clipboard_writes: Vec::new(),
+            notifications: Vec::new(),
+            bell_count: 0,
+            stream_closed: false,
+        });
     }
 
     pub async fn terminal_paste_text(
@@ -1771,10 +1788,9 @@ impl AnywhereCore {
         key: &TerminalKey,
         command: ScrollViewport,
     ) -> Result<TerminalFrameDelta, CoreError> {
-        self.terminals
-            .lock()
-            .await
-            .scroll_terminal(key, command)
+        let delta = self.terminals.lock().await.scroll_terminal(key, command)?;
+        self.publish_local_frame(key, &delta);
+        Ok(delta)
     }
 
     pub async fn terminal_send_key(

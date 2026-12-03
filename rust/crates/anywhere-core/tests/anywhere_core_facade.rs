@@ -492,3 +492,28 @@ async fn demo_mode_starts_a_tilde_folder_in_the_demo_home() {
         .unwrap();
     assert!(core.snapshot().spaces.iter().any(|s| s.folder == "/home/demo"));
 }
+
+#[tokio::test]
+async fn scrolling_a_terminal_shows_the_scrolled_screen_right_away() {
+    use anywhere_core::terminal::AttachMode;
+    use anywhere_protocol::TerminalStreamEvent;
+    use anywhere_vt::ScrollViewport;
+
+    let core = AnywhereCore::in_memory().unwrap();
+    let fake = Arc::new(FakeCoreTransport::new("core-scroll", "box"));
+    fake.insert_terminal(make_test_terminal("t1", "/work", vec!["sh"]));
+    core.attach_transport("box", fake.clone(), true).await.unwrap();
+    let key = TerminalKey::new("box", "t1");
+    core.terminal_attach(&key, AttachMode::FitPhone { cols: 40, rows: 10 }, 40, 10)
+        .await
+        .unwrap();
+    let lines: String = (1..=50).map(|i| format!("line {i}\r\n")).collect();
+    fake.push_terminal_event("t1", TerminalStreamEvent::Data(lines.into_bytes()));
+    core.terminal_poll(&key).await.unwrap();
+
+    let mut frames = core.subscribe_terminal_frames();
+    core.terminal_scroll(&key, ScrollViewport::Delta(-5)).await.unwrap();
+    let frame = frames.try_recv().expect("the scrolled screen is published");
+    assert_eq!(frame.key, key);
+    assert!(!frame.delta.dirty_rows.is_empty());
+}
