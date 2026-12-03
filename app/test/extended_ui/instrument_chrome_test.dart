@@ -236,25 +236,13 @@ void main() {
           await tester.pumpAndSettle();
 
           expect(find.text('Matte Sheet'), findsOneWidget);
-          expect(find.text('Look'), findsOneWidget);
-          expect(find.text('LOOK'), findsNothing);
+          expect(find.text('LOOK'), findsOneWidget);
           expect(find.text('Appearance'), findsOneWidget);
           expect(find.text('Flat Matte Card'), findsOneWidget);
           expect(find.text('Guard Warning'), findsOneWidget);
           expect(find.text('Bottom Dock'), findsOneWidget);
           expect(find.byType(BackdropFilter), findsNothing);
           expect(find.byType(SettingsBadgeIcon), findsNWidgets(2));
-
-          // HerdrGroupCard always paints its border in DecorationPosition.foreground.
-          final accentBox = tester.widget<DecoratedBox>(
-            find
-                .descendant(
-                  of: find.byKey(const ValueKey<String>('accent-card')),
-                  matching: find.byType(DecoratedBox),
-                )
-                .first,
-          );
-          expect(accentBox.position, DecorationPosition.foreground);
 
           final rowRect = tester.getRect(
             find.byKey(const ValueKey<String>('row-appearance')),

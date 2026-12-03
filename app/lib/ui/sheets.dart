@@ -31,7 +31,7 @@ class HerdrSheetFrame extends StatelessWidget {
     this.actions = const <Widget>[],
     this.showCloseButton = true,
     this.closeTooltip = 'Close',
-    this.showHeaderDivider = true,
+    this.showHeaderDivider = false,
     required this.child,
     this.bottomBar,
     this.maxHeightFactor = 0.9,
@@ -56,7 +56,7 @@ class HerdrSheetFrame extends StatelessWidget {
     final padding = MediaQuery.paddingOf(context);
     final screenHeight = MediaQuery.sizeOf(context).height;
     final gutter = instrumentGutter(context);
-    const sheetRadius = BorderRadius.vertical(top: Radius.circular(24));
+    const sheetRadius = BorderRadius.vertical(top: Radius.circular(20));
     final hasHeader =
         (title != null && title!.isNotEmpty) || leading != null;
 
@@ -72,19 +72,17 @@ class HerdrSheetFrame extends StatelessWidget {
           decoration: BoxDecoration(
             color: tokens.bgSidebar,
             borderRadius: sheetRadius,
-            border: Border(
-              top: BorderSide(color: tokens.borderTopHighlight, width: 1),
-            ),
+            border: Border(top: BorderSide(color: tokens.borderHairline)),
           ),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: <Widget>[
-              const SizedBox(height: 10),
+              const SizedBox(height: 8),
               Container(
-                width: 40,
+                width: 36,
                 height: 4,
                 decoration: BoxDecoration(
-                  color: tokens.fgMuted.withValues(alpha: 0.42),
+                  color: tokens.borderTopHighlight,
                   borderRadius: BorderRadius.circular(999),
                 ),
               ),
@@ -103,24 +101,10 @@ class HerdrSheetFrame extends StatelessWidget {
                         const SizedBox(width: 10),
                       ] else if (leadingIcon != null) ...<Widget>[
                         ExcludeSemantics(
-                          child: Container(
-                            width: 30,
-                            height: 30,
-                            decoration: BoxDecoration(
-                              color: tokens.signalDone.withValues(alpha: 0.14),
-                              borderRadius: BorderRadius.circular(9),
-                              border: Border.all(
-                                color: tokens.signalDone.withValues(
-                                  alpha: 0.24,
-                                ),
-                              ),
-                            ),
-                            alignment: Alignment.center,
-                            child: Icon(
-                              leadingIcon,
-                              size: 16,
-                              color: tokens.signalDone,
-                            ),
+                          child: Icon(
+                            leadingIcon,
+                            size: 20,
+                            color: tokens.fgSecondary,
                           ),
                         ),
                         const SizedBox(width: 10),
@@ -133,9 +117,7 @@ class HerdrSheetFrame extends StatelessWidget {
                             if (title != null && title!.isNotEmpty)
                               Text(
                                 title!,
-                                style: AnywhereTypography.cardPrimary(
-                                  tokens,
-                                ).copyWith(fontSize: 16, letterSpacing: -0.15),
+                                style: AnywhereTypography.title(tokens),
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                               ),
@@ -218,8 +200,14 @@ class HerdrActionTile extends StatelessWidget {
             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
             child: Row(
               children: <Widget>[
-                ExcludeSemantics(child: Icon(icon, size: 18, color: color)),
-                const SizedBox(width: 12),
+                ExcludeSemantics(
+                  child: Icon(
+                    icon,
+                    size: 20,
+                    color: accentColor ?? tokens.fgSecondary,
+                  ),
+                ),
+                const SizedBox(width: 14),
                 Expanded(
                   child: Text(
                     label,
@@ -271,13 +259,10 @@ class _HerdrRenameDialogState extends State<HerdrRenameDialog> {
   Widget build(BuildContext context) {
     final tokens = AnywhereTokens.of(context);
     return AlertDialog(
-      backgroundColor: tokens.bgSurface,
+      backgroundColor: tokens.bgSurfaceRaised,
       surfaceTintColor: Colors.transparent,
       shape: instrumentDialogShape(tokens),
-      title: Text(
-        widget.title,
-        style: AnywhereTypography.cardPrimary(tokens),
-      ),
+      title: Text(widget.title, style: AnywhereTypography.title(tokens)),
       content: TextField(
         controller: _ctrl,
         autofocus: true,
@@ -287,7 +272,6 @@ class _HerdrRenameDialogState extends State<HerdrRenameDialog> {
       actions: <Widget>[
         TextButton(
           onPressed: () => Navigator.of(context).pop(),
-          style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
           child: const Text('Cancel'),
         ),
         FilledButton(

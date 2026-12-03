@@ -6,17 +6,16 @@ import '../core/snapshot_queries.dart';
 import '../theme/anywhere_theme.dart';
 import '../theme/instrument_spinner.dart';
 
-/// Anodized enamel Space identity tile displaying a user-chosen emoji when
-/// present or a crisp single-letter uppercase monogram with subtle micro-gradient
-/// and inner specular rim.
+/// Space identity mark: the user's emoji when set, otherwise a small rounded
+/// square in the Space colour, centred in a [size] box so rows stay aligned.
 class SpaceIdentityTile extends StatelessWidget {
   const SpaceIdentityTile({
     super.key,
     required this.name,
     required this.color,
     this.emoji,
-    this.size = 36,
-    this.radius = 10,
+    this.size = 20,
+    this.radius = 3,
   });
 
   final String name;
@@ -33,51 +32,29 @@ class SpaceIdentityTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final bg = AnywhereTokens.resolveSpaceColor(color);
-    final topStop = Color.lerp(bg, Colors.white, 0.14)!;
-    final bottomStop = Color.lerp(bg, Colors.black, 0.14)!;
-    final onTileColor = bg.computeLuminance() > 0.62
-        ? AnywhereTokens.paper.fgPrimary
-        : Colors.white;
     final customEmoji = emoji?.trim();
     final hasEmoji = customEmoji != null && customEmoji.isNotEmpty;
+    final swatch = (size * 0.5).clamp(8.0, 12.0);
 
     return ExcludeSemantics(
-      child: Container(
+      child: SizedBox(
         width: size,
         height: size,
-        decoration: BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            colors: <Color>[topStop, bottomStop],
-          ),
-          borderRadius: BorderRadius.circular(radius),
-          border: Border.all(
-            color: Colors.white.withValues(alpha: 0.24),
-            width: 0.75,
-          ),
-          boxShadow: <BoxShadow>[
-            BoxShadow(
-              color: bg.withValues(alpha: 0.24),
-              blurRadius: 8,
-              offset: const Offset(0, 3),
-            ),
-          ],
-        ),
-        alignment: Alignment.center,
-        child: Text(
-          hasEmoji ? customEmoji : monogramFor(name),
-          style: TextStyle(
-            fontFamily: AnywhereTypography.uiFontFamily,
-            fontFamilyFallback: AnywhereTypography.uiFontFallback,
-            fontSize: hasEmoji ? size * 0.50 : size * 0.45,
-            fontWeight: FontWeight.w700,
-            color: onTileColor,
-            height: 1.0,
-          ),
-          maxLines: 1,
-          overflow: TextOverflow.clip,
+        child: Center(
+          child: hasEmoji
+              ? Text(
+                  customEmoji,
+                  style: TextStyle(fontSize: size * 0.7, height: 1.0),
+                  maxLines: 1,
+                )
+              : Container(
+                  width: swatch,
+                  height: swatch,
+                  decoration: BoxDecoration(
+                    color: AnywhereTokens.resolveSpaceColor(color),
+                    borderRadius: BorderRadius.circular(radius),
+                  ),
+                ),
         ),
       ),
     );
@@ -121,36 +98,39 @@ class StatusGlyph extends StatelessWidget {
     final label = semanticLabelForBucket(bucket);
     final Widget glyph = switch (bucket) {
       FfiInboxBucket.needsYou => Container(
-          width: size * 0.56,
-          height: size * 0.56,
+        width: size * 0.86,
+        height: size * 0.86,
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          color: tokens.signalNeedsYou.withValues(alpha: 0.22),
+        ),
+        alignment: Alignment.center,
+        child: Container(
+          width: size * 0.5,
+          height: size * 0.5,
           decoration: BoxDecoration(
             color: tokens.signalNeedsYou,
             shape: BoxShape.circle,
           ),
         ),
-      FfiInboxBucket.done => Container(
-          width: size * 0.5,
-          height: size * 0.5,
-          decoration: BoxDecoration(
-            color: unread ? tokens.signalDone : Colors.transparent,
-            shape: BoxShape.circle,
-            border: unread
-                ? null
-                : Border.all(color: tokens.signalDone, width: 1.5),
-          ),
-        ),
+      ),
+      FfiInboxBucket.done => Icon(
+        LucideIcons300.check,
+        size: size,
+        color: unread ? tokens.signalDone : tokens.signalDone.withValues(alpha: 0.7),
+      ),
       FfiInboxBucket.working => InstrumentSpinner(
-          size: size,
-          color: tokens.signalWorking,
-        ),
+        size: size * 0.9,
+        color: tokens.signalWorking,
+      ),
       FfiInboxBucket.idle => Container(
-          width: size * 0.5,
-          height: size * 0.5,
-          decoration: BoxDecoration(
-            shape: BoxShape.circle,
-            border: Border.all(color: tokens.fgMuted, width: 1.5),
-          ),
+        width: size * 0.5,
+        height: size * 0.5,
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          border: Border.all(color: tokens.fgMuted, width: 1.5),
         ),
+      ),
     };
 
     return Semantics(
@@ -177,14 +157,10 @@ class NeedsYouPill extends StatelessWidget {
     return Container(
       padding: compact
           ? const EdgeInsets.symmetric(horizontal: 7, vertical: 2.5)
-          : const EdgeInsets.symmetric(horizontal: 9, vertical: 3.5),
+          : const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
       decoration: BoxDecoration(
         color: tokens.signalNeedsYouBg,
         borderRadius: BorderRadius.circular(999),
-        border: Border.all(
-          color: tokens.signalNeedsYou.withValues(alpha: 0.34),
-          width: 0.85,
-        ),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -204,7 +180,7 @@ class NeedsYouPill extends StatelessWidget {
             child: Text(
               label,
               style: AnywhereTypography.microMeta(tokens).copyWith(
-                fontSize: compact ? 11 : 11.5,
+                fontSize: 11,
                 fontWeight: FontWeight.w600,
                 color: tokens.signalNeedsYou,
                 height: 1.15,
@@ -235,23 +211,19 @@ class AttentionCountPill extends StatelessWidget {
     return Semantics(
       label: '$count needs attention',
       child: Container(
-        constraints: const BoxConstraints(minWidth: 24),
-        padding: const EdgeInsets.symmetric(horizontal: 7.5, vertical: 3),
+        constraints: const BoxConstraints(minWidth: 20),
+        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
         decoration: BoxDecoration(
-          color: tokens.signalNeedsYouBg,
+          color: tokens.badgeFill,
           borderRadius: BorderRadius.circular(999),
-          border: Border.all(
-            color: tokens.signalNeedsYou.withValues(alpha: 0.34),
-            width: 0.85,
-          ),
         ),
         alignment: Alignment.center,
         child: Text(
           count > 99 ? '99+' : '$count',
           style: AnywhereTypography.microMeta(tokens).copyWith(
-            fontSize: 11.5,
+            fontSize: 11,
             fontWeight: FontWeight.w700,
-            color: tokens.signalNeedsYou,
+            color: tokens.badgeForeground,
             height: 1.1,
           ),
         ),
@@ -381,23 +353,23 @@ class _PaneMapPainter extends CustomPainter {
         ? tokens.signalNeedsYou
         : working
             ? tokens.signalWorking
-            : (focused || done)
+            : done
                 ? tokens.signalDone
-                : tokens.fgMuted;
+                : focused
+                    ? tokens.fgPrimary
+                    : tokens.fgMuted;
 
     final Color bgFill = needs
         ? tokens.signalNeedsYou.withValues(alpha: tokens.isLight ? 0.18 : 0.24)
         : working
             ? tokens.signalWorking.withValues(alpha: tokens.isLight ? 0.18 : 0.24)
-            : (focused || done)
-                ? tokens.signalDone.withValues(
-                    alpha: filledFocused
-                        ? (tokens.isLight ? 0.22 : 0.28)
-                        : (tokens.isLight ? 0.16 : 0.22),
-                  )
-                : (tokens.isLight
-                    ? const Color(0xFFE2E6F0)
-                    : const Color(0xFF283145));
+            : done
+                ? tokens.signalDone.withValues(alpha: tokens.isLight ? 0.18 : 0.24)
+                : focused
+                    ? tokens.fgPrimary.withValues(
+                        alpha: filledFocused ? 0.18 : 0.12,
+                      )
+                    : tokens.bgSurfaceHover;
 
     final rrect = RRect.fromRectAndRadius(inset, const Radius.circular(3.0));
     canvas.drawRRect(rrect, Paint()..color = bgFill);
@@ -457,17 +429,15 @@ class _PaneMapPainter extends CustomPainter {
           alpha: activeTab ? 0.92 : 0.68,
         );
       } else if (focused) {
-        tileColor = tokens.signalDone.withValues(
-          alpha: filledFocused ? 0.96 : 0.85,
+        tileColor = tokens.fgPrimary.withValues(
+          alpha: filledFocused ? 0.92 : 0.8,
         );
       } else if (done) {
         tileColor = tokens.signalDone.withValues(
-          alpha: tokens.isLight ? 0.48 : 0.54,
+          alpha: tokens.isLight ? 0.55 : 0.6,
         );
       } else {
-        tileColor = tokens.isLight
-            ? const Color(0xFFCCD2E0)
-            : const Color(0xFF39445B);
+        tileColor = tokens.borderTopHighlight;
       }
 
       canvas.drawRRect(rrect, Paint()..color = tileColor);

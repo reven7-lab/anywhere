@@ -42,11 +42,11 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      // Title-Case grouped section headers
-      expect(find.text('Machines'), findsOneWidget);
-      expect(find.text('Look'), findsOneWidget);
-      expect(find.text('Input'), findsOneWidget);
-      expect(find.text('More'), findsOneWidget);
+      // Uppercase mono group labels
+      expect(find.text('MACHINES'), findsOneWidget);
+      expect(find.text('LOOK'), findsOneWidget);
+      expect(find.text('INPUT'), findsOneWidget);
+      expect(find.text('MORE'), findsOneWidget);
 
       // Machines list shows active machine with direct route and + Add machine
       expect(find.text('demo-studio'), findsOneWidget);
@@ -277,6 +277,7 @@ void main() {
       final machinesRow = find.byKey(
         const ValueKey<String>('settings-add-machine'),
       );
+      await tester.scrollUntilVisible(machinesRow, -200);
       tester.widget<HerdrSettingsRow>(machinesRow).onTap!();
       await tester.pumpAndSettle();
       expect(openedMachines, 1);
@@ -286,6 +287,8 @@ void main() {
         const ValueKey<String>('settings-row-alerts-backup'),
       );
       await tester.scrollUntilVisible(alertsRow, 160, scrollable: mainScroll);
+      await tester.ensureVisible(alertsRow);
+      await tester.pumpAndSettle();
       await tester.tap(alertsRow);
       await tester.pumpAndSettle();
 

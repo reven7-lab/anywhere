@@ -168,8 +168,6 @@ void main() {
       expect(find.textContaining('Linger disabled'), findsOneWidget);
       expect(find.byType(HerdrGroupCard), findsAtLeastNWidgets(1));
       expect(find.byType(AttentionCountPill), findsOneWidget);
-      expect(find.text('L'), findsOneWidget);
-      expect(find.text('J'), findsOneWidget);
       expect(find.text('lumen-api'), findsOneWidget);
       expect(find.text('jitter'), findsOneWidget);
       expect(find.text('feat/jitter'), findsOneWidget);
