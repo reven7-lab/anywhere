@@ -6,6 +6,7 @@ import '../../l10n/l10n.dart';
 import '../../theme/anywhere_theme.dart';
 import '../../ui/anywhere_ui.dart';
 import 'credentials_manager_section.dart';
+import 'sign_in_fields.dart';
 import 'ssh_import_discover_section.dart';
 
 enum _MachinesTab { machines, jumpHosts, credentials, discover }
@@ -788,49 +789,6 @@ Widget _hostPortRow({
   );
 }
 
-Widget _credentialPicker({
-  required AnywhereTokens tokens,
-  required AppLocalizations l10n,
-  Key? key,
-  required String? value,
-  required List<FfiSshCredentialMetaRecord> credentials,
-  required ValueChanged<String?> onChanged,
-}) {
-  return DropdownButtonFormField<String?>(
-    isExpanded: true,
-    icon: Icon(
-      LucideIcons300.chevronDown,
-      size: 18,
-      color: tokens.fgMuted,
-    ),
-    key: key,
-    initialValue: value,
-    dropdownColor: tokens.bgSurfaceRaised,
-    decoration: instrumentInputDecoration(
-      tokens,
-      labelText: l10n.profileCredential,
-    ),
-    items: <DropdownMenuItem<String?>>[
-      DropdownMenuItem<String?>(
-        value: null,
-        child: Text(
-          l10n.profileAskEachTime,
-          style: AnywhereTypography.cardPrimary(tokens),
-        ),
-      ),
-      for (final cred in credentials)
-        DropdownMenuItem<String?>(
-          value: cred.slotId,
-          child: Text(
-            cred.label,
-            style: AnywhereTypography.cardPrimary(tokens),
-          ),
-        ),
-    ],
-    onChanged: onChanged,
-  );
-}
-
 class _SshProfileEditorPage extends StatefulWidget {
   const _SshProfileEditorPage({
     required this.controller,
@@ -857,7 +815,7 @@ class _SshProfileEditorPageState extends State<_SshProfileEditorPage> {
   late final TextEditingController _hcSessionCtrl;
   late final TextEditingController _herdrBinCtrl;
   String? _jumpHostId;
-  String? _credentialSlotId;
+  late final SignInChoice _signIn;
   FfiRemoteOs _remoteOs = FfiRemoteOs.unix;
   bool _enabled = true;
   bool _saving = false;
@@ -874,7 +832,11 @@ class _SshProfileEditorPageState extends State<_SshProfileEditorPage> {
     _hcSessionCtrl = TextEditingController(text: e?.hcSession ?? '');
     _herdrBinCtrl = TextEditingController(text: e?.herdrCoreBin ?? '');
     _jumpHostId = e?.jumpHostId;
-    _credentialSlotId = e?.credentialSlotId;
+    _signIn = SignInChoice(
+      boundSlotId: e?.credentialSlotId,
+      credentials: widget.credentials,
+      isNew: e == null,
+    );
     _remoteOs = e?.remoteOs ?? FfiRemoteOs.unix;
     _enabled = e?.enabled ?? true;
     // Open Advanced when an existing profile already customises it.
@@ -893,6 +855,7 @@ class _SshProfileEditorPageState extends State<_SshProfileEditorPage> {
     _userCtrl.dispose();
     _hcSessionCtrl.dispose();
     _herdrBinCtrl.dispose();
+    _signIn.dispose();
     super.dispose();
   }
 
@@ -903,6 +866,10 @@ class _SshProfileEditorPageState extends State<_SshProfileEditorPage> {
     final id = widget.existing?.id ?? 'm-$nowMs';
     final session = _hcSessionCtrl.text.trim();
     final bin = _herdrBinCtrl.text.trim();
+    final credentialSlotId = await _signIn.save(
+      widget.controller,
+      label: '${_userCtrl.text.trim()}@${_hostCtrl.text.trim()}',
+    );
     await widget.controller.client.upsertSshProfile(
       record: FfiSshProfileRecord(
         id: id,
@@ -911,7 +878,7 @@ class _SshProfileEditorPageState extends State<_SshProfileEditorPage> {
         port: int.parse(_portCtrl.text.trim()),
         username: _userCtrl.text.trim(),
         jumpHostId: _jumpHostId,
-        credentialSlotId: _credentialSlotId,
+        credentialSlotId: credentialSlotId,
         hcSession: session.isEmpty ? null : session,
         herdrCoreBin: bin.isEmpty ? null : bin,
         remoteOs: _remoteOs,
@@ -929,10 +896,6 @@ class _SshProfileEditorPageState extends State<_SshProfileEditorPage> {
     final tokens = AnywhereTokens.of(context);
     final validJumpId =
         widget.jumpHosts.any((j) => j.id == _jumpHostId) ? _jumpHostId : null;
-    final validCredId =
-        widget.credentials.any((c) => c.slotId == _credentialSlotId)
-            ? _credentialSlotId
-            : null;
 
     return _EditorPage(
       title: widget.existing == null
@@ -1021,13 +984,11 @@ class _SshProfileEditorPageState extends State<_SshProfileEditorPage> {
           context.l10n.profileSectionAuth,
           padding: const EdgeInsets.fromLTRB(4, 24, 4, 10),
         ),
-        _credentialPicker(
-          tokens: tokens,
-          l10n: context.l10n,
-          key: const ValueKey<String>('profile-credential-picker'),
-          value: validCredId,
+        SignInFields(
+          choice: _signIn,
           credentials: widget.credentials,
-          onChanged: (String? v) => setState(() => _credentialSlotId = v),
+          keyPickerKey: const ValueKey<String>('profile-credential-picker'),
+          onChanged: () => setState(() {}),
         ),
         _AdvancedSection(
           expanded: _advancedOpen,
@@ -1108,7 +1069,7 @@ class _JumpHostEditorPageState extends State<_JumpHostEditorPage> {
   late final TextEditingController _hostCtrl;
   late final TextEditingController _portCtrl;
   late final TextEditingController _userCtrl;
-  String? _credentialSlotId;
+  late final SignInChoice _signIn;
   bool _saving = false;
 
   @override
@@ -1119,7 +1080,11 @@ class _JumpHostEditorPageState extends State<_JumpHostEditorPage> {
     _hostCtrl = TextEditingController(text: e?.host ?? '');
     _portCtrl = TextEditingController(text: '${e?.port ?? 22}');
     _userCtrl = TextEditingController(text: e?.username ?? '');
-    _credentialSlotId = e?.credentialSlotId;
+    _signIn = SignInChoice(
+      boundSlotId: e?.credentialSlotId,
+      credentials: widget.credentials,
+      isNew: e == null,
+    );
   }
 
   @override
@@ -1128,6 +1093,7 @@ class _JumpHostEditorPageState extends State<_JumpHostEditorPage> {
     _hostCtrl.dispose();
     _portCtrl.dispose();
     _userCtrl.dispose();
+    _signIn.dispose();
     super.dispose();
   }
 
@@ -1135,6 +1101,10 @@ class _JumpHostEditorPageState extends State<_JumpHostEditorPage> {
     if (_formKey.currentState?.validate() != true) return;
     setState(() => _saving = true);
     final nowMs = BigInt.from(DateTime.now().millisecondsSinceEpoch);
+    final credentialSlotId = await _signIn.save(
+      widget.controller,
+      label: '${_userCtrl.text.trim()}@${_hostCtrl.text.trim()}',
+    );
     await widget.controller.client.upsertJumpHost(
       record: FfiJumpHostRecord(
         id: widget.existing?.id ?? 'jh-$nowMs',
@@ -1142,7 +1112,7 @@ class _JumpHostEditorPageState extends State<_JumpHostEditorPage> {
         host: _hostCtrl.text.trim(),
         port: int.parse(_portCtrl.text.trim()),
         username: _userCtrl.text.trim(),
-        credentialSlotId: _credentialSlotId,
+        credentialSlotId: credentialSlotId,
         createdMs: widget.existing?.createdMs ?? nowMs,
         updatedMs: nowMs,
       ),
@@ -1153,10 +1123,6 @@ class _JumpHostEditorPageState extends State<_JumpHostEditorPage> {
   @override
   Widget build(BuildContext context) {
     final tokens = AnywhereTokens.of(context);
-    final validCred =
-        widget.credentials.any((c) => c.slotId == _credentialSlotId)
-            ? _credentialSlotId
-            : null;
     return _EditorPage(
       title: widget.existing == null
           ? context.l10n.jumpHostNewTitle
@@ -1205,12 +1171,11 @@ class _JumpHostEditorPageState extends State<_JumpHostEditorPage> {
           context.l10n.profileSectionAuth,
           padding: const EdgeInsets.fromLTRB(4, 24, 4, 10),
         ),
-        _credentialPicker(
-          tokens: tokens,
-          l10n: context.l10n,
-          value: validCred,
+        SignInFields(
+          choice: _signIn,
           credentials: widget.credentials,
-          onChanged: (String? v) => setState(() => _credentialSlotId = v),
+          keyPickerKey: const ValueKey<String>('jump-credential-picker'),
+          onChanged: () => setState(() {}),
         ),
       ],
     );

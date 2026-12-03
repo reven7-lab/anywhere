@@ -7,6 +7,7 @@ import '../../core/anywhere_client.dart';
 import '../../l10n/l10n.dart';
 import '../../theme/anywhere_theme.dart';
 import '../../ui/anywhere_ui.dart';
+import 'sign_in_fields.dart';
 
 /// SSH Credentials & OpenSSH CA Certificates manager backed by platform `CredentialVault`.
 class CredentialsManagerSection extends StatefulWidget {
@@ -393,6 +394,7 @@ class _CredentialsManagerSectionState extends State<CredentialsManagerSection> {
     FfiSshCredentialMetaRecord meta,
     AnywhereTokens tokens,
   ) {
+    if (isPasswordCredential(meta)) return _buildPasswordCard(meta, tokens);
     final hasCert = meta.certKeyId != null && meta.certKeyId!.isNotEmpty;
     final expiry = _evaluateCertExpiry(
       validAfter: meta.certValidAfter,
@@ -549,6 +551,46 @@ class _CredentialsManagerSectionState extends State<CredentialsManagerSection> {
                 onPressed: () => _deleteCredential(meta),
               ),
             ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// A saved login password: its label and a delete action, never its value.
+  Widget _buildPasswordCard(
+    FfiSshCredentialMetaRecord meta,
+    AnywhereTokens tokens,
+  ) {
+    return HerdrGroupCard(
+      padding: const EdgeInsets.fromLTRB(14, 6, 6, 6),
+      child: Row(
+        children: <Widget>[
+          SettingsBadgeIcon(
+            color: tokens.fgSecondary,
+            icon: LucideIcons300.lockKeyhole,
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Text(
+              meta.label,
+              style: AnywhereTypography.cardPrimary(tokens),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
+          const SizedBox(width: 6),
+          InstrumentBadge(
+            label: context.l10n.signInPassword,
+            foreground: tokens.fgSecondary,
+            background: tokens.bgSurfaceHover,
+          ),
+          InstrumentIconButton(
+            key: ValueKey<String>('cred-delete-${meta.slotId}'),
+            icon: LucideIcons300.trash2,
+            tooltip: context.l10n.credentialsDelete,
+            iconColor: tokens.signalDanger,
+            onPressed: () => _deleteCredential(meta),
           ),
         ],
       ),
