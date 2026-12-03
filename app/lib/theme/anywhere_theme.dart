@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../bridge/types.dart';
+import '../l10n/app_localizations.dart';
 
 /// The two UI palettes. The stored preference may also be
 /// [FfiThemePreset.system], which picks one from the device brightness.
@@ -46,11 +47,12 @@ extension AnywhereThemePresetMapping on AnywhereThemePreset {
 }
 
 /// User-facing name of a stored theme preference.
-String themePreferenceLabel(FfiThemePreset preset) => switch (preset) {
-  FfiThemePreset.system => 'System',
-  FfiThemePreset.graphite => 'Dark',
-  FfiThemePreset.paper => 'Light',
-};
+String themePreferenceLabel(AppLocalizations l10n, FfiThemePreset preset) =>
+    switch (preset) {
+      FfiThemePreset.system => l10n.themeSystem,
+      FfiThemePreset.graphite => l10n.themeDark,
+      FfiThemePreset.paper => l10n.themeLight,
+    };
 
 /// Maps the stored theme preference onto [ThemeMode].
 ThemeMode themeModeFor(FfiThemePreset preset) => switch (preset) {

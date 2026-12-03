@@ -78,5 +78,430 @@
         "type": "int"
       }
     }
-  }
+  },
+  "settingsError": "Settings error",
+  "settingsSectionMachines": "Machines",
+  "settingsAddMachine": "Add machine",
+  "settingsSectionLook": "Look",
+  "settingsAppearance": "Appearance",
+  "settingsTerminalTheme": "Terminal theme",
+  "settingsFont": "Font",
+  "settingsSectionInput": "Input",
+  "settingsKeyBar": "Key bar",
+  "settingsKeyBarCount": "{count, plural, =1{1 key} other{{count} keys}}",
+  "@settingsKeyBarCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "settingsDictation": "Dictation",
+  "settingsSectionMore": "More",
+  "settingsDemoMode": "Demo mode",
+  "settingsAlertsBackup": "Alerts & backup",
+  "settingsAbout": "About & licenses",
+  "settingsMachineJump": "jump",
+  "settingsMachineDirect": "direct",
+  "settingsMachineConnecting": "connecting",
+  "settingsMachineDegraded": "degraded",
+  "settingsMachineAuth": "auth",
+  "settingsMachineVerify": "verify",
+  "settingsMachineOffline": "offline",
+  "dictationOnDevice": "On-device",
+  "dictationSystem": "System",
+  "dictationOff": "Off",
+  "appearanceGhosttyApplied": "Applied custom Ghostty terminal theme.",
+  "appearancePasteGhosttyButton": "Paste / Import Ghostty Theme Config",
+  "appearanceFontFamily": "Terminal font family",
+  "appearanceFontSize": "Font size",
+  "appearanceLigatures": "Programming ligatures",
+  "appearanceContrastBoost": "Contrast boost",
+  "appearanceContrastBoostHint": "Increase minimum text contrast in terminal",
+  "appearanceScrollSpeed": "Scroll speed",
+  "appearanceGhosttyDialogTitle": "Paste Ghostty Theme Config",
+  "appearanceGhosttyPreview": "Preview · fg/bg/cursor",
+  "appearanceImportThemeFile": "Import Theme File",
+  "appearanceGhosttyLines": "Ghostty Theme Lines",
+  "appearanceApplyTheme": "Apply Theme",
+  "appearanceZoomOut": "Zoom Out",
+  "appearanceZoomReset": "Reset",
+  "appearanceZoomIn": "Zoom In",
+  "keybarSettingsConfigured": "{count, plural, =1{1 key configured} other{{count} keys configured}}",
+  "@keybarSettingsConfigured": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "keybarSettingsMoveUp": "Move macro up",
+  "keybarSettingsMoveDown": "Move macro down",
+  "keybarSettingsEdit": "Edit macro",
+  "keybarSettingsDelete": "Delete macro",
+  "keybarSettingsAdd": "Add Macro",
+  "keybarSettingsReset": "Reset Defaults",
+  "keybarSettingsAddTitle": "Add Key Bar Macro",
+  "keybarSettingsEditTitle": "Edit Key Bar Macro",
+  "keybarSettingsLabel": "Keycap Label",
+  "keybarSettingsLabelHint": "e.g. yes, ^C, /new",
+  "keybarSettingsLabelRequired": "Label required",
+  "keybarSettingsSendText": "Text to Send (optional)",
+  "keybarSettingsSendTextHint": "e.g. yes",
+  "keybarSettingsKeyTokens": "Key Tokens (comma-separated)",
+  "keybarSettingsKeyTokensHint": "e.g. ctrl+c or enter",
+  "dictationSystemHint": "Platform voice recognition",
+  "dictationOnDeviceHint": "Local offline speech model",
+  "dictationOffHint": "Disable voice dictation",
+  "dictationWifiOnly": "Wi-Fi only model download",
+  "dictationPrepareModel": "Prepare Offline Model",
+  "dictationWifiRequired": "Wi-Fi required for offline speech model",
+  "dictationWifiRequiredBody": "Connect to Wi-Fi or turn off the Wi-Fi-only download guard to download the on-device speech pack.",
+  "dictationStatusReady": "Ready",
+  "dictationStatusDownloading": "Downloading",
+  "dictationStatusNeedsWifi": "Needs Wi-Fi",
+  "dictationStatusNotInstalled": "Not Installed",
+  "backupExportTitle": "Export Config JSON",
+  "backupNonSecretTitle": "Non-secret backup only",
+  "backupNonSecretBody": "Private keys, passphrases, and CA certificates are excluded from JSON export.",
+  "backupCopyJson": "Copy JSON",
+  "backupImported": "Imported configuration JSON.",
+  "alertsSection": "Alerts",
+  "alertsSounds": "Alert sounds",
+  "alertsMuteAll": "Mute all alerts",
+  "alertsPreviewBlocked": "Preview Blocked",
+  "alertsPreviewDone": "Preview Done",
+  "backupSection": "Worktree & config backup",
+  "backupWorktreeDir": "Default worktree directory",
+  "backupWorktreeSaved": "Saved default worktree directory.",
+  "backupImportTitle": "Import Config JSON",
+  "backupInvalidJson": "Invalid JSON",
+  "backupPickFile": "Pick JSON File",
+  "backupPasteJson": "Paste Config JSON",
+  "backupExpectedObject": "Expected a JSON object",
+  "backupImport": "Import",
+  "settingsAboutTagline": "Mobile terminal & coding-agent client for herdr-core.",
+  "settingsAboutVersion": "Version {version}",
+  "@settingsAboutVersion": {
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "settingsAboutEngine": "Terminal engine: {engine}",
+  "@settingsAboutEngine": {
+    "placeholders": {
+      "engine": {
+        "type": "String"
+      }
+    }
+  },
+  "settingsAboutLicenses": "Licenses",
+  "machinesProfileSaved": "Saved SSH Profile.",
+  "machinesJumpHostSaved": "Saved Jump Host.",
+  "machinesTitle": "Machines & SSH",
+  "machinesRefresh": "Refresh machines and readiness",
+  "machinesTabMachines": "Machines",
+  "machinesTabJumpHosts": "Jump hosts",
+  "machinesTabJumpHostsSemantics": "Jump Hosts",
+  "machinesTabCredentials": "Credentials",
+  "machinesTabImport": "Import",
+  "machinesTabImportSemantics": "Import and Discover",
+  "machinesAddProfile": "Add SSH profile",
+  "machinesEmpty": "No machines yet. Add an SSH profile or import ~/.ssh/config.",
+  "machinesError": "Machine error",
+  "machinesVia": "via {name}",
+  "@machinesVia": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "machinesRebuiltHint": "rebuilt · reconnect",
+  "machinesDeleteProfile": "Delete SSH Profile",
+  "machinesFdaTitle": "macOS Full Disk Access Required",
+  "machinesLingerTitle": "Linux loginctl Linger Disabled",
+  "machinesFdaBody": "Grant Full Disk Access to {binary} so agents can access protected folders.",
+  "@machinesFdaBody": {
+    "placeholders": {
+      "binary": {
+        "type": "String"
+      }
+    }
+  },
+  "machinesLingerBody": "Enable linger for {user} so Core stays alive after SSH disconnects.",
+  "@machinesLingerBody": {
+    "placeholders": {
+      "user": {
+        "type": "String"
+      }
+    }
+  },
+  "machinesThisUser": "this user",
+  "machinesCopyFix": "Copy fix command",
+  "machinesFixCopied": "Copied readiness command to clipboard.",
+  "machinesAddJumpHost": "Add jump host",
+  "machinesJumpHostsHeader": "Jump hosts · max 1 hop",
+  "machinesJumpHostsEmpty": "No jump hosts yet. Add one to reach machines behind a bastion.",
+  "machinesEditJumpHost": "Edit Jump Host",
+  "machinesDeleteJumpHost": "Delete Jump Host",
+  "machinesStateConnected": "connected",
+  "machinesStateDegraded": "degraded",
+  "machinesStateAuthPaused": "auth paused",
+  "machinesStateSuspended": "suspended",
+  "machinesStateConnectingJump": "connecting jump",
+  "machinesStateConnecting": "connecting",
+  "machinesStateVerifyingHostKey": "verifying host key",
+  "machinesStateAuthenticating": "authenticating",
+  "machinesStateHandshaking": "handshaking",
+  "machinesStateOffline": "offline",
+  "profileAdvanced": "ADVANCED",
+  "profileHost": "Host",
+  "profileHostHint": "IP or hostname",
+  "profileRequired": "Required",
+  "profilePort": "Port",
+  "profileCredential": "SSH credential",
+  "profileAskEachTime": "Ask each time (password / MFA)",
+  "profileNewTitle": "New SSH profile",
+  "profileEditTitle": "Edit SSH profile",
+  "profileSectionMachine": "Machine",
+  "profileName": "Name",
+  "profileNameHint": "e.g. gpu-box",
+  "profileNameRequired": "Name required",
+  "profileUsername": "Username",
+  "profileUsernameHint": "e.g. ubuntu",
+  "profileUsernameRequired": "Username required",
+  "profileSectionRoute": "Route",
+  "profileJumpHost": "Jump host",
+  "profileJumpHostHelper": "Direct, or through one jump host.",
+  "profileDirect": "Direct (0-hop)",
+  "profileSectionAuth": "Authentication",
+  "profileHcSession": "HC_SESSION override",
+  "profileOptional": "Optional",
+  "profileHerdrBin": "herdr-core binary",
+  "profileHerdrBinHint": "Optional path override",
+  "profileEnabled": "Enabled",
+  "jumpHostNewTitle": "New jump host",
+  "jumpHostEditTitle": "Edit jump host",
+  "jumpHostSection": "Jump host",
+  "jumpHostNameHint": "e.g. corp-jump",
+  "authFieldPassphrase": "Key Passphrase",
+  "authFieldPassword": "SSH Password",
+  "authFieldCode": "Verification Code",
+  "authHopJumpHost": "Jump Host",
+  "authHopTarget": "Target",
+  "authKindPassphrase": "Passphrase",
+  "authKindPassword": "Password",
+  "authKindInteractive": "MFA / Interactive",
+  "authTitle": "SSH Authentication",
+  "authShowValue": "Show value",
+  "authHideValue": "Hide value",
+  "authMemoryOnly": "Entered secrets stay in memory only and are never written to SQLite.",
+  "authSubmit": "Authenticate",
+  "hostKeyTitle": "Verify Host Key",
+  "hostKeyHost": "Host",
+  "hostKeyAlgorithm": "Algorithm",
+  "hostKeyFingerprint": "SHA-256 fingerprint",
+  "hostKeyPreviousFingerprint": "Previously trusted fingerprint",
+  "hostKeyCertificate": "OpenSSH Host Certificate",
+  "hostKeyAnyPrincipal": "(any)",
+  "hostKeyReject": "Reject",
+  "hostKeyAcceptOnce": "Accept Once",
+  "hostKeyReplaceTrust": "Replace & Trust Key",
+  "hostKeyAcceptTrust": "Accept & Trust",
+  "hostKeyUnknownTitle": "Unknown host key",
+  "hostKeyUnknownBody": "Verify this fingerprint out-of-band before trusting the remote Machine.",
+  "hostKeyChangedTitle": "Host key changed — possible MITM warning",
+  "hostKeyChangedBody": "The presented key differs from your saved known_hosts entry. Only proceed if you intentionally rebuilt this host.",
+  "hostKeyRevokedTitle": "Host key is revoked",
+  "hostKeyRevokedBody": "This key is explicitly revoked in known_hosts. Accepting is disabled for your protection.",
+  "hostKeyCertInvalidTitle": "Host certificate validation failed",
+  "hostKeyCertInvalidBody": "The presented OpenSSH host certificate is expired, untrusted, or does not match the hostname.",
+  "importerNeedConfig": "Paste or pick an ~/.ssh/config file first.",
+  "importerImported": "Imported {jumpHosts, plural, =1{1 jump host} other{{jumpHosts} jump hosts}} and {profiles, plural, =1{1 SSH profile} other{{profiles} SSH profiles}}.",
+  "@importerImported": {
+    "placeholders": {
+      "jumpHosts": {
+        "type": "int"
+      },
+      "profiles": {
+        "type": "int"
+      }
+    }
+  },
+  "importerNeedMachine": "Connect at least one Machine to run 3-source discovery.",
+  "importerAdded": "Added \"{name}\" as an SSH Profile.",
+  "@importerAdded": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "importerFailed": "Operation failed",
+  "importerSection": "~/.ssh/config Single-Hop Importer",
+  "importerDescription": "Imports direct (0-hop) and single Jump Host (1-hop) entries. Multi-hop chains (>1 jump) are listed as skipped.",
+  "importerPasteConfig": "Paste ~/.ssh/config",
+  "importerPickFile": "Pick File",
+  "importerParsing": "Parsing...",
+  "importerParse": "Parse Config",
+  "importerImportable": "Importable: {profiles, plural, =1{1 profile} other{{profiles} profiles}} · {jumpHosts, plural, =1{1 jump host} other{{jumpHosts} jump hosts}}",
+  "@importerImportable": {
+    "placeholders": {
+      "profiles": {
+        "type": "int"
+      },
+      "jumpHosts": {
+        "type": "int"
+      }
+    }
+  },
+  "importerJumpHostBadge": "Jump Host",
+  "importerOneHop": "1-hop",
+  "importerDirect": "Direct",
+  "importerSkipped": "Skipped entries ({count})",
+  "@importerSkipped": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "importerImporting": "Importing...",
+  "importerImportAll": "Import {profiles, plural, =1{1 profile} other{{profiles} profiles}} & {jumpHosts, plural, =1{1 jump host} other{{jumpHosts} jump hosts}}",
+  "@importerImportAll": {
+    "placeholders": {
+      "profiles": {
+        "type": "int"
+      },
+      "jumpHosts": {
+        "type": "int"
+      }
+    }
+  },
+  "importerDiscoverySection": "3-Source Cascade Discovery",
+  "importerDiscoveryDescription": "Merges hc machine, remote ~/.ssh/config, and tailscale status --json from a connected Machine.",
+  "importerSeedMachine": "Discovery Seed Machine",
+  "importerDiscovering": "Discovering...",
+  "importerDiscover": "Discover Machines",
+  "importerAddAsProfile": "Add as SSH Profile",
+  "credentialsKeyGenerated": "Key Generated",
+  "credentialsStoredInVault": "Private key is stored strictly inside the platform CredentialVault.",
+  "credentialsFingerprint": "SHA-256 fingerprint",
+  "credentialsPublicKey": "Public key (OpenSSH)",
+  "credentialsDone": "Done",
+  "credentialsCopyPublicKey": "Copy Public Key",
+  "credentialsImported": "Imported SSH credential into CredentialVault.",
+  "credentialsCertReplacedReconnecting": "Replaced OpenSSH CA certificate in-place and reconnecting {count, plural, =1{1 paused machine} other{{count} paused machines}}.",
+  "@credentialsCertReplacedReconnecting": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "credentialsCertReplaced": "Replaced OpenSSH CA certificate in-place (private key untouched).",
+  "credentialsInspectPrompt": "Inspect certificate",
+  "credentialsNoCert": "No OpenSSH CA certificate attached to {label}.",
+  "@credentialsNoCert": {
+    "placeholders": {
+      "label": {
+        "type": "String"
+      }
+    }
+  },
+  "credentialsCertTitle": "OpenSSH CA Certificate",
+  "credentialsDeleted": "Deleted credential {label}.",
+  "@credentialsDeleted": {
+    "placeholders": {
+      "label": {
+        "type": "String"
+      }
+    }
+  },
+  "credentialsGenerateKey": "Generate key",
+  "credentialsImportKey": "Import key",
+  "credentialsError": "Credential error",
+  "credentialsHeader": "Credentials & CA certificates",
+  "credentialsEmpty": "No SSH credentials stored yet. Generate an Ed25519 keypair or import an existing key and OpenSSH CA certificate.",
+  "credentialsPublicKeyCopied": "Copied public key for {label}.",
+  "@credentialsPublicKeyCopied": {
+    "placeholders": {
+      "label": {
+        "type": "String"
+      }
+    }
+  },
+  "credentialsCopyIdCopied": "Copied ssh-copy-id / authorized_keys command for {label}.",
+  "@credentialsCopyIdCopied": {
+    "placeholders": {
+      "label": {
+        "type": "String"
+      }
+    }
+  },
+  "credentialsCopySshCopyId": "Copy ssh-copy-id",
+  "credentialsReplaceCert": "Replace CA Cert",
+  "credentialsAttachCert": "Attach CA Cert",
+  "credentialsInspectCert": "Inspect Cert",
+  "credentialsDelete": "Delete credential",
+  "credentialsNotYetValid": "Not Yet Valid",
+  "credentialsExpired": "Expired",
+  "credentialsExpiring": "Expiring {duration}",
+  "@credentialsExpiring": {
+    "placeholders": {
+      "duration": {
+        "type": "String"
+      }
+    }
+  },
+  "credentialsValid": "Valid",
+  "credentialsKeygenTitle": "Generate SSH Keypair",
+  "credentialsKeygenFailed": "Keygen failed",
+  "credentialsLabel": "Credential Label",
+  "credentialsLabelRequired": "Label required",
+  "credentialsKeyComment": "Key Comment",
+  "credentialsPassphraseOptional": "Passphrase (optional)",
+  "credentialsRequireBiometric": "Require Biometric Unlock",
+  "credentialsGenerating": "Generating...",
+  "credentialsGenerate": "Generate",
+  "credentialsImportTitle": "Import SSH Key / CA Cert",
+  "credentialsImportFailed": "Import failed",
+  "credentialsPickKeyFile": "Pick Key File",
+  "credentialsPasteClipboard": "Paste Clipboard",
+  "credentialsPrivateKey": "Private Key PEM / QR Payload",
+  "credentialsPrivateKeyRequired": "Private key required",
+  "credentialsCertOptional": "OpenSSH CA certificate (optional)",
+  "credentialsPickCert": "Pick Cert",
+  "credentialsImporting": "Importing...",
+  "credentialsSaveToVault": "Save to Vault",
+  "credentialsReplaceTitle": "Replace OpenSSH CA Certificate",
+  "credentialsReplaceDescription": "Updates only the short-lived CA certificate for \"{label}\" while keeping the existing private key untouched.",
+  "@credentialsReplaceDescription": {
+    "placeholders": {
+      "label": {
+        "type": "String"
+      }
+    }
+  },
+  "credentialsCertRejected": "Certificate rejected",
+  "credentialsPickCertFile": "Pick Cert File",
+  "credentialsPaste": "Paste",
+  "credentialsNewCert": "New OpenSSH CA Certificate",
+  "credentialsNeedCert": "Paste or pick a certificate first.",
+  "credentialsVerifyPrompt": "Verify key for certificate update",
+  "credentialsKeyMissing": "Private key for {label} was not found in CredentialVault.",
+  "@credentialsKeyMissing": {
+    "placeholders": {
+      "label": {
+        "type": "String"
+      }
+    }
+  },
+  "credentialsUpdating": "Updating...",
+  "credentialsReplaceCertificate": "Replace Certificate",
+  "credentialsKeygenLabelHint": "e.g. phone-ed25519",
+  "credentialsImportLabelHint": "e.g. corp-id-ed25519"
 }

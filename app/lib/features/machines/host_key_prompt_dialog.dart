@@ -2,6 +2,7 @@ import 'package:lucide_icons_flutter/lucide_icons_300.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/anywhere_client.dart';
+import '../../l10n/l10n.dart';
 import '../../theme/anywhere_theme.dart';
 import '../../ui/anywhere_ui.dart';
 
@@ -52,7 +53,10 @@ class _HostKeyPromptDialogState extends State<HostKeyPromptDialog> {
   Widget build(BuildContext context) {
     final tokens = AnywhereTokens.of(context);
     final prompt = widget.prompt;
-    final hopLabel = prompt.hop == FfiHopKind.jumpHost ? 'Jump Host' : 'Target';
+    final l10n = context.l10n;
+    final hopLabel = prompt.hop == FfiHopKind.jumpHost
+        ? l10n.authHopJumpHost
+        : l10n.authHopTarget;
     final cert = prompt.certDetails;
 
     final reasonColor = _reasonColor(prompt.failureReason, tokens);
@@ -75,7 +79,7 @@ class _HostKeyPromptDialogState extends State<HostKeyPromptDialog> {
           const SizedBox(width: 10),
           Expanded(
             child: Text(
-              'Verify Host Key',
+              l10n.hostKeyTitle,
               style: AnywhereTypography.title(tokens),
             ),
           ),
@@ -91,7 +95,7 @@ class _HostKeyPromptDialogState extends State<HostKeyPromptDialog> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: <Widget>[
-            _buildBanner(prompt, tokens),
+            _buildBanner(l10n, prompt, tokens),
             const SizedBox(height: 12),
             HerdrGroupCard(
               borderRadius: BorderRadius.circular(12),
@@ -100,12 +104,16 @@ class _HostKeyPromptDialogState extends State<HostKeyPromptDialog> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: <Widget>[
-                  _kvRow(tokens, 'Host', '${prompt.host}:${prompt.port}'),
+                  _kvRow(
+                    tokens,
+                    l10n.hostKeyHost,
+                    '${prompt.host}:${prompt.port}',
+                  ),
                   const SizedBox(height: 6),
-                  _kvRow(tokens, 'Algorithm', prompt.keyType),
+                  _kvRow(tokens, l10n.hostKeyAlgorithm, prompt.keyType),
                   const SizedBox(height: 8),
                   Text(
-                    'SHA-256 fingerprint',
+                    l10n.hostKeyFingerprint,
                     style: AnywhereTypography.sectionKicker(tokens),
                   ),
                   const SizedBox(height: 4),
@@ -120,7 +128,7 @@ class _HostKeyPromptDialogState extends State<HostKeyPromptDialog> {
                   if (prompt.expectedFingerprints.isNotEmpty) ...<Widget>[
                     const SizedBox(height: 10),
                     Text(
-                      'Previously trusted fingerprint',
+                      l10n.hostKeyPreviousFingerprint,
                       style: AnywhereTypography.sectionKicker(
                         tokens,
                       ).copyWith(color: tokens.signalDanger),
@@ -158,7 +166,7 @@ class _HostKeyPromptDialogState extends State<HostKeyPromptDialog> {
                         ),
                         const SizedBox(width: 6),
                         Text(
-                          'OpenSSH Host Certificate',
+                          l10n.hostKeyCertificate,
                           style: AnywhereTypography.cardPrimary(
                             tokens,
                           ).copyWith(fontSize: 13),
@@ -174,7 +182,7 @@ class _HostKeyPromptDialogState extends State<HostKeyPromptDialog> {
                       tokens,
                       'Principals',
                       cert.validPrincipals.isEmpty
-                          ? '(any)'
+                          ? l10n.hostKeyAnyPrincipal
                           : cert.validPrincipals.join(', '),
                     ),
                     const SizedBox(height: 4),
@@ -202,7 +210,7 @@ class _HostKeyPromptDialogState extends State<HostKeyPromptDialog> {
             minimumSize: const Size(48, 48),
             foregroundColor: tokens.signalDanger,
           ),
-          child: const Text('Reject'),
+          child: Text(l10n.hostKeyReject),
         ),
         if (!_isKeyChanged)
           OutlinedButton(
@@ -211,7 +219,7 @@ class _HostKeyPromptDialogState extends State<HostKeyPromptDialog> {
                 ? null
                 : () => _resolve(FfiHostKeyDecision.acceptOnce),
             style: instrumentSecondaryButtonStyle(context),
-            child: const Text('Accept Once'),
+            child: Text(l10n.hostKeyAcceptOnce),
           ),
         FilledButton(
           key: const ValueKey<String>('hk-accept-trust'),
@@ -221,40 +229,42 @@ class _HostKeyPromptDialogState extends State<HostKeyPromptDialog> {
           style: _isKeyChanged
               ? instrumentDangerButtonStyle(context)
               : instrumentPrimaryButtonStyle(context),
-          child: Text(_isKeyChanged ? 'Replace & Trust Key' : 'Accept & Trust'),
+          child: Text(
+            _isKeyChanged ? l10n.hostKeyReplaceTrust : l10n.hostKeyAcceptTrust,
+          ),
         ),
       ],
     );
   }
 
-  Widget _buildBanner(FfiHostKeyPrompt prompt, AnywhereTokens tokens) {
+  Widget _buildBanner(
+    AppLocalizations l10n,
+    FfiHostKeyPrompt prompt,
+    AnywhereTokens tokens,
+  ) {
     return switch (prompt.failureReason) {
       FfiHostKeyFailureReason.unknown => InstrumentCallout(
           icon: LucideIcons300.info,
-          title: 'Unknown host key',
-          body:
-              'Verify this fingerprint out-of-band before trusting the remote Machine.',
+          title: l10n.hostKeyUnknownTitle,
+          body: l10n.hostKeyUnknownBody,
           accentColor: tokens.signalNeedsYou,
         ),
       FfiHostKeyFailureReason.keyChanged => InstrumentCallout(
           icon: LucideIcons300.shieldAlert,
-          title: 'Host key changed — possible MITM warning',
-          body:
-              'The presented key differs from your saved known_hosts entry. Only proceed if you intentionally rebuilt this host.',
+          title: l10n.hostKeyChangedTitle,
+          body: l10n.hostKeyChangedBody,
           accentColor: tokens.signalDanger,
         ),
       FfiHostKeyFailureReason.revoked => InstrumentCallout(
           icon: LucideIcons300.shieldX,
-          title: 'Host key is revoked',
-          body:
-              'This key is explicitly revoked in known_hosts. Accepting is disabled for your protection.',
+          title: l10n.hostKeyRevokedTitle,
+          body: l10n.hostKeyRevokedBody,
           accentColor: tokens.signalDanger,
         ),
       FfiHostKeyFailureReason.certificateInvalid => InstrumentCallout(
           icon: LucideIcons300.shieldAlert,
-          title: 'Host certificate validation failed',
-          body:
-              'The presented OpenSSH host certificate is expired, untrusted, or does not match the hostname.',
+          title: l10n.hostKeyCertInvalidTitle,
+          body: l10n.hostKeyCertInvalidBody,
           accentColor: tokens.signalDanger,
         ),
     };

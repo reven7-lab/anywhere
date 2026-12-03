@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/anywhere_client.dart';
 import '../../core/anywhere_router.dart';
 import '../../core/snapshot_queries.dart';
+import '../../l10n/l10n.dart';
 import '../../theme/anywhere_theme.dart';
 import '../../ui/anywhere_ui.dart';
 
@@ -700,7 +701,7 @@ class _JumpPaletteSheetState extends State<JumpPaletteSheet> {
       for (final preset in FfiThemePreset.values)
         _PaletteCommand(
           id: 'theme.${preset.name}',
-          title: 'Switch Theme: ${themePreferenceLabel(preset)}',
+          title: 'Switch Theme: ${themePreferenceLabel(context.l10n, preset)}',
           subtitle: 'Appearance',
           icon: switch (preset) {
             FfiThemePreset.paper => LucideIcons300.sun,

@@ -35,7 +35,7 @@ Future<void> showAppearancePickerSheet({
           final activePreference = prefs.themePreset;
 
           return HerdrSheetFrame(
-            title: 'Appearance',
+            title: ctx.l10n.settingsAppearance,
             maxHeightFactor: 0.65,
             child: SingleChildScrollView(
               padding: EdgeInsets.fromLTRB(gutter, 14, gutter, 20),
@@ -56,7 +56,7 @@ Future<void> showAppearancePickerSheet({
                           ? AnywhereTokens.paper
                           : null,
                     ),
-                    label: themePreferenceLabel(preset),
+                    label: themePreferenceLabel(ctx.l10n, preset),
                     trailing: selected
                         ? Icon(
                             LucideIcons300.check,
@@ -148,6 +148,7 @@ Future<void> showTerminalThemeSheet({
     AnywhereThemePreset preset,
   ) async {
     final prefs = _prefsOf(controller);
+    final appliedMessage = hostCtx.l10n.appearanceGhosttyApplied;
     final applied = await showDialog<String>(
       context: hostCtx,
       builder: (BuildContext dialogContext) => _GhosttyConfigDialog(
@@ -159,7 +160,7 @@ Future<void> showTerminalThemeSheet({
     );
     if (applied != null) {
       await controller.updateAppearance(ghosttyScheme: applied);
-      onFeedback('Applied custom Ghostty terminal theme.');
+      onFeedback(appliedMessage);
     }
   }
 
@@ -180,7 +181,7 @@ Future<void> showTerminalThemeSheet({
           final current = prefs.ghosttyScheme.trim().toLowerCase();
 
           return HerdrSheetFrame(
-            title: 'Terminal theme',
+            title: ctx.l10n.settingsTerminalTheme,
             maxHeightFactor: 0.8,
             child: ListView(
               shrinkWrap: true,
@@ -222,7 +223,7 @@ Future<void> showTerminalThemeSheet({
                   ),
                   onPressed: () => openPasteGhosttyDialog(ctx, activePreset),
                   icon: const Icon(LucideIcons300.palette, size: 16),
-                  label: const Text('Paste / Import Ghostty Theme Config'),
+                  label: Text(ctx.l10n.appearancePasteGhosttyButton),
                 ),
               ],
             ),
@@ -263,7 +264,7 @@ Future<void> showFontSettingsSheet({
           );
 
           return HerdrSheetFrame(
-            title: 'Font',
+            title: ctx.l10n.settingsFont,
             maxHeightFactor: 0.85,
             child: SliderTheme(
               data: sliderTheme,
@@ -290,7 +291,7 @@ Future<void> showFontSettingsSheet({
                           dropdownColor: tokens.bgSurfaceRaised,
                           decoration: instrumentInputDecoration(
                             tokens,
-                            labelText: 'Terminal font family',
+                            labelText: ctx.l10n.appearanceFontFamily,
                           ),
                           items: fontChoices
                               .map(
@@ -316,7 +317,7 @@ Future<void> showFontSettingsSheet({
                         Row(
                           children: <Widget>[
                             Text(
-                              'Font size',
+                              ctx.l10n.appearanceFontSize,
                               style: AnywhereTypography.cardPrimary(tokens)
                                   .copyWith(
                                 fontSize: 14,
@@ -368,7 +369,7 @@ Future<void> showFontSettingsSheet({
                     dividerIndent: 14,
                     children: <Widget>[
                       HerdrSettingsRow(
-                        label: 'Programming ligatures',
+                        label: ctx.l10n.appearanceLigatures,
                         trailing: Switch(
                           key: const ValueKey<String>(
                             'settings-ligatures-toggle',
@@ -379,8 +380,8 @@ Future<void> showFontSettingsSheet({
                         ),
                       ),
                       HerdrSettingsRow(
-                        label: 'Contrast boost',
-                        subtitle: 'Increase minimum text contrast in terminal',
+                        label: ctx.l10n.appearanceContrastBoost,
+                        subtitle: ctx.l10n.appearanceContrastBoostHint,
                         trailing: Switch(
                           key: const ValueKey<String>(
                             'settings-contrast-toggle',
@@ -398,7 +399,7 @@ Future<void> showFontSettingsSheet({
                             Row(
                               children: <Widget>[
                                 Text(
-                                  'Scroll speed',
+                                  ctx.l10n.appearanceScrollSpeed,
                                   style: AnywhereTypography.cardPrimary(
                                     tokens,
                                   ).copyWith(
@@ -596,7 +597,7 @@ class _GhosttyConfigDialogState extends State<_GhosttyConfigDialog> {
       surfaceTintColor: Colors.transparent,
       shape: instrumentDialogShape(dTokens),
       title: Text(
-        'Paste Ghostty Theme Config',
+        context.l10n.appearanceGhosttyDialogTitle,
         style: AnywhereTypography.title(dTokens),
       ),
       content: SingleChildScrollView(
@@ -615,7 +616,7 @@ class _GhosttyConfigDialogState extends State<_GhosttyConfigDialog> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: <Widget>[
                   Text(
-                    'Preview · fg/bg/cursor',
+                    context.l10n.appearanceGhosttyPreview,
                     style: AnywhereTypography.terminalMono(
                       color: preview.foreground,
                       fontSize: 12,
@@ -650,7 +651,7 @@ class _GhosttyConfigDialogState extends State<_GhosttyConfigDialog> {
                 }
               },
               icon: const Icon(LucideIcons300.folderOpen, size: 15),
-              label: const Text('Import Theme File'),
+              label: Text(context.l10n.appearanceImportThemeFile),
             ),
             const SizedBox(height: 8),
             TextField(
@@ -664,7 +665,7 @@ class _GhosttyConfigDialogState extends State<_GhosttyConfigDialog> {
               ),
               decoration: instrumentInputDecoration(
                 dTokens,
-                labelText: 'Ghostty Theme Lines',
+                labelText: context.l10n.appearanceGhosttyLines,
                 hintText:
                     'background = #1a1b26\nforeground = #c0caf5\npalette = 1=#f7768e',
               ),
@@ -676,7 +677,7 @@ class _GhosttyConfigDialogState extends State<_GhosttyConfigDialog> {
         TextButton(
           onPressed: () => Navigator.of(context).pop(),
           style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
-          child: const Text('Cancel'),
+          child: Text(context.l10n.commonCancel),
         ),
         FilledButton(
           key: const ValueKey<String>('ghostty-config-apply'),
@@ -686,7 +687,7 @@ class _GhosttyConfigDialogState extends State<_GhosttyConfigDialog> {
             if (raw.isEmpty) return;
             Navigator.of(context).pop(raw);
           },
-          child: const Text('Apply Theme'),
+          child: Text(context.l10n.appearanceApplyTheme),
         ),
       ],
     );
@@ -722,7 +723,7 @@ class _FontSizeStepperBar extends StatelessWidget {
             child: _stepperSegment(
               key: const ValueKey<String>('settings-zoom-out'),
               icon: LucideIcons300.zoomOut,
-              label: 'Zoom Out',
+              label: context.l10n.appearanceZoomOut,
               tokens: tokens,
               onTap: onZoomOut,
             ),
@@ -732,7 +733,7 @@ class _FontSizeStepperBar extends StatelessWidget {
             child: _stepperSegment(
               key: const ValueKey<String>('settings-zoom-reset'),
               icon: LucideIcons300.rotateCcw,
-              label: 'Reset',
+              label: context.l10n.appearanceZoomReset,
               tokens: tokens,
               onTap: onReset,
             ),
@@ -742,7 +743,7 @@ class _FontSizeStepperBar extends StatelessWidget {
             child: _stepperSegment(
               key: const ValueKey<String>('settings-zoom-in'),
               icon: LucideIcons300.zoomIn,
-              label: 'Zoom In',
+              label: context.l10n.appearanceZoomIn,
               tokens: tokens,
               onTap: onZoomIn,
             ),

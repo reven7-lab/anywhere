@@ -2,6 +2,7 @@ import 'package:lucide_icons_flutter/lucide_icons_300.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/anywhere_client.dart';
+import '../../l10n/l10n.dart';
 import '../../theme/anywhere_theme.dart';
 import '../../ui/anywhere_ui.dart';
 import 'credentials_manager_section.dart';
@@ -114,7 +115,7 @@ class _MachinesManagerScreenState extends State<MachinesManagerScreen> {
       ),
     );
     if (saved == true && mounted) {
-      setState(() => _feedback = 'Saved SSH Profile.');
+      setState(() => _feedback = context.l10n.machinesProfileSaved);
       await _reloadAll();
     }
   }
@@ -131,7 +132,7 @@ class _MachinesManagerScreenState extends State<MachinesManagerScreen> {
       ),
     );
     if (saved == true && mounted) {
-      setState(() => _feedback = 'Saved Jump Host.');
+      setState(() => _feedback = context.l10n.machinesJumpHostSaved);
       await _reloadAll();
     }
   }
@@ -154,7 +155,7 @@ class _MachinesManagerScreenState extends State<MachinesManagerScreen> {
             leading: Navigator.of(context).canPop()
                 ? InstrumentIconButton(
                     icon: LucideIcons300.arrowLeft,
-                    tooltip: 'Back',
+                    tooltip: context.l10n.commonBack,
                     iconColor: tokens.fgPrimary,
                     iconSize: 20,
                     onPressed: () => Navigator.of(context).maybePop(),
@@ -162,13 +163,13 @@ class _MachinesManagerScreenState extends State<MachinesManagerScreen> {
                 : null,
             titleSpacing: Navigator.of(context).canPop() ? 4 : null,
             title: Text(
-              'Machines & SSH',
+              context.l10n.machinesTitle,
               style: AnywhereTypography.title(tokens),
             ),
             actions: <Widget>[
               InstrumentIconButton(
                 icon: LucideIcons300.refreshCw,
-                tooltip: 'Refresh machines and readiness',
+                tooltip: context.l10n.machinesRefresh,
                 iconColor: tokens.fgSecondary,
                 onPressed: _reloadAll,
               ),
@@ -185,28 +186,29 @@ class _MachinesManagerScreenState extends State<MachinesManagerScreen> {
                     selected: _tab,
                     onChanged: (_MachinesTab next) =>
                         setState(() => _tab = next),
-                    segments: const <InstrumentSegment<_MachinesTab>>[
+                    segments: <InstrumentSegment<_MachinesTab>>[
                       InstrumentSegment<_MachinesTab>(
-                        key: ValueKey<String>('machines-tab-list'),
+                        key: const ValueKey<String>('machines-tab-list'),
                         value: _MachinesTab.machines,
-                        label: 'Machines',
+                        label: context.l10n.machinesTabMachines,
                       ),
                       InstrumentSegment<_MachinesTab>(
-                        key: ValueKey<String>('machines-tab-jumps'),
+                        key: const ValueKey<String>('machines-tab-jumps'),
                         value: _MachinesTab.jumpHosts,
-                        label: 'Jump hosts',
-                        semanticsLabel: 'Jump Hosts',
+                        label: context.l10n.machinesTabJumpHosts,
+                        semanticsLabel:
+                            context.l10n.machinesTabJumpHostsSemantics,
                       ),
                       InstrumentSegment<_MachinesTab>(
-                        key: ValueKey<String>('machines-tab-creds'),
+                        key: const ValueKey<String>('machines-tab-creds'),
                         value: _MachinesTab.credentials,
-                        label: 'Credentials',
+                        label: context.l10n.machinesTabCredentials,
                       ),
                       InstrumentSegment<_MachinesTab>(
-                        key: ValueKey<String>('machines-tab-discover'),
+                        key: const ValueKey<String>('machines-tab-discover'),
                         value: _MachinesTab.discover,
-                        label: 'Import',
-                        semanticsLabel: 'Import and Discover',
+                        label: context.l10n.machinesTabImport,
+                        semanticsLabel: context.l10n.machinesTabImportSemantics,
                       ),
                     ],
                   ),
@@ -264,12 +266,12 @@ class _MachinesManagerScreenState extends State<MachinesManagerScreen> {
             style: instrumentPrimaryButtonStyle(context),
             onPressed: () => _openProfileEditor(),
             icon: const Icon(LucideIcons300.plus, size: 18),
-            label: const Text('Add SSH profile'),
+            label: Text(context.l10n.machinesAddProfile),
           ),
         ),
         ..._buildMessages(tokens),
         InstrumentSectionHeader(
-          'Machines',
+          context.l10n.machinesTabMachines,
           trailing: Text(
             '${allIds.length}',
             style: AnywhereTypography.microMeta(tokens),
@@ -279,7 +281,7 @@ class _MachinesManagerScreenState extends State<MachinesManagerScreen> {
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
             child: Text(
-              'No machines yet. Add an SSH profile or import ~/.ssh/config.',
+              context.l10n.machinesEmpty,
               style: AnywhereTypography.cardSecondary(tokens),
             ),
           )
@@ -304,7 +306,7 @@ class _MachinesManagerScreenState extends State<MachinesManagerScreen> {
         const SizedBox(height: 12),
         InstrumentCallout(
           icon: LucideIcons300.triangleAlert,
-          title: 'Machine error',
+          title: context.l10n.machinesError,
           body: _error,
           accentColor: tokens.signalDanger,
         ),
@@ -338,7 +340,7 @@ class _MachinesManagerScreenState extends State<MachinesManagerScreen> {
     final route = profile == null
         ? null
         : '${profile.username}@${profile.host}:${profile.port}'
-            '${jump != null ? ' · via ${jump.name}' : ''}';
+            '${jump != null ? ' · ${context.l10n.machinesVia(jump.name)}' : ''}';
 
     return HerdrGroupCard(
       padding: const EdgeInsets.fromLTRB(16, 14, 8, 10),
@@ -384,7 +386,9 @@ class _MachinesManagerScreenState extends State<MachinesManagerScreen> {
             Padding(
               padding: const EdgeInsets.only(left: 20, top: 4, right: 8),
               child: Text(
-                hint != null && hint.isNotEmpty ? hint : 'rebuilt · reconnect',
+                hint != null && hint.isNotEmpty
+                    ? hint
+                    : context.l10n.machinesRebuiltHint,
                 key: ValueKey<String>('machine-hint-$id'),
                 style: AnywhereTypography.microMeta(
                   tokens,
@@ -400,7 +404,7 @@ class _MachinesManagerScreenState extends State<MachinesManagerScreen> {
                   key: ValueKey<String>('machine-disconnect-$id'),
                   onPressed: () => widget.controller.client
                       .disconnectMachine(machineId: id),
-                  child: const Text('Disconnect'),
+                  child: Text(context.l10n.commonDisconnect),
                 )
               else
                 TextButton(
@@ -411,7 +415,7 @@ class _MachinesManagerScreenState extends State<MachinesManagerScreen> {
                   ),
                   onPressed: () =>
                       widget.controller.connectMachineWithVault(id),
-                  child: const Text('Connect'),
+                  child: Text(context.l10n.commonConnect),
                 ),
               if (profile != null)
                 TextButton(
@@ -420,14 +424,14 @@ class _MachinesManagerScreenState extends State<MachinesManagerScreen> {
                     foregroundColor: tokens.fgSecondary,
                   ),
                   onPressed: () => _openProfileEditor(existing: profile),
-                  child: const Text('Edit'),
+                  child: Text(context.l10n.commonEdit),
                 ),
               const Spacer(),
               if (profile != null)
                 InstrumentIconButton(
                   key: ValueKey<String>('machine-delete-$id'),
                   icon: LucideIcons300.trash2,
-                  tooltip: 'Delete SSH Profile',
+                  tooltip: context.l10n.machinesDeleteProfile,
                   iconSize: 18,
                   iconColor: tokens.fgMuted,
                   onPressed: () async {
@@ -455,10 +459,9 @@ class _MachinesManagerScreenState extends State<MachinesManagerScreen> {
     FfiHostReadinessIssue issue,
     AnywhereTokens tokens,
   ) {
+    final l10n = context.l10n;
     final isFda = issue.kind == FfiHostReadinessKind.macOsFullDiskAccess;
-    final title = isFda
-        ? 'macOS Full Disk Access Required'
-        : 'Linux loginctl Linger Disabled';
+    final title = isFda ? l10n.machinesFdaTitle : l10n.machinesLingerTitle;
     final fixCommand = isFda
         ? (issue.command ??
             issue.settingsUrl ??
@@ -466,8 +469,8 @@ class _MachinesManagerScreenState extends State<MachinesManagerScreen> {
         : (issue.command ??
             'sudo loginctl enable-linger ${issue.user ?? r'$USER'}');
     final body = isFda
-        ? 'Grant Full Disk Access to ${issue.binaryPath ?? 'herdr-core'} so agents can access protected folders.\n$fixCommand'
-        : 'Enable linger for ${issue.user ?? 'this user'} so Core stays alive after SSH disconnects.\n$fixCommand';
+        ? '${l10n.machinesFdaBody(issue.binaryPath ?? 'herdr-core')}\n$fixCommand'
+        : '${l10n.machinesLingerBody(issue.user ?? l10n.machinesThisUser)}\n$fixCommand';
 
     return InstrumentCallout(
       icon: isFda ? LucideIcons300.shieldAlert : LucideIcons300.triangleAlert,
@@ -477,14 +480,14 @@ class _MachinesManagerScreenState extends State<MachinesManagerScreen> {
       trailing: InstrumentIconButton(
         key: ValueKey<String>('readiness-copy-${issue.kind.name}'),
         icon: LucideIcons300.copy,
-        tooltip: 'Copy fix command',
+        tooltip: l10n.machinesCopyFix,
         iconSize: 18,
         iconColor: tokens.fgSecondary,
         onPressed: () async {
           await widget.controller.platform.mediaAndClipboard
               .writeClipboardText(fixCommand);
           if (mounted) {
-            setState(() => _feedback = 'Copied readiness command to clipboard.');
+            setState(() => _feedback = context.l10n.machinesFixCopied);
           }
         },
       ),
@@ -503,11 +506,11 @@ class _MachinesManagerScreenState extends State<MachinesManagerScreen> {
             style: instrumentPrimaryButtonStyle(context),
             onPressed: () => _openJumpHostEditor(),
             icon: const Icon(LucideIcons300.plus, size: 18),
-            label: const Text('Add jump host'),
+            label: Text(context.l10n.machinesAddJumpHost),
           ),
         ),
         InstrumentSectionHeader(
-          'Jump hosts · max 1 hop',
+          context.l10n.machinesJumpHostsHeader,
           trailing: Text(
             '${_jumpHosts.length}',
             style: AnywhereTypography.microMeta(tokens),
@@ -517,7 +520,7 @@ class _MachinesManagerScreenState extends State<MachinesManagerScreen> {
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
             child: Text(
-              'No jump hosts yet. Add one to reach machines behind a bastion.',
+              context.l10n.machinesJumpHostsEmpty,
               style: AnywhereTypography.cardSecondary(tokens),
             ),
           )
@@ -547,14 +550,14 @@ class _MachinesManagerScreenState extends State<MachinesManagerScreen> {
                       ),
                       InstrumentIconButton(
                         icon: LucideIcons300.pencil,
-                        tooltip: 'Edit Jump Host',
+                        tooltip: context.l10n.machinesEditJumpHost,
                         iconSize: 18,
                         iconColor: tokens.fgSecondary,
                         onPressed: () => _openJumpHostEditor(existing: jh),
                       ),
                       InstrumentIconButton(
                         icon: LucideIcons300.trash2,
-                        tooltip: 'Delete Jump Host',
+                        tooltip: context.l10n.machinesDeleteJumpHost,
                         iconSize: 18,
                         iconColor: tokens.fgMuted,
                         onPressed: () async {
@@ -573,17 +576,22 @@ class _MachinesManagerScreenState extends State<MachinesManagerScreen> {
   }
 
   String _stateLabel(FfiMachineConnectionState state) {
+    final l10n = context.l10n;
     return switch (state) {
-      FfiMachineConnectionState.connected => 'connected',
-      FfiMachineConnectionState.degraded => 'degraded',
-      FfiMachineConnectionState.authPaused => 'auth paused',
-      FfiMachineConnectionState.suspended => 'suspended',
-      FfiMachineConnectionState.connectingJump => 'connecting jump',
-      FfiMachineConnectionState.connectingTarget => 'connecting',
-      FfiMachineConnectionState.verifyingHostKey => 'verifying host key',
-      FfiMachineConnectionState.authenticating => 'authenticating',
-      FfiMachineConnectionState.handshaking => 'handshaking',
-      FfiMachineConnectionState.disconnected => 'offline',
+      FfiMachineConnectionState.connected => l10n.machinesStateConnected,
+      FfiMachineConnectionState.degraded => l10n.machinesStateDegraded,
+      FfiMachineConnectionState.authPaused => l10n.machinesStateAuthPaused,
+      FfiMachineConnectionState.suspended => l10n.machinesStateSuspended,
+      FfiMachineConnectionState.connectingJump =>
+        l10n.machinesStateConnectingJump,
+      FfiMachineConnectionState.connectingTarget =>
+        l10n.machinesStateConnecting,
+      FfiMachineConnectionState.verifyingHostKey =>
+        l10n.machinesStateVerifyingHostKey,
+      FfiMachineConnectionState.authenticating =>
+        l10n.machinesStateAuthenticating,
+      FfiMachineConnectionState.handshaking => l10n.machinesStateHandshaking,
+      FfiMachineConnectionState.disconnected => l10n.machinesStateOffline,
     };
   }
 }
@@ -620,7 +628,7 @@ class _EditorPage extends StatelessWidget {
         scrolledUnderElevation: 0,
         leading: InstrumentIconButton(
           icon: LucideIcons300.x,
-          tooltip: 'Close',
+          tooltip: context.l10n.commonClose,
           iconColor: tokens.fgPrimary,
           onPressed: saving ? null : () => Navigator.of(context).pop(false),
         ),
@@ -648,7 +656,7 @@ class _EditorPage extends StatelessWidget {
                 TextButton(
                   onPressed:
                       saving ? null : () => Navigator.of(context).pop(false),
-                  child: const Text('Cancel'),
+                  child: Text(context.l10n.commonCancel),
                 ),
                 const SizedBox(width: 8),
                 Expanded(
@@ -658,7 +666,7 @@ class _EditorPage extends StatelessWidget {
                       key: saveKey,
                       style: instrumentPrimaryButtonStyle(context),
                       onPressed: saving ? null : onSave,
-                      child: const Text('Save'),
+                      child: Text(context.l10n.commonSave),
                     ),
                   ),
                 ),
@@ -705,7 +713,7 @@ class _AdvancedSection extends StatelessWidget {
                   children: <Widget>[
                     Expanded(
                       child: Text(
-                        'ADVANCED',
+                        context.l10n.profileAdvanced,
                         style: AnywhereTypography.sectionKicker(tokens),
                       ),
                     ),
@@ -741,6 +749,7 @@ String? _validPort(String? v) {
 
 Widget _hostPortRow({
   required AnywhereTokens tokens,
+  required AppLocalizations l10n,
   required Key hostKey,
   required TextEditingController hostCtrl,
   required TextEditingController portCtrl,
@@ -757,10 +766,10 @@ Widget _hostPortRow({
           autocorrect: false,
           decoration: instrumentInputDecoration(
             tokens,
-            labelText: 'Host',
-            hintText: 'IP or hostname',
+            labelText: l10n.profileHost,
+            hintText: l10n.profileHostHint,
           ),
-          validator: (String? v) => _requiredField(v, 'Required'),
+          validator: (String? v) => _requiredField(v, l10n.profileRequired),
         ),
       ),
       const SizedBox(width: 10),
@@ -768,7 +777,10 @@ Widget _hostPortRow({
         child: TextFormField(
           controller: portCtrl,
           keyboardType: TextInputType.number,
-          decoration: instrumentInputDecoration(tokens, labelText: 'Port'),
+          decoration: instrumentInputDecoration(
+            tokens,
+            labelText: l10n.profilePort,
+          ),
           validator: _validPort,
         ),
       ),
@@ -778,6 +790,7 @@ Widget _hostPortRow({
 
 Widget _credentialPicker({
   required AnywhereTokens tokens,
+  required AppLocalizations l10n,
   Key? key,
   required String? value,
   required List<FfiSshCredentialMetaRecord> credentials,
@@ -793,12 +806,15 @@ Widget _credentialPicker({
     key: key,
     initialValue: value,
     dropdownColor: tokens.bgSurfaceRaised,
-    decoration: instrumentInputDecoration(tokens, labelText: 'SSH credential'),
+    decoration: instrumentInputDecoration(
+      tokens,
+      labelText: l10n.profileCredential,
+    ),
     items: <DropdownMenuItem<String?>>[
       DropdownMenuItem<String?>(
         value: null,
         child: Text(
-          'Ask each time (password / MFA)',
+          l10n.profileAskEachTime,
           style: AnywhereTypography.cardPrimary(tokens),
         ),
       ),
@@ -919,29 +935,33 @@ class _SshProfileEditorPageState extends State<_SshProfileEditorPage> {
             : null;
 
     return _EditorPage(
-      title: widget.existing == null ? 'New SSH profile' : 'Edit SSH profile',
+      title: widget.existing == null
+          ? context.l10n.profileNewTitle
+          : context.l10n.profileEditTitle,
       formKey: _formKey,
       saveKey: const ValueKey<String>('profile-save-btn'),
       saving: _saving,
       onSave: () => _save(),
       children: <Widget>[
-        const InstrumentSectionHeader(
-          'Machine',
-          padding: EdgeInsets.fromLTRB(4, 8, 4, 10),
+        InstrumentSectionHeader(
+          context.l10n.profileSectionMachine,
+          padding: const EdgeInsets.fromLTRB(4, 8, 4, 10),
         ),
         TextFormField(
           key: const ValueKey<String>('profile-name-field'),
           controller: _nameCtrl,
           decoration: instrumentInputDecoration(
             tokens,
-            labelText: 'Name',
-            hintText: 'e.g. gpu-box',
+            labelText: context.l10n.profileName,
+            hintText: context.l10n.profileNameHint,
           ),
-          validator: (String? v) => _requiredField(v, 'Name required'),
+          validator: (String? v) =>
+              _requiredField(v, context.l10n.profileNameRequired),
         ),
         const SizedBox(height: 12),
         _hostPortRow(
           tokens: tokens,
+          l10n: context.l10n,
           hostKey: const ValueKey<String>('profile-host-field'),
           hostCtrl: _hostCtrl,
           portCtrl: _portCtrl,
@@ -953,14 +973,15 @@ class _SshProfileEditorPageState extends State<_SshProfileEditorPage> {
           autocorrect: false,
           decoration: instrumentInputDecoration(
             tokens,
-            labelText: 'Username',
-            hintText: 'e.g. ubuntu',
+            labelText: context.l10n.profileUsername,
+            hintText: context.l10n.profileUsernameHint,
           ),
-          validator: (String? v) => _requiredField(v, 'Username required'),
+          validator: (String? v) =>
+              _requiredField(v, context.l10n.profileUsernameRequired),
         ),
-        const InstrumentSectionHeader(
-          'Route',
-          padding: EdgeInsets.fromLTRB(4, 24, 4, 10),
+        InstrumentSectionHeader(
+          context.l10n.profileSectionRoute,
+          padding: const EdgeInsets.fromLTRB(4, 24, 4, 10),
         ),
         DropdownButtonFormField<String?>(
           isExpanded: true,
@@ -974,14 +995,14 @@ class _SshProfileEditorPageState extends State<_SshProfileEditorPage> {
           dropdownColor: tokens.bgSurfaceRaised,
           decoration: instrumentInputDecoration(
             tokens,
-            labelText: 'Jump host',
-            helperText: 'Direct, or through one jump host.',
+            labelText: context.l10n.profileJumpHost,
+            helperText: context.l10n.profileJumpHostHelper,
           ),
           items: <DropdownMenuItem<String?>>[
             DropdownMenuItem<String?>(
               value: null,
               child: Text(
-                'Direct (0-hop)',
+                context.l10n.profileDirect,
                 style: AnywhereTypography.cardPrimary(tokens),
               ),
             ),
@@ -996,12 +1017,13 @@ class _SshProfileEditorPageState extends State<_SshProfileEditorPage> {
           ],
           onChanged: (String? v) => setState(() => _jumpHostId = v),
         ),
-        const InstrumentSectionHeader(
-          'Authentication',
-          padding: EdgeInsets.fromLTRB(4, 24, 4, 10),
+        InstrumentSectionHeader(
+          context.l10n.profileSectionAuth,
+          padding: const EdgeInsets.fromLTRB(4, 24, 4, 10),
         ),
         _credentialPicker(
           tokens: tokens,
+          l10n: context.l10n,
           key: const ValueKey<String>('profile-credential-picker'),
           value: validCredId,
           credentials: widget.credentials,
@@ -1017,8 +1039,8 @@ class _SshProfileEditorPageState extends State<_SshProfileEditorPage> {
               controller: _hcSessionCtrl,
               decoration: instrumentInputDecoration(
                 tokens,
-                labelText: 'HC_SESSION override',
-                hintText: 'Optional',
+                labelText: context.l10n.profileHcSession,
+                hintText: context.l10n.profileOptional,
               ),
             ),
             const SizedBox(height: 12),
@@ -1028,8 +1050,8 @@ class _SshProfileEditorPageState extends State<_SshProfileEditorPage> {
               autocorrect: false,
               decoration: instrumentInputDecoration(
                 tokens,
-                labelText: 'herdr-core binary',
-                hintText: 'Optional path override',
+                labelText: context.l10n.profileHerdrBin,
+                hintText: context.l10n.profileHerdrBinHint,
               ),
             ),
             const SizedBox(height: 12),
@@ -1054,7 +1076,7 @@ class _SshProfileEditorPageState extends State<_SshProfileEditorPage> {
               onChanged: (bool v) => setState(() => _enabled = v),
               contentPadding: const EdgeInsets.symmetric(horizontal: 4),
               title: Text(
-                'Enabled',
+                context.l10n.profileEnabled,
                 style: AnywhereTypography.title(tokens),
               ),
             ),
@@ -1136,29 +1158,33 @@ class _JumpHostEditorPageState extends State<_JumpHostEditorPage> {
             ? _credentialSlotId
             : null;
     return _EditorPage(
-      title: widget.existing == null ? 'New jump host' : 'Edit jump host',
+      title: widget.existing == null
+          ? context.l10n.jumpHostNewTitle
+          : context.l10n.jumpHostEditTitle,
       formKey: _formKey,
       saveKey: const ValueKey<String>('jump-save-btn'),
       saving: _saving,
       onSave: () => _save(),
       children: <Widget>[
-        const InstrumentSectionHeader(
-          'Jump host',
-          padding: EdgeInsets.fromLTRB(4, 8, 4, 10),
+        InstrumentSectionHeader(
+          context.l10n.jumpHostSection,
+          padding: const EdgeInsets.fromLTRB(4, 8, 4, 10),
         ),
         TextFormField(
           key: const ValueKey<String>('jump-name-field'),
           controller: _nameCtrl,
           decoration: instrumentInputDecoration(
             tokens,
-            labelText: 'Name',
-            hintText: 'e.g. corp-jump',
+            labelText: context.l10n.profileName,
+            hintText: context.l10n.jumpHostNameHint,
           ),
-          validator: (String? v) => _requiredField(v, 'Name required'),
+          validator: (String? v) =>
+              _requiredField(v, context.l10n.profileNameRequired),
         ),
         const SizedBox(height: 12),
         _hostPortRow(
           tokens: tokens,
+          l10n: context.l10n,
           hostKey: const ValueKey<String>('jump-host-field'),
           hostCtrl: _hostCtrl,
           portCtrl: _portCtrl,
@@ -1168,15 +1194,20 @@ class _JumpHostEditorPageState extends State<_JumpHostEditorPage> {
           key: const ValueKey<String>('jump-user-field'),
           controller: _userCtrl,
           autocorrect: false,
-          decoration: instrumentInputDecoration(tokens, labelText: 'Username'),
-          validator: (String? v) => _requiredField(v, 'Username required'),
+          decoration: instrumentInputDecoration(
+            tokens,
+            labelText: context.l10n.profileUsername,
+          ),
+          validator: (String? v) =>
+              _requiredField(v, context.l10n.profileUsernameRequired),
         ),
-        const InstrumentSectionHeader(
-          'Authentication',
-          padding: EdgeInsets.fromLTRB(4, 24, 4, 10),
+        InstrumentSectionHeader(
+          context.l10n.profileSectionAuth,
+          padding: const EdgeInsets.fromLTRB(4, 24, 4, 10),
         ),
         _credentialPicker(
           tokens: tokens,
+          l10n: context.l10n,
           value: validCred,
           credentials: widget.credentials,
           onChanged: (String? v) => setState(() => _credentialSlotId = v),
