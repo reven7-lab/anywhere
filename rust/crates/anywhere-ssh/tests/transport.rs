@@ -790,3 +790,37 @@ async fn rejected_saved_password_on_pam_asks_the_user_once() {
     result.expect("the prompted answer should still get in");
     assert_eq!(kb, 1);
 }
+
+#[tokio::test]
+async fn time_spent_checking_an_unknown_host_key_does_not_count_against_the_handshake() {
+    let (port, _host_pub, srv) = start_mock_server(MockAuthMode::PasswordOnly("hunter2")).await;
+    // The person reading the fingerprint takes longer than the handshake timeout.
+    let verifier = KnownHostsVerifier::new(KnownHostsStore::new(), |_| async {
+        tokio::time::sleep(Duration::from_millis(900)).await;
+        anywhere_ssh::HostKeyDecision::AcceptOnce
+    });
+    let pool = JumpHostPool::new(
+        ConnectPolicy {
+            connect_timeout: Duration::from_millis(300),
+            ..ConnectPolicy::default()
+        },
+        Arc::new(verifier),
+        Arc::new(NoopAuthCallbacks),
+    );
+    let conn = pool
+        .connect(&SshProfile {
+            id: "slow-reader".into(),
+            host: "127.0.0.1".into(),
+            port,
+            username: "alice".into(),
+            credential: SshCredential::Password {
+                password: SecretText::new("hunter2"),
+            },
+            jump_host: None,
+            bootstrap: BootstrapOptions::unix(),
+        })
+        .await
+        .expect("waiting on the user is not a network timeout");
+    conn.disconnect().await;
+    srv.abort();
+}

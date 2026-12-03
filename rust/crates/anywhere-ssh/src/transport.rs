@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 use std::future::Future;
 use std::pin::Pin;
-use std::sync::atomic::{AtomicI64, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicI64, AtomicU8, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::task::{Context, Poll};
 use std::time::Duration;
@@ -494,6 +494,7 @@ impl JumpHostPool {
         };
 
         let (disconnect_tx, disconnect_rx) = watch::channel(None);
+        let host_key_check = Arc::new(AtomicU8::new(HOST_KEY_NOT_CHECKED));
         let handler = AnywhereClientHandler {
             hop,
             host: host.to_owned(),
@@ -502,14 +503,16 @@ impl JumpHostPool {
             disconnect_tx,
             notified: false,
             on_disconnect,
+            host_key_check: Arc::clone(&host_key_check),
         };
 
-        let mut handle = tokio::time::timeout(
+        let mut handle = handshake_timeout(
             self.policy.connect_timeout,
+            &host_key_check,
             client::connect_stream(Arc::new(config), stream, handler),
         )
         .await
-        .map_err(|_| handshake_error(hop, host, port, "SSH handshake timed out"))?
+        .map_err(|()| handshake_error(hop, host, port, "SSH handshake timed out"))?
         .map_err(|err| match err {
             HandlerError::HostKey(ssh_err) => ssh_err,
             HandlerError::Russh(russh_err) => {
@@ -904,6 +907,40 @@ struct AnywhereClientHandler {
     disconnect_tx: watch::Sender<Option<DisconnectEvent>>,
     notified: bool,
     on_disconnect: Option<Arc<dyn Fn() + Send + Sync>>,
+    host_key_check: Arc<AtomicU8>,
+}
+
+const HOST_KEY_NOT_CHECKED: u8 = 0;
+const HOST_KEY_CHECKING: u8 = 1;
+const HOST_KEY_CHECKED: u8 = 2;
+const HOST_KEY_CHECKED_GRACE_USED: u8 = 3;
+
+/// `tokio::time::timeout` for the SSH handshake, except that time spent on
+/// the host key check (where a person may be reading a fingerprint) does not
+/// count: the clock keeps restarting while it runs, and the handshake gets
+/// one fresh window once it finishes. The prompt bounds the wait itself.
+async fn handshake_timeout<F: Future>(
+    limit: Duration,
+    host_key_check: &AtomicU8,
+    fut: F,
+) -> Result<F::Output, ()> {
+    tokio::pin!(fut);
+    let mut deadline = tokio::time::Instant::now() + limit;
+    loop {
+        tokio::select! {
+            out = &mut fut => return Ok(out),
+            () = tokio::time::sleep_until(deadline) => {
+                match host_key_check.load(Ordering::SeqCst) {
+                    HOST_KEY_CHECKING => {}
+                    HOST_KEY_CHECKED => {
+                        host_key_check.store(HOST_KEY_CHECKED_GRACE_USED, Ordering::SeqCst);
+                    }
+                    _ => return Err(()),
+                }
+                deadline = tokio::time::Instant::now() + limit;
+            }
+        }
+    }
 }
 
 impl AnywhereClientHandler {
@@ -934,11 +971,13 @@ impl Handler for AnywhereClientHandler {
         &mut self,
         server_public_key: &PublicKeyOrCertificate,
     ) -> Result<bool, Self::Error> {
-        self.verifier
+        self.host_key_check.store(HOST_KEY_CHECKING, Ordering::SeqCst);
+        let verdict = self
+            .verifier
             .verify_hop_server_key(self.hop, &self.host, self.port, server_public_key)
-            .await
-            .map(|()| true)
-            .map_err(HandlerError::HostKey)
+            .await;
+        self.host_key_check.store(HOST_KEY_CHECKED, Ordering::SeqCst);
+        verdict.map(|()| true).map_err(HandlerError::HostKey)
     }
 
     async fn disconnected(
