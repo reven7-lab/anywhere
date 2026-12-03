@@ -280,6 +280,116 @@ void main() {
       await delegate.dispose();
     });
 
+    test(
+        'FlutterTerminalInputDelegate turns committed newlines, all IME actions, and hardware Enter into enter key events',
+        () async {
+      final delegate = FlutterTerminalInputDelegate();
+      final events = <TerminalInputEvent>[];
+      final sub = delegate.events.listen(events.add);
+
+      // Bare newline or CR/CRLF committed via IME becomes keyEvent('enter').
+      delegate.updateEditingValue(const TextEditingValue(text: '\u200B\n'));
+      delegate.updateEditingValue(const TextEditingValue(text: '\u200B\r\n'));
+
+      // Text + newline committed together splits into commitText then enter,
+      // even if the IME leaves composing non-collapsed.
+      delegate.updateEditingValue(
+        const TextEditingValue(
+          text: '\u200Bpwd\n',
+          composing: TextRange(start: 1, end: 4),
+        ),
+      );
+
+      // Android IMEs may send unspecified, none, go, next, or search for Enter.
+      delegate.performAction(TextInputAction.unspecified);
+      delegate.performAction(TextInputAction.none);
+      delegate.performAction(TextInputAction.go);
+      delegate.performAction(TextInputAction.next);
+      delegate.performAction(TextInputAction.search);
+
+      // Uncommitted text still sitting in composing is flushed before enter on performAction.
+      delegate.updateEditingValue(
+        const TextEditingValue(
+          text: '\u200Bls',
+          composing: TextRange(start: 1, end: 3),
+        ),
+      );
+      delegate.performAction(TextInputAction.done);
+
+      await Future<void>.delayed(Duration.zero);
+      expect(events, <TerminalInputEvent>[
+        const TerminalInputEvent.keyEvent(key: 'enter'),
+        const TerminalInputEvent.keyEvent(key: 'enter'),
+        const TerminalInputEvent.commitText('pwd'),
+        const TerminalInputEvent.keyEvent(key: 'enter'),
+        const TerminalInputEvent.keyEvent(key: 'enter'),
+        const TerminalInputEvent.keyEvent(key: 'enter'),
+        const TerminalInputEvent.keyEvent(key: 'enter'),
+        const TerminalInputEvent.keyEvent(key: 'enter'),
+        const TerminalInputEvent.keyEvent(key: 'enter'),
+        const TerminalInputEvent.composingText('ls'),
+        const TerminalInputEvent.commitText('ls'),
+        const TerminalInputEvent.keyEvent(key: 'enter'),
+      ]);
+
+      // Hardware Enter is captured while focused and not mid-composing, and ignored when unfocused.
+      events.clear();
+      await delegate.focus();
+      final handled = delegate.handleHardwareKeyEvent(
+        const KeyDownEvent(
+          physicalKey: PhysicalKeyboardKey.enter,
+          logicalKey: LogicalKeyboardKey.enter,
+          timeStamp: Duration.zero,
+        ),
+      );
+      expect(handled, isTrue);
+
+      // KeyUpEvent for Enter is consumed without emitting a second enter press.
+      final handledUp = delegate.handleHardwareKeyEvent(
+        const KeyUpEvent(
+          physicalKey: PhysicalKeyboardKey.enter,
+          logicalKey: LogicalKeyboardKey.enter,
+          timeStamp: Duration.zero,
+        ),
+      );
+      expect(handledUp, isTrue);
+
+      // Mid-composing hardware Enter lets the IME commit candidates instead.
+      delegate.updateEditingValue(
+        const TextEditingValue(
+          text: '\u200Bni',
+          composing: TextRange(start: 1, end: 3),
+        ),
+      );
+      final handledWhileComposing = delegate.handleHardwareKeyEvent(
+        const KeyDownEvent(
+          physicalKey: PhysicalKeyboardKey.enter,
+          logicalKey: LogicalKeyboardKey.enter,
+          timeStamp: Duration.zero,
+        ),
+      );
+      expect(handledWhileComposing, isFalse);
+
+      await delegate.unfocus();
+      final handledUnfocused = delegate.handleHardwareKeyEvent(
+        const KeyDownEvent(
+          physicalKey: PhysicalKeyboardKey.enter,
+          logicalKey: LogicalKeyboardKey.enter,
+          timeStamp: Duration.zero,
+        ),
+      );
+      expect(handledUnfocused, isFalse);
+
+      await Future<void>.delayed(Duration.zero);
+      expect(events, <TerminalInputEvent>[
+        const TerminalInputEvent.keyEvent(key: 'enter'),
+        const TerminalInputEvent.composingText('ni'),
+      ]);
+
+      await sub.cancel();
+      await delegate.dispose();
+    });
+
     test('AndroidPlatformTerminalInputDelegate relays native callbacks over MethodChannel',
         () async {
       const channel =
@@ -300,7 +410,7 @@ void main() {
       }
 
       await dispatchFromNative('onComposingText', <String, Object?>{'text': 'zhong'});
-      await dispatchFromNative('onCommitText', <String, Object?>{'text': '中文'});
+      await dispatchFromNative('onCommitText', <String, Object?>{'text': '中文\n'});
       await dispatchFromNative('onDeleteBackward', <String, Object?>{'count': 2});
       await dispatchFromNative('onKeyEvent', <String, Object?>{
         'key': 'arrow_up',
@@ -312,6 +422,7 @@ void main() {
       expect(events, <TerminalInputEvent>[
         const TerminalInputEvent.composingText('zhong'),
         const TerminalInputEvent.commitText('中文'),
+        const TerminalInputEvent.keyEvent(key: 'enter'),
         const TerminalInputEvent.deleteBackward(2),
         const TerminalInputEvent.keyEvent(key: 'arrow_up', modsBits: 2),
       ]);

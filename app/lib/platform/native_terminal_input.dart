@@ -95,6 +95,7 @@ class FlutterTerminalInputDelegate
   final StreamController<TerminalInputEvent> _controller =
       StreamController<TerminalInputEvent>.broadcast();
   TextInputConnection? _connection;
+  bool _hardwareHandlerAttached = false;
   TextEditingValue _currentValue = const TextEditingValue(
     text: _sentinel,
     selection: TextSelection.collapsed(offset: 1),
@@ -118,7 +119,7 @@ class FlutterTerminalInputDelegate
       _connection = TextInput.attach(
         this,
         const TextInputConfiguration(
-          inputType: TextInputType.text,
+          inputType: TextInputType.multiline,
           autocorrect: false,
           enableSuggestions: false,
           enableIMEPersonalizedLearning: false,
@@ -127,13 +128,51 @@ class FlutterTerminalInputDelegate
       );
       _resetSentinel();
     }
+    _attachHardwareHandler();
     _connection!.show();
   }
 
   @override
   Future<void> unfocus() async {
+    _detachHardwareHandler();
     _connection?.close();
     _connection = null;
+  }
+
+  void _attachHardwareHandler() {
+    if (_hardwareHandlerAttached) return;
+    HardwareKeyboard.instance.addHandler(handleHardwareKeyEvent);
+    _hardwareHandlerAttached = true;
+  }
+
+  void _detachHardwareHandler() {
+    if (!_hardwareHandlerAttached) return;
+    HardwareKeyboard.instance.removeHandler(handleHardwareKeyEvent);
+    _hardwareHandlerAttached = false;
+  }
+
+  bool get _isComposing =>
+      _currentValue.composing.isValid && !_currentValue.composing.isCollapsed;
+
+  /// Handles hardware or OEM-dispatched Enter key events while focused so Enter
+  /// is neither dropped nor double-emitted by the platform text input adaptor.
+  bool handleHardwareKeyEvent(KeyEvent event) {
+    if (_connection == null || !_connection!.attached || _isComposing) {
+      return false;
+    }
+    final key = event.logicalKey;
+    if (key != LogicalKeyboardKey.enter &&
+        key != LogicalKeyboardKey.numpadEnter) {
+      return false;
+    }
+    if (event is KeyDownEvent || event is KeyRepeatEvent) {
+      _emit(const TerminalInputEvent.keyEvent(key: 'enter'));
+      return true;
+    }
+    if (event is KeyUpEvent) {
+      return true;
+    }
+    return false;
   }
 
   void _resetSentinel() {
@@ -147,14 +186,15 @@ class FlutterTerminalInputDelegate
   @override
   void updateEditingValue(TextEditingValue value) {
     _currentValue = value;
+    final text = value.text;
+    final hasLineBreak = text.contains('\n') || text.contains('\r');
     final composing = value.composing;
-    if (composing.isValid && !composing.isCollapsed) {
-      final raw = value.text.substring(composing.start, composing.end);
+    if (!hasLineBreak && composing.isValid && !composing.isCollapsed) {
+      final raw = text.substring(composing.start, composing.end);
       _emit(TerminalInputEvent.composingText(raw.replaceAll(_sentinel, '')));
       return;
     }
 
-    final text = value.text;
     if (text.isEmpty) {
       _emit(const TerminalInputEvent.deleteBackward(1));
       _resetSentinel();
@@ -163,18 +203,19 @@ class FlutterTerminalInputDelegate
 
     final committed = text.replaceAll(_sentinel, '');
     if (committed.isNotEmpty) {
-      _emit(TerminalInputEvent.commitText(committed));
+      _emitCommittedText(committed, _emit);
       _resetSentinel();
     }
   }
 
   @override
   void performAction(TextInputAction action) {
-    if (action == TextInputAction.newline ||
-        action == TextInputAction.done ||
-        action == TextInputAction.send) {
-      _emit(const TerminalInputEvent.keyEvent(key: 'enter'));
+    final pending = _currentValue.text.replaceAll(_sentinel, '');
+    if (pending.isNotEmpty) {
+      _emitCommittedText(pending, _emit);
+      _resetSentinel();
     }
+    _emit(const TerminalInputEvent.keyEvent(key: 'enter'));
   }
 
   @override
@@ -185,6 +226,7 @@ class FlutterTerminalInputDelegate
 
   @override
   void connectionClosed() {
+    _detachHardwareHandler();
     _connection = null;
   }
 
@@ -253,7 +295,7 @@ class AndroidPlatformTerminalInputDelegate
       case 'onCommitText':
         final text = (args?['text'] as String?) ?? '';
         if (text.isNotEmpty) {
-          _emit(TerminalInputEvent.commitText(text));
+          _emitCommittedText(text, _emit);
         }
       case 'onComposingText':
         final text = (args?['text'] as String?) ?? '';
@@ -299,6 +341,29 @@ class AndroidPlatformTerminalInputDelegate
   Future<void> dispose() async {
     _channel.setMethodCallHandler(null);
     await _controller.close();
+  }
+}
+
+/// Splits committed IME text on line breaks so Android IMEs that insert `\n`/`\r`
+/// via `commitText` send proper terminal `enter` key events instead of bare LF bytes.
+void _emitCommittedText(
+  String raw,
+  void Function(TerminalInputEvent event) emit,
+) {
+  if (!raw.contains('\n') && !raw.contains('\r')) {
+    emit(TerminalInputEvent.commitText(raw));
+    return;
+  }
+  final normalized = raw.replaceAll('\r\n', '\n').replaceAll('\r', '\n');
+  final segments = normalized.split('\n');
+  for (var i = 0; i < segments.length; i++) {
+    final segment = segments[i];
+    if (segment.isNotEmpty) {
+      emit(TerminalInputEvent.commitText(segment));
+    }
+    if (i < segments.length - 1) {
+      emit(const TerminalInputEvent.keyEvent(key: 'enter'));
+    }
   }
 }
 
