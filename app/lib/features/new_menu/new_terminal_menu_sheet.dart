@@ -6,6 +6,7 @@ import '../../core/snapshot_queries.dart';
 import '../../l10n/l10n.dart';
 import '../../theme/anywhere_theme.dart';
 import '../../ui/anywhere_ui.dart';
+import 'remote_directory_picker_sheet.dart';
 
 /// Modal launcher for installed Agents, Templates, custom commands, new Spaces,
 /// and Git Worktree creation/opening flows.
@@ -37,6 +38,7 @@ class _NewTerminalMenuSheetState extends State<NewTerminalMenuSheet> {
   final GlobalKey<FormState> _customFormKey = GlobalKey<FormState>();
   late final TextEditingController _commandController;
   late final TextEditingController _cwdController;
+  late String _selectedCwd;
 
   FfiKnownAgentsBundle? _bundle;
   bool _loading = true;
@@ -64,7 +66,7 @@ class _NewTerminalMenuSheetState extends State<NewTerminalMenuSheet> {
     return widget.controller.snapshot?.activeSpaceId;
   }
 
-  String get _effectiveCwd {
+  String get _initialCwd {
     if (widget.cwd != null && widget.cwd!.isNotEmpty) {
       return widget.cwd!;
     }
@@ -76,8 +78,9 @@ class _NewTerminalMenuSheetState extends State<NewTerminalMenuSheet> {
   @override
   void initState() {
     super.initState();
+    _selectedCwd = _initialCwd;
     _commandController = TextEditingController();
-    _cwdController = TextEditingController(text: _effectiveCwd);
+    _cwdController = TextEditingController(text: _selectedCwd);
     _loadBundle(forceRefresh: false);
   }
 
@@ -134,6 +137,23 @@ class _NewTerminalMenuSheetState extends State<NewTerminalMenuSheet> {
     }
   }
 
+  Future<void> _pickLaunchDirectory() async {
+    final machineId = _effectiveMachineId;
+    if (machineId == null || _launching) return;
+    final picked = await showRemoteDirectoryPickerSheet(
+      context: context,
+      controller: widget.controller,
+      machineId: machineId,
+      initialPath: _selectedCwd,
+    );
+    if (picked != null && mounted) {
+      setState(() {
+        _selectedCwd = picked;
+        _cwdController.text = picked;
+      });
+    }
+  }
+
   Future<void> _launchArgv({
     required List<String> argv,
     String? name,
@@ -141,6 +161,14 @@ class _NewTerminalMenuSheetState extends State<NewTerminalMenuSheet> {
   }) async {
     final machineId = _effectiveMachineId;
     if (machineId == null || _launching) return;
+    final targetCwd = (cwdOverride != null && cwdOverride.trim().isNotEmpty)
+        ? cwdOverride.trim()
+        : _selectedCwd;
+    final activeSpace =
+        resolveSpaceById(widget.controller.snapshot, _effectiveSpaceId);
+    final keepSpace = activeSpace != null &&
+        normalizeRemoteDirPath(activeSpace.folder) ==
+            normalizeRemoteDirPath(targetCwd);
     setState(() {
       _launching = true;
       _error = null;
@@ -148,12 +176,10 @@ class _NewTerminalMenuSheetState extends State<NewTerminalMenuSheet> {
     try {
       await widget.controller.client.runNewTerminalOrAgent(
         machineId: machineId,
-        cwd: (cwdOverride != null && cwdOverride.trim().isNotEmpty)
-            ? cwdOverride.trim()
-            : _effectiveCwd,
+        cwd: targetCwd,
         argv: argv,
         name: name,
-        spaceId: _effectiveSpaceId,
+        spaceId: keepSpace ? _effectiveSpaceId : null,
       );
       if (!mounted) return;
       setState(() => _launching = false);
@@ -176,7 +202,7 @@ class _NewTerminalMenuSheetState extends State<NewTerminalMenuSheet> {
       builder: (BuildContext dialogContext) => _NewSpaceDialog(
         controller: widget.controller,
         machineId: machineId,
-        initialFolder: _effectiveCwd,
+        initialFolder: _selectedCwd,
       ),
     );
     if (created == true && mounted) {
@@ -204,7 +230,7 @@ class _NewTerminalMenuSheetState extends State<NewTerminalMenuSheet> {
       title: context.l10n.newMenuTitle,
       subtitle: machineId == null
           ? context.l10n.newMenuNoMachine
-          : '$machineId · $_effectiveCwd',
+          : '$machineId · $_selectedCwd',
       leadingIcon: LucideIcons300.plus,
       actions: <Widget>[
         if (bundle != null && (bundle.fromCache || bundle.stale))
@@ -261,8 +287,63 @@ class _NewTerminalMenuSheetState extends State<NewTerminalMenuSheet> {
               ),
             ),
 
-          // 0. Default Shell (Terminal)
+          // 0. Launch Directory & Default Shell (Terminal)
           if (machineId != null) ...<Widget>[
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: HerdrGroupCard(
+                child: InkWell(
+                  key: const ValueKey<String>('new-menu-launch-dir-btn'),
+                  borderRadius: BorderRadius.circular(14),
+                  onTap: _launching ? null : _pickLaunchDirectory,
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(minHeight: 48),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 8,
+                      ),
+                      child: Row(
+                        children: <Widget>[
+                          Icon(
+                            LucideIcons300.folder,
+                            size: 16,
+                            color: tokens.fgSecondary,
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Text(
+                              _selectedCwd,
+                              style: AnywhereTypography.terminalMono(
+                                color: tokens.fgPrimary,
+                                fontSize: 12.5,
+                              ),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Text(
+                            context.l10n.newMenuBrowseDirectory,
+                            style: AnywhereTypography.caption(tokens).copyWith(
+                              color: tokens.fgSecondary,
+                            ),
+                          ),
+                          const SizedBox(width: 2),
+                          ExcludeSemantics(
+                            child: Icon(
+                              LucideIcons300.chevronRight,
+                              size: 16,
+                              color: tokens.fgMuted,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
             Padding(
               padding: const EdgeInsets.only(bottom: 10),
               child: HerdrGroupCard(
@@ -298,7 +379,7 @@ class _NewTerminalMenuSheetState extends State<NewTerminalMenuSheet> {
                                   style: AnywhereTypography.cardPrimary(tokens),
                                 ),
                                 Text(
-                                  context.l10n.newMenuDefaultShellSubtitle(_effectiveCwd),
+                                  context.l10n.newMenuDefaultShellSubtitle(_selectedCwd),
                                   style: AnywhereTypography.caption(tokens),
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
@@ -533,6 +614,15 @@ class _NewTerminalMenuSheetState extends State<NewTerminalMenuSheet> {
                           size: 16,
                           color: tokens.fgMuted,
                         ),
+                      ),
+                      suffixIcon: IconButton(
+                        tooltip: context.l10n.newMenuChooseDirectoryTitle,
+                        icon: Icon(
+                          LucideIcons300.folderOpen,
+                          size: 16,
+                          color: tokens.fgSecondary,
+                        ),
+                        onPressed: _launching ? null : _pickLaunchDirectory,
                       ),
                     ),
                   ),
@@ -850,6 +940,40 @@ class _NewSpaceDialogState extends State<_NewSpaceDialog> {
                   tokens,
                   labelText: context.l10n.newMenuRemoteFolder,
                   hintText: '/home/user/repo',
+                  suffixIcon: IconButton(
+                    tooltip: context.l10n.newMenuChooseDirectoryTitle,
+                    icon: Icon(
+                      LucideIcons300.folderOpen,
+                      size: 16,
+                      color: tokens.fgSecondary,
+                    ),
+                    onPressed: _saving
+                        ? null
+                        : () async {
+                            final picked = await showRemoteDirectoryPickerSheet(
+                              context: context,
+                              controller: widget.controller,
+                              machineId: widget.machineId,
+                              initialPath: _folderCtrl.text.trim().isEmpty
+                                  ? widget.initialFolder
+                                  : _folderCtrl.text.trim(),
+                            );
+                            if (picked != null && mounted) {
+                              setState(() {
+                                _folderCtrl.text = picked;
+                                if (_nameCtrl.text.trim().isEmpty) {
+                                  final parts = picked
+                                      .split('/')
+                                      .where((p) => p.isNotEmpty)
+                                      .toList();
+                                  if (parts.isNotEmpty) {
+                                    _nameCtrl.text = parts.last;
+                                  }
+                                }
+                              });
+                            }
+                          },
+                  ),
                 ),
                 validator: (String? v) =>
                     (v == null || v.trim().isEmpty)

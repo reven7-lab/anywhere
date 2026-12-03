@@ -6,9 +6,11 @@ import 'package:lucide_icons_flutter/lucide_icons_300.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/anywhere_client.dart';
+import '../../core/snapshot_queries.dart';
 import '../../theme/anywhere_theme.dart';
 import '../../ui/anywhere_ui.dart';
 import '../../l10n/l10n.dart';
+import 'compose_command_suggestions.dart';
 
 const Set<String> _controlLabels = <String>{
   'esc',
@@ -581,12 +583,14 @@ class FloatingComposeCard extends StatefulWidget {
     required this.machineId,
     required this.terminalAddr,
     required this.onClose,
+    this.commandCatalog,
   });
 
   final AnywhereController controller;
   final String machineId;
   final String terminalAddr;
   final VoidCallback onClose;
+  final ComposeCommandCatalog? commandCatalog;
 
   @override
   State<FloatingComposeCard> createState() => _FloatingComposeCardState();
@@ -607,10 +611,37 @@ class _FloatingComposeCardState extends State<FloatingComposeCard> {
   String _partialTranscript = '';
   String? _speechError;
 
+  List<ComposeCommandSuggestion> _commands = const <ComposeCommandSuggestion>[];
+  List<ComposeCommandSuggestion> _filteredCommands =
+      const <ComposeCommandSuggestion>[];
+  CommandTrigger? _activeTrigger;
+  bool _syncingCommands = false;
+
+  ComposeCommandCatalog get _catalog =>
+      widget.commandCatalog ?? ComposeCommandCatalog.shared;
+
+  ({String? spaceFolder, String agentKey}) _resolveTerminalContext() {
+    final snapshot = widget.controller.snapshot;
+    final paneCtx = resolvePaneByTerminal(
+      snapshot,
+      widget.machineId,
+      widget.terminalAddr,
+    );
+    final inbox =
+        paneCtx != null ? inboxItemsByPane(snapshot)[paneCtx.pane.id] : null;
+    final agentKey = normalizeAgentKey(
+      inbox?.program.key,
+      paneCtx?.pane.name,
+    );
+    return (spaceFolder: paneCtx?.space.folder, agentKey: agentKey);
+  }
+
   @override
   void initState() {
     super.initState();
+    _textCtrl.addListener(_refreshActiveSuggestions);
     _loadDraft();
+    _initCommands();
     _speechSub = widget.controller.platform.speechDictation.events.listen(
       _onSpeechEvent,
     );
@@ -620,9 +651,93 @@ class _FloatingComposeCardState extends State<FloatingComposeCard> {
   void didUpdateWidget(covariant FloatingComposeCard oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.machineId != widget.machineId ||
-        oldWidget.terminalAddr != widget.terminalAddr) {
+        oldWidget.terminalAddr != widget.terminalAddr ||
+        oldWidget.commandCatalog != widget.commandCatalog) {
       _loadDraft();
+      _initCommands();
     }
+  }
+
+  void _initCommands() {
+    final ctx = _resolveTerminalContext();
+    _commands = _catalog.peek(
+      machineId: widget.machineId,
+      spaceFolder: ctx.spaceFolder,
+      agentKey: ctx.agentKey,
+    );
+    _recomputeFiltered();
+    unawaited(_syncCommands(forceRefresh: false));
+  }
+
+  Future<void> _syncCommands({required bool forceRefresh}) async {
+    final ctx = _resolveTerminalContext();
+    final targetMachine = widget.machineId;
+    final targetAddr = widget.terminalAddr;
+    if (mounted) {
+      setState(() => _syncingCommands = true);
+    }
+    try {
+      final synced = await _catalog.sync(
+        client: widget.controller.client,
+        machineId: targetMachine,
+        spaceFolder: ctx.spaceFolder,
+        agentKey: ctx.agentKey,
+        forceRefresh: forceRefresh,
+      );
+      if (!mounted ||
+          widget.machineId != targetMachine ||
+          widget.terminalAddr != targetAddr) {
+        return;
+      }
+      setState(() {
+        _commands = synced;
+        _syncingCommands = false;
+        _recomputeFiltered();
+      });
+    } catch (_) {
+      if (mounted) {
+        setState(() => _syncingCommands = false);
+      }
+    }
+  }
+
+  void _recomputeFiltered() {
+    final sel = _textCtrl.selection;
+    final cursor = sel.isValid && sel.isCollapsed
+        ? sel.baseOffset
+        : _textCtrl.text.length;
+    final trigger = detectCommandTrigger(_textCtrl.text, cursor);
+    _activeTrigger = trigger;
+    _filteredCommands = trigger == null
+        ? const <ComposeCommandSuggestion>[]
+        : filterCommandSuggestions(_commands, trigger);
+  }
+
+  void _refreshActiveSuggestions() {
+    final prevTrigger = _activeTrigger;
+    final prevCount = _filteredCommands.length;
+    final prevFirst =
+        _filteredCommands.isEmpty ? null : _filteredCommands.first.insertText;
+    _recomputeFiltered();
+    final nextFirst =
+        _filteredCommands.isEmpty ? null : _filteredCommands.first.insertText;
+    if (mounted &&
+        (prevTrigger?.prefix != _activeTrigger?.prefix ||
+            prevTrigger?.query != _activeTrigger?.query ||
+            prevCount != _filteredCommands.length ||
+            prevFirst != nextFirst)) {
+      setState(() {});
+    }
+  }
+
+  void _selectSuggestion(ComposeCommandSuggestion item) {
+    final trigger = _activeTrigger;
+    if (trigger == null) return;
+    HapticFeedback.selectionClick();
+    final updated = applyCommandSuggestion(_textCtrl.value, trigger, item);
+    _textCtrl.value = updated;
+    _onTextChanged(updated.text);
+    _focusNode.requestFocus();
   }
 
   Future<void> _loadDraft() async {
@@ -785,16 +900,159 @@ class _FloatingComposeCardState extends State<FloatingComposeCard> {
     if (_speechState == SpeechDictationState.listening) {
       unawaited(widget.controller.platform.speechDictation.cancelListening());
     }
+    _textCtrl.removeListener(_refreshActiveSuggestions);
     _textCtrl.dispose();
     _focusNode.dispose();
     super.dispose();
+  }
+
+  String _sourceLabel(BuildContext context, ComposeCommandSource source) =>
+      switch (source) {
+        ComposeCommandSource.project =>
+          context.l10n.composeCommandSourceProject,
+        ComposeCommandSource.custom =>
+          context.l10n.composeCommandSourceCustom,
+        ComposeCommandSource.skill => context.l10n.composeCommandSourceSkill,
+        ComposeCommandSource.builtin =>
+          context.l10n.composeCommandSourceBuiltin,
+      };
+
+  Widget _buildCommandSuggestions(BuildContext context, AnywhereTokens tokens) {
+    final trigger = _activeTrigger;
+    if (trigger == null) return const SizedBox.shrink();
+    if (_filteredCommands.isEmpty && !_syncingCommands) {
+      return const SizedBox.shrink();
+    }
+    final title = trigger.prefix == r'$'
+        ? context.l10n.composeSkillsTitle
+        : context.l10n.composeCommandsTitle;
+
+    return Container(
+      key: const Key('compose-command-suggestions'),
+      margin: const EdgeInsets.only(bottom: 8),
+      decoration: BoxDecoration(
+        color: tokens.bgSurface,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: tokens.borderHairline),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: <Widget>[
+          Padding(
+            padding: const EdgeInsets.fromLTRB(10, 4, 4, 4),
+            child: Row(
+              children: <Widget>[
+                Text(
+                  title.toUpperCase(),
+                  style: AnywhereTypography.sectionKicker(tokens),
+                ),
+                if (_syncingCommands) ...<Widget>[
+                  const SizedBox(width: 8),
+                  InstrumentSpinner(size: 11, color: tokens.fgMuted),
+                  const SizedBox(width: 5),
+                  Text(
+                    context.l10n.composeSyncingCommands,
+                    style: AnywhereTypography.microMeta(tokens).copyWith(
+                      fontSize: 10.5,
+                    ),
+                  ),
+                ],
+                const Spacer(),
+                InstrumentIconButton(
+                  key: const Key('compose-commands-refresh-btn'),
+                  icon: LucideIcons300.refreshCw,
+                  tooltip: context.l10n.composeRefreshCommands,
+                  visualSize: 32,
+                  iconSize: 14,
+                  iconColor: tokens.fgMuted,
+                  onPressed: _syncingCommands
+                      ? null
+                      : () => unawaited(_syncCommands(forceRefresh: true)),
+                ),
+              ],
+            ),
+          ),
+          if (_filteredCommands.isNotEmpty) ...<Widget>[
+            Divider(height: 1, color: tokens.borderHairline),
+            ConstrainedBox(
+              constraints: const BoxConstraints(maxHeight: 160),
+              child: ListView.separated(
+                shrinkWrap: true,
+                padding: EdgeInsets.zero,
+                itemCount: _filteredCommands.length,
+                separatorBuilder: (_, _) => Divider(
+                  height: 1,
+                  indent: 10,
+                  endIndent: 10,
+                  color: tokens.borderHairline,
+                ),
+                itemBuilder: (context, index) {
+                  final item = _filteredCommands[index];
+                  return InkWell(
+                    onTap: () => _selectSuggestion(item),
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(minHeight: 44),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 8,
+                        ),
+                        child: Row(
+                          children: <Widget>[
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                mainAxisSize: MainAxisSize.min,
+                                children: <Widget>[
+                                  Text(
+                                    item.insertText,
+                                    style: AnywhereTypography.terminalMono(
+                                      color: tokens.fgPrimary,
+                                      fontSize: 13,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                  if (item.description != null &&
+                                      item.description!.isNotEmpty) ...<Widget>[
+                                    const SizedBox(height: 1),
+                                    Text(
+                                      item.description!,
+                                      style: AnywhereTypography.caption(tokens),
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                  ],
+                                ],
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            InstrumentBadge(
+                              label: _sourceLabel(context, item.source),
+                              foreground: tokens.fgMuted,
+                              background: tokens.bgSurfaceHover,
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  );
+                },
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
     final tokens = AnywhereTokens.of(context);
     final screenH = MediaQuery.sizeOf(context).height;
-    final maxCardHeight = math.max(176.0, screenH * 0.44);
+    final maxCardHeight = math.max(176.0, screenH * 0.54);
     final isListening = _speechState == SpeechDictationState.listening;
     final listeningColor = tokens.signalNeedsYou;
 
@@ -893,6 +1151,7 @@ class _FloatingComposeCardState extends State<FloatingComposeCard> {
                   ),
                   const SizedBox(height: 10),
                 ],
+                _buildCommandSuggestions(context, tokens),
                 TextField(
                   controller: _textCtrl,
                   focusNode: _focusNode,

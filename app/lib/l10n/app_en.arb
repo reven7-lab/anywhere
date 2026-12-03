@@ -1006,5 +1006,22 @@
   "credentialsUpdating": "Updating...",
   "credentialsReplaceCertificate": "Replace Certificate",
   "credentialsKeygenLabelHint": "e.g. phone-ed25519",
-  "credentialsImportLabelHint": "e.g. corp-id-ed25519"
+  "credentialsImportLabelHint": "e.g. corp-id-ed25519",
+  "newMenuLaunchDirectory": "Launch directory",
+  "newMenuBrowseDirectory": "Browse",
+  "newMenuChooseDirectoryTitle": "Choose directory",
+  "newMenuParentDirectory": "Parent folder",
+  "newMenuUseDirectory": "Use this folder",
+  "newMenuNoSubfolders": "No subfolders here.",
+  "newMenuShowHiddenFolders": "Show hidden folders",
+  "newMenuHideHiddenFolders": "Hide hidden folders",
+  "newMenuRefreshFolder": "Refresh folder",
+  "composeCommandsTitle": "Commands",
+  "composeSkillsTitle": "Skills",
+  "composeSyncingCommands": "Syncing...",
+  "composeRefreshCommands": "Sync commands",
+  "composeCommandSourceBuiltin": "built-in",
+  "composeCommandSourceProject": "project",
+  "composeCommandSourceCustom": "custom",
+  "composeCommandSourceSkill": "skill"
 }

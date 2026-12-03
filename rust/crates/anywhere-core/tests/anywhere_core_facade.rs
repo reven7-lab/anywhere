@@ -517,3 +517,62 @@ async fn scrolling_a_terminal_shows_the_scrolled_screen_right_away() {
     assert_eq!(frame.key, key);
     assert!(!frame.delta.dirty_rows.is_empty());
 }
+
+#[tokio::test]
+async fn listing_tilde_resolves_the_remote_home_and_new_folder_space_uses_folder_name() {
+    use anywhere_protocol::ExecResult;
+    use base64::Engine;
+
+    let core = AnywhereCore::in_memory().unwrap();
+    let fake = Arc::new(FakeCoreTransport::new("core-dir", "box"));
+    fake.set_exec_handler(Arc::new(|params| {
+        let joined = params.argv.join(" ");
+        let stdout: Vec<u8> = if joined.contains("$HOME") {
+            b"/home/dev\n".to_vec()
+        } else if params.argv.last().map(String::as_str) == Some("/home/dev") {
+            b"d\0projects\0f\0notes.txt\0".to_vec()
+        } else {
+            return Ok(ExecResult {
+                code: Some(1),
+                signal: None,
+                stdout: String::new(),
+                stderr: base64::engine::general_purpose::STANDARD.encode("not found"),
+                truncated: false,
+                timed_out: false,
+                ms: 1,
+            });
+        };
+        Ok(ExecResult {
+            code: Some(0),
+            signal: None,
+            stdout: base64::engine::general_purpose::STANDARD.encode(stdout),
+            stderr: String::new(),
+            truncated: false,
+            timed_out: false,
+            ms: 1,
+        })
+    }));
+    core.attach_transport("box", fake, true).await.unwrap();
+
+    let listing = core.list_directory("box", "~", "", 0).await.unwrap();
+    assert_eq!(listing.root, "/home/dev");
+    assert_eq!(listing.entries.len(), 2);
+    assert!(listing.entries[0].is_dir);
+    assert_eq!(listing.entries[0].name, "projects");
+
+    core.run_new_terminal_or_agent(
+        "box",
+        "/home/dev/projects",
+        vec!["codex".into()],
+        Some("Codex".into()),
+        None,
+        None,
+    )
+    .await
+    .unwrap();
+
+    let spaces = core.snapshot().spaces;
+    assert_eq!(spaces.len(), 1);
+    assert_eq!(spaces[0].folder, "/home/dev/projects");
+    assert_eq!(spaces[0].name, "projects");
+}

@@ -2087,4 +2087,55 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get credentialsImportLabelHint => 'e.g. corp-id-ed25519';
+
+  @override
+  String get newMenuLaunchDirectory => 'Launch directory';
+
+  @override
+  String get newMenuBrowseDirectory => 'Browse';
+
+  @override
+  String get newMenuChooseDirectoryTitle => 'Choose directory';
+
+  @override
+  String get newMenuParentDirectory => 'Parent folder';
+
+  @override
+  String get newMenuUseDirectory => 'Use this folder';
+
+  @override
+  String get newMenuNoSubfolders => 'No subfolders here.';
+
+  @override
+  String get newMenuShowHiddenFolders => 'Show hidden folders';
+
+  @override
+  String get newMenuHideHiddenFolders => 'Hide hidden folders';
+
+  @override
+  String get newMenuRefreshFolder => 'Refresh folder';
+
+  @override
+  String get composeCommandsTitle => 'Commands';
+
+  @override
+  String get composeSkillsTitle => 'Skills';
+
+  @override
+  String get composeSyncingCommands => 'Syncing...';
+
+  @override
+  String get composeRefreshCommands => 'Sync commands';
+
+  @override
+  String get composeCommandSourceBuiltin => 'built-in';
+
+  @override
+  String get composeCommandSourceProject => 'project';
+
+  @override
+  String get composeCommandSourceCustom => 'custom';
+
+  @override
+  String get composeCommandSourceSkill => 'skill';
 }
