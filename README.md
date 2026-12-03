@@ -4,19 +4,19 @@ English | [简体中文](README.zh-CN.md)
 
 **Cross-platform mobile client for `herdr-core`** — triage AI coding Agents, read what they did, and reply over direct SSH or a single-hop Jump Host.
 
-`anywhere` pairs a Flutter UI (Android phones, tablets, and foldables; iOS scaffold ready) with a Rust core powered by **`libghostty-vt`** for high-fidelity terminal emulation, **OpenSSH CA certificate** authentication, and a **zero-`BackdropFilter`** precision dark/light design system (**Obsidian Precision & Ceramic Paper**).
+`anywhere` pairs a Flutter UI (Android phones, tablets, and foldables; iOS scaffold ready) with a Rust core powered by **`libghostty-vt`** for high-fidelity terminal emulation, **OpenSSH CA certificate** authentication, and a quiet single-ink design system (**Signal**) where colour only ever means agent status.
 
 ---
 
 ## Screenshots
 
-| Welcome (Graphite) | Agent Inbox | Spaces | Space (Pane Overview) |
+| Welcome | Agent Inbox | Spaces | Space (Pane Overview) |
 | :---: | :---: | :---: | :---: |
-| ![Welcome](https://github.com/the-loki/anywhere/blob/verification/ux-review-screenshots/after/a01.png?raw=true) | ![Inbox](https://github.com/the-loki/anywhere/blob/verification/ux-review-screenshots/after/a02.png?raw=true) | ![Spaces](https://github.com/the-loki/anywhere/blob/verification/ux-review-screenshots/after/a03.png?raw=true) | ![Space](https://github.com/the-loki/anywhere/blob/verification/ux-review-screenshots/after/a04.png?raw=true) |
+| ![Welcome](https://github.com/the-loki/anywhere/blob/verification/i18n-motion-password/redesign/welcome.png?raw=true) | ![Inbox](https://github.com/the-loki/anywhere/blob/verification/i18n-motion-password/redesign/inbox.png?raw=true) | ![Spaces](https://github.com/the-loki/anywhere/blob/verification/i18n-motion-password/redesign/spaces.png?raw=true) | ![Space](https://github.com/the-loki/anywhere/blob/verification/i18n-motion-password/redesign/overview.png?raw=true) |
 
 | Answer Strip (Needs you) | Foldable Dual Pane | Remote Diff & Commit | Settings |
 | :---: | :---: | :---: | :---: |
-| ![Answer strip](https://github.com/the-loki/anywhere/blob/verification/ux-review-screenshots/after/a05.png?raw=true) | ![Foldable](https://github.com/the-loki/anywhere/blob/verification/ux-review-screenshots/after/a08.png?raw=true) | ![Unified Diff](https://github.com/the-loki/anywhere/blob/verification/spaces-drilldown-screenshots/screenshots/10b_live_remote_diff_commit.png?raw=true) | ![Settings](https://github.com/the-loki/anywhere/blob/verification/ux-review-screenshots/after/a09.png?raw=true) |
+| ![Answer strip](https://github.com/the-loki/anywhere/blob/verification/i18n-motion-password/redesign/terminal.png?raw=true) | ![Foldable](https://github.com/the-loki/anywhere/blob/verification/i18n-motion-password/redesign/foldable.png?raw=true) | ![Unified Diff](https://github.com/the-loki/anywhere/blob/verification/spaces-drilldown-screenshots/screenshots/10b_live_remote_diff_commit.png?raw=true) | ![Settings](https://github.com/the-loki/anywhere/blob/verification/i18n-motion-password/redesign/settings.png?raw=true) |
 
 
 ---
@@ -24,7 +24,7 @@ English | [简体中文](README.zh-CN.md)
 ## Key Features
 
 - **Unified Agent Inbox**: Aggregates Agents across all connected `Machine`s into **Needs you**, **Done**, **Working**, and **Idle** buckets, each status stated once, priority vs. by-Space sorting, inline `Sub-agent` badges, pinning, and `Settled` archiving.
-- **Three-Level Spaces**: Flat `Space` cards grouped by `Machine` (anodized monogram/emoji tiles, Git branch & dirty indicators). `Spaces` → `Space` (live Pane Overview with Tab pills) → `Terminal`; Back returns where you came from. The foldable sidebar keeps an in-sidebar `Spaces` → `Tabs` → `Panes` drill-down beside the live Terminal.
+- **Three-Level Spaces**: Flat `Space` rows grouped by `Machine` (colour swatch or emoji, Git branch & dirty count). `Spaces` → `Space` (live Pane Overview with Tab pills) → `Terminal`; Back returns where you came from. The foldable sidebar keeps an in-sidebar `Spaces` → `Tabs` → `Panes` drill-down beside the live Terminal.
 - **Live Multi-Pane Overview**: Proportional live `Terminal` thumbnails for every `Pane` in a `Tab`, with amber highlight framing on blocked Agents, split/close/rename actions, and single-tap dive into full-bleed Terminal view.
 - **`libghostty-vt` Terminal Engine**: Full truecolor, CJK/wide-glyph, Kitty graphics protocol, Ghostty theme presets + custom Ghostty config paste/import, Observer vs. Fit Phone attach modes, in-terminal search, Copy Mode selection handles, and clickable file/URL/terminal links.
 - **One-Tap Answers**: When an Agent `Needs you`, an amber Answer strip above the Key bar sends `1` / `2` / `3` / `esc` or opens `Compose`, and the Terminal is titled with the Agent's task (`Claude Code · lumen-api`), not a bare pane id.
@@ -32,7 +32,7 @@ English | [简体中文](README.zh-CN.md)
 - **Direct SSH, 1-Hop Jump Host & OpenSSH CA**: Pure-Rust SSH transport supporting 0-hop direct and 1-hop `Jump Host` forwarding, hardware-backed `SSH Credential` vault (Android Keystore), OpenSSH user/host CA certificate inspection & validation, `~/.ssh/config` import, and host readiness diagnostics (`loginctl` linger / macOS Full Disk Access).
 - **Remote Files, Git Diff & Worktrees**: Browse remote files, inspect syntax-aware unified diffs with inline `+additions`/`-deletions` and dual line-number gutters, stage & commit changes, and create/open/remove Git worktrees directly over `Core`.
 - **Global Jump & Command Palette**: Instant fuzzy search across `Terminal`s, tree-indented `Sub-agent`s, `Space`s, and `Machine`s, plus `>` command mode for terminal zoom, theme switching, and workspace actions.
-- **Four WCAG AA Themes**: **Graphite**, **Ink**, **Moss**, and **Paper**, mathematically verified at `>= 4.5:1` contrast with zero `BackdropFilter` overhead and full `MediaQuery.disableAnimations` support.
+- **System / Dark / Light Themes**: Warm-ink palettes that reserve colour for agent status, verified at `>= 4.5:1` contrast, with zero `BackdropFilter` overhead and full `MediaQuery.disableAnimations` support.
 - **Offline Demo Mode**: Explore Inbox, Spaces, Multi-Pane Overview, Terminal, Compose, Sub-agents, and Diff completely offline via **Try the demo**.
 
 ---
@@ -60,7 +60,7 @@ app/ (Flutter + Dart UI, Material 3 / LucideIcons300)
 │   ├── build-libghostty-vt.sh  # Pinned Zig container builder for libghostty-vt static archives
 │   └── build-android-rust.sh   # Cross-compiles anywhere-ffi .so libraries into jniLibs/
 ├── docs/
-│   ├── design-system.md     # Obsidian Precision & Ceramic Paper tokens and screen specs
+│   ├── design-system.md     # Signal tokens and screen specs
 │   ├── testing.md           # Test layers & isolated herdr-core integration rules
 │   ├── conventions.md       # Repository coding & commit conventions
 │   └── adr/                 # Architecture Decision Records
