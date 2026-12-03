@@ -289,3 +289,133 @@ async fn core_exposes_idle_collapsed_dual_inbox_git_cache_terminal_controls_and_
         .unwrap();
     assert!(new_term.starts_with(&format!("{DEMO_MACHINE_ID}/")));
 }
+
+#[tokio::test]
+async fn demo_mode_comes_back_with_its_workspace_after_a_restart() {
+    let db = std::env::temp_dir().join(format!(
+        "anywhere-demo-restart-{}-{}.db",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos()
+    ));
+    {
+        let core = AnywhereCore::open(&db).unwrap();
+        core.enable_demo_mode().await.unwrap();
+        core.shutdown().await;
+    }
+
+    let core = AnywhereCore::open(&db).unwrap();
+    core.resume().await.unwrap();
+    let snap = core.snapshot();
+    assert!(snap.demo_mode);
+    assert!(snap.spaces.len() >= 3, "demo spaces are back");
+    assert!(snap.inbox.needs_you_count >= 1);
+    core.shutdown().await;
+
+    // A restart with Demo Mode off stays empty.
+    {
+        let core = AnywhereCore::open(&db).unwrap();
+        core.disable_demo_mode().await.unwrap();
+        core.shutdown().await;
+    }
+    let core = AnywhereCore::open(&db).unwrap();
+    core.resume().await.unwrap();
+    assert!(!core.snapshot().demo_mode);
+    assert!(core.snapshot().spaces.is_empty());
+    core.shutdown().await;
+    let _ = std::fs::remove_file(&db);
+}
+
+#[tokio::test]
+async fn machines_carry_their_profile_name_before_they_ever_connect() {
+    let db = std::env::temp_dir().join(format!(
+        "anywhere-machine-name-{}-{}.db",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos()
+    ));
+    let profile = |name: &str| anywhere_core::SshProfileRecord {
+        id: "m-1796264385814".into(),
+        name: name.into(),
+        host: "10.0.2.2".into(),
+        port: 2222,
+        username: "dev".into(),
+        jump_host_id: None,
+        credential_slot_id: None,
+        hc_session: None,
+        herdr_core_bin: None,
+        remote_os: anywhere_ssh::RemoteOs::Unix,
+        enabled: true,
+        last_core_id: None,
+        created_ms: 1,
+        updated_ms: 1,
+    };
+    let name_of = |core: &AnywhereCore| {
+        core.snapshot()
+            .machines
+            .into_iter()
+            .find(|m| m.machine_id == "m-1796264385814")
+            .map(|m| m.name)
+    };
+    {
+        let core = AnywhereCore::open(&db).unwrap();
+        core.upsert_ssh_profile(&profile("docker-pw")).unwrap();
+        assert_eq!(name_of(&core).as_deref(), Some("docker-pw"));
+        core.upsert_ssh_profile(&profile("renamed")).unwrap();
+        assert_eq!(name_of(&core).as_deref(), Some("renamed"));
+        core.shutdown().await;
+    }
+    // Loaded from the store at startup, too.
+    let core = AnywhereCore::open(&db).unwrap();
+    assert_eq!(name_of(&core).as_deref(), Some("renamed"));
+    core.shutdown().await;
+    let _ = std::fs::remove_file(&db);
+
+    // The demo machine is named after its id.
+    let core = AnywhereCore::in_memory().unwrap();
+    core.enable_demo_mode().await.unwrap();
+    let demo = core.snapshot().machines.into_iter().find(|m| m.machine_id == DEMO_MACHINE_ID).unwrap();
+    assert_eq!(demo.name, DEMO_MACHINE_ID);
+}
+
+#[tokio::test]
+async fn a_second_profile_on_the_same_core_is_told_so_and_takes_over_once_the_first_disconnects() {
+    let core = AnywhereCore::in_memory().unwrap();
+    let mut revs = core.subscribe_snapshots();
+    assert_eq!(
+        core.attach_transport("docker-pw", Arc::new(FakeCoreTransport::new("core-x", "box")), true)
+            .await
+            .unwrap(),
+        CoreRegistration::Accepted
+    );
+    revs.borrow_and_update();
+    assert_eq!(
+        core.attach_transport("docker-pam", Arc::new(FakeCoreTransport::new("core-x", "box")), true)
+            .await
+            .unwrap(),
+        CoreRegistration::DuplicateOf {
+            primary_machine_id: "docker-pw".into()
+        }
+    );
+    assert!(revs.has_changed().unwrap(), "the UI hears about the duplicate");
+    let pam = core
+        .snapshot()
+        .machines
+        .into_iter()
+        .find(|m| m.machine_id == "docker-pam")
+        .unwrap();
+    assert_eq!(pam.state, MachineConnectionState::Disconnected);
+    assert_eq!(pam.deduplicated_by.as_deref(), Some("docker-pw"));
+
+    core.disconnect_machine("docker-pw", false).await;
+    assert_eq!(
+        core.attach_transport("docker-pam", Arc::new(FakeCoreTransport::new("core-x", "box")), true)
+            .await
+            .unwrap(),
+        CoreRegistration::Accepted
+    );
+}

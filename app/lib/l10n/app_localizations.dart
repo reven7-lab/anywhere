@@ -2720,6 +2720,12 @@ abstract class AppLocalizations {
   /// **'rebuilt · reconnect'**
   String get machinesRebuiltHint;
 
+  /// No description provided for @machinesSameCoreAs.
+  ///
+  /// In en, this message translates to:
+  /// **'Same Core as {name}, shown there. To use both, give one its own HC_SESSION under Advanced.'**
+  String machinesSameCoreAs(String name);
+
   /// No description provided for @machinesDeleteProfile.
   ///
   /// In en, this message translates to:

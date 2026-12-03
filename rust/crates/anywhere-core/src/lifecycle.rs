@@ -115,6 +115,8 @@ pub enum LifecycleAction {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct MachineConnectionStatus {
     pub machine_id: String,
+    /// What to call the Machine: its SSH Profile name, or the id when it has none.
+    pub name: String,
     pub state: MachineConnectionState,
     pub hint: DisconnectHint,
     pub core_id: Option<String>,
@@ -128,6 +130,7 @@ pub struct MachineConnectionStatus {
 
 struct MachineSlot {
     machine_id: String,
+    name: String,
     is_direct: bool,
     enabled: bool,
     state: MachineConnectionState,
@@ -182,6 +185,7 @@ impl MachineConnectionManager {
             })
             .or_insert_with(|| MachineSlot {
                 machine_id: machine_id.to_owned(),
+                name: machine_id.to_owned(),
                 is_direct,
                 enabled,
                 state: MachineConnectionState::Disconnected,
@@ -195,12 +199,26 @@ impl MachineConnectionManager {
             });
     }
 
+    /// Names a registered Machine after its SSH Profile.
+    pub fn name_machine(&mut self, machine_id: &str, name: &str) {
+        if let Some(slot) = self.machines.get_mut(machine_id) {
+            slot.name = name.to_owned();
+        }
+    }
+
     pub fn unregister_machine(&mut self, machine_id: &str) {
-        if let Some(slot) = self.machines.remove(machine_id)
-            && let Some(core_id) = slot.core_id
-            && self.core_owners.get(&core_id).map(String::as_str) == Some(machine_id)
-        {
-            self.core_owners.remove(&core_id);
+        self.release_core(machine_id);
+        self.machines.remove(machine_id);
+    }
+
+    /// A Machine that goes offline stops owning its Core, so another profile
+    /// reaching the same Core can connect, and none stays marked its duplicate.
+    fn release_core(&mut self, machine_id: &str) {
+        self.core_owners.retain(|_, owner| owner != machine_id);
+        for slot in self.machines.values_mut() {
+            if slot.deduplicated_by.as_deref() == Some(machine_id) {
+                slot.deduplicated_by = None;
+            }
         }
     }
 
@@ -225,6 +243,7 @@ impl MachineConnectionManager {
             .values()
             .map(|s| MachineConnectionStatus {
                 machine_id: s.machine_id.clone(),
+                name: s.name.clone(),
                 state: s.state,
                 hint: s.hint.clone(),
                 core_id: s.core_id.clone(),
@@ -239,6 +258,9 @@ impl MachineConnectionManager {
     }
 
     pub fn transition(&mut self, machine_id: &str, state: MachineConnectionState) {
+        if state == MachineConnectionState::Disconnected {
+            self.release_core(machine_id);
+        }
         if let Some(slot) = self.machines.get_mut(machine_id) {
             slot.state = state;
             if matches!(
@@ -276,6 +298,9 @@ impl MachineConnectionManager {
                     slot.core_id = Some(core_id.to_owned());
                     slot.deduplicated_by = Some(existing_owner.clone());
                     slot.state = MachineConnectionState::Disconnected;
+                    // It did reach the Core, so an earlier failure no longer applies.
+                    slot.hint = DisconnectHint::None;
+                    slot.retry_attempt = 0;
                     slot.next_retry_at_ms = None;
                 }
                 return CoreRegistration::DuplicateOf {
@@ -322,6 +347,7 @@ impl MachineConnectionManager {
 
     /// Records clean server exit / restart so UI displays the `rebuilt · Connect` hint.
     pub fn mark_rebuilt_disconnect(&mut self, machine_id: &str) {
+        self.release_core(machine_id);
         if let Some(slot) = self.machines.get_mut(machine_id) {
             slot.state = MachineConnectionState::Disconnected;
             slot.hint = DisconnectHint::RebuiltConnect;

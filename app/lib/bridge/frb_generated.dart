@@ -5267,20 +5267,21 @@ class AnywhereBridgeApiImpl extends AnywhereBridgeApiImplPlatform
   FfiMachineStatus dco_decode_ffi_machine_status(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 11)
-      throw Exception('unexpected arr length: expect 11 but see ${arr.length}');
+    if (arr.length != 12)
+      throw Exception('unexpected arr length: expect 12 but see ${arr.length}');
     return FfiMachineStatus(
       machineId: dco_decode_String(arr[0]),
-      state: dco_decode_ffi_machine_connection_state(arr[1]),
-      hintKind: dco_decode_ffi_disconnect_hint_kind(arr[2]),
-      hintLabel: dco_decode_opt_String(arr[3]),
-      coreId: dco_decode_opt_String(arr[4]),
-      isDirect: dco_decode_bool(arr[5]),
-      enabled: dco_decode_bool(arr[6]),
-      deduplicatedBy: dco_decode_opt_String(arr[7]),
-      retryAttempt: dco_decode_u_32(arr[8]),
-      nextRetryAtMs: dco_decode_opt_box_autoadd_u_64(arr[9]),
-      lastInboundMs: dco_decode_u_64(arr[10]),
+      name: dco_decode_String(arr[1]),
+      state: dco_decode_ffi_machine_connection_state(arr[2]),
+      hintKind: dco_decode_ffi_disconnect_hint_kind(arr[3]),
+      hintLabel: dco_decode_opt_String(arr[4]),
+      coreId: dco_decode_opt_String(arr[5]),
+      isDirect: dco_decode_bool(arr[6]),
+      enabled: dco_decode_bool(arr[7]),
+      deduplicatedBy: dco_decode_opt_String(arr[8]),
+      retryAttempt: dco_decode_u_32(arr[9]),
+      nextRetryAtMs: dco_decode_opt_box_autoadd_u_64(arr[10]),
+      lastInboundMs: dco_decode_u_64(arr[11]),
     );
   }
 
@@ -7677,6 +7678,7 @@ class AnywhereBridgeApiImpl extends AnywhereBridgeApiImplPlatform
   FfiMachineStatus sse_decode_ffi_machine_status(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var var_machineId = sse_decode_String(deserializer);
+    var var_name = sse_decode_String(deserializer);
     var var_state = sse_decode_ffi_machine_connection_state(deserializer);
     var var_hintKind = sse_decode_ffi_disconnect_hint_kind(deserializer);
     var var_hintLabel = sse_decode_opt_String(deserializer);
@@ -7689,6 +7691,7 @@ class AnywhereBridgeApiImpl extends AnywhereBridgeApiImplPlatform
     var var_lastInboundMs = sse_decode_u_64(deserializer);
     return FfiMachineStatus(
       machineId: var_machineId,
+      name: var_name,
       state: var_state,
       hintKind: var_hintKind,
       hintLabel: var_hintLabel,
@@ -10353,6 +10356,7 @@ class AnywhereBridgeApiImpl extends AnywhereBridgeApiImplPlatform
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_String(self.machineId, serializer);
+    sse_encode_String(self.name, serializer);
     sse_encode_ffi_machine_connection_state(self.state, serializer);
     sse_encode_ffi_disconnect_hint_kind(self.hintKind, serializer);
     sse_encode_opt_String(self.hintLabel, serializer);

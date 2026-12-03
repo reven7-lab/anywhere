@@ -705,6 +705,14 @@
     }
   },
   "machinesRebuiltHint": "rebuilt · reconnect",
+  "machinesSameCoreAs": "Same Core as {name}, shown there. To use both, give one its own HC_SESSION under Advanced.",
+  "@machinesSameCoreAs": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
   "machinesDeleteProfile": "Delete SSH Profile",
   "machinesFdaTitle": "macOS Full Disk Access Required",
   "machinesLingerTitle": "Linux loginctl Linger Disabled",

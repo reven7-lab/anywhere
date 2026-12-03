@@ -192,6 +192,7 @@ pub enum FfiDisconnectHintKind {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FfiMachineStatus {
     pub machine_id: String,
+    pub name: String,
     pub state: FfiMachineConnectionState,
     pub hint_kind: FfiDisconnectHintKind,
     pub hint_label: Option<String>,
@@ -219,6 +220,7 @@ impl From<MachineConnectionStatus> for FfiMachineStatus {
         let hint_label = v.hint.display_label().map(str::to_owned);
         Self {
             machine_id: v.machine_id,
+            name: v.name,
             state: v.state.into(),
             hint_kind,
             hint_label,

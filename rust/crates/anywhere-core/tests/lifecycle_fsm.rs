@@ -185,3 +185,29 @@ fn dual_15s_heartbeat_detects_degraded_and_dead_links_and_core_id_deduplicates_h
         ))
     );
 }
+
+#[test]
+fn a_disconnected_owner_releases_its_core_for_another_profile() {
+    let clock = Arc::new(FakeClock::new(50_000));
+    let mut mgr = MachineConnectionManager::new(clock).with_deterministic_jitter(0);
+    mgr.register_machine("docker-pw", true, true);
+    mgr.register_machine("docker-pam", true, true);
+
+    assert_eq!(mgr.mark_connected("docker-pw", "core-x"), CoreRegistration::Accepted);
+    assert_eq!(
+        mgr.mark_connected("docker-pam", "core-x"),
+        CoreRegistration::DuplicateOf {
+            primary_machine_id: "docker-pw".into()
+        }
+    );
+
+    mgr.transition("docker-pw", MachineConnectionState::Disconnected);
+    let pam = mgr
+        .statuses()
+        .into_iter()
+        .find(|s| s.machine_id == "docker-pam")
+        .unwrap();
+    assert_eq!(pam.deduplicated_by, None, "no longer a duplicate of an offline machine");
+    assert_eq!(mgr.primary_machine_for_core("core-x"), None);
+    assert_eq!(mgr.mark_connected("docker-pam", "core-x"), CoreRegistration::Accepted);
+}

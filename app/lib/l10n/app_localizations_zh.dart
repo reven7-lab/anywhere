@@ -1396,6 +1396,11 @@ class AppLocalizationsZh extends AppLocalizations {
   String get machinesRebuiltHint => '已重建 · 需重新连接';
 
   @override
+  String machinesSameCoreAs(String name) {
+    return '与 $name 是同一个 Core，内容已在那边显示。要两个都用，请在其中一份的「高级」里填不同的 HC_SESSION。';
+  }
+
+  @override
   String get machinesDeleteProfile => '删除 SSH 配置';
 
   @override

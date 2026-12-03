@@ -29,6 +29,7 @@ async fn init_global_core(db_path: &str) -> Result<Arc<AnywhereCore>, FfiError> 
         Arc::new(AnywhereCore::open(db_path)?)
     };
     core.start_runtime();
+    core.resume().await?;
     *global_core_slot().lock().unwrap() = Some(Arc::clone(&core));
     Ok(core)
 }

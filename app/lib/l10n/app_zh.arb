@@ -437,6 +437,7 @@
   "machinesError": "机器出错",
   "machinesVia": "经由 {name}",
   "machinesRebuiltHint": "已重建 · 需重新连接",
+  "machinesSameCoreAs": "与 {name} 是同一个 Core，内容已在那边显示。要两个都用，请在其中一份的「高级」里填不同的 HC_SESSION。",
   "machinesDeleteProfile": "删除 SSH 配置",
   "machinesFdaTitle": "需要 macOS 完全磁盘访问权限",
   "machinesLingerTitle": "Linux loginctl Linger 未启用",

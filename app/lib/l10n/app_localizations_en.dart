@@ -1457,6 +1457,11 @@ class AppLocalizationsEn extends AppLocalizations {
   String get machinesRebuiltHint => 'rebuilt · reconnect';
 
   @override
+  String machinesSameCoreAs(String name) {
+    return 'Same Core as $name, shown there. To use both, give one its own HC_SESSION under Advanced.';
+  }
+
+  @override
   String get machinesDeleteProfile => 'Delete SSH Profile';
 
   @override
