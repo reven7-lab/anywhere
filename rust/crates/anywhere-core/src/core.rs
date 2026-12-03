@@ -21,7 +21,8 @@ use crate::prompts::{
 use crate::remote_ops::{
     CommitResult, DirectoryListing, DiscoveredMachine, FileDiff, FilePreview, HostReadinessIssue,
     KnownAgentsBundle, RemoteOpScheduler, RepoStatus, WorktreeInfo, WorktreeOpenTarget,
-    WorktreeRemovalCheck, check_host_readiness, discover_machines, file_diff, git_commit,
+    WorktreeRemovalCheck, check_host_readiness, discover_machines, expand_remote_tilde,
+    file_diff, git_commit,
     list_directory, preview_file, probe_known_agents, read_cached_known_agents_swr, repo_status,
     worktree_inspect_removal, worktree_list, worktree_new, worktree_open_target,
 };
@@ -858,6 +859,20 @@ impl AnywhereCore {
             .ok_or_else(|| CoreError::Offline(machine_id.to_owned()))
     }
 
+    /// herdr-core starts programs in `cwd` as given, so `~` must become the remote home first.
+    async fn resolve_remote_folder(
+        &self,
+        machine_id: &str,
+        folder: &str,
+    ) -> Result<String, CoreError> {
+        let trimmed = folder.trim();
+        if trimmed != "~" && !trimmed.starts_with("~/") {
+            return Ok(folder.to_owned());
+        }
+        let transport = self.transport_for(machine_id)?;
+        expand_remote_tilde(&self.scheduler_for(machine_id), transport.as_ref(), trimmed).await
+    }
+
     fn scheduler_for(&self, machine_id: &str) -> RemoteOpScheduler {
         self.state
             .lock()
@@ -916,6 +931,7 @@ impl AnywhereCore {
         worktree_parent_id: Option<&str>,
     ) -> Result<String, CoreError> {
         let transport = self.transport_for(machine_id)?;
+        let folder = &self.resolve_remote_folder(machine_id, folder).await?;
         let local_space_id = fresh_random_id("s");
         let local_tab_id = fresh_random_id("tb");
         let local_pane_id = fresh_random_id("p");
@@ -2379,6 +2395,7 @@ impl AnywhereCore {
         tab_id: Option<String>,
     ) -> Result<String, CoreError> {
         let transport = self.transport_for(machine_id)?;
+        let cwd = &self.resolve_remote_folder(machine_id, cwd).await?;
         let target_space_id = match space_id {
             Some(sid) => Some(sid),
             None => self

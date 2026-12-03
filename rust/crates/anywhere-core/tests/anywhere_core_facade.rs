@@ -419,3 +419,76 @@ async fn a_second_profile_on_the_same_core_is_told_so_and_takes_over_once_the_fi
         CoreRegistration::Accepted
     );
 }
+
+#[tokio::test]
+async fn a_folder_given_as_tilde_starts_in_the_remote_home() {
+    use anywhere_core::transport::CoreTransport;
+    use anywhere_protocol::{ExecResult, TerminalListParams};
+    use base64::Engine;
+
+    let core = AnywhereCore::in_memory().unwrap();
+    let fake = Arc::new(FakeCoreTransport::new("core-home", "box"));
+    fake.set_exec_handler(Arc::new(|params| {
+        let stdout = if params.argv.join(" ").contains("$HOME") {
+            "/home/dev\n"
+        } else {
+            ""
+        };
+        Ok(ExecResult {
+            code: Some(0),
+            signal: None,
+            stdout: base64::engine::general_purpose::STANDARD.encode(stdout),
+            stderr: String::new(),
+            truncated: false,
+            timed_out: false,
+            ms: 1,
+        })
+    }));
+    core.attach_transport("box", fake.clone(), true)
+        .await
+        .unwrap();
+
+    core.run_new_terminal_or_agent("box", "~", vec!["bash".into()], None, None, None)
+        .await
+        .unwrap();
+    core.create_space(
+        "box",
+        "proj",
+        "~/proj",
+        vec!["bash".into()],
+        SpaceColor::Slate,
+        None,
+        None,
+    )
+    .await
+    .unwrap();
+
+    let mut folders: Vec<String> = core
+        .snapshot()
+        .spaces
+        .iter()
+        .map(|s| s.folder.clone())
+        .collect();
+    folders.sort();
+    assert_eq!(folders, vec!["/home/dev", "/home/dev/proj"]);
+    let mut cwds: Vec<String> = fake
+        .terminal_list(&TerminalListParams::default())
+        .await
+        .unwrap()
+        .terminals
+        .into_iter()
+        .map(|t| t.cwd)
+        .collect();
+    cwds.sort();
+    assert_eq!(cwds, vec!["/home/dev", "/home/dev/proj"]);
+}
+
+#[tokio::test]
+async fn demo_mode_starts_a_tilde_folder_in_the_demo_home() {
+    let core = AnywhereCore::in_memory().unwrap();
+    core.enable_demo_mode().await.unwrap();
+    core.run_new_terminal_or_agent(DEMO_MACHINE_ID, "~", vec!["sh".into()], None, None, None)
+        .await
+        .unwrap();
+    assert!(core.snapshot().spaces.iter().any(|s| s.folder == "/home/demo"));
+}

@@ -513,6 +513,10 @@ impl DemoInner {
             return ok_exec(b64(out));
         }
 
+        if joined == "sh -c printf %s \"$HOME\"" {
+            return ok_exec(b64("/home/demo"));
+        }
+
         // Files directory listing script
         if argv.first().map(String::as_str) == Some("sh")
             && argv.get(2).is_some_and(|s| s.contains("printf \"%s\\0%s\\0\""))
