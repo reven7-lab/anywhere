@@ -827,7 +827,7 @@ class _SshProfileEditorPageState extends State<_SshProfileEditorPage> {
   FfiRemoteOs _remoteOs = FfiRemoteOs.unix;
   bool _enabled = true;
   bool _saving = false;
-  late bool _advancedOpen;
+  bool _advancedOpen = false;
 
   @override
   void initState() {
@@ -847,12 +847,6 @@ class _SshProfileEditorPageState extends State<_SshProfileEditorPage> {
     );
     _remoteOs = e?.remoteOs ?? FfiRemoteOs.unix;
     _enabled = e?.enabled ?? true;
-    // Open Advanced when an existing profile already customises it.
-    _advancedOpen = e != null &&
-        ((e.hcSession?.isNotEmpty ?? false) ||
-            (e.herdrCoreBin?.isNotEmpty ?? false) ||
-            e.remoteOs != FfiRemoteOs.unix ||
-            !e.enabled);
   }
 
   @override
