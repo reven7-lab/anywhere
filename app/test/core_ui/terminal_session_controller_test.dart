@@ -5,6 +5,7 @@ import 'dart:ui' show Offset, Size;
 
 import 'package:anywhere/core/anywhere_client.dart';
 import 'package:anywhere/terminal/terminal_session_controller.dart';
+import 'package:flutter/widgets.dart' show AppLifecycleState;
 import 'package:flutter_test/flutter_test.dart';
 
 import '../support/fake_anywhere_client.dart';
@@ -295,6 +296,85 @@ void main() {
     expect(client.resizes, <({int cols, int rows, int cellWidthPx, int cellHeightPx})>[
       (cols: 50, rows: 22, cellWidthPx: 8, cellHeightPx: 20),
     ]);
+  });
+
+  test('a Terminal left in the background is attached again, at its size, when the app returns', () async {
+    session.updateViewportSize(const Size(400, 720));
+    session.updateCellMetrics(8.0, 20.0);
+    await session.attach();
+    expect(client.attaches, hasLength(1));
+
+    platform.lifecycleBridge.handleAppLifecycleState(AppLifecycleState.paused);
+    await Future<void>.delayed(Duration.zero);
+    expect(client.attaches, hasLength(1));
+
+    platform.lifecycleBridge.handleAppLifecycleState(AppLifecycleState.resumed);
+    await Future<void>.delayed(Duration.zero);
+    expect(client.attaches, hasLength(2));
+    expect(client.attaches.last.mode, FfiAttachMode.fitPhone);
+    expect((client.attaches.last.cols, client.attaches.last.rows), (50, 36));
+  });
+
+  test('a Terminal is attached again once its Machine reconnects', () async {
+    session.updateViewportSize(const Size(400, 720));
+    await session.attach();
+    expect(client.attaches, hasLength(1));
+    // Let the controller's snapshot subscription start.
+    await Future<void>.delayed(const Duration(milliseconds: 5));
+
+    client.setMachineState(FakeAnywhereClient.demoMachineId, FfiMachineConnectionState.degraded);
+    await Future<void>.delayed(const Duration(milliseconds: 1));
+    expect(client.attaches, hasLength(1));
+
+    client.setMachineState(FakeAnywhereClient.demoMachineId, FfiMachineConnectionState.connected);
+    await Future<void>.delayed(const Duration(milliseconds: 1));
+    expect(client.attaches, hasLength(2));
+
+    client.setMachineState(FakeAnywhereClient.demoMachineId, FfiMachineConnectionState.connected);
+    await Future<void>.delayed(const Duration(milliseconds: 1));
+    expect(client.attaches, hasLength(2), reason: 'only a reconnect attaches again');
+  });
+
+  test('a Terminal not attached yet is not attached by the app returning', () async {
+    platform.lifecycleBridge.handleAppLifecycleState(AppLifecycleState.paused);
+    platform.lifecycleBridge.handleAppLifecycleState(AppLifecycleState.resumed);
+    await Future<void>.delayed(Duration.zero);
+    expect(client.attaches, isEmpty);
+  });
+
+  test('a keyboard the system hid turns the direct keyboard off, so the next tap shows it again', () async {
+    await session.toggleDirectKeyboard();
+    expect(session.directKeyboardActive, isTrue);
+
+    session.updateKeyboardInset(0);
+    expect(session.directKeyboardActive, isTrue, reason: 'the keyboard has not appeared yet');
+
+    session.updateKeyboardInset(320);
+    session.updateKeyboardInset(0);
+    await Future<void>.delayed(Duration.zero);
+    expect(session.directKeyboardActive, isFalse);
+    expect(ime.focused, isFalse);
+
+    await session.toggleDirectKeyboard();
+    expect(session.directKeyboardActive, isTrue);
+    expect(ime.focused, isTrue);
+  });
+
+  test('a tap on the input shows the keyboard, except while observing or writing in the compose card', () async {
+    await session.toggleAttachMode();
+    await session.showDirectKeyboard();
+    expect(session.directKeyboardActive, isFalse);
+
+    await session.toggleAttachMode();
+    await session.toggleCompose();
+    await session.showDirectKeyboard();
+    expect(session.directKeyboardActive, isFalse);
+    expect(session.composeOpen, isTrue);
+
+    session.closeCompose();
+    await session.showDirectKeyboard();
+    expect(session.directKeyboardActive, isTrue);
+    expect(ime.focused, isTrue);
   });
 
   test('routes direct IME events only while direct keyboard is active and coordinates with compose', () async {
