@@ -314,6 +314,30 @@ class TerminalCanvasLeaf extends LeafRenderObjectWidget {
   }
 }
 
+/// Whether [row] is part of the input the cursor sits in: the cursor's row, the rows above that
+/// run into it (a wrapped line, a `│` box, a shared background), and one row either side for the
+/// box's borders or padding. Programs may hide the cursor while keeping it at the caret, so only
+/// its position counts.
+bool rowIsInInput(Map<int, FfiDirtyRow> rows, int? cursorRow, int row) {
+  if (cursorRow == null) return false;
+  var top = cursorRow;
+  while (top > 0 && _runsInto(rows[top - 1], rows[top])) {
+    top--;
+  }
+  return row >= top - 1 && row <= cursorRow + 1;
+}
+
+bool _runsInto(FfiDirtyRow? above, FfiDirtyRow? below) {
+  if (above == null || below == null) return false;
+  if (above.wrapped) return true;
+  final a = above.runs.firstOrNull;
+  final b = below.runs.firstOrNull;
+  if (a == null || b == null) return false;
+  if (a.style.bg != null && a.style.bg == b.style.bg) return true;
+  String lead(FfiDirtyRow r) => r.runs.map((run) => run.text).join().trimLeft();
+  return lead(above).startsWith('│') && lead(below).startsWith('│');
+}
+
 /// High-throughput terminal `RenderBox` painting incremental dirty-row deltas,
 /// 24-bit RGB styling, underline styles, wide cells, selection/search overlays,
 /// cursor styles, and z-ordered Kitty RGBA8888 image placements.
@@ -365,6 +389,9 @@ class TerminalCanvasRenderBox extends RenderBox {
   /// shrunk it and the Terminal is not refitted yet), so the bottom rows stay in sight.
   double get rowShift =>
       hasSize ? math.max(0.0, _gridRows * _cellHeight - size.height) : 0.0;
+
+  /// Whether [row] is part of the input the cursor sits in.
+  bool isInputRow(int row) => rowIsInInput(_rowsByY, _frame?.delta.cursor.viewportRow, row);
 
   /// Converts a local viewport coordinate into a clamped `(col, row)` cell pair.
   ({int col, int row}) cellAtOffset(Offset localPosition) {

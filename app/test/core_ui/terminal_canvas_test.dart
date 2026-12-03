@@ -250,7 +250,71 @@ FfiTerminalFrame _frameWithStyledRowsAndKitty() {
   );
 }
 
+FfiDirtyRow _row(int y, String text, {bool wrapped = false, FfiRgb? bg}) => FfiDirtyRow(
+      y: y,
+      wrapped: wrapped,
+      runs: <FfiStyledRun>[
+        FfiStyledRun(
+          startCol: 0,
+          colWidth: text.length,
+          text: text,
+          style: FfiCellStyle(
+            bg: bg,
+            underline: FfiUnderlineStyle.none,
+            bold: false,
+            italic: false,
+            faint: false,
+            blink: false,
+            inverse: false,
+            invisible: false,
+            strikethrough: false,
+            overline: false,
+          ),
+          wide: false,
+          grapheme: false,
+        ),
+      ],
+    );
+
+Map<int, FfiDirtyRow> _rows(List<FfiDirtyRow> rows) => <int, FfiDirtyRow>{for (final r in rows) r.y: r};
+
 void main() {
+  test('the input area is the cursor row, the rows that continue into it, and one row either side', () {
+    // A shell prompt below some output.
+    final shell = _rows(<FfiDirtyRow>[
+      _row(0, 'total 8'),
+      _row(1, 'README.md'),
+      _row(2, r'dev@box:~$ echo a very long command that', wrapped: true),
+      _row(3, ' wraps onto a second line'),
+    ]);
+    expect(<int>[for (var y = 0; y < 6; y++) if (rowIsInInput(shell, 3, y)) y], <int>[1, 2, 3, 4]);
+
+    // A boxed agent input with two typed lines and a status bar below.
+    final boxed = _rows(<FfiDirtyRow>[
+      _row(4, 'assistant: done'),
+      _row(5, '╭──────────────╮'),
+      _row(6, '│ first line   │'),
+      _row(7, '│ second line  │'),
+      _row(8, '╰──────────────╯'),
+      _row(9, '~/project  model'),
+    ]);
+    expect(<int>[for (var y = 0; y < 11; y++) if (rowIsInInput(boxed, 7, y)) y], <int>[5, 6, 7, 8]);
+
+    // An input drawn as a shaded block.
+    const shade = FfiRgb(r: 40, g: 40, b: 40);
+    final shaded = _rows(<FfiDirtyRow>[
+      _row(10, 'Ran tests'),
+      _row(11, '', bg: shade),
+      _row(12, '› fix the bug', bg: shade),
+      _row(13, '  and add a test', bg: shade),
+      _row(14, '', bg: shade),
+      _row(15, '100% context left'),
+    ]);
+    expect(<int>[for (var y = 9; y < 17; y++) if (rowIsInInput(shaded, 13, y)) y], <int>[10, 11, 12, 13, 14]);
+
+    // Scrolled back: the cursor is not on screen.
+    expect(rowIsInInput(shell, null, 3), isFalse);
+  });
   testWidgets(
     'TerminalCanvasView paints dirty rows, Kitty RGBA8888 image overlay, and isolates repaints',
     (WidgetTester tester) async {
@@ -424,6 +488,57 @@ void main() {
       expect(box.cellAtOffset(Offset.zero).row, greaterThan(0));
 
       await tester.pumpAndSettle(const Duration(milliseconds: 500));
+      controller.dispose();
+      await platform.dispose();
+      await client.dispose();
+    },
+  );
+
+  testWidgets(
+    'tapping the input the cursor sits in shows the keyboard; tapping output above it does not',
+    (WidgetTester tester) async {
+      final client = _LinkFakeClient();
+      final platform = PlatformServices.fake();
+      final controller = AnywhereController(client: client, platform: platform);
+      await controller.initialize(dbPath: ':memory:');
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: buildAnywhereTheme(AnywhereThemePreset.graphite),
+          home: TerminalScreen(
+            controller: controller,
+            machineId: FakeAnywhereClient.demoMachineId,
+            terminalAddr: 't1',
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      client.emitTerminalFrame(client.frameWithLines(
+        FakeAnywhereClient.demoMachineId,
+        't1',
+        lines: <int, String>{for (var y = 0; y < 10; y++) y: 'output $y', 10: r'dev@box:~$ '},
+        dirty: FfiDirtyKind.full,
+        cursorRow: 10,
+      ));
+      await tester.pumpAndSettle();
+      bool keyboardOn() => tester.widget<TactileKeyBar>(find.byType(TactileKeyBar)).directKeyboardActive;
+      final leaf = find.byType(TerminalCanvasLeaf);
+      final box = tester.renderObject<TerminalCanvasRenderBox>(leaf);
+      Offset rowCenter(int row) => tester.getTopLeft(leaf) + Offset(40, (row + 0.5) * box.cellHeight - box.rowShift);
+
+      await tester.tapAt(rowCenter(3));
+      await tester.pumpAndSettle();
+      expect(keyboardOn(), isFalse);
+
+      await tester.tapAt(rowCenter(10));
+      await tester.pumpAndSettle();
+      expect(keyboardOn(), isTrue);
+
+      await tester.tapAt(rowCenter(10));
+      await tester.pumpAndSettle();
+      expect(keyboardOn(), isTrue, reason: 'a second tap keeps the keyboard up');
+
+      await tester.pumpWidget(const SizedBox.shrink());
       controller.dispose();
       await platform.dispose();
       await client.dispose();

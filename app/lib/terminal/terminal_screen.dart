@@ -110,8 +110,12 @@ class _TerminalScreenState extends State<TerminalScreen> with WidgetsBindingObse
     if (box == null) return;
     final cell = box.cellAtOffset(details.localPosition);
     final hit = await _session.hitTestLink(col: cell.col, row: cell.row);
-    if (!mounted || hit == null) return;
-    await _handleLinkHit(hit);
+    if (!mounted) return;
+    if (hit != null) {
+      await _handleLinkHit(hit);
+    } else if (!_session.copyMode && !_session.searchOpen && box.isInputRow(cell.row)) {
+      await _session.showDirectKeyboard();
+    }
   }
 
   Future<void> _handleLinkHit(FfiLinkHit hit) async {

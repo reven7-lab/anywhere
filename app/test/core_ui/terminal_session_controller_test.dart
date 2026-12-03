@@ -360,6 +360,23 @@ void main() {
     expect(ime.focused, isTrue);
   });
 
+  test('a tap on the input shows the keyboard, except while observing or writing in the compose card', () async {
+    await session.toggleAttachMode();
+    await session.showDirectKeyboard();
+    expect(session.directKeyboardActive, isFalse);
+
+    await session.toggleAttachMode();
+    await session.toggleCompose();
+    await session.showDirectKeyboard();
+    expect(session.directKeyboardActive, isFalse);
+    expect(session.composeOpen, isTrue);
+
+    session.closeCompose();
+    await session.showDirectKeyboard();
+    expect(session.directKeyboardActive, isTrue);
+    expect(ime.focused, isTrue);
+  });
+
   test('routes direct IME events only while direct keyboard is active and coordinates with compose', () async {
     // Ignored while inactive.
     ime.emit(const TerminalInputEvent.commitText('ignored'));

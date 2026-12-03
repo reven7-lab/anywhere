@@ -523,6 +523,7 @@ class FakeAnywhereClient implements AnywhereClient {
     required FfiDirtyKind dirty,
     int cols = 40,
     int rows = 20,
+    int? cursorRow,
   }) {
     final base = _makeFrame(machineId, terminalAddr, isThumbnail: false, cols: cols, rows: rows);
     final template = base.delta.dirtyRows.first.runs.first;
@@ -537,7 +538,17 @@ class FakeAnywhereClient implements AnywhereClient {
         rows: rows,
         defaultFg: d.defaultFg,
         defaultBg: d.defaultBg,
-        cursor: d.cursor,
+        cursor: cursorRow == null
+            ? d.cursor
+            : FfiCursorState(
+                visible: true,
+                blinking: false,
+                passwordInput: false,
+                style: FfiCursorStyle.block,
+                viewportCol: 0,
+                viewportRow: cursorRow,
+                wideTail: false,
+              ),
         dirtyRows: <FfiDirtyRow>[
           for (final e in lines.entries)
             FfiDirtyRow(

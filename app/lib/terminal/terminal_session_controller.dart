@@ -301,6 +301,17 @@ class TerminalSessionController extends ChangeNotifier {
     }
   }
 
+  /// Shows the keyboard for typing into the program, as a tap on its input does. Observing only
+  /// watches, and an open compose card is already where the user writes.
+  Future<void> showDirectKeyboard() async {
+    if (_attachMode == FfiAttachMode.observer || _composeOpen) return;
+    if (_directKeyboardActive) {
+      await controller.platform.terminalInputDelegate.focus();
+      return;
+    }
+    await toggleDirectKeyboard();
+  }
+
   Future<void> toggleCompose() async {
     if (_directKeyboardActive) {
       await controller.platform.terminalInputDelegate.unfocus();
