@@ -31,8 +31,7 @@ Future<void> showAppearancePickerSheet({
           final tokens = AnywhereTokens.of(ctx);
           final gutter = instrumentGutter(ctx);
           final prefs = _prefsOf(controller);
-          final activePreset =
-              AnywhereThemePresetMapping.fromFfi(prefs.themePreset);
+          final activePreference = prefs.themePreset;
 
           return HerdrSheetFrame(
             title: 'Appearance',
@@ -41,14 +40,15 @@ Future<void> showAppearancePickerSheet({
               padding: EdgeInsets.fromLTRB(gutter, 14, gutter, 20),
               child: HerdrGroupCard.list(
                 dividerIndent: 58,
-                children: AnywhereThemePreset.values.map((preset) {
-                  final swatchTokens = AnywhereTokens.forPreset(preset);
-                  final selected = preset == activePreset;
+                children: FfiThemePreset.values.map((preset) {
+                  final swatchTokens = AnywhereTokens.forPreset(
+                    AnywhereThemePresetMapping.fromFfi(preset),
+                  );
+                  final selected = preset == activePreference;
                   return HerdrSettingsRow(
                     key: ValueKey<String>('theme-option-${preset.name}'),
                     leading: _ThemeSwatchSquare(tokens: swatchTokens),
-                    label: preset.displayName,
-                    subtitle: preset.subtitle,
+                    label: themePreferenceLabel(preset),
                     trailing: selected
                         ? Icon(
                             LucideIcons300.check,
@@ -106,8 +106,7 @@ Future<void> showTerminalThemeSheet({
           final tokens = AnywhereTokens.of(ctx);
           final gutter = instrumentGutter(ctx);
           final prefs = _prefsOf(controller);
-          final activePreset =
-              AnywhereThemePresetMapping.fromFfi(prefs.themePreset);
+          final activePreset = AnywhereThemePresetMapping.of(ctx);
           final schemes = <GhosttyTerminalPalette>[
             GhosttyTerminalPalette.forThemeTokens(tokens, activePreset),
             ...GhosttyTerminalPalette.builtInSchemes,

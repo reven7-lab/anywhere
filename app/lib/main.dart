@@ -112,30 +112,38 @@ class _AnywhereAppState extends State<AnywhereApp> {
 
   @override
   Widget build(BuildContext context) {
-    return ValueListenableBuilder<AnywhereThemePreset>(
+    return ValueListenableBuilder<FfiThemePreset>(
       valueListenable: _controller.themePresetListenable,
-      builder: (context, activePreset, _) {
-        final preset =
-            _controller.snapshot != null ? activePreset : widget.preset;
-        final theme = buildAnywhereTheme(preset);
-        final tokens = AnywhereTokens.forPreset(preset);
-        final isDark = preset != AnywhereThemePreset.paper;
-
-        return AnnotatedRegion<SystemUiOverlayStyle>(
-          value: SystemUiOverlayStyle(
-            statusBarColor: Colors.transparent,
-            systemNavigationBarColor: Colors.transparent,
-            statusBarIconBrightness:
-                isDark ? Brightness.light : Brightness.dark,
-            systemNavigationBarIconBrightness:
-                isDark ? Brightness.light : Brightness.dark,
-            statusBarBrightness: isDark ? Brightness.dark : Brightness.light,
-          ),
-          child: MaterialApp(
-            title: 'anywhere',
-            debugShowCheckedModeBanner: false,
-            theme: theme,
-            home: _buildHome(tokens),
+      builder: (context, preference, _) {
+        final mode = _controller.snapshot != null
+            ? themeModeFor(preference)
+            : (widget.preset == AnywhereThemePreset.paper
+                  ? ThemeMode.light
+                  : ThemeMode.dark);
+        return MaterialApp(
+          title: 'anywhere',
+          debugShowCheckedModeBanner: false,
+          theme: buildAnywhereTheme(AnywhereThemePreset.paper),
+          darkTheme: buildAnywhereTheme(AnywhereThemePreset.graphite),
+          themeMode: mode,
+          builder: (context, child) {
+            final isDark = Theme.of(context).brightness == Brightness.dark;
+            return AnnotatedRegion<SystemUiOverlayStyle>(
+              value: SystemUiOverlayStyle(
+                statusBarColor: Colors.transparent,
+                systemNavigationBarColor: Colors.transparent,
+                statusBarIconBrightness:
+                    isDark ? Brightness.light : Brightness.dark,
+                systemNavigationBarIconBrightness:
+                    isDark ? Brightness.light : Brightness.dark,
+                statusBarBrightness:
+                    isDark ? Brightness.dark : Brightness.light,
+              ),
+              child: child!,
+            );
+          },
+          home: Builder(
+            builder: (context) => _buildHome(AnywhereTokens.of(context)),
           ),
         );
       },

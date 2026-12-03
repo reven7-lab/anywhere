@@ -6314,10 +6314,9 @@ impl SseDecode for crate::types::FfiThemePreset {
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
         let mut inner = <i32>::sse_decode(deserializer);
         return match inner {
-            0 => crate::types::FfiThemePreset::Graphite,
-            1 => crate::types::FfiThemePreset::Ink,
-            2 => crate::types::FfiThemePreset::Moss,
-            3 => crate::types::FfiThemePreset::Paper,
+            0 => crate::types::FfiThemePreset::System,
+            1 => crate::types::FfiThemePreset::Graphite,
+            2 => crate::types::FfiThemePreset::Paper,
             _ => unreachable!("Invalid variant for FfiThemePreset: {}", inner),
         };
     }
@@ -6356,6 +6355,7 @@ impl SseDecode for crate::types::FfiUserPreferences {
         let mut var_voiceOfflineWifiOnly = <bool>::sse_decode(deserializer);
         let mut var_defaultWorktreeDir = <String>::sse_decode(deserializer);
         let mut var_demoMode = <bool>::sse_decode(deserializer);
+        let mut var_locale = <String>::sse_decode(deserializer);
         return crate::types::FfiUserPreferences {
             theme_preset: var_themePreset,
             ghostty_scheme: var_ghosttyScheme,
@@ -6371,6 +6371,7 @@ impl SseDecode for crate::types::FfiUserPreferences {
             voice_offline_wifi_only: var_voiceOfflineWifiOnly,
             default_worktree_dir: var_defaultWorktreeDir,
             demo_mode: var_demoMode,
+            locale: var_locale,
         };
     }
 }
@@ -9751,10 +9752,9 @@ impl flutter_rust_bridge::IntoIntoDart<crate::types::FfiTerminalTheme>
 impl flutter_rust_bridge::IntoDart for crate::types::FfiThemePreset {
     fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
         match self {
-            Self::Graphite => 0.into_dart(),
-            Self::Ink => 1.into_dart(),
-            Self::Moss => 2.into_dart(),
-            Self::Paper => 3.into_dart(),
+            Self::System => 0.into_dart(),
+            Self::Graphite => 1.into_dart(),
+            Self::Paper => 2.into_dart(),
             _ => unreachable!(),
         }
     }
@@ -9810,6 +9810,7 @@ impl flutter_rust_bridge::IntoDart for crate::types::FfiUserPreferences {
             self.voice_offline_wifi_only.into_into_dart().into_dart(),
             self.default_worktree_dir.into_into_dart().into_dart(),
             self.demo_mode.into_into_dart().into_dart(),
+            self.locale.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -11497,10 +11498,9 @@ impl SseEncode for crate::types::FfiThemePreset {
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
         <i32>::sse_encode(
             match self {
-                crate::types::FfiThemePreset::Graphite => 0,
-                crate::types::FfiThemePreset::Ink => 1,
-                crate::types::FfiThemePreset::Moss => 2,
-                crate::types::FfiThemePreset::Paper => 3,
+                crate::types::FfiThemePreset::System => 0,
+                crate::types::FfiThemePreset::Graphite => 1,
+                crate::types::FfiThemePreset::Paper => 2,
                 _ => {
                     unimplemented!("");
                 }
@@ -11547,6 +11547,7 @@ impl SseEncode for crate::types::FfiUserPreferences {
         <bool>::sse_encode(self.voice_offline_wifi_only, serializer);
         <String>::sse_encode(self.default_worktree_dir, serializer);
         <bool>::sse_encode(self.demo_mode, serializer);
+        <String>::sse_encode(self.locale, serializer);
     }
 }
 

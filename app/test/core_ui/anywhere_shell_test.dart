@@ -178,7 +178,7 @@ void main() {
 
       await tester.pumpWidget(
         MaterialApp(
-          theme: buildAnywhereTheme(AnywhereThemePreset.ink),
+          theme: buildAnywhereTheme(AnywhereThemePreset.graphite),
           builder: (context, child) => MediaQuery(
             data: MediaQuery.of(context).copyWith(disableAnimations: true),
             child: child!,

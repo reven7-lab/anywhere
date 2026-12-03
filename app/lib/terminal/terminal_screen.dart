@@ -315,9 +315,7 @@ class _TerminalScreenState extends State<TerminalScreen> {
 
     final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
     final prefs = snapshot?.preferences;
-    final preset = prefs != null
-        ? AnywhereThemePresetMapping.fromFfi(prefs.themePreset)
-        : AnywhereThemePreset.graphite;
+    final preset = AnywhereThemePresetMapping.of(context);
     final terminalPalette = GhosttyTerminalPalette.resolve(
       schemeIdOrConfig: prefs?.ghosttyScheme,
       tokens: tokens,

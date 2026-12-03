@@ -24,7 +24,7 @@ const List<FfiKeyBarMacro> kDefaultQuickReplyMacros = <FfiKeyBarMacro>[
 ];
 
 const FfiUserPreferences _kDefaultUserPreferences = FfiUserPreferences(
-  themePreset: FfiThemePreset.graphite,
+  themePreset: FfiThemePreset.system,
   ghosttyScheme: 'Default',
   fontFamily: 'JetBrains Mono',
   fontSize: kDefaultTerminalFontSize,
@@ -38,6 +38,7 @@ const FfiUserPreferences _kDefaultUserPreferences = FfiUserPreferences(
   voiceOfflineWifiOnly: true,
   defaultWorktreeDir: '~/.herdr/worktrees',
   demoMode: false,
+  locale: '',
 );
 
 /// Canonical default Key bar macros mirroring Rust Core `UserPreferences::default`.

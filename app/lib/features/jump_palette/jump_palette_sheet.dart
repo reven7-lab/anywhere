@@ -699,7 +699,7 @@ class _JumpPaletteSheetState extends State<JumpPaletteSheet> {
       await _closeSheetIfModal();
     }
 
-    Future<void> switchTheme(AnywhereThemePreset preset) async {
+    Future<void> switchTheme(FfiThemePreset preset) async {
       await widget.controller.updateAppearance(preset: preset);
       await _closeSheetIfModal();
     }
@@ -732,14 +732,16 @@ class _JumpPaletteSheetState extends State<JumpPaletteSheet> {
         icon: LucideIcons300.rotateCcw,
         onRun: () => updateFontSize(kDefaultTerminalFontSize),
       ),
-      for (final preset in AnywhereThemePreset.values)
+      for (final preset in FfiThemePreset.values)
         _PaletteCommand(
           id: 'theme.${preset.name}',
-          title: 'Switch Theme: ${preset.displayName}',
-          subtitle: preset.subtitle,
-          icon: preset == AnywhereThemePreset.paper
-              ? LucideIcons300.sun
-              : LucideIcons300.moon,
+          title: 'Switch Theme: ${themePreferenceLabel(preset)}',
+          subtitle: 'Appearance',
+          icon: switch (preset) {
+            FfiThemePreset.paper => LucideIcons300.sun,
+            FfiThemePreset.graphite => LucideIcons300.moon,
+            FfiThemePreset.system => LucideIcons300.sunMoon,
+          },
           onRun: () => switchTheme(preset),
         ),
       _PaletteCommand(

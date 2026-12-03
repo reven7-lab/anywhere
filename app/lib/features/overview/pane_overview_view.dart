@@ -320,9 +320,7 @@ class _PaneOverviewViewState extends State<PaneOverviewView> {
         final focusedPane = resolved?.focusedPane;
 
         final prefs = snapshot?.preferences;
-        final preset = prefs != null
-            ? AnywhereThemePresetMapping.fromFfi(prefs.themePreset)
-            : AnywhereThemePreset.graphite;
+        final preset = AnywhereThemePresetMapping.of(context);
         final terminalBg = GhosttyTerminalPalette.resolve(
           schemeIdOrConfig: prefs?.ghosttyScheme,
           tokens: tokens,

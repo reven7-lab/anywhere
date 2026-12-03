@@ -31,7 +31,7 @@ double _contrastRatio(Color a, Color b) {
 }
 
 void main() {
-  test('all four theme presets satisfy WCAG AA (>= 4.5:1) contrast across primary tokens', () {
+  test('dark and light palettes satisfy WCAG AA (>= 4.5:1) for every text and signal pairing', () {
     for (final preset in AnywhereThemePreset.values) {
       final t = AnywhereTokens.forPreset(preset);
       final pairs = <(String, Color, Color)>[
@@ -41,8 +41,11 @@ void main() {
         ('fgMuted/bgSurface', t.fgMuted, t.bgSurface),
         ('fgMuted/bgCanvas', t.fgMuted, t.bgCanvas),
         ('signalNeedsYou/bg', t.signalNeedsYou, t.signalNeedsYouBg),
+        ('signalNeedsYou/bgCanvas', t.signalNeedsYou, t.bgCanvas),
         ('signalDone/bgSurface', t.signalDone, t.bgSurface),
-        ('white/accentButton', Colors.white, t.accentButton),
+        ('signalWorking/bgSurface', t.signalWorking, t.bgSurface),
+        ('onAccent/accentButton', t.onAccent, t.accentButton),
+        ('fgMuted/bgSurfaceRaised', t.fgMuted, t.bgSurfaceRaised),
         ('badgeFg/badgeFill', t.badgeForeground, t.badgeFill),
         ('signalPositive/bgSurface', t.signalPositive, t.bgSurface),
         ('signalDanger/bgSurface', t.signalDanger, t.bgSurface),

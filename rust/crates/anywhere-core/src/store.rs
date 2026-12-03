@@ -45,10 +45,12 @@ impl InboxSortMode {
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ThemePreset {
+    /// Follows the device's light/dark setting.
     #[default]
+    System,
+    /// Retired dark presets (`ink`, `moss`) load as the one dark theme.
+    #[serde(alias = "ink", alias = "moss")]
     Graphite,
-    Ink,
-    Moss,
     Paper,
 }
 
@@ -90,12 +92,14 @@ pub struct UserPreferences {
     pub voice_offline_wifi_only: bool,
     pub default_worktree_dir: String,
     pub demo_mode: bool,
+    /// UI language: empty follows the device, otherwise a language code (`en`, `zh`).
+    pub locale: String,
 }
 
 impl Default for UserPreferences {
     fn default() -> Self {
         Self {
-            theme_preset: ThemePreset::Graphite,
+            theme_preset: ThemePreset::System,
             ghostty_scheme: "Default".into(),
             font_family: "JetBrains Mono".into(),
             font_size: 13.0,
@@ -125,6 +129,7 @@ impl Default for UserPreferences {
             voice_offline_wifi_only: true,
             default_worktree_dir: "~/.herdr/worktrees".into(),
             demo_mode: false,
+            locale: String::new(),
         }
     }
 }

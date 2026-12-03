@@ -187,7 +187,7 @@ fn sqlite_wal_store_migrations_crud_drafts_cache_and_non_secret_export_import() 
 
     // Preferences round-trip.
     let prefs = UserPreferences {
-        theme_preset: ThemePreset::Moss,
+        theme_preset: ThemePreset::Paper,
         ghostty_scheme: "TokyoNight".into(),
         font_family: "JetBrains Mono".into(),
         font_size: 13.5,
@@ -205,6 +205,7 @@ fn sqlite_wal_store_migrations_crud_drafts_cache_and_non_secret_export_import() 
         voice_offline_wifi_only: true,
         default_worktree_dir: "~/.herdr/worktrees".into(),
         demo_mode: false,
+        locale: "zh".into(),
     };
     store.save_preferences(&prefs, 400).unwrap();
     assert_eq!(store.load_preferences().unwrap(), prefs);
@@ -235,4 +236,25 @@ fn sqlite_wal_store_migrations_crud_drafts_cache_and_non_secret_export_import() 
 
     drop(store);
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn preferences_default_to_system_theme_and_system_locale() {
+    let prefs = UserPreferences::default();
+    assert_eq!(prefs.theme_preset, ThemePreset::System);
+    assert_eq!(prefs.locale, "");
+}
+
+#[test]
+fn retired_dark_presets_load_as_graphite_and_missing_locale_follows_system() {
+    for retired in ["ink", "moss"] {
+        let json = format!(r#"{{"theme_preset":"{retired}"}}"#);
+        let prefs: UserPreferences = serde_json::from_str(&json).unwrap();
+        assert_eq!(prefs.theme_preset, ThemePreset::Graphite);
+        assert_eq!(prefs.locale, "");
+    }
+    let prefs: UserPreferences =
+        serde_json::from_str(r#"{"theme_preset":"paper","locale":"zh"}"#).unwrap();
+    assert_eq!(prefs.theme_preset, ThemePreset::Paper);
+    assert_eq!(prefs.locale, "zh");
 }

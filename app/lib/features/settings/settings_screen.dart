@@ -164,8 +164,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       valueListenable: widget.controller.snapshotListenable,
       builder: (BuildContext context, FfiAppSnapshot? snapshot, _) {
         final prefs = _prefs;
-        final activePreset =
-            AnywhereThemePresetMapping.fromFfi(prefs.themePreset);
+        final activePreset = AnywhereThemePresetMapping.of(context);
         final activePalette = GhosttyTerminalPalette.resolve(
           schemeIdOrConfig: prefs.ghosttyScheme,
           tokens: tokens,
@@ -278,7 +277,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         icon: LucideIcons300.contrast,
                       ),
                       label: 'Appearance',
-                      value: activePreset.displayName,
+                      value: themePreferenceLabel(prefs.themePreset),
                       onTap: () => showAppearancePickerSheet(
                         context: context,
                         controller: widget.controller,

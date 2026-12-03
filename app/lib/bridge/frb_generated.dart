@@ -5772,8 +5772,8 @@ class AnywhereBridgeApiImpl extends AnywhereBridgeApiImplPlatform
   FfiUserPreferences dco_decode_ffi_user_preferences(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 14)
-      throw Exception('unexpected arr length: expect 14 but see ${arr.length}');
+    if (arr.length != 15)
+      throw Exception('unexpected arr length: expect 15 but see ${arr.length}');
     return FfiUserPreferences(
       themePreset: dco_decode_ffi_theme_preset(arr[0]),
       ghosttyScheme: dco_decode_String(arr[1]),
@@ -5789,6 +5789,7 @@ class AnywhereBridgeApiImpl extends AnywhereBridgeApiImplPlatform
       voiceOfflineWifiOnly: dco_decode_bool(arr[11]),
       defaultWorktreeDir: dco_decode_String(arr[12]),
       demoMode: dco_decode_bool(arr[13]),
+      locale: dco_decode_String(arr[14]),
     );
   }
 
@@ -8312,6 +8313,7 @@ class AnywhereBridgeApiImpl extends AnywhereBridgeApiImplPlatform
     var var_voiceOfflineWifiOnly = sse_decode_bool(deserializer);
     var var_defaultWorktreeDir = sse_decode_String(deserializer);
     var var_demoMode = sse_decode_bool(deserializer);
+    var var_locale = sse_decode_String(deserializer);
     return FfiUserPreferences(
       themePreset: var_themePreset,
       ghosttyScheme: var_ghosttyScheme,
@@ -8327,6 +8329,7 @@ class AnywhereBridgeApiImpl extends AnywhereBridgeApiImplPlatform
       voiceOfflineWifiOnly: var_voiceOfflineWifiOnly,
       defaultWorktreeDir: var_defaultWorktreeDir,
       demoMode: var_demoMode,
+      locale: var_locale,
     );
   }
 
@@ -10819,6 +10822,7 @@ class AnywhereBridgeApiImpl extends AnywhereBridgeApiImplPlatform
     sse_encode_bool(self.voiceOfflineWifiOnly, serializer);
     sse_encode_String(self.defaultWorktreeDir, serializer);
     sse_encode_bool(self.demoMode, serializer);
+    sse_encode_String(self.locale, serializer);
   }
 
   @protected

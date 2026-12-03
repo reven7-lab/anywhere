@@ -55,14 +55,20 @@ void main() {
 
       // Look rows show current values and rounded icon badges
       expect(find.text('Appearance'), findsOneWidget);
-      expect(find.text('Graphite'), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byKey(const ValueKey<String>('settings-row-appearance')),
+          matching: find.text('System'),
+        ),
+        findsOneWidget,
+      );
       expect(find.text('Terminal theme'), findsOneWidget);
       expect(find.text('Ghostty Default'), findsOneWidget);
       expect(find.text('Font'), findsOneWidget);
       expect(find.text('JetBrains Mono 13'), findsOneWidget);
       expect(find.byType(SettingsBadgeIcon), findsWidgets);
 
-      // 1. Appearance picker switches to Paper, pushes resolved terminal theme, and closes cleanly in 2 taps
+      // 1. Appearance picker switches to Light, pushes resolved terminal theme, and closes cleanly in 2 taps
       await tester.tap(
         find.byKey(const ValueKey<String>('settings-row-appearance')),
       );
@@ -71,16 +77,16 @@ void main() {
       await tester.pumpAndSettle();
       expect(controller.snapshot!.preferences.themePreset, FfiThemePreset.paper);
       expect(client.recordedTerminalThemes, hasLength(1));
-      expect(find.text('Paper'), findsOneWidget);
+      expect(find.text('Light'), findsOneWidget);
 
-      // Switch back to Moss via Appearance picker
+      // Switch to Dark via Appearance picker
       await tester.tap(
         find.byKey(const ValueKey<String>('settings-row-appearance')),
       );
       await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const ValueKey<String>('theme-option-moss')));
+      await tester.tap(find.byKey(const ValueKey<String>('theme-option-graphite')));
       await tester.pumpAndSettle();
-      expect(controller.snapshot!.preferences.themePreset, FfiThemePreset.moss);
+      expect(controller.snapshot!.preferences.themePreset, FfiThemePreset.graphite);
       expect(client.recordedTerminalThemes, hasLength(2));
 
       // 2. Terminal theme sheet selects Tokyo Night and custom Ghostty paste
