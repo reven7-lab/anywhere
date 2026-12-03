@@ -407,7 +407,7 @@ class _RemoteFilesSheetState extends State<RemoteFilesSheet> {
               borderRadius: BorderRadius.circular(999),
               border: Border.all(
                 color: active
-                    ? tokens.signalDone.withValues(alpha: 0.4)
+                    ? tokens.borderTopHighlight
                     : tokens.borderHairline,
               ),
             ),
@@ -419,7 +419,7 @@ class _RemoteFilesSheetState extends State<RemoteFilesSheet> {
                     child: Icon(
                       icon,
                       size: 12,
-                      color: active ? tokens.signalDone : tokens.fgMuted,
+                      color: active ? tokens.fgPrimary : tokens.fgMuted,
                     ),
                   ),
                   const SizedBox(width: 5),
@@ -449,7 +449,7 @@ class _RemoteFilesSheetState extends State<RemoteFilesSheet> {
           children: <Widget>[
             InstrumentSpinner(
               size: 16,
-              color: tokens.signalDone,
+              color: tokens.fgSecondary,
             ),
             const SizedBox(width: 10),
             Text(
@@ -535,7 +535,7 @@ class _RemoteFilesSheetState extends State<RemoteFilesSheet> {
                               icon,
                               size: 16,
                               color: entry.isDir
-                                  ? tokens.signalDone
+                                  ? tokens.fgSecondary
                                   : tokens.fgSecondary,
                             ),
                           ),
@@ -557,7 +557,7 @@ class _RemoteFilesSheetState extends State<RemoteFilesSheet> {
                           if (isLoadingDir)
                             InstrumentSpinner(
                               size: 14,
-                              color: tokens.signalDone,
+                              color: tokens.fgSecondary,
                             )
                           else if (entry.isDir &&
                               _childrenByRelPath.containsKey(entry.relPath))
@@ -588,7 +588,7 @@ class _RemoteFilesSheetState extends State<RemoteFilesSheet> {
           children: <Widget>[
             InstrumentSpinner(
               size: 16,
-              color: tokens.signalDone,
+              color: tokens.fgSecondary,
             ),
             const SizedBox(width: 10),
             Text(
@@ -859,7 +859,7 @@ TextSpan _highlightSyntaxLine(
       return TextSpan(
         text: line,
         style: TextStyle(
-          color: tokens.signalDone,
+          color: tokens.fgPrimary,
           fontWeight: FontWeight.w700,
         ),
       );
@@ -888,7 +888,7 @@ TextSpan _highlightSyntaxLine(
     } else if (RegExp(r'^\d').hasMatch(token)) {
       color = tokens.signalNeedsYou;
     } else {
-      color = tokens.signalDone;
+      color = tokens.signalWorking;
       weight = FontWeight.w600;
     }
     spans.add(

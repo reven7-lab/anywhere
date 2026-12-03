@@ -238,7 +238,7 @@ class _SshImportDiscoverSectionState extends State<SshImportDiscoverSection> {
             children: <Widget>[
               Text(
                 'Imports direct (0-hop) and single Jump Host (1-hop) entries. Multi-hop chains (>1 jump) are listed as skipped.',
-                style: AnywhereTypography.microMeta(tokens),
+                style: AnywhereTypography.caption(tokens),
               ),
               const SizedBox(height: 10),
               TextField(
@@ -298,8 +298,8 @@ class _SshImportDiscoverSectionState extends State<SshImportDiscoverSection> {
                       children: <Widget>[
                         InstrumentBadge(
                           label: 'Jump Host',
-                          foreground: tokens.signalDone,
-                          background: tokens.signalDone.withValues(alpha: 0.12),
+                          foreground: tokens.fgSecondary,
+                          background: tokens.bgSurfaceHover,
                         ),
                         const SizedBox(width: 8),
                         Expanded(
@@ -321,9 +321,8 @@ class _SshImportDiscoverSectionState extends State<SshImportDiscoverSection> {
                       children: <Widget>[
                         InstrumentBadge(
                           label: p.jumpHostId != null ? '1-hop' : 'Direct',
-                          foreground: tokens.signalPositive,
-                          background:
-                              tokens.signalPositive.withValues(alpha: 0.12),
+                          foreground: tokens.fgSecondary,
+                          background: tokens.bgSurfaceHover,
                         ),
                         const SizedBox(width: 8),
                         Expanded(
@@ -394,11 +393,17 @@ class _SshImportDiscoverSectionState extends State<SshImportDiscoverSection> {
             children: <Widget>[
               Text(
                 'Merges hc machine, remote ~/.ssh/config, and tailscale status --json from a connected Machine.',
-                style: AnywhereTypography.microMeta(tokens),
+                style: AnywhereTypography.caption(tokens),
               ),
               const SizedBox(height: 10),
               if (machines.isNotEmpty)
                 DropdownButtonFormField<String>(
+                  isExpanded: true,
+                  icon: Icon(
+                    LucideIcons300.chevronDown,
+                    size: 18,
+                    color: tokens.fgMuted,
+                  ),
                   initialValue: selectedMachineId,
                   decoration: instrumentInputDecoration(
                     tokens,
@@ -483,8 +488,8 @@ class _SshImportDiscoverSectionState extends State<SshImportDiscoverSection> {
                         };
                         return InstrumentBadge(
                           label: label,
-                          foreground: tokens.signalDone,
-                          background: tokens.signalDone.withValues(alpha: 0.12),
+                          foreground: tokens.fgSecondary,
+                          background: tokens.bgSurfaceHover,
                         );
                       }).toList(growable: false),
                     ),

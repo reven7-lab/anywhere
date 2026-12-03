@@ -104,7 +104,6 @@ class _JumpPaletteSheetState extends State<JumpPaletteSheet> {
   @override
   Widget build(BuildContext context) {
     final tokens = AnywhereTokens.of(context);
-    final isLight = Theme.of(context).brightness == Brightness.light;
     final gutter = instrumentGutter(context);
 
     return ValueListenableBuilder<FfiAppSnapshot?>(
@@ -125,7 +124,7 @@ class _JumpPaletteSheetState extends State<JumpPaletteSheet> {
                   key: const ValueKey<String>('jump-search-field'),
                   controller: _queryController,
                   autofocus: true,
-                  cursorColor: tokens.signalDone,
+                  cursorColor: tokens.fgPrimary,
                   onChanged: (_) => setState(() {}),
                   style: AnywhereTypography.cardPrimary(tokens).copyWith(
                     fontSize: 15,
@@ -135,13 +134,12 @@ class _JumpPaletteSheetState extends State<JumpPaletteSheet> {
                     hintText: isCommands
                         ? 'Search commands...'
                         : 'Jump to a terminal...',
-                    hintStyle: AnywhereTypography.microMeta(tokens).copyWith(
-                      fontSize: 15,
+                    hintStyle: AnywhereTypography.cardPrimary(tokens).copyWith(
+                      fontWeight: FontWeight.w400,
                       color: tokens.fgMuted,
                     ),
                     filled: true,
-                    fillColor:
-                        isLight ? tokens.bgSurfaceRaised : tokens.bgSurface,
+                    fillColor: tokens.bgSurface,
                     prefixIcon: ExcludeSemantics(
                       child: Icon(
                         isCommands
@@ -192,7 +190,7 @@ class _JumpPaletteSheetState extends State<JumpPaletteSheet> {
                     focusedBorder: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(12),
                       borderSide: BorderSide(
-                        color: tokens.signalDone,
+                        color: tokens.fgPrimary,
                         width: 1.25,
                       ),
                     ),
@@ -202,11 +200,8 @@ class _JumpPaletteSheetState extends State<JumpPaletteSheet> {
               Padding(
                 padding: EdgeInsets.fromLTRB(gutter, 8, gutter, 6),
                 child: Text(
-                  isCommands ? 'Commands' : 'Matches',
-                  style: AnywhereTypography.sectionKicker(tokens).copyWith(
-                    fontSize: 12.5,
-                    fontWeight: FontWeight.w500,
-                  ),
+                  isCommands ? 'COMMANDS' : 'MATCHES',
+                  style: AnywhereTypography.sectionKicker(tokens),
                 ),
               ),
               Expanded(
@@ -469,7 +464,6 @@ class _JumpPaletteSheetState extends State<JumpPaletteSheet> {
     double gutter,
   ) {
     final isPane = entry.kind == _JumpKind.pane;
-    final isMachine = entry.kind == _JumpKind.machine;
 
     return InkWell(
       key: entry.key,
@@ -480,37 +474,11 @@ class _JumpPaletteSheetState extends State<JumpPaletteSheet> {
           padding: EdgeInsets.symmetric(horizontal: gutter, vertical: 8),
           child: Row(
             children: <Widget>[
-              if (isMachine)
-                Container(
-                  width: 32,
-                  height: 32,
-                  decoration: BoxDecoration(
-                    color: tokens.bgSurface,
-                    borderRadius: BorderRadius.circular(8),
-                    border: Border.all(color: tokens.borderHairline),
-                  ),
-                  child: Center(
-                    child: ExcludeSemantics(
-                      child: Icon(
-                        LucideIcons300.server,
-                        size: 16,
-                        color: entry.status == 'connected'
-                            ? tokens.signalPositive
-                            : tokens.fgMuted,
-                      ),
-                    ),
-                  ),
-                )
-              else
-                SpaceIdentityTile(
-                  name: entry.spaceName,
-                  color: entry.spaceColor ??
-                      const FfiSpaceColor(preset: FfiSpaceColorPreset.indigo),
-                  emoji: entry.spaceEmoji,
-                  size: 32,
-                  radius: 8,
-                ),
-              const SizedBox(width: 12),
+              SizedBox(
+                width: 20,
+                child: Center(child: _buildLeadingMark(entry, tokens)),
+              ),
+              const SizedBox(width: 14),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -520,10 +488,7 @@ class _JumpPaletteSheetState extends State<JumpPaletteSheet> {
                       entry.title,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: AnywhereTypography.cardPrimary(tokens).copyWith(
-                        fontSize: 14.5,
-                        fontWeight: FontWeight.w600,
-                      ),
+                      style: AnywhereTypography.cardPrimary(tokens),
                     ),
                     const SizedBox(height: 2),
                     if (isPane)
@@ -566,16 +531,33 @@ class _JumpPaletteSheetState extends State<JumpPaletteSheet> {
     );
   }
 
+  Widget _buildLeadingMark(_JumpEntry entry, AnywhereTokens tokens) {
+    return switch (entry.kind) {
+      _JumpKind.machine => InstrumentStatusDot(
+          color: entry.status == 'connected'
+              ? tokens.signalPositive
+              : tokens.fgMuted,
+          size: 8,
+        ),
+      _JumpKind.space => SpaceIdentityTile(
+          name: entry.spaceName,
+          color: entry.spaceColor ??
+              const FfiSpaceColor(preset: FfiSpaceColorPreset.indigo),
+          emoji: entry.spaceEmoji,
+        ),
+      _ => StatusGlyph(
+          bucket: StatusGlyph.bucketForStatus(entry.status),
+          unread: entry.unread,
+        ),
+    };
+  }
+
   Widget _buildSubAgentRow(
     BuildContext context,
     _JumpEntry entry,
     AnywhereTokens tokens,
     double gutter,
   ) {
-    final agentColor = entry.agentTint
-        ? const Color(0xFFE07A47)
-        : tokens.signalDone;
-
     return Padding(
       padding: EdgeInsets.only(left: gutter + 16),
       child: InkWell(
@@ -601,12 +583,10 @@ class _JumpPaletteSheetState extends State<JumpPaletteSheet> {
                     padding: EdgeInsets.fromLTRB(2, 6, gutter, 6),
                     child: Row(
                       children: <Widget>[
-                        ExcludeSemantics(
-                          child: Icon(
-                            LucideIcons300.bot,
-                            size: 14,
-                            color: agentColor,
-                          ),
+                        StatusGlyph(
+                          bucket: StatusGlyph.bucketForStatus(entry.status),
+                          unread: entry.unread,
+                          size: 12,
                         ),
                         const SizedBox(width: 10),
                         Expanded(
@@ -619,10 +599,7 @@ class _JumpPaletteSheetState extends State<JumpPaletteSheet> {
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: AnywhereTypography.cardPrimary(tokens)
-                                    .copyWith(
-                                  fontSize: 14,
-                                  fontWeight: FontWeight.w500,
-                                ),
+                                    .copyWith(fontSize: 14),
                               ),
                               const SizedBox(height: 1),
                               Text(
@@ -653,21 +630,12 @@ class _JumpPaletteSheetState extends State<JumpPaletteSheet> {
     final status = entry.status;
     final age = entry.relativeAge;
     final isBlocked = status == 'blocked' || status == 'error';
-    final isWorking = status == 'working';
-    final isDone = status == 'done' || entry.unread;
-    final isConnected = status == 'connected';
 
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: <Widget>[
         if (isBlocked)
           const NeedsYouPill(compact: true)
-        else if (isWorking)
-          InstrumentSpinner(size: 14, color: tokens.signalWorking)
-        else if (isDone)
-          InstrumentStatusDot(color: tokens.signalDone, size: 7)
-        else if (isConnected)
-          InstrumentStatusDot(color: tokens.signalPositive, size: 7)
         else if (entry.kind == _JumpKind.space)
           Text(
             'Space',
@@ -677,10 +645,7 @@ class _JumpPaletteSheetState extends State<JumpPaletteSheet> {
           const SizedBox(width: 8),
           Text(
             age,
-            style: AnywhereTypography.microMeta(tokens).copyWith(
-              fontSize: 12.5,
-              color: tokens.fgMuted,
-            ),
+            style: AnywhereTypography.microMeta(tokens),
           ),
         ],
       ],
@@ -963,8 +928,8 @@ class _JumpPaletteSheetState extends State<JumpPaletteSheet> {
                       child: ExcludeSemantics(
                         child: Icon(
                           cmd.icon,
-                          size: 16,
-                          color: tokens.signalDone,
+                          size: 18,
+                          color: tokens.fgSecondary,
                         ),
                       ),
                     ),
@@ -1060,20 +1025,18 @@ class _ModeToggleButton extends StatelessWidget {
             child: Container(
               padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
               decoration: BoxDecoration(
-                color: isCommands
-                    ? tokens.signalDone.withValues(alpha: 0.16)
-                    : tokens.bgSurfaceRaised,
+                color: isCommands ? tokens.fgPrimary : tokens.bgSurfaceHover,
                 borderRadius: BorderRadius.circular(6),
                 border: Border.all(
                   color: isCommands
-                      ? tokens.signalDone
+                      ? tokens.fgPrimary
                       : tokens.borderTopHighlight,
                 ),
               ),
               child: Text(
                 '>',
                 style: AnywhereTypography.terminalMono(
-                  color: isCommands ? tokens.signalDone : tokens.fgMuted,
+                  color: isCommands ? tokens.bgCanvas : tokens.fgMuted,
                   fontSize: 12.5,
                   fontWeight: FontWeight.w700,
                 ),

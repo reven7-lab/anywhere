@@ -235,18 +235,9 @@ class _SubAgentPeekSheetState extends State<SubAgentPeekSheet> {
   Widget _subAgentTrailingStatus(AnywhereTokens tokens, FfiInboxBucket bucket) {
     return switch (bucket) {
       FfiInboxBucket.needsYou => const NeedsYouPill(compact: true),
-      FfiInboxBucket.done => Container(
-          width: 7,
-          height: 7,
-          decoration: BoxDecoration(
-            color: tokens.signalDone,
-            shape: BoxShape.circle,
-          ),
-        ),
-      FfiInboxBucket.working => InstrumentSpinner(
-          size: 14,
-          color: tokens.signalWorking,
-        ),
+      FfiInboxBucket.done ||
+      FfiInboxBucket.working =>
+        StatusGlyph(bucket: bucket, size: 14),
       FfiInboxBucket.idle => const SizedBox.shrink(),
     };
   }
@@ -286,7 +277,7 @@ class _SubAgentActionButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tokens = AnywhereTokens.of(context);
-    final fg = active ? tokens.signalDone : tokens.fgPrimary;
+    final fg = tokens.fgPrimary;
     final bg = active ? tokens.navIndicator : tokens.bgSurfaceRaised;
 
     return Expanded(
@@ -305,7 +296,7 @@ class _SubAgentActionButton extends StatelessWidget {
                   color: bg,
                   borderRadius: BorderRadius.circular(10),
                   border: Border.all(
-                    color: active ? tokens.signalDone : tokens.borderHairline,
+                    color: active ? tokens.fgPrimary : tokens.borderHairline,
                   ),
                 ),
                 child: Row(

@@ -9,9 +9,9 @@ import 'ssh_import_discover_section.dart';
 
 enum _MachinesTab { machines, jumpHosts, credentials, discover }
 
-/// Full Machines Manager: Demo mode toggle, 0/1-hop SSH Profiles, Jump Hosts,
-/// SSH Credentials & OpenSSH CA Certs, `~/.ssh/config` importer, 3-source discovery,
-/// and macOS FDA / Linux linger host readiness diagnostics.
+/// Machines & SSH: 0/1-hop SSH Profiles, Jump Hosts, SSH Credentials &
+/// OpenSSH CA certs, `~/.ssh/config` import with 3-source discovery, and
+/// macOS FDA / Linux linger host readiness diagnostics.
 class MachinesManagerScreen extends StatefulWidget {
   const MachinesManagerScreen({
     super.key,
@@ -101,31 +101,16 @@ class _MachinesManagerScreenState extends State<MachinesManagerScreen> {
     }
   }
 
-  Future<void> _toggleDemoMode(bool next) async {
-    setState(() {
-      _error = null;
-      _feedback = null;
-    });
-    try {
-      if (next) {
-        await widget.controller.enableDemoMode();
-      } else {
-        await widget.controller.disableDemoMode();
-      }
-      await _checkReadinessForConnectedMachines(force: true);
-    } catch (err) {
-      if (mounted) setState(() => _error = '$err');
-    }
-  }
-
   Future<void> _openProfileEditor({FfiSshProfileRecord? existing}) async {
-    final saved = await showDialog<bool>(
-      context: context,
-      builder: (BuildContext dialogContext) => _SshProfileEditorDialog(
-        controller: widget.controller,
-        jumpHosts: _jumpHosts,
-        credentials: _credentials,
-        existing: existing,
+    final saved = await Navigator.of(context).push<bool>(
+      MaterialPageRoute<bool>(
+        fullscreenDialog: true,
+        builder: (BuildContext pageContext) => _SshProfileEditorPage(
+          controller: widget.controller,
+          jumpHosts: _jumpHosts,
+          credentials: _credentials,
+          existing: existing,
+        ),
       ),
     );
     if (saved == true && mounted) {
@@ -135,12 +120,14 @@ class _MachinesManagerScreenState extends State<MachinesManagerScreen> {
   }
 
   Future<void> _openJumpHostEditor({FfiJumpHostRecord? existing}) async {
-    final saved = await showDialog<bool>(
-      context: context,
-      builder: (BuildContext dialogContext) => _JumpHostEditorDialog(
-        controller: widget.controller,
-        credentials: _credentials,
-        existing: existing,
+    final saved = await Navigator.of(context).push<bool>(
+      MaterialPageRoute<bool>(
+        fullscreenDialog: true,
+        builder: (BuildContext pageContext) => _JumpHostEditorPage(
+          controller: widget.controller,
+          credentials: _credentials,
+          existing: existing,
+        ),
       ),
     );
     if (saved == true && mounted) {
@@ -157,8 +144,6 @@ class _MachinesManagerScreenState extends State<MachinesManagerScreen> {
     return ValueListenableBuilder<FfiAppSnapshot?>(
       valueListenable: widget.controller.snapshotListenable,
       builder: (BuildContext context, FfiAppSnapshot? snapshot, _) {
-        final demoEnabled = snapshot?.demoMode ?? false;
-
         return Scaffold(
           backgroundColor: tokens.bgCanvas,
           appBar: AppBar(
@@ -178,16 +163,13 @@ class _MachinesManagerScreenState extends State<MachinesManagerScreen> {
             titleSpacing: Navigator.of(context).canPop() ? 4 : null,
             title: Text(
               'Machines & SSH',
-              style: AnywhereTypography.cardPrimary(tokens).copyWith(
-                fontSize: 20,
-                fontWeight: FontWeight.w700,
-                letterSpacing: -0.3,
-              ),
+              style: AnywhereTypography.title(tokens),
             ),
             actions: <Widget>[
               InstrumentIconButton(
                 icon: LucideIcons300.refreshCw,
                 tooltip: 'Refresh machines and readiness',
+                iconColor: tokens.fgSecondary,
                 onPressed: _reloadAll,
               ),
             ],
@@ -197,29 +179,7 @@ class _MachinesManagerScreenState extends State<MachinesManagerScreen> {
             child: Column(
               children: <Widget>[
                 Padding(
-                  padding: EdgeInsets.fromLTRB(gutter, 4, gutter, 10),
-                  child: HerdrGroupCard.list(
-                    children: <Widget>[
-                      HerdrSettingsRow(
-                        leading: const SettingsBadgeIcon(
-                          color: Color(0xFF22A96B),
-                          icon: LucideIcons300.sparkles,
-                        ),
-                        label: 'Try the Demo',
-                        subtitle: demoEnabled
-                            ? 'Interactive offline demo Machine active'
-                            : 'Explore Inbox, Spaces, Sub-agents, and Diff offline',
-                        trailing: Switch(
-                          key: const ValueKey<String>('demo-mode-toggle'),
-                          value: demoEnabled,
-                          onChanged: _toggleDemoMode,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                Padding(
-                  padding: EdgeInsets.fromLTRB(gutter, 0, gutter, 10),
+                  padding: EdgeInsets.fromLTRB(gutter, 4, gutter, 8),
                   child: InstrumentSegmentedControl<_MachinesTab>(
                     compact: true,
                     selected: _tab,
@@ -229,34 +189,28 @@ class _MachinesManagerScreenState extends State<MachinesManagerScreen> {
                       InstrumentSegment<_MachinesTab>(
                         key: ValueKey<String>('machines-tab-list'),
                         value: _MachinesTab.machines,
-                        icon: LucideIcons300.server,
                         label: 'Machines',
                       ),
                       InstrumentSegment<_MachinesTab>(
                         key: ValueKey<String>('machines-tab-jumps'),
                         value: _MachinesTab.jumpHosts,
-                        icon: LucideIcons300.network,
-                        label: 'Jump',
+                        label: 'Jump hosts',
                         semanticsLabel: 'Jump Hosts',
                       ),
                       InstrumentSegment<_MachinesTab>(
                         key: ValueKey<String>('machines-tab-creds'),
                         value: _MachinesTab.credentials,
-                        icon: LucideIcons300.keyRound,
-                        label: 'Keys',
-                        semanticsLabel: 'Credentials',
+                        label: 'Credentials',
                       ),
                       InstrumentSegment<_MachinesTab>(
                         key: ValueKey<String>('machines-tab-discover'),
                         value: _MachinesTab.discover,
-                        icon: LucideIcons300.download,
                         label: 'Import',
                         semanticsLabel: 'Import and Discover',
                       ),
                     ],
                   ),
                 ),
-                Divider(height: 1, color: tokens.borderHairline),
                 Expanded(
                   child: switch (_tab) {
                     _MachinesTab.machines =>
@@ -300,236 +254,200 @@ class _MachinesManagerScreenState extends State<MachinesManagerScreen> {
     }.toList(growable: false);
 
     return ListView(
-      padding: EdgeInsets.fromLTRB(gutter, 12, gutter, 32),
+      padding: EdgeInsets.fromLTRB(gutter, 8, gutter, 32),
       children: <Widget>[
         SizedBox(
           width: double.infinity,
-          height: 48,
+          height: 52,
           child: FilledButton.icon(
             key: const ValueKey<String>('add-profile-btn'),
             style: instrumentPrimaryButtonStyle(context),
             onPressed: () => _openProfileEditor(),
-            icon: const Icon(LucideIcons300.plus, size: 16),
-            label: const Text('Add SSH Profile'),
+            icon: const Icon(LucideIcons300.plus, size: 18),
+            label: const Text('Add SSH profile'),
           ),
         ),
-        if (_error != null) ...<Widget>[
-          const SizedBox(height: 10),
-          InstrumentCallout(
-            icon: LucideIcons300.triangleAlert,
-            title: 'Machine error',
-            body: _error,
-            accentColor: tokens.signalDanger,
-          ),
-        ],
-        if (_feedback != null) ...<Widget>[
-          const SizedBox(height: 10),
-          InstrumentCallout(
-            icon: LucideIcons300.check,
-            title: _feedback!,
-            accentColor: tokens.signalPositive,
-          ),
-        ],
+        ..._buildMessages(tokens),
         InstrumentSectionHeader(
-          'Configured & Active Machines',
+          'Machines',
           trailing: Text(
             '${allIds.length}',
             style: AnywhereTypography.microMeta(tokens),
           ),
         ),
         if (allIds.isEmpty)
-          HerdrGroupCard(
-            padding: const EdgeInsets.all(14),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
             child: Text(
-              'No Machines configured yet. Add an SSH Profile, import ~/.ssh/config, or toggle Try the Demo above.',
+              'No machines yet. Add an SSH profile or import ~/.ssh/config.',
               style: AnywhereTypography.cardSecondary(tokens),
             ),
           )
         else
-          ...allIds.map((id) {
-            final profile = profileById[id];
-            final status = runtimeById[id];
-            final issues =
-                _readinessByMachine[id] ?? const <FfiHostReadinessIssue>[];
-            final state =
-                status?.state ?? FfiMachineConnectionState.disconnected;
-            final pill = _connectionPill(state, tokens);
-            final jump = profile?.jumpHostId != null
-                ? _jumpHosts
-                    .where((j) => j.id == profile!.jumpHostId)
-                    .firstOrNull
-                : null;
-            final isRebuilt =
-                status?.hintKind == FfiDisconnectHintKind.rebuiltConnect;
-
-            return Padding(
+          for (final id in allIds)
+            Padding(
               padding: const EdgeInsets.only(bottom: 10),
-              child: HerdrGroupCard(
-                padding: const EdgeInsets.all(14),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: <Widget>[
-                    Row(
-                      children: <Widget>[
-                        InstrumentStatusDot(color: pill.color, size: 8),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: Text(
-                            profile?.name ?? id,
-                            style: AnywhereTypography.cardPrimary(tokens),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        InstrumentBadge(
-                          dotColor: pill.color,
-                          label: pill.label,
-                          foreground: pill.color,
-                          background: pill.color.withValues(alpha: 0.14),
-                        ),
-                      ],
-                    ),
-                    if (profile != null) ...<Widget>[
-                      const SizedBox(height: 10),
-                      Wrap(
-                        spacing: 6,
-                        runSpacing: 6,
-                        crossAxisAlignment: WrapCrossAlignment.center,
-                        children: <Widget>[
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 8,
-                              vertical: 4,
-                            ),
-                            decoration: BoxDecoration(
-                              color: tokens.bgSurfaceRaised,
-                              borderRadius: BorderRadius.circular(8),
-                              border: Border.all(color: tokens.borderHairline),
-                            ),
-                            child: Text(
-                              '${profile.username}@${profile.host}:${profile.port}',
-                              style: AnywhereTypography.terminalMono(
-                                color: tokens.fgSecondary,
-                                fontSize: 11.5,
-                              ),
-                            ),
-                          ),
-                          InstrumentBadge(
-                            icon: jump != null
-                                ? LucideIcons300.network
-                                : LucideIcons300.zap,
-                            label: jump != null
-                                ? '1-Hop · ${jump.name}'
-                                : 'Direct (0-hop)',
-                            foreground: jump != null
-                                ? tokens.signalDone
-                                : tokens.fgSecondary,
-                            background: jump != null
-                                ? tokens.signalDone.withValues(alpha: 0.12)
-                                : tokens.bgSurfaceRaised,
-                            borderColor: jump != null
-                                ? tokens.signalDone.withValues(alpha: 0.30)
-                                : tokens.borderHairline,
-                          ),
-                        ],
-                      ),
-                    ],
-                    if (isRebuilt ||
-                        (status?.hintLabel != null &&
-                            status!.hintLabel!.isNotEmpty)) ...<Widget>[
-                      const SizedBox(height: 10),
-                      OutlinedButton.icon(
-                        key: ValueKey<String>('machine-rebuilt-connect-$id'),
-                        style: instrumentSecondaryButtonStyle(
-                          context,
-                          foreground: tokens.signalNeedsYou,
-                          borderColor:
-                              tokens.signalNeedsYou.withValues(alpha: 0.45),
-                        ),
-                        onPressed: () =>
-                            widget.controller.connectMachineWithVault(id),
-                        icon: const Icon(LucideIcons300.refreshCw, size: 15),
-                        label: Text(status?.hintLabel ?? 'rebuilt · Connect'),
-                      ),
-                    ],
-                    const SizedBox(height: 12),
-                    Container(
-                      height: 1,
-                      color: tokens.borderHairline.withValues(alpha: 0.75),
-                    ),
-                    const SizedBox(height: 10),
-                    Row(
-                      children: <Widget>[
-                        Expanded(
-                          child: Wrap(
-                            spacing: 8,
-                            runSpacing: 8,
-                            children: <Widget>[
-                              if (state == FfiMachineConnectionState.connected)
-                                OutlinedButton.icon(
-                                  key: ValueKey<String>(
-                                    'machine-disconnect-$id',
-                                  ),
-                                  style:
-                                      instrumentSecondaryButtonStyle(context),
-                                  onPressed: () => widget.controller.client
-                                      .disconnectMachine(machineId: id),
-                                  icon:
-                                      const Icon(LucideIcons300.power, size: 15),
-                                  label: const Text('Disconnect'),
-                                )
-                              else
-                                FilledButton.icon(
-                                  key: ValueKey<String>('machine-connect-$id'),
-                                  style: instrumentPrimaryButtonStyle(context),
-                                  onPressed: () => widget.controller
-                                      .connectMachineWithVault(id),
-                                  icon:
-                                      const Icon(LucideIcons300.play, size: 15),
-                                  label: const Text('Connect'),
-                                ),
-                              if (profile != null)
-                                OutlinedButton.icon(
-                                  key: ValueKey<String>('machine-edit-$id'),
-                                  style:
-                                      instrumentSecondaryButtonStyle(context),
-                                  onPressed: () =>
-                                      _openProfileEditor(existing: profile),
-                                  icon: const Icon(
-                                    LucideIcons300.pencil,
-                                    size: 15,
-                                  ),
-                                  label: const Text('Edit'),
-                                ),
-                            ],
-                          ),
-                        ),
-                        if (profile != null)
-                          InstrumentIconButton(
-                            key: ValueKey<String>('machine-delete-$id'),
-                            icon: LucideIcons300.trash2,
-                            tooltip: 'Delete SSH Profile',
-                            iconColor: tokens.signalDanger,
-                            onPressed: () async {
-                              await widget.controller.client
-                                  .deleteSshProfile(id: profile.id);
-                              await _reloadAll();
-                            },
-                          ),
-                      ],
-                    ),
-                    // Host readiness diagnostic cards (macOS FDA & Linux loginctl linger)
-                    for (final issue in issues) ...<Widget>[
-                      const SizedBox(height: 10),
-                      _buildReadinessCard(issue, tokens),
-                    ],
-                  ],
-                ),
+              child: _buildMachineCard(
+                id: id,
+                profile: profileById[id],
+                status: runtimeById[id],
+                tokens: tokens,
               ),
-            );
-          }),
+            ),
       ],
+    );
+  }
+
+  List<Widget> _buildMessages(AnywhereTokens tokens) {
+    return <Widget>[
+      if (_error != null) ...<Widget>[
+        const SizedBox(height: 12),
+        InstrumentCallout(
+          icon: LucideIcons300.triangleAlert,
+          title: 'Machine error',
+          body: _error,
+          accentColor: tokens.signalDanger,
+        ),
+      ],
+      if (_feedback != null) ...<Widget>[
+        const SizedBox(height: 12),
+        InstrumentCallout(
+          icon: LucideIcons300.check,
+          title: _feedback!,
+          accentColor: tokens.signalPositive,
+        ),
+      ],
+    ];
+  }
+
+  Widget _buildMachineCard({
+    required String id,
+    required FfiSshProfileRecord? profile,
+    required FfiMachineStatus? status,
+    required AnywhereTokens tokens,
+  }) {
+    final issues = _readinessByMachine[id] ?? const <FfiHostReadinessIssue>[];
+    final state = status?.state ?? FfiMachineConnectionState.disconnected;
+    final stateColor = tokens.colorForMachineState(state);
+    final jump = profile?.jumpHostId != null
+        ? _jumpHosts.where((j) => j.id == profile!.jumpHostId).firstOrNull
+        : null;
+    final isRebuilt = status?.hintKind == FfiDisconnectHintKind.rebuiltConnect;
+    final hint = status?.hintLabel;
+    final showHint = isRebuilt || (hint != null && hint.isNotEmpty);
+    final route = profile == null
+        ? null
+        : '${profile.username}@${profile.host}:${profile.port}'
+            '${jump != null ? ' · via ${jump.name}' : ''}';
+
+    return HerdrGroupCard(
+      padding: const EdgeInsets.fromLTRB(16, 14, 8, 10),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          Padding(
+            padding: const EdgeInsets.only(right: 8),
+            child: Row(
+              children: <Widget>[
+                InstrumentStatusDot(color: stateColor, size: 8),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Text(
+                    profile?.name ?? id,
+                    style: AnywhereTypography.cardPrimary(tokens),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Text(
+                  _stateLabel(state),
+                  key: ValueKey<String>('machine-state-$id'),
+                  style: AnywhereTypography.microMeta(
+                    tokens,
+                  ).copyWith(color: stateColor),
+                ),
+              ],
+            ),
+          ),
+          if (route != null)
+            Padding(
+              padding: const EdgeInsets.only(left: 20, top: 4, right: 8),
+              child: Text(
+                route,
+                style: AnywhereTypography.microMeta(tokens),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+          if (showHint)
+            Padding(
+              padding: const EdgeInsets.only(left: 20, top: 4, right: 8),
+              child: Text(
+                hint != null && hint.isNotEmpty ? hint : 'rebuilt · reconnect',
+                key: ValueKey<String>('machine-hint-$id'),
+                style: AnywhereTypography.microMeta(
+                  tokens,
+                ).copyWith(color: tokens.signalDanger),
+              ),
+            ),
+          const SizedBox(height: 6),
+          Row(
+            children: <Widget>[
+              const SizedBox(width: 12),
+              if (state == FfiMachineConnectionState.connected)
+                TextButton(
+                  key: ValueKey<String>('machine-disconnect-$id'),
+                  onPressed: () => widget.controller.client
+                      .disconnectMachine(machineId: id),
+                  child: const Text('Disconnect'),
+                )
+              else
+                TextButton(
+                  key: ValueKey<String>(
+                    isRebuilt
+                        ? 'machine-rebuilt-connect-$id'
+                        : 'machine-connect-$id',
+                  ),
+                  onPressed: () =>
+                      widget.controller.connectMachineWithVault(id),
+                  child: const Text('Connect'),
+                ),
+              if (profile != null)
+                TextButton(
+                  key: ValueKey<String>('machine-edit-$id'),
+                  style: TextButton.styleFrom(
+                    foregroundColor: tokens.fgSecondary,
+                  ),
+                  onPressed: () => _openProfileEditor(existing: profile),
+                  child: const Text('Edit'),
+                ),
+              const Spacer(),
+              if (profile != null)
+                InstrumentIconButton(
+                  key: ValueKey<String>('machine-delete-$id'),
+                  icon: LucideIcons300.trash2,
+                  tooltip: 'Delete SSH Profile',
+                  iconSize: 18,
+                  iconColor: tokens.fgMuted,
+                  onPressed: () async {
+                    await widget.controller.client
+                        .deleteSshProfile(id: profile.id);
+                    await _reloadAll();
+                  },
+                ),
+            ],
+          ),
+          // Host readiness diagnostics (macOS FDA & Linux loginctl linger).
+          for (final issue in issues) ...<Widget>[
+            const SizedBox(height: 8),
+            Padding(
+              padding: const EdgeInsets.only(right: 8, bottom: 4),
+              child: _buildReadinessCard(issue, tokens),
+            ),
+          ],
+        ],
+      ),
     );
   }
 
@@ -560,7 +478,8 @@ class _MachinesManagerScreenState extends State<MachinesManagerScreen> {
         key: ValueKey<String>('readiness-copy-${issue.kind.name}'),
         icon: LucideIcons300.copy,
         tooltip: 'Copy fix command',
-        iconColor: tokens.signalNeedsYou,
+        iconSize: 18,
+        iconColor: tokens.fgSecondary,
         onPressed: () async {
           await widget.controller.platform.mediaAndClipboard
               .writeClipboardText(fixCommand);
@@ -574,112 +493,330 @@ class _MachinesManagerScreenState extends State<MachinesManagerScreen> {
 
   Widget _buildJumpHostsTab(AnywhereTokens tokens, double gutter) {
     return ListView(
-      padding: EdgeInsets.fromLTRB(gutter, 12, gutter, 32),
+      padding: EdgeInsets.fromLTRB(gutter, 8, gutter, 32),
       children: <Widget>[
         SizedBox(
           width: double.infinity,
-          height: 48,
+          height: 52,
           child: FilledButton.icon(
             key: const ValueKey<String>('add-jump-host-btn'),
             style: instrumentPrimaryButtonStyle(context),
             onPressed: () => _openJumpHostEditor(),
-            icon: const Icon(LucideIcons300.plus, size: 16),
-            label: const Text('Add Jump Host'),
+            icon: const Icon(LucideIcons300.plus, size: 18),
+            label: const Text('Add jump host'),
           ),
         ),
         InstrumentSectionHeader(
-          'Reusable Jump Hosts (Max 1 Hop)',
+          'Jump hosts · max 1 hop',
           trailing: Text(
             '${_jumpHosts.length}',
             style: AnywhereTypography.microMeta(tokens),
           ),
         ),
         if (_jumpHosts.isEmpty)
-          HerdrGroupCard(
-            padding: const EdgeInsets.all(14),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
             child: Text(
-              'No Jump Hosts configured. Add a reusable Jump Host to attach to 1-hop SSH Profiles.',
+              'No jump hosts yet. Add one to reach machines behind a bastion.',
               style: AnywhereTypography.cardSecondary(tokens),
             ),
           )
         else
-          ..._jumpHosts.map(
-            (jh) => Padding(
-              padding: const EdgeInsets.only(bottom: 10),
-              child: HerdrGroupCard(
-                padding: const EdgeInsets.all(14),
+          HerdrGroupCard.list(
+            children: <Widget>[
+              for (final jh in _jumpHosts)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 6, 4, 6),
+                  child: Row(
+                    children: <Widget>[
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: <Widget>[
+                            Text(
+                              jh.name,
+                              style: AnywhereTypography.cardPrimary(tokens),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              '${jh.username}@${jh.host}:${jh.port}',
+                              style: AnywhereTypography.microMeta(tokens),
+                            ),
+                          ],
+                        ),
+                      ),
+                      InstrumentIconButton(
+                        icon: LucideIcons300.pencil,
+                        tooltip: 'Edit Jump Host',
+                        iconSize: 18,
+                        iconColor: tokens.fgSecondary,
+                        onPressed: () => _openJumpHostEditor(existing: jh),
+                      ),
+                      InstrumentIconButton(
+                        icon: LucideIcons300.trash2,
+                        tooltip: 'Delete Jump Host',
+                        iconSize: 18,
+                        iconColor: tokens.fgMuted,
+                        onPressed: () async {
+                          await widget.controller.client
+                              .deleteJumpHost(id: jh.id);
+                          await _reloadAll();
+                        },
+                      ),
+                    ],
+                  ),
+                ),
+            ],
+          ),
+      ],
+    );
+  }
+
+  String _stateLabel(FfiMachineConnectionState state) {
+    return switch (state) {
+      FfiMachineConnectionState.connected => 'connected',
+      FfiMachineConnectionState.degraded => 'degraded',
+      FfiMachineConnectionState.authPaused => 'auth paused',
+      FfiMachineConnectionState.suspended => 'suspended',
+      FfiMachineConnectionState.connectingJump => 'connecting jump',
+      FfiMachineConnectionState.connectingTarget => 'connecting',
+      FfiMachineConnectionState.verifyingHostKey => 'verifying host key',
+      FfiMachineConnectionState.authenticating => 'authenticating',
+      FfiMachineConnectionState.handshaking => 'handshaking',
+      FfiMachineConnectionState.disconnected => 'offline',
+    };
+  }
+}
+
+/// Full-screen editor scaffold: close button, titled bar, scrolling form, and
+/// a docked `Cancel` / `Save` bar.
+class _EditorPage extends StatelessWidget {
+  const _EditorPage({
+    required this.title,
+    required this.formKey,
+    required this.saveKey,
+    required this.saving,
+    required this.onSave,
+    required this.children,
+  });
+
+  final String title;
+  final GlobalKey<FormState> formKey;
+  final Key saveKey;
+  final bool saving;
+  final VoidCallback onSave;
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = AnywhereTokens.of(context);
+    final gutter = instrumentGutter(context);
+    return Scaffold(
+      backgroundColor: tokens.bgCanvas,
+      appBar: AppBar(
+        backgroundColor: tokens.bgCanvas,
+        surfaceTintColor: Colors.transparent,
+        elevation: 0,
+        scrolledUnderElevation: 0,
+        leading: InstrumentIconButton(
+          icon: LucideIcons300.x,
+          tooltip: 'Close',
+          iconColor: tokens.fgPrimary,
+          onPressed: saving ? null : () => Navigator.of(context).pop(false),
+        ),
+        titleSpacing: 4,
+        title: Text(title, style: AnywhereTypography.title(tokens)),
+      ),
+      body: Form(
+        key: formKey,
+        child: ListView(
+          padding: EdgeInsets.fromLTRB(gutter, 0, gutter, 24),
+          children: children,
+        ),
+      ),
+      bottomNavigationBar: SafeArea(
+        top: false,
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            color: tokens.bgCanvas,
+            border: Border(top: BorderSide(color: tokens.borderHairline)),
+          ),
+          child: Padding(
+            padding: EdgeInsets.fromLTRB(gutter, 10, gutter, 10),
+            child: Row(
+              children: <Widget>[
+                TextButton(
+                  onPressed:
+                      saving ? null : () => Navigator.of(context).pop(false),
+                  child: const Text('Cancel'),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: SizedBox(
+                    height: 52,
+                    child: FilledButton(
+                      key: saveKey,
+                      style: instrumentPrimaryButtonStyle(context),
+                      onPressed: saving ? null : onSave,
+                      child: const Text('Save'),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Collapsible `Advanced` group: a 48dp toggle row revealing optional fields.
+class _AdvancedSection extends StatelessWidget {
+  const _AdvancedSection({
+    required this.expanded,
+    required this.onToggle,
+    required this.children,
+  });
+
+  final bool expanded;
+  final VoidCallback onToggle;
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = AnywhereTokens.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[
+        const SizedBox(height: 16),
+        Semantics(
+          button: true,
+          expanded: expanded,
+          child: InkWell(
+            key: const ValueKey<String>('editor-advanced-toggle'),
+            onTap: onToggle,
+            borderRadius: BorderRadius.circular(12),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 48),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 4),
                 child: Row(
                   children: <Widget>[
-                    SettingsBadgeIcon(
-                      color: tokens.signalDone,
-                      icon: LucideIcons300.network,
-                    ),
-                    const SizedBox(width: 10),
                     Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: <Widget>[
-                          Text(
-                            jh.name,
-                            style: AnywhereTypography.cardPrimary(tokens),
-                          ),
-                          const SizedBox(height: 2),
-                          Text(
-                            '${jh.username}@${jh.host}:${jh.port}',
-                            style: AnywhereTypography.terminalMono(
-                              color: tokens.fgSecondary,
-                              fontSize: 12,
-                            ),
-                          ),
-                        ],
+                      child: Text(
+                        'ADVANCED',
+                        style: AnywhereTypography.sectionKicker(tokens),
                       ),
                     ),
-                    InstrumentIconButton(
-                      icon: LucideIcons300.pencil,
-                      tooltip: 'Edit Jump Host',
-                      onPressed: () => _openJumpHostEditor(existing: jh),
-                    ),
-                    InstrumentIconButton(
-                      icon: LucideIcons300.trash2,
-                      tooltip: 'Delete Jump Host',
-                      iconColor: tokens.signalDanger,
-                      onPressed: () async {
-                        await widget.controller.client
-                            .deleteJumpHost(id: jh.id);
-                        await _reloadAll();
-                      },
+                    ExcludeSemantics(
+                      child: Icon(
+                        expanded
+                            ? LucideIcons300.chevronUp
+                            : LucideIcons300.chevronDown,
+                        size: 18,
+                        color: tokens.fgMuted,
+                      ),
                     ),
                   ],
                 ),
               ),
             ),
           ),
+        ),
+        if (expanded) ...children,
       ],
     );
   }
-
-  ({String label, Color color}) _connectionPill(
-    FfiMachineConnectionState state,
-    AnywhereTokens tokens,
-  ) {
-    final label = switch (state) {
-      FfiMachineConnectionState.connected => 'Connected',
-      FfiMachineConnectionState.degraded => 'Degraded',
-      FfiMachineConnectionState.authPaused => 'AuthPaused',
-      FfiMachineConnectionState.suspended => 'Suspended',
-      FfiMachineConnectionState.connectingJump => 'Connecting Jump',
-      FfiMachineConnectionState.connectingTarget => 'Connecting Target',
-      FfiMachineConnectionState.verifyingHostKey => 'Verifying Host Key',
-      FfiMachineConnectionState.authenticating => 'Authenticating',
-      FfiMachineConnectionState.handshaking => 'Handshaking',
-      FfiMachineConnectionState.disconnected => 'Disconnected',
-    };
-    return (label: label, color: tokens.colorForMachineState(state));
-  }
 }
 
-class _SshProfileEditorDialog extends StatefulWidget {
-  const _SshProfileEditorDialog({
+String? _requiredField(String? v, String message) =>
+    (v == null || v.trim().isEmpty) ? message : null;
+
+String? _validPort(String? v) {
+  final p = int.tryParse(v?.trim() ?? '');
+  if (p == null || p < 1 || p > 65535) return '1-65535';
+  return null;
+}
+
+Widget _hostPortRow({
+  required AnywhereTokens tokens,
+  required Key hostKey,
+  required TextEditingController hostCtrl,
+  required TextEditingController portCtrl,
+}) {
+  return Row(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: <Widget>[
+      Expanded(
+        flex: 3,
+        child: TextFormField(
+          key: hostKey,
+          controller: hostCtrl,
+          keyboardType: TextInputType.url,
+          autocorrect: false,
+          decoration: instrumentInputDecoration(
+            tokens,
+            labelText: 'Host',
+            hintText: 'IP or hostname',
+          ),
+          validator: (String? v) => _requiredField(v, 'Required'),
+        ),
+      ),
+      const SizedBox(width: 10),
+      Expanded(
+        child: TextFormField(
+          controller: portCtrl,
+          keyboardType: TextInputType.number,
+          decoration: instrumentInputDecoration(tokens, labelText: 'Port'),
+          validator: _validPort,
+        ),
+      ),
+    ],
+  );
+}
+
+Widget _credentialPicker({
+  required AnywhereTokens tokens,
+  Key? key,
+  required String? value,
+  required List<FfiSshCredentialMetaRecord> credentials,
+  required ValueChanged<String?> onChanged,
+}) {
+  return DropdownButtonFormField<String?>(
+    isExpanded: true,
+    icon: Icon(
+      LucideIcons300.chevronDown,
+      size: 18,
+      color: tokens.fgMuted,
+    ),
+    key: key,
+    initialValue: value,
+    dropdownColor: tokens.bgSurfaceRaised,
+    decoration: instrumentInputDecoration(tokens, labelText: 'SSH credential'),
+    items: <DropdownMenuItem<String?>>[
+      DropdownMenuItem<String?>(
+        value: null,
+        child: Text(
+          'Ask each time (password / MFA)',
+          style: AnywhereTypography.cardPrimary(tokens),
+        ),
+      ),
+      for (final cred in credentials)
+        DropdownMenuItem<String?>(
+          value: cred.slotId,
+          child: Text(
+            cred.label,
+            style: AnywhereTypography.cardPrimary(tokens),
+          ),
+        ),
+    ],
+    onChanged: onChanged,
+  );
+}
+
+class _SshProfileEditorPage extends StatefulWidget {
+  const _SshProfileEditorPage({
     required this.controller,
     required this.jumpHosts,
     required this.credentials,
@@ -692,11 +829,10 @@ class _SshProfileEditorDialog extends StatefulWidget {
   final FfiSshProfileRecord? existing;
 
   @override
-  State<_SshProfileEditorDialog> createState() =>
-      _SshProfileEditorDialogState();
+  State<_SshProfileEditorPage> createState() => _SshProfileEditorPageState();
 }
 
-class _SshProfileEditorDialogState extends State<_SshProfileEditorDialog> {
+class _SshProfileEditorPageState extends State<_SshProfileEditorPage> {
   final GlobalKey<FormState> _formKey = GlobalKey<FormState>();
   late final TextEditingController _nameCtrl;
   late final TextEditingController _hostCtrl;
@@ -709,6 +845,7 @@ class _SshProfileEditorDialogState extends State<_SshProfileEditorDialog> {
   FfiRemoteOs _remoteOs = FfiRemoteOs.unix;
   bool _enabled = true;
   bool _saving = false;
+  late bool _advancedOpen;
 
   @override
   void initState() {
@@ -724,6 +861,12 @@ class _SshProfileEditorDialogState extends State<_SshProfileEditorDialog> {
     _credentialSlotId = e?.credentialSlotId;
     _remoteOs = e?.remoteOs ?? FfiRemoteOs.unix;
     _enabled = e?.enabled ?? true;
+    // Open Advanced when an existing profile already customises it.
+    _advancedOpen = e != null &&
+        ((e.hcSession?.isNotEmpty ?? false) ||
+            (e.herdrCoreBin?.isNotEmpty ?? false) ||
+            e.remoteOs != FfiRemoteOs.unix ||
+            !e.enabled);
   }
 
   @override
@@ -737,249 +880,193 @@ class _SshProfileEditorDialogState extends State<_SshProfileEditorDialog> {
     super.dispose();
   }
 
+  Future<void> _save() async {
+    if (_formKey.currentState?.validate() != true) return;
+    setState(() => _saving = true);
+    final nowMs = BigInt.from(DateTime.now().millisecondsSinceEpoch);
+    final id = widget.existing?.id ?? 'm-$nowMs';
+    final session = _hcSessionCtrl.text.trim();
+    final bin = _herdrBinCtrl.text.trim();
+    await widget.controller.client.upsertSshProfile(
+      record: FfiSshProfileRecord(
+        id: id,
+        name: _nameCtrl.text.trim(),
+        host: _hostCtrl.text.trim(),
+        port: int.parse(_portCtrl.text.trim()),
+        username: _userCtrl.text.trim(),
+        jumpHostId: _jumpHostId,
+        credentialSlotId: _credentialSlotId,
+        hcSession: session.isEmpty ? null : session,
+        herdrCoreBin: bin.isEmpty ? null : bin,
+        remoteOs: _remoteOs,
+        enabled: _enabled,
+        lastCoreId: widget.existing?.lastCoreId,
+        createdMs: widget.existing?.createdMs ?? nowMs,
+        updatedMs: nowMs,
+      ),
+    );
+    if (mounted) Navigator.of(context).pop(true);
+  }
+
   @override
   Widget build(BuildContext context) {
     final tokens = AnywhereTokens.of(context);
-    final validJumpId = widget.jumpHosts.any((j) => j.id == _jumpHostId)
-        ? _jumpHostId
-        : null;
+    final validJumpId =
+        widget.jumpHosts.any((j) => j.id == _jumpHostId) ? _jumpHostId : null;
     final validCredId =
         widget.credentials.any((c) => c.slotId == _credentialSlotId)
             ? _credentialSlotId
             : null;
 
-    return AlertDialog(
-      backgroundColor: tokens.bgSurface,
-      surfaceTintColor: Colors.transparent,
-      shape: instrumentDialogShape(tokens),
-      title: Text(
-        widget.existing == null ? 'New SSH Profile' : 'Edit SSH Profile',
-        style: AnywhereTypography.cardPrimary(tokens),
-      ),
-      content: SingleChildScrollView(
-        child: Form(
-          key: _formKey,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: <Widget>[
-              TextFormField(
-                key: const ValueKey<String>('profile-name-field'),
-                controller: _nameCtrl,
-                decoration: instrumentInputDecoration(
-                  tokens,
-                  labelText: 'Machine Name',
-                  hintText: 'e.g. gpu-box',
-                ),
-                validator: (String? v) =>
-                    (v == null || v.trim().isEmpty) ? 'Name required' : null,
-              ),
-              const SizedBox(height: 10),
-              Row(
-                children: <Widget>[
-                  Expanded(
-                    flex: 3,
-                    child: TextFormField(
-                      key: const ValueKey<String>('profile-host-field'),
-                      controller: _hostCtrl,
-                      decoration: instrumentInputDecoration(
-                        tokens,
-                        labelText: 'Host / IP',
-                      ),
-                      validator: (String? v) =>
-                          (v == null || v.trim().isEmpty) ? 'Required' : null,
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    flex: 1,
-                    child: TextFormField(
-                      controller: _portCtrl,
-                      keyboardType: TextInputType.number,
-                      decoration: instrumentInputDecoration(
-                        tokens,
-                        labelText: 'Port',
-                      ),
-                      validator: (String? v) {
-                        final p = int.tryParse(v?.trim() ?? '');
-                        if (p == null || p < 1 || p > 65535) return '1-65535';
-                        return null;
-                      },
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 10),
-              TextFormField(
-                key: const ValueKey<String>('profile-user-field'),
-                controller: _userCtrl,
-                decoration: instrumentInputDecoration(
-                  tokens,
-                  labelText: 'Username',
-                  hintText: 'e.g. ubuntu',
-                ),
-                validator: (String? v) =>
-                    (v == null || v.trim().isEmpty) ? 'Username required' : null,
-              ),
-              const SizedBox(height: 10),
-              DropdownButtonFormField<String?>(
-                key: const ValueKey<String>('profile-jump-picker'),
-                initialValue: validJumpId,
-                dropdownColor: tokens.bgSurfaceRaised,
-                decoration: instrumentInputDecoration(
-                  tokens,
-                  labelText: 'Jump Host (0-hop direct or 1-hop max)',
-                ),
-                items: <DropdownMenuItem<String?>>[
-                  DropdownMenuItem<String?>(
-                    value: null,
-                    child: Text(
-                      'Direct (0-hop)',
-                      style: AnywhereTypography.cardPrimary(
-                        tokens,
-                      ).copyWith(fontSize: 13.5),
-                    ),
-                  ),
-                  for (final jh in widget.jumpHosts)
-                    DropdownMenuItem<String?>(
-                      value: jh.id,
-                      child: Text(
-                        '${jh.name} (${jh.host})',
-                        style: AnywhereTypography.cardPrimary(
-                          tokens,
-                        ).copyWith(fontSize: 13.5),
-                      ),
-                    ),
-                ],
-                onChanged: (String? v) => setState(() => _jumpHostId = v),
-              ),
-              const SizedBox(height: 10),
-              DropdownButtonFormField<String?>(
-                initialValue: validCredId,
-                dropdownColor: tokens.bgSurfaceRaised,
-                decoration: instrumentInputDecoration(
-                  tokens,
-                  labelText: 'SSH Credential',
-                ),
-                items: <DropdownMenuItem<String?>>[
-                  DropdownMenuItem<String?>(
-                    value: null,
-                    child: Text(
-                      'Interactive (Password / MFA)',
-                      style: AnywhereTypography.cardPrimary(
-                        tokens,
-                      ).copyWith(fontSize: 13.5),
-                    ),
-                  ),
-                  for (final cred in widget.credentials)
-                    DropdownMenuItem<String?>(
-                      value: cred.slotId,
-                      child: Text(
-                        cred.label,
-                        style: AnywhereTypography.cardPrimary(
-                          tokens,
-                        ).copyWith(fontSize: 13.5),
-                      ),
-                    ),
-                ],
-                onChanged: (String? v) => setState(() => _credentialSlotId = v),
-              ),
-              const SizedBox(height: 10),
-              TextFormField(
-                controller: _hcSessionCtrl,
-                decoration: instrumentInputDecoration(
-                  tokens,
-                  labelText: 'HC_SESSION override (optional)',
-                ),
-              ),
-              const SizedBox(height: 10),
-              TextFormField(
-                controller: _herdrBinCtrl,
-                decoration: instrumentInputDecoration(
-                  tokens,
-                  labelText: 'herdr-core binary override (optional)',
-                ),
-              ),
-              const SizedBox(height: 10),
-              InstrumentSegmentedControl<FfiRemoteOs>(
-                selected: _remoteOs,
-                onChanged: (FfiRemoteOs next) =>
-                    setState(() => _remoteOs = next),
-                segments: const <InstrumentSegment<FfiRemoteOs>>[
-                  InstrumentSegment<FfiRemoteOs>(
-                    value: FfiRemoteOs.unix,
-                    label: 'Unix / macOS',
-                  ),
-                  InstrumentSegment<FfiRemoteOs>(
-                    value: FfiRemoteOs.windows,
-                    label: 'Windows',
-                  ),
-                ],
-              ),
-              SwitchListTile(
-                value: _enabled,
-                onChanged: (bool v) => setState(() => _enabled = v),
-                contentPadding: EdgeInsets.zero,
-                title: Text(
-                  'Enabled',
-                  style: AnywhereTypography.cardPrimary(
-                    tokens,
-                  ).copyWith(fontSize: 13.5),
-                ),
-              ),
-            ],
+    return _EditorPage(
+      title: widget.existing == null ? 'New SSH profile' : 'Edit SSH profile',
+      formKey: _formKey,
+      saveKey: const ValueKey<String>('profile-save-btn'),
+      saving: _saving,
+      onSave: () => _save(),
+      children: <Widget>[
+        const InstrumentSectionHeader(
+          'Machine',
+          padding: EdgeInsets.fromLTRB(4, 8, 4, 10),
+        ),
+        TextFormField(
+          key: const ValueKey<String>('profile-name-field'),
+          controller: _nameCtrl,
+          decoration: instrumentInputDecoration(
+            tokens,
+            labelText: 'Name',
+            hintText: 'e.g. gpu-box',
           ),
+          validator: (String? v) => _requiredField(v, 'Name required'),
         ),
-      ),
-      actions: <Widget>[
-        TextButton(
-          onPressed: _saving ? null : () => Navigator.of(context).pop(false),
-          style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
-          child: const Text('Cancel'),
+        const SizedBox(height: 12),
+        _hostPortRow(
+          tokens: tokens,
+          hostKey: const ValueKey<String>('profile-host-field'),
+          hostCtrl: _hostCtrl,
+          portCtrl: _portCtrl,
         ),
-        FilledButton(
-          key: const ValueKey<String>('profile-save-btn'),
-          style: instrumentPrimaryButtonStyle(context),
-          onPressed: _saving
-              ? null
-              : () async {
-                  if (_formKey.currentState?.validate() != true) return;
-                  setState(() => _saving = true);
-                  final nowMs = BigInt.from(
-                    DateTime.now().millisecondsSinceEpoch,
-                  );
-                  final id = widget.existing?.id ?? 'm-$nowMs';
-                  final session = _hcSessionCtrl.text.trim();
-                  final bin = _herdrBinCtrl.text.trim();
-                  await widget.controller.client.upsertSshProfile(
-                    record: FfiSshProfileRecord(
-                      id: id,
-                      name: _nameCtrl.text.trim(),
-                      host: _hostCtrl.text.trim(),
-                      port: int.parse(_portCtrl.text.trim()),
-                      username: _userCtrl.text.trim(),
-                      jumpHostId: _jumpHostId,
-                      credentialSlotId: _credentialSlotId,
-                      hcSession: session.isEmpty ? null : session,
-                      herdrCoreBin: bin.isEmpty ? null : bin,
-                      remoteOs: _remoteOs,
-                      enabled: _enabled,
-                      lastCoreId: widget.existing?.lastCoreId,
-                      createdMs: widget.existing?.createdMs ?? nowMs,
-                      updatedMs: nowMs,
-                    ),
-                  );
-                  if (context.mounted) Navigator.of(context).pop(true);
-                },
-          child: const Text('Save Profile'),
+        const SizedBox(height: 12),
+        TextFormField(
+          key: const ValueKey<String>('profile-user-field'),
+          controller: _userCtrl,
+          autocorrect: false,
+          decoration: instrumentInputDecoration(
+            tokens,
+            labelText: 'Username',
+            hintText: 'e.g. ubuntu',
+          ),
+          validator: (String? v) => _requiredField(v, 'Username required'),
+        ),
+        const InstrumentSectionHeader(
+          'Route',
+          padding: EdgeInsets.fromLTRB(4, 24, 4, 10),
+        ),
+        DropdownButtonFormField<String?>(
+          isExpanded: true,
+          icon: Icon(
+            LucideIcons300.chevronDown,
+            size: 18,
+            color: tokens.fgMuted,
+          ),
+          key: const ValueKey<String>('profile-jump-picker'),
+          initialValue: validJumpId,
+          dropdownColor: tokens.bgSurfaceRaised,
+          decoration: instrumentInputDecoration(
+            tokens,
+            labelText: 'Jump host',
+            helperText: 'Direct, or through one jump host.',
+          ),
+          items: <DropdownMenuItem<String?>>[
+            DropdownMenuItem<String?>(
+              value: null,
+              child: Text(
+                'Direct (0-hop)',
+                style: AnywhereTypography.cardPrimary(tokens),
+              ),
+            ),
+            for (final jh in widget.jumpHosts)
+              DropdownMenuItem<String?>(
+                value: jh.id,
+                child: Text(
+                  '${jh.name} (${jh.host})',
+                  style: AnywhereTypography.cardPrimary(tokens),
+                ),
+              ),
+          ],
+          onChanged: (String? v) => setState(() => _jumpHostId = v),
+        ),
+        const InstrumentSectionHeader(
+          'Authentication',
+          padding: EdgeInsets.fromLTRB(4, 24, 4, 10),
+        ),
+        _credentialPicker(
+          tokens: tokens,
+          key: const ValueKey<String>('profile-credential-picker'),
+          value: validCredId,
+          credentials: widget.credentials,
+          onChanged: (String? v) => setState(() => _credentialSlotId = v),
+        ),
+        _AdvancedSection(
+          expanded: _advancedOpen,
+          onToggle: () => setState(() => _advancedOpen = !_advancedOpen),
+          children: <Widget>[
+            const SizedBox(height: 8),
+            TextFormField(
+              key: const ValueKey<String>('profile-hc-session-field'),
+              controller: _hcSessionCtrl,
+              decoration: instrumentInputDecoration(
+                tokens,
+                labelText: 'HC_SESSION override',
+                hintText: 'Optional',
+              ),
+            ),
+            const SizedBox(height: 12),
+            TextFormField(
+              key: const ValueKey<String>('profile-herdr-bin-field'),
+              controller: _herdrBinCtrl,
+              autocorrect: false,
+              decoration: instrumentInputDecoration(
+                tokens,
+                labelText: 'herdr-core binary',
+                hintText: 'Optional path override',
+              ),
+            ),
+            const SizedBox(height: 12),
+            InstrumentSegmentedControl<FfiRemoteOs>(
+              selected: _remoteOs,
+              onChanged: (FfiRemoteOs next) => setState(() => _remoteOs = next),
+              segments: const <InstrumentSegment<FfiRemoteOs>>[
+                InstrumentSegment<FfiRemoteOs>(
+                  value: FfiRemoteOs.unix,
+                  label: 'Unix / macOS',
+                ),
+                InstrumentSegment<FfiRemoteOs>(
+                  value: FfiRemoteOs.windows,
+                  label: 'Windows',
+                ),
+              ],
+            ),
+            const SizedBox(height: 4),
+            SwitchListTile(
+              key: const ValueKey<String>('profile-enabled-switch'),
+              value: _enabled,
+              onChanged: (bool v) => setState(() => _enabled = v),
+              contentPadding: const EdgeInsets.symmetric(horizontal: 4),
+              title: Text(
+                'Enabled',
+                style: AnywhereTypography.title(tokens),
+              ),
+            ),
+          ],
         ),
       ],
     );
   }
 }
 
-class _JumpHostEditorDialog extends StatefulWidget {
-  const _JumpHostEditorDialog({
+class _JumpHostEditorPage extends StatefulWidget {
+  const _JumpHostEditorPage({
     required this.controller,
     required this.credentials,
     this.existing,
@@ -990,10 +1077,10 @@ class _JumpHostEditorDialog extends StatefulWidget {
   final FfiJumpHostRecord? existing;
 
   @override
-  State<_JumpHostEditorDialog> createState() => _JumpHostEditorDialogState();
+  State<_JumpHostEditorPage> createState() => _JumpHostEditorPageState();
 }
 
-class _JumpHostEditorDialogState extends State<_JumpHostEditorDialog> {
+class _JumpHostEditorPageState extends State<_JumpHostEditorPage> {
   final GlobalKey<FormState> _formKey = GlobalKey<FormState>();
   late final TextEditingController _nameCtrl;
   late final TextEditingController _hostCtrl;
@@ -1022,6 +1109,25 @@ class _JumpHostEditorDialogState extends State<_JumpHostEditorDialog> {
     super.dispose();
   }
 
+  Future<void> _save() async {
+    if (_formKey.currentState?.validate() != true) return;
+    setState(() => _saving = true);
+    final nowMs = BigInt.from(DateTime.now().millisecondsSinceEpoch);
+    await widget.controller.client.upsertJumpHost(
+      record: FfiJumpHostRecord(
+        id: widget.existing?.id ?? 'jh-$nowMs',
+        name: _nameCtrl.text.trim(),
+        host: _hostCtrl.text.trim(),
+        port: int.parse(_portCtrl.text.trim()),
+        username: _userCtrl.text.trim(),
+        credentialSlotId: _credentialSlotId,
+        createdMs: widget.existing?.createdMs ?? nowMs,
+        updatedMs: nowMs,
+      ),
+    );
+    if (mounted) Navigator.of(context).pop(true);
+  }
+
   @override
   Widget build(BuildContext context) {
     final tokens = AnywhereTokens.of(context);
@@ -1029,145 +1135,51 @@ class _JumpHostEditorDialogState extends State<_JumpHostEditorDialog> {
         widget.credentials.any((c) => c.slotId == _credentialSlotId)
             ? _credentialSlotId
             : null;
-    return AlertDialog(
-      backgroundColor: tokens.bgSurface,
-      surfaceTintColor: Colors.transparent,
-      shape: instrumentDialogShape(tokens),
-      title: Text(
-        widget.existing == null ? 'New Jump Host' : 'Edit Jump Host',
-        style: AnywhereTypography.cardPrimary(tokens),
-      ),
-      content: SingleChildScrollView(
-        child: Form(
-          key: _formKey,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: <Widget>[
-              TextFormField(
-                key: const ValueKey<String>('jump-name-field'),
-                controller: _nameCtrl,
-                decoration: instrumentInputDecoration(
-                  tokens,
-                  labelText: 'Jump Host Name',
-                  hintText: 'e.g. corp-jump',
-                ),
-                validator: (String? v) =>
-                    (v == null || v.trim().isEmpty) ? 'Name required' : null,
-              ),
-              const SizedBox(height: 10),
-              Row(
-                children: <Widget>[
-                  Expanded(
-                    flex: 3,
-                    child: TextFormField(
-                      key: const ValueKey<String>('jump-host-field'),
-                      controller: _hostCtrl,
-                      decoration: instrumentInputDecoration(
-                        tokens,
-                        labelText: 'Host / IP',
-                      ),
-                      validator: (String? v) =>
-                          (v == null || v.trim().isEmpty) ? 'Required' : null,
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    flex: 1,
-                    child: TextFormField(
-                      controller: _portCtrl,
-                      keyboardType: TextInputType.number,
-                      decoration: instrumentInputDecoration(
-                        tokens,
-                        labelText: 'Port',
-                      ),
-                      validator: (String? v) {
-                        final p = int.tryParse(v?.trim() ?? '');
-                        if (p == null || p < 1 || p > 65535) return '1-65535';
-                        return null;
-                      },
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 10),
-              TextFormField(
-                key: const ValueKey<String>('jump-user-field'),
-                controller: _userCtrl,
-                decoration: instrumentInputDecoration(
-                  tokens,
-                  labelText: 'Username',
-                ),
-                validator: (String? v) =>
-                    (v == null || v.trim().isEmpty) ? 'Username required' : null,
-              ),
-              const SizedBox(height: 10),
-              DropdownButtonFormField<String?>(
-                initialValue: validCred,
-                dropdownColor: tokens.bgSurfaceRaised,
-                decoration: instrumentInputDecoration(
-                  tokens,
-                  labelText: 'SSH Credential',
-                ),
-                items: <DropdownMenuItem<String?>>[
-                  DropdownMenuItem<String?>(
-                    value: null,
-                    child: Text(
-                      'Interactive (Password / MFA)',
-                      style: AnywhereTypography.cardPrimary(
-                        tokens,
-                      ).copyWith(fontSize: 13.5),
-                    ),
-                  ),
-                  for (final c in widget.credentials)
-                    DropdownMenuItem<String?>(
-                      value: c.slotId,
-                      child: Text(
-                        c.label,
-                        style: AnywhereTypography.cardPrimary(
-                          tokens,
-                        ).copyWith(fontSize: 13.5),
-                      ),
-                    ),
-                ],
-                onChanged: (String? v) => setState(() => _credentialSlotId = v),
-              ),
-            ],
+    return _EditorPage(
+      title: widget.existing == null ? 'New jump host' : 'Edit jump host',
+      formKey: _formKey,
+      saveKey: const ValueKey<String>('jump-save-btn'),
+      saving: _saving,
+      onSave: () => _save(),
+      children: <Widget>[
+        const InstrumentSectionHeader(
+          'Jump host',
+          padding: EdgeInsets.fromLTRB(4, 8, 4, 10),
+        ),
+        TextFormField(
+          key: const ValueKey<String>('jump-name-field'),
+          controller: _nameCtrl,
+          decoration: instrumentInputDecoration(
+            tokens,
+            labelText: 'Name',
+            hintText: 'e.g. corp-jump',
           ),
+          validator: (String? v) => _requiredField(v, 'Name required'),
         ),
-      ),
-      actions: <Widget>[
-        TextButton(
-          onPressed: _saving ? null : () => Navigator.of(context).pop(false),
-          style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
-          child: const Text('Cancel'),
+        const SizedBox(height: 12),
+        _hostPortRow(
+          tokens: tokens,
+          hostKey: const ValueKey<String>('jump-host-field'),
+          hostCtrl: _hostCtrl,
+          portCtrl: _portCtrl,
         ),
-        FilledButton(
-          key: const ValueKey<String>('jump-save-btn'),
-          style: instrumentPrimaryButtonStyle(context),
-          onPressed: _saving
-              ? null
-              : () async {
-                  if (_formKey.currentState?.validate() != true) return;
-                  setState(() => _saving = true);
-                  final nowMs = BigInt.from(
-                    DateTime.now().millisecondsSinceEpoch,
-                  );
-                  await widget.controller.client.upsertJumpHost(
-                    record: FfiJumpHostRecord(
-                      id: widget.existing?.id ?? 'jh-$nowMs',
-                      name: _nameCtrl.text.trim(),
-                      host: _hostCtrl.text.trim(),
-                      port: int.parse(_portCtrl.text.trim()),
-                      username: _userCtrl.text.trim(),
-                      credentialSlotId: _credentialSlotId,
-                      createdMs: widget.existing?.createdMs ?? nowMs,
-                      updatedMs: nowMs,
-                    ),
-                  );
-                  if (context.mounted) Navigator.of(context).pop(true);
-                },
-          child: const Text('Save Jump Host'),
+        const SizedBox(height: 12),
+        TextFormField(
+          key: const ValueKey<String>('jump-user-field'),
+          controller: _userCtrl,
+          autocorrect: false,
+          decoration: instrumentInputDecoration(tokens, labelText: 'Username'),
+          validator: (String? v) => _requiredField(v, 'Username required'),
+        ),
+        const InstrumentSectionHeader(
+          'Authentication',
+          padding: EdgeInsets.fromLTRB(4, 24, 4, 10),
+        ),
+        _credentialPicker(
+          tokens: tokens,
+          value: validCred,
+          credentials: widget.credentials,
+          onChanged: (String? v) => setState(() => _credentialSlotId = v),
         ),
       ],
     );
