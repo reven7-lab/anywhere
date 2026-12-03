@@ -236,5 +236,34 @@ void main() {
     await tapKey(tester, 'editor-advanced-toggle');
     expect(find.text('pamtest'), findsOneWidget);
   });
+
+  testWidgets('a profile that reaches a Core another profile already shows '
+      'says so and how to keep both', (tester) async {
+    for (final (id, name) in [('m-pw', 'docker-pw'), ('m-pam', 'docker-pam')]) {
+      await client.upsertSshProfile(
+        record: FfiSshProfileRecord(
+          id: id,
+          name: name,
+          host: '10.0.2.2',
+          port: 22,
+          username: 'dev',
+          remoteOs: FfiRemoteOs.unix,
+          enabled: true,
+          createdMs: BigInt.one,
+          updatedMs: BigInt.one,
+        ),
+      );
+    }
+    await pumpScreen(tester);
+    client.markDuplicate('m-pam', 'm-pw');
+    await tester.pumpAndSettle();
+    expect(
+      find.text(
+        'Same Core as docker-pw, shown there. To use both, give one its '
+        'own HC_SESSION under Advanced.',
+      ),
+      findsOneWidget,
+    );
+  });
 }
 

@@ -588,8 +588,14 @@ impl AnywhereCore {
                 }
             };
 
-            self.attach_transport(machine_id, dialed.transport, true)
+            let registration = self
+                .attach_transport(machine_id, dialed.transport, true)
                 .await?;
+            if matches!(registration, CoreRegistration::DuplicateOf { .. }) {
+                // The other profile already shows this Core; don't hold a second session open.
+                self.dial.dialer().disconnect_machine(machine_id).await;
+                return Ok(());
+            }
 
             let mut disc_rx = dialed.disconnect_rx;
             let core_weak = Arc::downgrade(self);
@@ -675,7 +681,10 @@ impl AnywhereCore {
         };
 
         match &registration {
-            CoreRegistration::DuplicateOf { .. } => return Ok(registration),
+            CoreRegistration::DuplicateOf { .. } => {
+                self.notify_snapshot();
+                return Ok(registration);
+            }
             CoreRegistration::PromotedOverHub { replaced_hub_id } => {
                 self.detach_machine_internal(replaced_hub_id);
             }

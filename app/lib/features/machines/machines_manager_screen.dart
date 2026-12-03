@@ -340,6 +340,11 @@ class _MachinesManagerScreenState extends State<MachinesManagerScreen> {
     final isRebuilt = status?.hintKind == FfiDisconnectHintKind.rebuiltConnect;
     final hint = status?.hintLabel;
     final showHint = isRebuilt || (hint != null && hint.isNotEmpty);
+    final duplicateId = status?.deduplicatedBy;
+    final duplicateOf = duplicateId == null
+        ? null
+        : (_profiles.where((p) => p.id == duplicateId).firstOrNull?.name ??
+              duplicateId);
     final route = profile == null
         ? null
         : '${profile.username}@${profile.host}:${profile.port}'
@@ -383,6 +388,15 @@ class _MachinesManagerScreenState extends State<MachinesManagerScreen> {
                 style: AnywhereTypography.microMeta(tokens),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
+              ),
+            ),
+          if (duplicateOf != null)
+            Padding(
+              padding: const EdgeInsets.only(left: 20, top: 4, right: 8),
+              child: Text(
+                context.l10n.machinesSameCoreAs(duplicateOf),
+                key: ValueKey<String>('machine-duplicate-$id'),
+                style: AnywhereTypography.microMeta(tokens),
               ),
             ),
           if (showHint)

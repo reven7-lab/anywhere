@@ -381,3 +381,41 @@ async fn machines_carry_their_profile_name_before_they_ever_connect() {
     let demo = core.snapshot().machines.into_iter().find(|m| m.machine_id == DEMO_MACHINE_ID).unwrap();
     assert_eq!(demo.name, DEMO_MACHINE_ID);
 }
+
+#[tokio::test]
+async fn a_second_profile_on_the_same_core_is_told_so_and_takes_over_once_the_first_disconnects() {
+    let core = AnywhereCore::in_memory().unwrap();
+    let mut revs = core.subscribe_snapshots();
+    assert_eq!(
+        core.attach_transport("docker-pw", Arc::new(FakeCoreTransport::new("core-x", "box")), true)
+            .await
+            .unwrap(),
+        CoreRegistration::Accepted
+    );
+    revs.borrow_and_update();
+    assert_eq!(
+        core.attach_transport("docker-pam", Arc::new(FakeCoreTransport::new("core-x", "box")), true)
+            .await
+            .unwrap(),
+        CoreRegistration::DuplicateOf {
+            primary_machine_id: "docker-pw".into()
+        }
+    );
+    assert!(revs.has_changed().unwrap(), "the UI hears about the duplicate");
+    let pam = core
+        .snapshot()
+        .machines
+        .into_iter()
+        .find(|m| m.machine_id == "docker-pam")
+        .unwrap();
+    assert_eq!(pam.state, MachineConnectionState::Disconnected);
+    assert_eq!(pam.deduplicated_by.as_deref(), Some("docker-pw"));
+
+    core.disconnect_machine("docker-pw", false).await;
+    assert_eq!(
+        core.attach_transport("docker-pam", Arc::new(FakeCoreTransport::new("core-x", "box")), true)
+            .await
+            .unwrap(),
+        CoreRegistration::Accepted
+    );
+}

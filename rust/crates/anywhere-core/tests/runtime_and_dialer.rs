@@ -1138,3 +1138,60 @@ async fn russh_dialer_session_credentials_lifecycle_survives_transient_disconnec
 
     srv.abort();
 }
+
+#[tokio::test]
+async fn a_profile_that_reaches_an_already_shown_core_closes_its_extra_session() {
+    use anywhere_core::{
+        AnywhereCore, DialedMachine, FakeMachineDialer, SshProfileRecord,
+        clock::FakeClock, store::LocalStore, transport::FakeCoreTransport,
+    };
+    use tokio::sync::watch;
+
+    // Both profiles land on the same herdr-core.
+    let dialer = Arc::new(FakeMachineDialer::new(|_req| async {
+        let (_tx, disconnect_rx) = watch::channel(None);
+        Ok(DialedMachine {
+            transport: Arc::new(FakeCoreTransport::new("core-shared", "box")),
+            disconnect_rx,
+        })
+    }));
+    let core = Arc::new(
+        AnywhereCore::with_clock_and_dialer(
+            LocalStore::open_in_memory().unwrap(),
+            Arc::new(FakeClock::new(1_000)),
+            Arc::clone(&dialer) as Arc<dyn anywhere_core::MachineDialer>,
+        )
+        .unwrap(),
+    );
+    for (id, port) in [("docker-pw", 2222), ("docker-pam", 2223)] {
+        core.upsert_ssh_profile(&SshProfileRecord {
+            id: id.into(),
+            name: id.into(),
+            host: "10.0.2.2".into(),
+            port,
+            username: "dev".into(),
+            jump_host_id: None,
+            credential_slot_id: None,
+            hc_session: None,
+            herdr_core_bin: None,
+            remote_os: anywhere_ssh::RemoteOs::Unix,
+            enabled: true,
+            last_core_id: None,
+            created_ms: 1,
+            updated_ms: 1,
+        })
+        .unwrap();
+    }
+
+    core.connect_machine_with_secrets("docker-pw", None).await.unwrap();
+    core.connect_machine_with_secrets("docker-pam", None).await.unwrap();
+
+    assert_eq!(dialer.disconnected_machines(), vec!["docker-pam".to_owned()]);
+    let pam = core
+        .snapshot()
+        .machines
+        .into_iter()
+        .find(|m| m.machine_id == "docker-pam")
+        .unwrap();
+    assert_eq!(pam.deduplicated_by.as_deref(), Some("docker-pw"));
+}

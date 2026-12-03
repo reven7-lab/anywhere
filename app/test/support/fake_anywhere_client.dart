@@ -777,6 +777,23 @@ class FakeAnywhereClient implements AnywhereClient {
       _machines.where((m) => m.machineId == machineId).firstOrNull?.name ??
       machineId;
 
+  /// Test helper: [machineId] reached the same Core that [primaryId] shows.
+  void markDuplicate(String machineId, String primaryId) {
+    final idx = _machines.indexWhere((m) => m.machineId == machineId);
+    _machines[idx] = FfiMachineStatus(
+      machineId: machineId,
+      name: _nameOf(machineId),
+      state: FfiMachineConnectionState.disconnected,
+      hintKind: FfiDisconnectHintKind.none,
+      isDirect: true,
+      enabled: true,
+      deduplicatedBy: primaryId,
+      retryAttempt: 0,
+      lastInboundMs: BigInt.zero,
+    );
+    _emitSnapshot();
+  }
+
   /// Test helper to force a machine's connection state (e.g. `authPaused`).
   void setMachineState(String machineId, FfiMachineConnectionState state) {
     final idx = _machines.indexWhere((m) => m.machineId == machineId);
