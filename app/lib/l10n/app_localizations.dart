@@ -2888,17 +2888,77 @@ abstract class AppLocalizations {
   /// **'Port'**
   String get profilePort;
 
-  /// No description provided for @profileCredential.
+  /// No description provided for @signInMethod.
   ///
   /// In en, this message translates to:
-  /// **'SSH credential'**
-  String get profileCredential;
+  /// **'Sign in with'**
+  String get signInMethod;
 
-  /// No description provided for @profileAskEachTime.
+  /// No description provided for @signInPassword.
   ///
   /// In en, this message translates to:
-  /// **'Ask each time (password / MFA)'**
-  String get profileAskEachTime;
+  /// **'Password'**
+  String get signInPassword;
+
+  /// No description provided for @signInKey.
+  ///
+  /// In en, this message translates to:
+  /// **'Key'**
+  String get signInKey;
+
+  /// No description provided for @signInAsk.
+  ///
+  /// In en, this message translates to:
+  /// **'Ask each time'**
+  String get signInAsk;
+
+  /// No description provided for @signInPasswordRequired.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter the password'**
+  String get signInPasswordRequired;
+
+  /// No description provided for @signInPasswordSaved.
+  ///
+  /// In en, this message translates to:
+  /// **'Saved. Leave blank to keep it.'**
+  String get signInPasswordSaved;
+
+  /// No description provided for @signInShowPassword.
+  ///
+  /// In en, this message translates to:
+  /// **'Show password'**
+  String get signInShowPassword;
+
+  /// No description provided for @signInHidePassword.
+  ///
+  /// In en, this message translates to:
+  /// **'Hide password'**
+  String get signInHidePassword;
+
+  /// No description provided for @signInPasswordHelper.
+  ///
+  /// In en, this message translates to:
+  /// **'Kept in this device\'s secure storage, never in plain text.'**
+  String get signInPasswordHelper;
+
+  /// No description provided for @signInAskHelper.
+  ///
+  /// In en, this message translates to:
+  /// **'You\'ll type a password or code each time you connect. Nothing is saved.'**
+  String get signInAskHelper;
+
+  /// No description provided for @signInKeyRequired.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose a key'**
+  String get signInKeyRequired;
+
+  /// No description provided for @signInNoKeys.
+  ///
+  /// In en, this message translates to:
+  /// **'No keys yet. Add one under Credentials.'**
+  String get signInNoKeys;
 
   /// No description provided for @profileNewTitle.
   ///

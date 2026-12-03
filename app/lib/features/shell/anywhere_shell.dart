@@ -12,8 +12,6 @@ import '../../terminal/terminal_screen.dart';
 import '../../theme/anywhere_theme.dart';
 import '../../ui/anywhere_ui.dart';
 import '../inbox/inbox_view.dart';
-import '../machines/auth_prompt_dialog.dart';
-import '../machines/host_key_prompt_dialog.dart';
 import '../overview/pane_overview_view.dart';
 import '../spaces/spaces_view.dart';
 import 'expanded_sidebar.dart';
@@ -274,39 +272,6 @@ class _AnywhereShellState extends State<AnywhereShell> {
                       onDismiss: () =>
                           widget.controller.dismissAlert(latestAlert),
                     );
-                  },
-                ),
-              ),
-              Positioned.fill(
-                child: ListenableBuilder(
-                  listenable: Listenable.merge(<Listenable>[
-                    widget.controller.hostKeyPromptListenable,
-                    widget.controller.authPromptListenable,
-                  ]),
-                  builder: (context, _) {
-                    final hostKeyPrompt =
-                        widget.controller.hostKeyPromptListenable.value;
-                    if (hostKeyPrompt != null) {
-                      return _PromptOverlayScrim(
-                        child: HostKeyPromptDialog(
-                          controller: widget.controller,
-                          prompt: hostKeyPrompt,
-                          popOnResolve: false,
-                        ),
-                      );
-                    }
-                    final authPrompt =
-                        widget.controller.authPromptListenable.value;
-                    if (authPrompt != null) {
-                      return _PromptOverlayScrim(
-                        child: AuthPromptDialog(
-                          controller: widget.controller,
-                          prompt: authPrompt,
-                          popOnResolve: false,
-                        ),
-                      );
-                    }
-                    return const IgnorePointer(child: SizedBox.shrink());
                   },
                 ),
               ),
@@ -887,24 +852,3 @@ class _JumpPill extends StatelessWidget {
   }
 }
 
-class _PromptOverlayScrim extends StatelessWidget {
-  const _PromptOverlayScrim({required this.child});
-
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) {
-    final tokens = AnywhereTokens.of(context);
-    return ColoredBox(
-      color: tokens.bgCanvas.withValues(alpha: 0.72),
-      child: SafeArea(
-        child: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 460),
-            child: child,
-          ),
-        ),
-      ),
-    );
-  }
-}

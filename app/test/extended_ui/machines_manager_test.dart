@@ -31,6 +31,10 @@ void main() {
   testWidgets(
     'has no demo toggle, performs Jump Host and 0/1-hop SSH Profile CRUD in full-screen forms, and displays FDA & linger readiness cards',
     (WidgetTester tester) async {
+      // Tall enough that the whole profile form is built at once.
+      tester.view.physicalSize = const Size(800, 1600);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
       await initController(tester);
       client.readinessIssuesOverride = const <FfiHostReadinessIssue>[
         FfiHostReadinessIssue(
@@ -103,6 +107,8 @@ void main() {
         find.byKey(const ValueKey<String>('jump-user-field')),
         'ops',
       );
+      await tester.tap(find.byKey(const ValueKey<String>('auth-method-ask')));
+      await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey<String>('jump-save-btn')));
       await tester.pumpAndSettle();
 
@@ -160,6 +166,10 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('corp-jump (jump.corp.example)').last);
       await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byKey(const ValueKey<String>('auth-password-field')),
+        'hunter2',
+      );
 
       await tester.tap(find.byKey(const ValueKey<String>('profile-save-btn')));
       await tester.pumpAndSettle();

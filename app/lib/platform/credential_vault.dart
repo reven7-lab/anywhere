@@ -1,31 +1,46 @@
 import 'package:flutter/services.dart';
 
-/// Sensitive SSH authentication material kept strictly inside the platform keystore.
+/// Sensitive SSH authentication material kept strictly inside the platform
+/// keystore: a private key (with optional passphrase and certificate) or a
+/// saved login password.
 class CredentialSecretPayload {
   const CredentialSecretPayload({
     required this.privateKeyPem,
     this.passphrase,
     this.certificateOpenssh,
+    this.password,
   });
+
+  /// A saved login password with no key material.
+  const CredentialSecretPayload.password(String this.password)
+    : privateKeyPem = '',
+      passphrase = null,
+      certificateOpenssh = null;
 
   final String privateKeyPem;
   final String? passphrase;
   final String? certificateOpenssh;
+  final String? password;
+
+  bool get isPassword => privateKeyPem.isEmpty && (password ?? '').isNotEmpty;
 
   Map<String, Object?> toMap() => <String, Object?>{
-        'privateKeyPem': privateKeyPem,
-        'passphrase': passphrase,
-        'certificateOpenssh': certificateOpenssh,
-      };
+    'privateKeyPem': privateKeyPem,
+    'passphrase': passphrase,
+    'certificateOpenssh': certificateOpenssh,
+    'password': password,
+  };
 
   static CredentialSecretPayload? fromMap(Map<Object?, Object?>? raw) {
     if (raw == null) return null;
-    final key = raw['privateKeyPem'] as String?;
-    if (key == null || key.isEmpty) return null;
+    final key = raw['privateKeyPem'] as String? ?? '';
+    final password = raw['password'] as String?;
+    if (key.isEmpty && (password == null || password.isEmpty)) return null;
     return CredentialSecretPayload(
       privateKeyPem: key,
       passphrase: raw['passphrase'] as String?,
       certificateOpenssh: raw['certificateOpenssh'] as String?,
+      password: password,
     );
   }
 
@@ -33,7 +48,8 @@ class CredentialSecretPayload {
   String toString() =>
       'CredentialSecretPayload(hasKey: ${privateKeyPem.isNotEmpty}, '
       'hasPassphrase: ${passphrase != null && passphrase!.isNotEmpty}, '
-      'hasCert: ${certificateOpenssh != null && certificateOpenssh!.isNotEmpty})';
+      'hasCert: ${certificateOpenssh != null && certificateOpenssh!.isNotEmpty}, '
+      'hasPassword: ${password != null && password!.isNotEmpty})';
 }
 
 /// Platform-agnostic secure vault storing SSH private keys, passphrases, and certificates.

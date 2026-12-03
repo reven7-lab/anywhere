@@ -91,6 +91,10 @@ pub enum SshCredential {
         passphrase: Option<SecretText>,
         certificate_openssh: String,
     },
+    /// A saved login password, offered before asking the user.
+    Password {
+        password: SecretText,
+    },
     Interactive,
 }
 

@@ -438,3 +438,33 @@ async fn ffi_dto_conversions_and_certificate_validation_round_trip() {
         .unwrap_err();
     assert!(cert_err.code.starts_with("ssh_"));
 }
+
+#[test]
+fn saved_password_input_becomes_a_password_credential_and_never_prints() {
+    let input = FfiCredentialInput {
+        kind: FfiCredentialKind::Password,
+        private_key_pem: None,
+        passphrase: None,
+        certificate_openssh: None,
+        password: Some("hunter2".into()),
+    };
+    assert!(!format!("{input:?}").contains("hunter2"));
+    match anywhere_ssh::SshCredential::from(input) {
+        anywhere_ssh::SshCredential::Password { password } => {
+            assert_eq!(password.expose(), "hunter2");
+        }
+        other => panic!("expected a password credential, got {other:?}"),
+    }
+
+    let empty = FfiCredentialInput {
+        kind: FfiCredentialKind::Password,
+        private_key_pem: None,
+        passphrase: None,
+        certificate_openssh: None,
+        password: Some(String::new()),
+    };
+    assert!(matches!(
+        anywhere_ssh::SshCredential::from(empty),
+        anywhere_ssh::SshCredential::Interactive
+    ));
+}

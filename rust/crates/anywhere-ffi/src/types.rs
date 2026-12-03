@@ -1206,6 +1206,7 @@ pub enum FfiCredentialKind {
     Interactive,
     PrivateKey,
     Certificate,
+    Password,
 }
 
 /// Transient in-memory credential material supplied dynamically from platform `CredentialVault`.
@@ -1215,6 +1216,7 @@ pub struct FfiCredentialInput {
     pub private_key_pem: Option<String>,
     pub passphrase: Option<String>,
     pub certificate_openssh: Option<String>,
+    pub password: Option<String>,
 }
 
 impl fmt::Debug for FfiCredentialInput {
@@ -1224,6 +1226,7 @@ impl fmt::Debug for FfiCredentialInput {
             .field("has_key", &self.private_key_pem.is_some())
             .field("has_passphrase", &self.passphrase.is_some())
             .field("has_cert", &self.certificate_openssh.is_some())
+            .field("has_password", &self.password.is_some())
             .finish()
     }
 }
@@ -1240,6 +1243,12 @@ impl From<FfiCredentialInput> for SshCredential {
                 private_key_pem: SecretText::new(v.private_key_pem.unwrap_or_default()),
                 passphrase: v.passphrase.filter(|p| !p.is_empty()).map(SecretText::new),
                 certificate_openssh: v.certificate_openssh.unwrap_or_default(),
+            },
+            FfiCredentialKind::Password => match v.password.filter(|p| !p.is_empty()) {
+                Some(password) => Self::Password {
+                    password: SecretText::new(password),
+                },
+                None => Self::Interactive,
             },
         }
     }

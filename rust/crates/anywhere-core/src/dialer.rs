@@ -278,7 +278,7 @@ impl AuthCallbacks for DialAuthCallbacks {
                 machine_id: self.machine_id.clone(),
                 hop: request.hop,
                 host: request.host,
-                username: String::new(),
+                username: request.username,
                 kind: AuthPromptKind::KeyboardInteractive,
                 title: request.name,
                 instructions: request.instructions,
@@ -336,7 +336,7 @@ pub async fn ensure_key_unlocked(
     cred: SshCredential,
 ) -> Result<SshCredential, SshError> {
     match cred {
-        SshCredential::Interactive => Ok(SshCredential::Interactive),
+        cred @ (SshCredential::Interactive | SshCredential::Password { .. }) => Ok(cred),
         SshCredential::PrivateKey {
             private_key_pem,
             passphrase,

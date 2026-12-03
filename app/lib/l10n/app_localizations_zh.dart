@@ -1484,10 +1484,40 @@ class AppLocalizationsZh extends AppLocalizations {
   String get profilePort => '端口';
 
   @override
-  String get profileCredential => 'SSH 凭据';
+  String get signInMethod => '认证方式';
 
   @override
-  String get profileAskEachTime => '每次询问（密码 / MFA）';
+  String get signInPassword => '密码';
+
+  @override
+  String get signInKey => '密钥';
+
+  @override
+  String get signInAsk => '每次询问';
+
+  @override
+  String get signInPasswordRequired => '请输入密码';
+
+  @override
+  String get signInPasswordSaved => '已保存，留空保持不变';
+
+  @override
+  String get signInShowPassword => '显示密码';
+
+  @override
+  String get signInHidePassword => '隐藏密码';
+
+  @override
+  String get signInPasswordHelper => '保存在本机的安全存储中，不以明文存放。';
+
+  @override
+  String get signInAskHelper => '每次连接时临时输入密码或验证码，不会保存。';
+
+  @override
+  String get signInKeyRequired => '请选择密钥';
+
+  @override
+  String get signInNoKeys => '还没有密钥，请先在「凭据」中添加。';
 
   @override
   String get profileNewTitle => '新建 SSH 配置';

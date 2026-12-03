@@ -21,7 +21,7 @@ import javax.crypto.spec.GCMParameterSpec
 
 /**
  * Hardware-backed Android Keystore AES-256-GCM credential vault storing encrypted SSH private keys,
- * passphrases, and certificates inside `noBackupFilesDir`. Never logs secret payloads.
+ * passphrases, certificates and saved login passwords inside `noBackupFilesDir`. Never logs secret payloads.
  */
 class CredentialVaultPlugin(
     private val activity: FragmentActivity,
@@ -63,6 +63,8 @@ class CredentialVaultPlugin(
                 if (!pass.isNullOrEmpty()) put("passphrase", pass)
                 val cert = payloadMap["certificateOpenssh"] as? String
                 if (!cert.isNullOrEmpty()) put("certificateOpenssh", cert)
+                val password = payloadMap["password"] as? String
+                if (!password.isNullOrEmpty()) put("password", password)
             }.toString().toByteArray(Charsets.UTF_8)
 
             val cipher = Cipher.getInstance(AES_GCM_TRANSFORMATION)
@@ -128,6 +130,7 @@ class CredentialVaultPlugin(
                 "privateKeyPem" to json.optString("privateKeyPem", ""),
                 "passphrase" to if (json.has("passphrase")) json.optString("passphrase") else null,
                 "certificateOpenssh" to if (json.has("certificateOpenssh")) json.optString("certificateOpenssh") else null,
+                "password" to if (json.has("password")) json.optString("password") else null,
             )
             result.success(out)
         } catch (e: Exception) {

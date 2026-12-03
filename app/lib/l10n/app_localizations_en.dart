@@ -1546,10 +1546,42 @@ class AppLocalizationsEn extends AppLocalizations {
   String get profilePort => 'Port';
 
   @override
-  String get profileCredential => 'SSH credential';
+  String get signInMethod => 'Sign in with';
 
   @override
-  String get profileAskEachTime => 'Ask each time (password / MFA)';
+  String get signInPassword => 'Password';
+
+  @override
+  String get signInKey => 'Key';
+
+  @override
+  String get signInAsk => 'Ask each time';
+
+  @override
+  String get signInPasswordRequired => 'Enter the password';
+
+  @override
+  String get signInPasswordSaved => 'Saved. Leave blank to keep it.';
+
+  @override
+  String get signInShowPassword => 'Show password';
+
+  @override
+  String get signInHidePassword => 'Hide password';
+
+  @override
+  String get signInPasswordHelper =>
+      'Kept in this device\'s secure storage, never in plain text.';
+
+  @override
+  String get signInAskHelper =>
+      'You\'ll type a password or code each time you connect. Nothing is saved.';
+
+  @override
+  String get signInKeyRequired => 'Choose a key';
+
+  @override
+  String get signInNoKeys => 'No keys yet. Add one under Credentials.';
 
   @override
   String get profileNewTitle => 'New SSH profile';

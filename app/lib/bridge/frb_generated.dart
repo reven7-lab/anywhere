@@ -4586,13 +4586,14 @@ class AnywhereBridgeApiImpl extends AnywhereBridgeApiImplPlatform
   FfiCredentialInput dco_decode_ffi_credential_input(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 4)
-      throw Exception('unexpected arr length: expect 4 but see ${arr.length}');
+    if (arr.length != 5)
+      throw Exception('unexpected arr length: expect 5 but see ${arr.length}');
     return FfiCredentialInput(
       kind: dco_decode_ffi_credential_kind(arr[0]),
       privateKeyPem: dco_decode_opt_String(arr[1]),
       passphrase: dco_decode_opt_String(arr[2]),
       certificateOpenssh: dco_decode_opt_String(arr[3]),
+      password: dco_decode_opt_String(arr[4]),
     );
   }
 
@@ -6829,11 +6830,13 @@ class AnywhereBridgeApiImpl extends AnywhereBridgeApiImplPlatform
     var var_privateKeyPem = sse_decode_opt_String(deserializer);
     var var_passphrase = sse_decode_opt_String(deserializer);
     var var_certificateOpenssh = sse_decode_opt_String(deserializer);
+    var var_password = sse_decode_opt_String(deserializer);
     return FfiCredentialInput(
       kind: var_kind,
       privateKeyPem: var_privateKeyPem,
       passphrase: var_passphrase,
       certificateOpenssh: var_certificateOpenssh,
+      password: var_password,
     );
   }
 
@@ -9708,6 +9711,7 @@ class AnywhereBridgeApiImpl extends AnywhereBridgeApiImplPlatform
     sse_encode_opt_String(self.privateKeyPem, serializer);
     sse_encode_opt_String(self.passphrase, serializer);
     sse_encode_opt_String(self.certificateOpenssh, serializer);
+    sse_encode_opt_String(self.password, serializer);
   }
 
   @protected

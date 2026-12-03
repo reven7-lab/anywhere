@@ -41,8 +41,8 @@ class _HostKeyPromptDialogState extends State<HostKeyPromptDialog> {
       decision,
     );
     if (!mounted) return;
-    final nav = Navigator.of(context);
-    if (widget.popOnResolve && nav.canPop()) {
+    final nav = widget.popOnResolve ? Navigator.maybeOf(context) : null;
+    if (nav != null && nav.canPop()) {
       nav.pop(decision);
     } else {
       setState(() => _submitting = false);
