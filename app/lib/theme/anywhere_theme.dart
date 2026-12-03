@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../bridge/types.dart';
 import '../l10n/app_localizations.dart';
+import '../ui/motion.dart';
 
 /// The two UI palettes. The stored preference may also be
 /// [FfiThemePreset.system], which picks one from the device brightness.
@@ -775,6 +776,16 @@ ThemeData buildAnywhereTheme(AnywhereThemePreset preset) {
     scaffoldBackgroundColor: tokens.bgCanvas,
     canvasColor: tokens.bgCanvas,
     dividerColor: tokens.borderHairline,
+    pageTransitionsTheme: const PageTransitionsTheme(
+      builders: <TargetPlatform, PageTransitionsBuilder>{
+        TargetPlatform.android: SharedAxisPageTransitionsBuilder(),
+        TargetPlatform.iOS: SharedAxisPageTransitionsBuilder(),
+        TargetPlatform.linux: SharedAxisPageTransitionsBuilder(),
+        TargetPlatform.macOS: SharedAxisPageTransitionsBuilder(),
+        TargetPlatform.windows: SharedAxisPageTransitionsBuilder(),
+        TargetPlatform.fuchsia: SharedAxisPageTransitionsBuilder(),
+      },
+    ),
     dividerTheme: DividerThemeData(
       color: tokens.borderHairline,
       thickness: 1,

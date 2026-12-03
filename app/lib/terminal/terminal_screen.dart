@@ -426,13 +426,16 @@ class _TerminalScreenState extends State<TerminalScreen> {
                   ],
                 ),
               ),
-              if (needsYou && !_session.composeOpen)
-                AnswerStrip(
-                  controller: widget.controller,
-                  machineId: widget.machineId,
-                  terminalAddr: widget.terminalAddr,
-                  onReply: () => unawaited(_session.toggleCompose()),
-                ),
+              Reveal(
+                child: needsYou && !_session.composeOpen
+                    ? AnswerStrip(
+                        controller: widget.controller,
+                        machineId: widget.machineId,
+                        terminalAddr: widget.terminalAddr,
+                        onReply: () => unawaited(_session.toggleCompose()),
+                      )
+                    : null,
+              ),
               TactileKeyBar(
                 controller: widget.controller,
                 machineId: widget.machineId,

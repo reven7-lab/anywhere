@@ -3,22 +3,8 @@ import 'package:lucide_icons_flutter/lucide_icons_300.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../theme/anywhere_theme.dart';
+import 'motion.dart';
 import '../l10n/l10n.dart';
-
-/// Shared timing tokens for quiet, tactile motion.
-abstract final class AnywhereMotion {
-  static const Duration press = Duration(milliseconds: 100);
-  static const Duration fluent = Duration(milliseconds: 160);
-  static const Duration exit = Duration(milliseconds: 180);
-  static const Duration banner = Duration(milliseconds: 220);
-  static const Duration enter = Duration(milliseconds: 240);
-  static const Curve enterCurve = Curves.easeOutCubic;
-  static const Curve exitCurve = Curves.easeInCubic;
-
-  static Duration resolve(BuildContext context, Duration normal) {
-    return MediaQuery.disableAnimationsOf(context) ? Duration.zero : normal;
-  }
-}
 
 /// Shared responsive horizontal gutter matching compact (<720dp) vs expanded (>=720dp) layouts.
 double instrumentGutter(BuildContext context) {
@@ -95,11 +81,8 @@ class InstrumentIconButton extends StatelessWidget {
                   clipBehavior: Clip.none,
                   children: <Widget>[
                     AnimatedContainer(
-                      duration: AnywhereMotion.resolve(
-                        context,
-                        AnywhereMotion.press,
-                      ),
-                      curve: AnywhereMotion.enterCurve,
+                      duration: Motion.of(context).micro,
+                      curve: Motion.change,
                       width: visualSize,
                       height: visualSize,
                       decoration: BoxDecoration(
@@ -182,10 +165,7 @@ class InstrumentSegmentedControl<T> extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tokens = AnywhereTokens.of(context);
-    final animDuration = AnywhereMotion.resolve(
-      context,
-      const Duration(milliseconds: 140),
-    );
+    final animDuration = Motion.of(context).micro;
     final trackColor = tokens.bgSurface;
     final thumbColor = tokens.bgSurfaceHover;
 

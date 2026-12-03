@@ -6,6 +6,7 @@ import '../core/snapshot_queries.dart';
 import '../theme/anywhere_theme.dart';
 import '../theme/instrument_spinner.dart';
 import '../l10n/l10n.dart';
+import 'motion.dart';
 
 /// Space identity mark: the user's emoji when set, otherwise a small rounded
 /// square in the Space colour, centred in a [size] box so rows stay aligned.
@@ -99,24 +100,11 @@ class StatusGlyph extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tokens = AnywhereTokens.of(context);
-    final label = semanticLabelForBucket(context.l10n, bucket);
+    final motion = Motion.of(context);
     final Widget glyph = switch (bucket) {
-      FfiInboxBucket.needsYou => Container(
-        width: size * 0.86,
-        height: size * 0.86,
-        decoration: BoxDecoration(
-          shape: BoxShape.circle,
-          color: tokens.signalNeedsYou.withValues(alpha: 0.22),
-        ),
-        alignment: Alignment.center,
-        child: Container(
-          width: size * 0.5,
-          height: size * 0.5,
-          decoration: BoxDecoration(
-            color: tokens.signalNeedsYou,
-            shape: BoxShape.circle,
-          ),
-        ),
+      FfiInboxBucket.needsYou => _BreathingHalo(
+        size: size,
+        color: tokens.signalNeedsYou,
       ),
       FfiInboxBucket.done => Icon(
         LucideIcons300.check,
@@ -137,9 +125,93 @@ class StatusGlyph extends StatelessWidget {
       ),
     };
 
-    return Semantics(
-      label: label,
-      child: SizedBox(width: size, height: size, child: Center(child: glyph)),
+    return SizedBox(
+      width: size,
+      height: size,
+      child: AnimatedSwitcher(
+        duration: motion.short,
+        reverseDuration: motion.exitOf(motion.short),
+        switchInCurve: Motion.enter,
+        switchOutCurve: Motion.exit,
+        transitionBuilder: (child, animation) => FadeTransition(
+          opacity: animation,
+          child: ScaleTransition(
+            scale: Tween<double>(begin: 0.8, end: 1).animate(animation),
+            child: child,
+          ),
+        ),
+        child: Semantics(
+          key: ValueKey<FfiInboxBucket>(bucket),
+          label: semanticLabelForBucket(context.l10n, bucket),
+          child: Center(child: glyph),
+        ),
+      ),
+    );
+  }
+}
+
+/// Amber dot whose soft halo breathes a few times when it appears, then rests,
+/// so a new request is noticed without the list pulsing forever.
+class _BreathingHalo extends StatefulWidget {
+  const _BreathingHalo({required this.size, required this.color});
+
+  final double size;
+  final Color color;
+
+  @override
+  State<_BreathingHalo> createState() => _BreathingHaloState();
+}
+
+class _BreathingHaloState extends State<_BreathingHalo>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 800),
+  );
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (Motion.of(context).reduced) {
+      _controller.stop();
+      _controller.value = 0;
+    } else if (!_controller.isAnimating && _controller.value == 0) {
+      // Three 1.6s breaths: out and back is one breath.
+      _controller.repeat(reverse: true, count: 6);
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final size = widget.size;
+    return AnimatedBuilder(
+      animation: _controller,
+      builder: (context, _) {
+        final t = Motion.change.transform(_controller.value);
+        return Container(
+          width: size * (0.86 + 0.14 * t),
+          height: size * (0.86 + 0.14 * t),
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            color: widget.color.withValues(alpha: 0.22 - 0.1 * t),
+          ),
+          alignment: Alignment.center,
+          child: Container(
+            width: size * 0.5,
+            height: size * 0.5,
+            decoration: BoxDecoration(
+              color: widget.color,
+              shape: BoxShape.circle,
+            ),
+          ),
+        );
+      },
     );
   }
 }
