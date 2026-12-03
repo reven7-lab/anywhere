@@ -1,8 +1,10 @@
 import 'dart:async';
+import 'dart:ui' show Locale, PlatformDispatcher;
 
 import 'package:flutter/foundation.dart';
 
 import '../bridge/types.dart';
+import '../l10n/app_localizations.dart';
 import '../platform/platform_services.dart';
 import '../theme/anywhere_theme.dart';
 import 'default_preferences.dart';
@@ -873,7 +875,7 @@ class AnywhereController {
 
     final targetInput = await _loadCredentialInput(
       profile.credentialSlotId,
-      promptTitle: 'Unlock key for ${profile.name}',
+      promptTitle: _l10n.appUnlockKeyFor(profile.name),
     );
     FfiCredentialInput? jumpInput;
     if (profile.jumpHostId != null) {
@@ -882,7 +884,7 @@ class AnywhereController {
       if (jump != null) {
         jumpInput = await _loadCredentialInput(
           jump.credentialSlotId,
-          promptTitle: 'Unlock key for ${jump.name}',
+          promptTitle: _l10n.appUnlockKeyFor(jump.name),
         );
       }
     }
@@ -894,6 +896,19 @@ class AnywhereController {
         jumpHost: jumpInput,
       ),
     );
+  }
+
+  /// Strings for system prompts raised without a widget, in the chosen
+  /// language (or the device's when it is supported, else English).
+  AppLocalizations get _l10n {
+    final code = _snapshot?.preferences.locale ?? '';
+    final language = code.isEmpty
+        ? PlatformDispatcher.instance.locale.languageCode
+        : code;
+    final supported = AppLocalizations.supportedLocales.any(
+      (locale) => locale.languageCode == language,
+    );
+    return lookupAppLocalizations(Locale(supported ? language : 'en'));
   }
 
   Future<FfiCredentialInput> _loadCredentialInput(

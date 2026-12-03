@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/anywhere_client.dart';
 import '../../core/anywhere_router.dart';
 import '../../core/snapshot_queries.dart';
+import '../../l10n/l10n.dart';
 import '../../theme/anywhere_theme.dart';
 import '../../ui/anywhere_ui.dart';
 
@@ -132,8 +133,8 @@ class _JumpPaletteSheetState extends State<JumpPaletteSheet> {
                   ),
                   decoration: InputDecoration(
                     hintText: isCommands
-                        ? 'Search commands...'
-                        : 'Jump to a terminal...',
+                        ? context.l10n.jumpSearchCommandsHint
+                        : context.l10n.jumpSearchHint,
                     hintStyle: AnywhereTypography.cardPrimary(tokens).copyWith(
                       fontWeight: FontWeight.w400,
                       color: tokens.fgMuted,
@@ -155,7 +156,7 @@ class _JumpPaletteSheetState extends State<JumpPaletteSheet> {
                         if (_queryController.text.isNotEmpty)
                           InstrumentIconButton(
                             icon: LucideIcons300.x,
-                            tooltip: 'Clear search',
+                            tooltip: context.l10n.jumpClearSearch,
                             iconSize: 16,
                             onPressed: () {
                               _queryController.clear();
@@ -200,7 +201,9 @@ class _JumpPaletteSheetState extends State<JumpPaletteSheet> {
               Padding(
                 padding: EdgeInsets.fromLTRB(gutter, 8, gutter, 6),
                 child: Text(
-                  isCommands ? 'COMMANDS' : 'MATCHES',
+                  isCommands
+                      ? context.l10n.jumpGroupCommands
+                      : context.l10n.jumpGroupMatches,
                   style: AnywhereTypography.sectionKicker(tokens),
                 ),
               ),
@@ -232,7 +235,7 @@ class _JumpPaletteSheetState extends State<JumpPaletteSheet> {
     if (snapshot == null) {
       return Center(
         child: Text(
-          'Space loading...',
+          context.l10n.jumpLoading,
           style: AnywhereTypography.cardSecondary(tokens),
         ),
       );
@@ -272,7 +275,7 @@ class _JumpPaletteSheetState extends State<JumpPaletteSheet> {
           ].join(' · ');
           final status = pane.status ?? inbox?.status ?? tab.status ?? 'idle';
           final age = inbox != null && inbox.sinceMs > BigInt.zero
-              ? formatRelativeAge(inbox.sinceMs)
+              ? formatRelativeAge(inbox.sinceMs, l10n: context.l10n)
               : null;
 
           final paneEntry = _JumpEntry(
@@ -410,7 +413,7 @@ class _JumpPaletteSheetState extends State<JumpPaletteSheet> {
         kind: _JumpKind.machine,
         title: machine.machineId,
         subtitle: machine.state.name,
-        spaceName: 'Machine',
+        spaceName: context.l10n.jumpMachineKind,
         machineId: machine.machineId,
         status: machine.state == FfiMachineConnectionState.connected
             ? 'connected'
@@ -437,7 +440,7 @@ class _JumpPaletteSheetState extends State<JumpPaletteSheet> {
         child: Padding(
           padding: const EdgeInsets.all(24),
           child: Text(
-            'No matching terminals, spaces, or sub-agents.',
+            context.l10n.jumpNoMatches,
             style: AnywhereTypography.cardSecondary(tokens),
           ),
         ),
@@ -638,7 +641,7 @@ class _JumpPaletteSheetState extends State<JumpPaletteSheet> {
           const NeedsYouPill(compact: true)
         else if (entry.kind == _JumpKind.space)
           Text(
-            'Space',
+            context.l10n.jumpSpaceKind,
             style: AnywhereTypography.microMeta(tokens).copyWith(fontSize: 12),
           ),
         if (age != null && age.isNotEmpty) ...<Widget>[
@@ -672,7 +675,7 @@ class _JumpPaletteSheetState extends State<JumpPaletteSheet> {
     return <_PaletteCommand>[
       _PaletteCommand(
         id: 'app.zoom_in',
-        title: 'Zoom In Terminal',
+        title: context.l10n.paletteZoomIn,
         subtitle:
             '${prefs.fontSize.toStringAsFixed(0)} → ${(prefs.fontSize + 1).clamp(kMinTerminalFontSize, kMaxTerminalFontSize).toStringAsFixed(0)} sp',
         shortcutHint: 'Ctrl +',
@@ -681,7 +684,7 @@ class _JumpPaletteSheetState extends State<JumpPaletteSheet> {
       ),
       _PaletteCommand(
         id: 'app.zoom_out',
-        title: 'Zoom Out Terminal',
+        title: context.l10n.paletteZoomOut,
         subtitle:
             '${prefs.fontSize.toStringAsFixed(0)} → ${(prefs.fontSize - 1).clamp(kMinTerminalFontSize, kMaxTerminalFontSize).toStringAsFixed(0)} sp',
         shortcutHint: 'Ctrl -',
@@ -690,9 +693,10 @@ class _JumpPaletteSheetState extends State<JumpPaletteSheet> {
       ),
       _PaletteCommand(
         id: 'app.zoom_reset',
-        title: 'Reset Terminal Zoom',
-        subtitle:
-            'Reset font size to ${kDefaultTerminalFontSize.toStringAsFixed(0)} sp',
+        title: context.l10n.paletteZoomReset,
+        subtitle: context.l10n.paletteZoomResetSubtitle(
+          kDefaultTerminalFontSize.toStringAsFixed(0),
+        ),
         shortcutHint: 'Ctrl 0',
         icon: LucideIcons300.rotateCcw,
         onRun: () => updateFontSize(kDefaultTerminalFontSize),
@@ -700,8 +704,8 @@ class _JumpPaletteSheetState extends State<JumpPaletteSheet> {
       for (final preset in FfiThemePreset.values)
         _PaletteCommand(
           id: 'theme.${preset.name}',
-          title: 'Switch Theme: ${themePreferenceLabel(preset)}',
-          subtitle: 'Appearance',
+          title: context.l10n.paletteSwitchTheme(themePreferenceLabel(preset)),
+          subtitle: context.l10n.paletteAppearance,
           icon: switch (preset) {
             FfiThemePreset.paper => LucideIcons300.sun,
             FfiThemePreset.graphite => LucideIcons300.moon,
@@ -711,8 +715,8 @@ class _JumpPaletteSheetState extends State<JumpPaletteSheet> {
         ),
       _PaletteCommand(
         id: 'agent.next',
-        title: 'Next Actionable Agent',
-        subtitle: 'Jump to next item in Inbox order',
+        title: context.l10n.paletteNextAgent,
+        subtitle: context.l10n.paletteNextAgentSubtitle,
         icon: LucideIcons300.arrowDown,
         onRun: () async {
           await widget.controller.client.agentNext();
@@ -722,8 +726,8 @@ class _JumpPaletteSheetState extends State<JumpPaletteSheet> {
       ),
       _PaletteCommand(
         id: 'agent.prev',
-        title: 'Previous Actionable Agent',
-        subtitle: 'Jump to previous item in Inbox order',
+        title: context.l10n.palettePrevAgent,
+        subtitle: context.l10n.palettePrevAgentSubtitle,
         icon: LucideIcons300.arrowUp,
         onRun: () async {
           await widget.controller.client.agentPrev();
@@ -733,8 +737,10 @@ class _JumpPaletteSheetState extends State<JumpPaletteSheet> {
       ),
       _PaletteCommand(
         id: 'demo.toggle',
-        title: demoMode ? 'Disable Demo Mode' : 'Enable Demo Mode',
-        subtitle: 'Toggle interactive offline demo spaces',
+        title: demoMode
+            ? context.l10n.paletteDemoDisable
+            : context.l10n.paletteDemoEnable,
+        subtitle: context.l10n.paletteDemoSubtitle,
         icon: LucideIcons300.sparkles,
         onRun: () async {
           if (demoMode) {
@@ -747,8 +753,8 @@ class _JumpPaletteSheetState extends State<JumpPaletteSheet> {
       ),
       _PaletteCommand(
         id: 'machines.open',
-        title: 'Open Machines',
-        subtitle: 'SSH profiles, Jump Hosts, credentials & readiness',
+        title: context.l10n.paletteOpenMachines,
+        subtitle: context.l10n.paletteOpenMachinesSubtitle,
         icon: LucideIcons300.server,
         onRun: () async {
           if (AnywhereRouter.maybeOf(context) != null) {
@@ -762,8 +768,8 @@ class _JumpPaletteSheetState extends State<JumpPaletteSheet> {
       ),
       _PaletteCommand(
         id: 'settings.open',
-        title: 'Open Settings',
-        subtitle: 'Appearance, Ghostty themes, font, key bar & dictation',
+        title: context.l10n.paletteOpenSettings,
+        subtitle: context.l10n.paletteOpenSettingsSubtitle,
         icon: LucideIcons300.settings,
         onRun: () async {
           if (AnywhereRouter.maybeOf(context) != null) {
@@ -777,8 +783,8 @@ class _JumpPaletteSheetState extends State<JumpPaletteSheet> {
       ),
       _PaletteCommand(
         id: 'terminal.new',
-        title: 'New Terminal / Agent',
-        subtitle: 'Launch installed agent, template, command, or Space',
+        title: context.l10n.paletteNewTerminal,
+        subtitle: context.l10n.paletteNewTerminalSubtitle,
         icon: LucideIcons300.plus,
         onRun: () async {
           if (AnywhereRouter.maybeOf(context) != null) {
@@ -797,8 +803,8 @@ class _JumpPaletteSheetState extends State<JumpPaletteSheet> {
       ),
       _PaletteCommand(
         id: 'files.open',
-        title: 'Open Remote Files',
-        subtitle: activeSpace?.folder ?? 'Browse active Space directory',
+        title: context.l10n.paletteOpenFiles,
+        subtitle: activeSpace?.folder ?? context.l10n.paletteOpenFilesSubtitle,
         icon: LucideIcons300.folderTree,
         onRun: () async {
           if (AnywhereRouter.maybeOf(context) != null && activeSpace != null) {
@@ -816,8 +822,8 @@ class _JumpPaletteSheetState extends State<JumpPaletteSheet> {
       ),
       _PaletteCommand(
         id: 'git.changes',
-        title: 'Open Remote Changes & Commit',
-        subtitle: activeSpace?.folder ?? 'Inspect git status, diff & commit',
+        title: context.l10n.paletteOpenChanges,
+        subtitle: activeSpace?.folder ?? context.l10n.paletteOpenChangesSubtitle,
         icon: LucideIcons300.fileDiff,
         onRun: () async {
           if (AnywhereRouter.maybeOf(context) != null && activeSpace != null) {
@@ -835,8 +841,8 @@ class _JumpPaletteSheetState extends State<JumpPaletteSheet> {
       ),
       _PaletteCommand(
         id: 'git.worktrees',
-        title: 'Manage Git Worktrees',
-        subtitle: activeSpace?.folder ?? 'New, open, or remove linked worktrees',
+        title: context.l10n.paletteWorktrees,
+        subtitle: activeSpace?.folder ?? context.l10n.paletteWorktreesSubtitle,
         icon: LucideIcons300.gitBranch,
         onRun: () async {
           if (AnywhereRouter.maybeOf(context) != null && activeSpace != null) {
@@ -855,8 +861,8 @@ class _JumpPaletteSheetState extends State<JumpPaletteSheet> {
       ),
       _PaletteCommand(
         id: 'tab.reopen',
-        title: 'Reopen Recent Tab',
-        subtitle: 'Restore the most recently closed Tab',
+        title: context.l10n.paletteReopenTab,
+        subtitle: context.l10n.paletteReopenTabSubtitle,
         icon: LucideIcons300.undo2,
         onRun: () async {
           await widget.controller.client.reopenRecent();
@@ -895,7 +901,7 @@ class _JumpPaletteSheetState extends State<JumpPaletteSheet> {
         child: Padding(
           padding: const EdgeInsets.all(24),
           child: Text(
-            'No matching commands.',
+            context.l10n.paletteNoMatches,
             style: AnywhereTypography.cardSecondary(tokens),
           ),
         ),
@@ -1014,7 +1020,9 @@ class _ModeToggleButton extends StatelessWidget {
     final tokens = AnywhereTokens.of(context);
     return Semantics(
       button: true,
-      label: isCommands ? 'Switch to Jump' : 'Switch to Commands',
+      label: isCommands
+          ? context.l10n.paletteSwitchToJump
+          : context.l10n.paletteSwitchToCommands,
       child: InkWell(
         onTap: onTap,
         borderRadius: BorderRadius.circular(10),

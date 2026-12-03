@@ -151,14 +151,14 @@ class _AnywhereAppState extends State<AnywhereApp> {
             );
           },
           home: Builder(
-            builder: (context) => _buildHome(AnywhereTokens.of(context)),
+            builder: (context) => _buildHome(context, AnywhereTokens.of(context)),
           ),
         );
       },
     );
   }
 
-  Widget _buildHome(AnywhereTokens tokens) {
+  Widget _buildHome(BuildContext context, AnywhereTokens tokens) {
     if (_initError != null) {
       return Scaffold(
         backgroundColor: tokens.bgCanvas,
@@ -172,7 +172,7 @@ class _AnywhereAppState extends State<AnywhereApp> {
                   mainAxisSize: MainAxisSize.min,
                   children: <Widget>[
                     Text(
-                      'Unable to start anywhere core',
+                      context.l10n.appStartFailed,
                       style: AnywhereTypography.cardPrimary(tokens),
                       textAlign: TextAlign.center,
                     ),
@@ -185,7 +185,7 @@ class _AnywhereAppState extends State<AnywhereApp> {
                     const SizedBox(height: 16),
                     FilledButton(
                       onPressed: () => unawaited(_bootstrap()),
-                      child: const Text('Retry'),
+                      child: Text(context.l10n.commonRetry),
                     ),
                   ],
                 ),

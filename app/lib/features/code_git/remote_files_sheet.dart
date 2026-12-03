@@ -2,6 +2,7 @@ import 'package:lucide_icons_flutter/lucide_icons_300.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/anywhere_client.dart';
+import '../../l10n/l10n.dart';
 import '../../theme/anywhere_theme.dart';
 import '../../ui/anywhere_ui.dart';
 
@@ -201,14 +202,14 @@ class _RemoteFilesSheetState extends State<RemoteFilesSheet> {
   Future<void> _copyPath(String path) async {
     await widget.controller.platform.mediaAndClipboard.writeClipboardText(path);
     if (!mounted) return;
-    setState(() => _feedbackMessage = 'Copied path to clipboard');
+    setState(() => _feedbackMessage = context.l10n.filesCopiedPath);
   }
 
   Future<void> _insertPath(String path) async {
     if (widget.onInsertPath != null) {
       widget.onInsertPath!(path);
       if (mounted) {
-        setState(() => _feedbackMessage = 'Inserted path into terminal');
+        setState(() => _feedbackMessage = context.l10n.filesInsertedPath);
       }
       return;
     }
@@ -223,7 +224,7 @@ class _RemoteFilesSheetState extends State<RemoteFilesSheet> {
         text: path,
       );
       if (mounted) {
-        setState(() => _feedbackMessage = 'Sent path to active terminal');
+        setState(() => _feedbackMessage = context.l10n.filesSentPath);
       }
     }
   }
@@ -247,7 +248,9 @@ class _RemoteFilesSheetState extends State<RemoteFilesSheet> {
     final isBusy = _opScope.isBusy;
 
     return HerdrSheetFrame(
-      title: _preview != null ? 'File Preview' : 'Remote Files',
+      title: _preview != null
+          ? context.l10n.filesPreviewTitle
+          : context.l10n.filesTitle,
       subtitle: '${widget.machineId} · ${widget.rootPath}',
       leadingIcon:
           _preview != null ? LucideIcons300.fileCode : LucideIcons300.folderTree,
@@ -256,7 +259,7 @@ class _RemoteFilesSheetState extends State<RemoteFilesSheet> {
           InstrumentIconButton(
             key: const ValueKey<String>('preview-back-to-tree'),
             icon: LucideIcons300.chevronLeft,
-            tooltip: 'Back to file tree',
+            tooltip: context.l10n.filesBack,
             onPressed: () {
               setState(() {
                 _preview = null;
@@ -276,7 +279,7 @@ class _RemoteFilesSheetState extends State<RemoteFilesSheet> {
               foregroundColor: tokens.signalNeedsYou,
             ),
             icon: const Icon(LucideIcons300.ban, size: 15),
-            label: const Text('Cancel'),
+            label: Text(context.l10n.commonCancel),
           ),
       ],
       child: Column(
@@ -288,7 +291,7 @@ class _RemoteFilesSheetState extends State<RemoteFilesSheet> {
               padding: EdgeInsets.fromLTRB(gutter, 8, gutter, 0),
               child: InstrumentCallout(
                 icon: LucideIcons300.triangleAlert,
-                title: 'Remote file error',
+                title: context.l10n.filesError,
                 body: _error,
                 accentColor: tokens.signalDanger,
               ),
@@ -453,7 +456,7 @@ class _RemoteFilesSheetState extends State<RemoteFilesSheet> {
             ),
             const SizedBox(width: 10),
             Text(
-              'Listing remote directory...',
+              context.l10n.filesListing,
               style: AnywhereTypography.cardSecondary(tokens),
             ),
           ],
@@ -468,9 +471,9 @@ class _RemoteFilesSheetState extends State<RemoteFilesSheet> {
         if (_anyLimited) ...<Widget>[
           InstrumentCallout(
             icon: LucideIcons300.triangleAlert,
-            title: 'Directory listing truncated',
+            title: context.l10n.filesTruncated,
             body:
-                'Showing up to 500 entries per folder (5,000 total cap). Open a subdirectory to inspect deeper paths.',
+                context.l10n.filesTruncatedBody,
             accentColor: tokens.signalNeedsYou,
           ),
           const SizedBox(height: 10),
@@ -479,7 +482,7 @@ class _RemoteFilesSheetState extends State<RemoteFilesSheet> {
           HerdrGroupCard(
             padding: const EdgeInsets.all(16),
             child: Text(
-              'Directory is empty.',
+              context.l10n.filesEmpty,
               style: AnywhereTypography.cardSecondary(tokens),
             ),
           )
@@ -592,7 +595,7 @@ class _RemoteFilesSheetState extends State<RemoteFilesSheet> {
             ),
             const SizedBox(width: 10),
             Text(
-              'Loading file preview...',
+              context.l10n.filesLoadingPreview,
               style: AnywhereTypography.cardSecondary(tokens),
             ),
           ],
@@ -645,7 +648,7 @@ class _RemoteFilesSheetState extends State<RemoteFilesSheet> {
                           background: tokens.bgSurfaceRaised,
                         ),
                         InstrumentBadge(
-                          label: '${preview.totalLines} lines',
+                          label: context.l10n.filesLines(preview.totalLines),
                           foreground: tokens.fgMuted,
                           background: tokens.bgSurfaceRaised,
                         ),
@@ -668,14 +671,14 @@ class _RemoteFilesSheetState extends State<RemoteFilesSheet> {
                 style: instrumentPrimaryButtonStyle(context),
                 onPressed: () => _insertPath(preview.path),
                 icon: const Icon(LucideIcons300.cornerDownLeft, size: 15),
-                label: const Text('Insert path into terminal'),
+                label: Text(context.l10n.filesInsertPath),
               ),
               OutlinedButton.icon(
                 key: const ValueKey<String>('preview-copy-path'),
                 style: instrumentSecondaryButtonStyle(context),
                 onPressed: () => _copyPath(preview.path),
                 icon: const Icon(LucideIcons300.copy, size: 15),
-                label: const Text('Copy Path'),
+                label: Text(context.l10n.filesCopyPath),
               ),
             ],
           ),
@@ -685,8 +688,8 @@ class _RemoteFilesSheetState extends State<RemoteFilesSheet> {
             padding: EdgeInsets.fromLTRB(gutter, 0, gutter, 8),
             child: InstrumentCallout(
               icon: LucideIcons300.triangleAlert,
-              title: 'Preview truncated at 400 KiB',
-              body: 'Read-only preview displays the first 400 KiB of the file.',
+              title: context.l10n.filesPreviewTruncated,
+              body: context.l10n.filesPreviewTruncatedBody,
               accentColor: tokens.signalNeedsYou,
             ),
           ),
@@ -696,8 +699,8 @@ class _RemoteFilesSheetState extends State<RemoteFilesSheet> {
                   padding: EdgeInsets.all(gutter),
                   child: InstrumentCallout(
                     icon: LucideIcons300.fileQuestion,
-                    title: 'Binary file cannot be previewed',
-                    body: 'You can still copy or insert its remote path into the terminal.',
+                    title: context.l10n.filesBinary,
+                    body: context.l10n.filesBinaryBody,
                     accentColor: tokens.fgSecondary,
                   ),
                 )
