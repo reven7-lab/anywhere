@@ -78,5 +78,219 @@
         "type": "int"
       }
     }
-  }
+  },
+  "keybarDirectKeyboard": "Direct keyboard",
+  "composeClose": "Close compose",
+  "composeOpen": "Compose prompt",
+  "keybarEscape": "Escape",
+  "keybarControl": "Control modifier",
+  "keybarAlt": "Alt modifier",
+  "keybarTab": "Tab",
+  "keybarShiftTab": "Shift+Tab",
+  "keybarArrowsAndMacros": "Arrow keys and macros",
+  "keybarLeft": "Left arrow",
+  "keybarDown": "Down arrow",
+  "keybarUp": "Up arrow",
+  "keybarRight": "Right arrow",
+  "keybarRunMacro": "Run macro {name}",
+  "@keybarRunMacro": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "keybarReturn": "Return",
+  "keybarAnswer": "Answer {n}",
+  "@keybarAnswer": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "keybarDeclineEscape": "Decline with Escape",
+  "composeReply": "Reply",
+  "composeVoiceDisabled": "Voice dictation is disabled in Settings.",
+  "composeMicPermission": "Microphone permission required for dictation.",
+  "composeRemoveAttachment": "Remove {name}",
+  "@composeRemoveAttachment": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "composeHint": "Write a message...",
+  "composePaste": "Paste clipboard",
+  "composeAttachImage": "Attach image",
+  "composeVoice": "Voice dictation",
+  "composeSend": "Send prompt",
+  "composeListening": "Listening...",
+  "composeDraftSaved": "Draft saved",
+  "terminalLinkDetected": "Link detected",
+  "terminalCopyUrl": "Copy URL",
+  "terminalToggleSidebar": "Toggle sidebar",
+  "terminalPaneOverview": "Multi-pane overview",
+  "terminalActions": "Terminal actions",
+  "terminalSwitchObserve": "Switch to Observe",
+  "terminalSwitchFitPhone": "Switch to Fit Phone",
+  "terminalSearch": "Search",
+  "terminalCopyMode": "Copy Mode",
+  "terminalFiles": "Files",
+  "terminalChanges": "Changes",
+  "terminalWorktrees": "Worktrees",
+  "terminalCommandPalette": "Command Palette",
+  "terminalPasteImage": "Paste Image",
+  "terminalReconnect": "Reconnect",
+  "terminalScrollToBottom": "Scroll to Bottom",
+  "terminalSearchHint": "Search terminal...",
+  "terminalPreviousMatch": "Previous match",
+  "terminalNextMatch": "Next match",
+  "terminalCloseSearch": "Close search",
+  "terminalSelectionStart": "Drag selection start",
+  "terminalSelectionEnd": "Drag selection end",
+  "terminalSelectLine": "Select Line",
+  "terminalSelectAll": "Select All",
+  "terminalExpandSelection": "Expand",
+  "terminalClearSelection": "Clear",
+  "overviewRenamePane": "Rename Pane",
+  "overviewPaneName": "Pane name",
+  "overviewRenameTab": "Rename Tab",
+  "overviewTabName": "Tab name",
+  "overviewRenameSpace": "Rename Space",
+  "overviewSpaceName": "Space name",
+  "overviewSwap": "Swap",
+  "overviewSplitHorizontal": "Split horizontal",
+  "overviewSplitVertical": "Split vertical",
+  "overviewClosePane": "Close pane",
+  "overviewNoPanes": "No panes in this tab.",
+  "overviewSpaceFallback": "Space",
+  "overviewNewTerminal": "New terminal",
+  "overviewSpaceActions": "Space actions",
+  "overviewNewTab": "New tab",
+  "overviewLongPressRename": "Long press to rename",
+  "spacesRecentClosedTabsTitle": "Recent Closed Tabs",
+  "spacesCloseRecentTabs": "Close recent tabs",
+  "spacesNoRecentTabs": "No recently closed tabs.",
+  "spacesReopen": "Reopen",
+  "spacesColorEmoji": "Color & Leading Emoji",
+  "spacesMoveUp": "Move Up",
+  "spacesMoveDown": "Move Down",
+  "spacesDeleteSpace": "Delete Space",
+  "spacesDeleteTitle": "Delete {name}?",
+  "@spacesDeleteTitle": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "spacesDeleteBody": "This removes the Space and closes its tabs on the remote Core.",
+  "spacesRecentClosedTabs": "Recent closed tabs",
+  "spacesRebuiltConnect": "rebuilt · Connect",
+  "spacesLingerDisabled": "Linger disabled",
+  "spacesFullDiskAccess": "Full Disk Access needed",
+  "spacesWorktree": "worktree",
+  "spacesTabCount": "{count, plural, =1{1 tab} other{{count} tabs}}",
+  "@spacesTabCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "spacesPaneCount": "{count, plural, =1{1 pane} other{{count} panes}}",
+  "@spacesPaneCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "spacesColorEmojiTitle": "Space Color & Leading Emoji",
+  "spacesEmojiLabel": "Optional Leading Emoji",
+  "spacesEmojiHint": "Leave blank for monogram",
+  "shellWelcomeHeadline": "Your agents,\nwherever you are.",
+  "shellWelcomeBody": "See which agents need you, read what they did and answer them, over direct SSH.",
+  "shellConnectMachine": "Connect a machine",
+  "shellTryDemo": "Try the demo",
+  "shellSortInbox": "Sort inbox",
+  "shellSelectToInspect": "Select a Space or Agent to inspect",
+  "shellUnread": "{label}, {count} unread",
+  "@shellUnread": {
+    "placeholders": {
+      "label": {
+        "type": "String"
+      },
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "shellJumpAndSearch": "Jump and search",
+  "shellJumpHint": "Jump to a terminal…",
+  "sidebarAddMachine": "Add machine",
+  "sidebarBackToSpaces": "Back to Spaces",
+  "sidebarBackToTabs": "Back to Tabs",
+  "inboxPin": "Pin",
+  "inboxUnpin": "Unpin",
+  "inboxMarkRead": "Mark Read",
+  "inboxMarkUnread": "Mark Unread",
+  "inboxWakeTab": "Wake Tab",
+  "inboxSettleTab": "Settle Tab",
+  "inboxInterruptEsc": "Interrupt (Esc)",
+  "inboxInterrupt": "Interrupt",
+  "inboxPeekSubAgents": "Peek Sub-agents ({count})",
+  "@inboxPeekSubAgents": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "inboxEmptyTitle": "All agents are quiet",
+  "inboxEmptyBody": "Active coding agents across connected machines appear here.",
+  "subAgentCount": "{count, plural, =1{1 sub-agent} other{{count} sub-agents}}",
+  "@subAgentCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "inboxSubAgentsNeedYou": "{count} needs you",
+  "@inboxSubAgentsNeedYou": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "inboxSubAgentsWorking": "{count} working",
+  "@inboxSubAgentsWorking": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "subAgentClose": "Close sub-agents",
+  "subAgentKept": "Kept",
+  "subAgentParked": "Parked",
+  "subAgentPeek": "Peek",
+  "subAgentKeep": "Keep",
+  "subAgentPark": "Park",
+  "uiNeedsAttention": "Needs attention",
+  "uiAttentionCount": "{count} needs attention",
+  "@uiAttentionCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "uiExitDemo": "Exit demo",
+  "uiDemo": "Demo",
+  "alertDismiss": "Dismiss alert"
 }

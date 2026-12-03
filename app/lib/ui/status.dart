@@ -5,6 +5,7 @@ import '../bridge/types.dart';
 import '../core/snapshot_queries.dart';
 import '../theme/anywhere_theme.dart';
 import '../theme/instrument_spinner.dart';
+import '../l10n/l10n.dart';
 
 /// Space identity mark: the user's emoji when set, otherwise a small rounded
 /// square in the Space colour, centred in a [size] box so rows stay aligned.
@@ -83,19 +84,22 @@ class StatusGlyph extends StatelessWidget {
     };
   }
 
-  static String semanticLabelForBucket(FfiInboxBucket bucket) {
+  static String semanticLabelForBucket(
+    AppLocalizations l10n,
+    FfiInboxBucket bucket,
+  ) {
     return switch (bucket) {
-      FfiInboxBucket.needsYou => 'Needs attention',
-      FfiInboxBucket.done => 'Done',
-      FfiInboxBucket.working => 'Working',
-      FfiInboxBucket.idle => 'Idle',
+      FfiInboxBucket.needsYou => l10n.uiNeedsAttention,
+      FfiInboxBucket.done => l10n.statusDone,
+      FfiInboxBucket.working => l10n.statusWorking,
+      FfiInboxBucket.idle => l10n.statusIdle,
     };
   }
 
   @override
   Widget build(BuildContext context) {
     final tokens = AnywhereTokens.of(context);
-    final label = semanticLabelForBucket(bucket);
+    final label = semanticLabelForBucket(context.l10n, bucket);
     final Widget glyph = switch (bucket) {
       FfiInboxBucket.needsYou => Container(
         width: size * 0.86,
@@ -144,11 +148,12 @@ class StatusGlyph extends StatelessWidget {
 class NeedsYouPill extends StatelessWidget {
   const NeedsYouPill({
     super.key,
-    this.label = 'Needs you',
+    this.label,
     this.compact = false,
   });
 
-  final String label;
+  /// Defaults to the localized "Needs you".
+  final String? label;
   final bool compact;
 
   @override
@@ -178,7 +183,7 @@ class NeedsYouPill extends StatelessWidget {
           ],
           Flexible(
             child: Text(
-              label,
+              label ?? context.l10n.statusNeedsYou,
               style: AnywhereTypography.microMeta(tokens).copyWith(
                 fontSize: 11,
                 fontWeight: FontWeight.w600,
@@ -209,7 +214,7 @@ class AttentionCountPill extends StatelessWidget {
   Widget build(BuildContext context) {
     final tokens = AnywhereTokens.of(context);
     return Semantics(
-      label: '$count needs attention',
+      label: context.l10n.uiAttentionCount(count),
       child: Container(
         constraints: const BoxConstraints(minWidth: 20),
         padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),

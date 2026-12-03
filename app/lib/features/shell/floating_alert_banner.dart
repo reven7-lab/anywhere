@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/anywhere_client.dart';
 import '../../theme/anywhere_theme.dart';
 import '../../ui/anywhere_ui.dart';
+import '../../l10n/l10n.dart';
 
 /// Floating matte capsule alert banner with entrance slide/fade and swipe-to-dismiss.
 class FloatingAlertBanner extends StatefulWidget {
@@ -42,7 +43,9 @@ class _FloatingAlertBannerState extends State<FloatingAlertBanner> {
     final tokens = AnywhereTokens.of(context);
     final isBlocked = widget.alert.kind == FfiAlertKind.blocked;
     final tailColor = isBlocked ? tokens.signalNeedsYou : tokens.signalDone;
-    final tailText = isBlocked ? 'needs you' : 'done';
+    final tailText = isBlocked
+        ? context.l10n.statusNeedsYou.toLowerCase()
+        : context.l10n.statusDone.toLowerCase();
     final duration = AnywhereMotion.resolve(context, AnywhereMotion.banner);
 
     return AnimatedSlide(
@@ -114,7 +117,7 @@ class _FloatingAlertBannerState extends State<FloatingAlertBanner> {
                       ),
                       InstrumentIconButton(
                         icon: LucideIcons300.x,
-                        tooltip: 'Dismiss alert',
+                        tooltip: context.l10n.alertDismiss,
                         onPressed: widget.onDismiss,
                         iconSize: 15,
                         iconColor: tokens.fgMuted,

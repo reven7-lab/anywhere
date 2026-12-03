@@ -10,6 +10,7 @@ import '../../core/snapshot_queries.dart';
 import '../../theme/anywhere_theme.dart';
 import '../../ui/anywhere_ui.dart';
 import '../inbox/inbox_view.dart';
+import '../../l10n/l10n.dart';
 
 typedef OpenSpaceOverviewCallback = void Function(
   FfiSpaceSnapshot space, {
@@ -137,9 +138,9 @@ class _SpacesViewState extends State<SpacesView> {
       context: context,
       builder: (sheetCtx) {
         return HerdrSheetFrame(
-          title: 'Recent Closed Tabs',
+          title: context.l10n.spacesRecentClosedTabsTitle,
           leadingIcon: LucideIcons300.history,
-          closeTooltip: 'Close recent tabs',
+          closeTooltip: context.l10n.spacesCloseRecentTabs,
           showHeaderDivider: false,
           maxHeightFactor: 0.72,
           child: Padding(
@@ -149,7 +150,7 @@ class _SpacesViewState extends State<SpacesView> {
                     padding: const EdgeInsets.symmetric(vertical: 24),
                     child: Center(
                       child: Text(
-                        'No recently closed tabs.',
+                        context.l10n.spacesNoRecentTabs,
                         style: AnywhereTypography.cardSecondary(tokens),
                       ),
                     ),
@@ -178,7 +179,7 @@ class _SpacesViewState extends State<SpacesView> {
                                     overflow: TextOverflow.ellipsis,
                                   ),
                                   Text(
-                                    '${entry.spaceName} · ${entry.machineId} · ${formatRelativeAge(entry.closedMs)}',
+                                    '${entry.spaceName} · ${entry.machineId} · ${formatRelativeAge(entry.closedMs, l10n: context.l10n)}',
                                     style: AnywhereTypography.microMeta(tokens),
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
@@ -203,7 +204,7 @@ class _SpacesViewState extends State<SpacesView> {
                                     paneId: reopened.paneId,
                                   );
                                 },
-                                child: const Text('Reopen'),
+                                child: Text(context.l10n.spacesReopen),
                               ),
                             ),
                           ],
@@ -248,7 +249,7 @@ class _SpacesViewState extends State<SpacesView> {
               children: <Widget>[
                 HerdrActionTile(
                   icon: LucideIcons300.plus,
-                  label: 'New Tab',
+                  label: context.l10n.overviewNewTab,
                   onTap: () {
                     Navigator.of(sheetCtx).pop();
                     unawaited(
@@ -264,7 +265,7 @@ class _SpacesViewState extends State<SpacesView> {
                 ),
                 HerdrActionTile(
                   icon: LucideIcons300.folder,
-                  label: 'Files',
+                  label: context.l10n.terminalFiles,
                   onTap: () {
                     Navigator.of(sheetCtx).pop();
                     unawaited(
@@ -279,7 +280,7 @@ class _SpacesViewState extends State<SpacesView> {
                 ),
                 HerdrActionTile(
                   icon: LucideIcons300.fileDiff,
-                  label: 'Changes',
+                  label: context.l10n.terminalChanges,
                   onTap: () {
                     Navigator.of(sheetCtx).pop();
                     unawaited(
@@ -294,7 +295,7 @@ class _SpacesViewState extends State<SpacesView> {
                 ),
                 HerdrActionTile(
                   icon: LucideIcons300.gitBranch,
-                  label: 'Worktrees',
+                  label: context.l10n.terminalWorktrees,
                   onTap: () {
                     Navigator.of(sheetCtx).pop();
                     unawaited(
@@ -311,7 +312,7 @@ class _SpacesViewState extends State<SpacesView> {
                 Divider(height: 12, color: tokens.borderHairline),
                 HerdrActionTile(
                   icon: LucideIcons300.pencil,
-                  label: 'Rename',
+                  label: context.l10n.commonRename,
                   onTap: () {
                     Navigator.of(sheetCtx).pop();
                     unawaited(_showRenameDialog(context, space));
@@ -319,7 +320,7 @@ class _SpacesViewState extends State<SpacesView> {
                 ),
                 HerdrActionTile(
                   icon: LucideIcons300.palette,
-                  label: 'Color & Leading Emoji',
+                  label: context.l10n.spacesColorEmoji,
                   onTap: () {
                     Navigator.of(sheetCtx).pop();
                     unawaited(_showRecolorDialog(context, space));
@@ -328,7 +329,7 @@ class _SpacesViewState extends State<SpacesView> {
                 if (indexInMachine > 0)
                   HerdrActionTile(
                     icon: LucideIcons300.arrowUp,
-                    label: 'Move Up',
+                    label: context.l10n.spacesMoveUp,
                     onTap: () {
                       Navigator.of(sheetCtx).pop();
                       unawaited(
@@ -342,7 +343,7 @@ class _SpacesViewState extends State<SpacesView> {
                 if (indexInMachine < machineSpaceCount - 1)
                   HerdrActionTile(
                     icon: LucideIcons300.arrowDown,
-                    label: 'Move Down',
+                    label: context.l10n.spacesMoveDown,
                     onTap: () {
                       Navigator.of(sheetCtx).pop();
                       unawaited(
@@ -355,7 +356,7 @@ class _SpacesViewState extends State<SpacesView> {
                   ),
                 HerdrActionTile(
                   icon: LucideIcons300.trash2,
-                  label: 'Delete Space',
+                  label: context.l10n.spacesDeleteSpace,
                   accentColor: tokens.signalDanger,
                   onTap: () {
                     Navigator.of(sheetCtx).pop();
@@ -377,8 +378,8 @@ class _SpacesViewState extends State<SpacesView> {
     final result = await showDialog<String>(
       context: context,
       builder: (_) => HerdrRenameDialog(
-        title: 'Rename Space',
-        label: 'Space name',
+        title: context.l10n.overviewRenameSpace,
+        label: context.l10n.overviewSpaceName,
         initialName: space.name,
       ),
     );
@@ -419,19 +420,17 @@ class _SpacesViewState extends State<SpacesView> {
     final ok = await showDialog<bool>(
       context: context,
       builder: (dialogCtx) => AlertDialog(
-        title: Text('Delete ${space.name}?'),
-        content: const Text(
-          'This removes the Space and closes its tabs on the remote Core.',
-        ),
+        title: Text(dialogCtx.l10n.spacesDeleteTitle(space.name)),
+        content: Text(dialogCtx.l10n.spacesDeleteBody),
         actions: <Widget>[
           TextButton(
             onPressed: () => Navigator.of(dialogCtx).pop(false),
-            child: const Text('Cancel'),
+            child: Text(dialogCtx.l10n.commonCancel),
           ),
           FilledButton(
             style: FilledButton.styleFrom(backgroundColor: tokens.signalDanger),
             onPressed: () => Navigator.of(dialogCtx).pop(true),
-            child: const Text('Delete'),
+            child: Text(dialogCtx.l10n.commonDelete),
           ),
         ],
       ),
@@ -551,7 +550,7 @@ class _SpacesViewState extends State<SpacesView> {
                         const SizedBox(width: 14),
                         Expanded(
                           child: Text(
-                            'Recent closed tabs',
+                            context.l10n.spacesRecentClosedTabs,
                             style: AnywhereTypography.cardPrimary(tokens),
                           ),
                         ),
@@ -633,7 +632,7 @@ class _SpacesViewState extends State<SpacesView> {
                 child: Align(
                   alignment: Alignment.centerLeft,
                   child: Text(
-                    status?.hintLabel ?? 'rebuilt · Connect',
+                    status?.hintLabel ?? context.l10n.spacesRebuiltConnect,
                     style: AnywhereTypography.microMeta(tokens).copyWith(
                       color: tokens.signalNeedsYou,
                       fontWeight: FontWeight.w600,
@@ -662,8 +661,8 @@ class _SpacesViewState extends State<SpacesView> {
                 Flexible(
                   child: Text(
                     issue.kind == FfiHostReadinessKind.linuxLingerDisabled
-                        ? 'Linger disabled'
-                        : 'Full Disk Access needed',
+                        ? context.l10n.spacesLingerDisabled
+                        : context.l10n.spacesFullDiskAccess,
                     style: AnywhereTypography.microMeta(tokens)
                         .copyWith(color: tokens.signalNeedsYou),
                   ),
@@ -715,16 +714,16 @@ class _SpaceListRow extends StatelessWidget {
     );
   }
 
-  String _summarySubtitle() {
+  String _summarySubtitle(AppLocalizations l10n) {
     final tabCount = space.tabs.length;
     final paneCount = space.tabs.fold<int>(0, (sum, t) => sum + t.panes.length);
     final parts = <String>[
       if (space.worktreeParentId != null)
         worktreeParentName != null
-            ? 'worktree · $worktreeParentName'
-            : 'worktree',
-      '$tabCount ${tabCount == 1 ? 'tab' : 'tabs'}',
-      if (paneCount > 0) '$paneCount ${paneCount == 1 ? 'pane' : 'panes'}',
+            ? '${l10n.spacesWorktree} · $worktreeParentName'
+            : l10n.spacesWorktree,
+      l10n.spacesTabCount(tabCount),
+      if (paneCount > 0) l10n.spacesPaneCount(paneCount),
     ];
     return parts.join(' · ');
   }
@@ -810,7 +809,7 @@ class _SpaceListRow extends StatelessWidget {
                           ],
                         ),
                       Text(
-                        _summarySubtitle(),
+                        _summarySubtitle(context.l10n),
                         style: meta,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
@@ -869,7 +868,7 @@ class _RecolorSpaceDialogState extends State<_RecolorSpaceDialog> {
   Widget build(BuildContext context) {
     final tokens = AnywhereTokens.of(context);
     return AlertDialog(
-      title: const Text('Space Color & Leading Emoji'),
+      title: Text(context.l10n.spacesColorEmojiTitle),
       content: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -904,9 +903,9 @@ class _RecolorSpaceDialogState extends State<_RecolorSpaceDialog> {
           const SizedBox(height: 16),
           TextField(
             controller: _emojiCtrl,
-            decoration: const InputDecoration(
-              labelText: 'Optional Leading Emoji',
-              hintText: 'Leave blank for monogram',
+            decoration: InputDecoration(
+              labelText: context.l10n.spacesEmojiLabel,
+              hintText: context.l10n.spacesEmojiHint,
             ),
           ),
         ],
@@ -914,7 +913,7 @@ class _RecolorSpaceDialogState extends State<_RecolorSpaceDialog> {
       actions: <Widget>[
         TextButton(
           onPressed: () => Navigator.of(context).pop(),
-          child: const Text('Cancel'),
+          child: Text(context.l10n.commonCancel),
         ),
         FilledButton(
           onPressed: () {
@@ -924,7 +923,7 @@ class _RecolorSpaceDialogState extends State<_RecolorSpaceDialog> {
               emoji: trimmed.isEmpty ? null : trimmed,
             ));
           },
-          child: const Text('Apply'),
+          child: Text(context.l10n.commonApply),
         ),
       ],
     );

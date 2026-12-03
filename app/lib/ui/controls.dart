@@ -3,6 +3,7 @@ import 'package:lucide_icons_flutter/lucide_icons_300.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../theme/anywhere_theme.dart';
+import '../l10n/l10n.dart';
 
 /// Shared timing tokens for quiet, tactile motion.
 abstract final class AnywhereMotion {
@@ -576,9 +577,9 @@ class DemoModeChip extends StatelessWidget {
     final tokens = AnywhereTokens.of(context);
     return Semantics(
       button: true,
-      label: 'Exit demo',
+      label: context.l10n.uiExitDemo,
       child: Tooltip(
-        message: 'Exit demo',
+        message: context.l10n.uiExitDemo,
         child: InkWell(
           key: const Key('demo-mode-chip'),
           onTap: () {
@@ -600,7 +601,7 @@ class DemoModeChip extends StatelessWidget {
                     mainAxisSize: MainAxisSize.min,
                     children: <Widget>[
                       Text(
-                        'DEMO',
+                        context.l10n.uiDemo.toUpperCase(),
                         style: AnywhereTypography.sectionKicker(
                           tokens,
                         ).copyWith(color: tokens.fgSecondary),
