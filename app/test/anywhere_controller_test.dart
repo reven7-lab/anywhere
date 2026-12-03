@@ -7,6 +7,39 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  test('frames that arrive between two redraws are all kept, so a partial update never blanks the screen', () async {
+    final client = FakeAnywhereClient(startWithDemoData: false);
+    final platform = PlatformServices.fake();
+    final controller = AnywhereController(client: client, platform: platform);
+    await controller.initialize(dbPath: ':memory:');
+    String rowText(FfiDirtyRow r) => r.runs.map((x) => x.text).join();
+    Map<int, String> screen() => <int, String>{
+          for (final r in controller.activeFrameFor('m', 't9')!.delta.dirtyRows) r.y: rowText(r),
+        };
+
+    // A resize redraws every row, then the program repaints just its prompt.
+    client.emitTerminalFrame(client.frameWithLines('m', 't9',
+        dirty: FfiDirtyKind.full,
+        lines: <int, String>{for (var y = 0; y < 19; y++) y: '${62 + y}', 19: r'$'}));
+    client.emitTerminalFrame(client.frameWithLines('m', 't9',
+        dirty: FfiDirtyKind.partial, lines: <int, String>{19: r'$ ls'}));
+    await Future<void>.delayed(Duration.zero);
+
+    expect(screen(), hasLength(20));
+    expect(screen()[0], '62');
+    expect(screen()[19], r'$ ls');
+
+    // A different size starts over from what that frame carries.
+    client.emitTerminalFrame(client.frameWithLines('m', 't9',
+        dirty: FfiDirtyKind.partial, rows: 10, lines: <int, String>{9: 'x'}));
+    await Future<void>.delayed(Duration.zero);
+    expect(screen(), <int, String>{9: 'x'});
+
+    controller.dispose();
+    await platform.dispose();
+    await client.dispose();
+  });
+
   TestWidgetsFlutterBinding.ensureInitialized();
 
   group('AnywhereController & FakeAnywhereClient', () {

@@ -278,6 +278,25 @@ void main() {
     expect(client.attaches.last.terminalAddr, 't2');
   });
 
+  test('a viewport that keeps changing (the keyboard sliding in) resizes the Terminal once it settles', () async {
+    await session.attach();
+    session.updateViewportSize(const Size(400, 720));
+    session.updateCellMetrics(8.0, 20.0);
+    await Future<void>.delayed(Duration.zero);
+    expect(client.attaches, hasLength(1));
+
+    for (final h in <double>[680, 600, 520, 460, 440]) {
+      session.updateViewportSize(Size(400, h));
+      await Future<void>.delayed(const Duration(milliseconds: 16));
+    }
+    expect(client.resizes, isEmpty, reason: 'no resize per animation frame');
+
+    await Future<void>.delayed(const Duration(milliseconds: 300));
+    expect(client.resizes, <({int cols, int rows, int cellWidthPx, int cellHeightPx})>[
+      (cols: 50, rows: 22, cellWidthPx: 8, cellHeightPx: 20),
+    ]);
+  });
+
   test('routes direct IME events only while direct keyboard is active and coordinates with compose', () async {
     // Ignored while inactive.
     ime.emit(const TerminalInputEvent.commitText('ignored'));
