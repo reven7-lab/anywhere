@@ -2,6 +2,7 @@ import 'package:lucide_icons_flutter/lucide_icons_300.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/anywhere_client.dart';
+import '../../l10n/l10n.dart';
 import '../../theme/anywhere_theme.dart';
 import '../../ui/anywhere_ui.dart';
 
@@ -163,7 +164,9 @@ class _RemoteChangesSheetState extends State<RemoteChangesSheet> {
     final status = _status;
 
     return HerdrSheetFrame(
-      title: _selectedFile != null ? 'Unified Diff' : 'Remote Changes',
+      title: _selectedFile != null
+          ? context.l10n.changesDiffTitle
+          : context.l10n.changesTitle,
       subtitle: '${widget.machineId} · ${status?.root ?? widget.repoPath}',
       leadingIcon: _selectedFile != null
           ? LucideIcons300.fileDiff
@@ -173,7 +176,7 @@ class _RemoteChangesSheetState extends State<RemoteChangesSheet> {
           InstrumentIconButton(
             key: const ValueKey<String>('diff-back-btn'),
             icon: LucideIcons300.chevronLeft,
-            tooltip: 'Back to changed files',
+            tooltip: context.l10n.changesBack,
             onPressed: () => setState(() {
               _selectedFile = null;
               _diff = null;
@@ -187,12 +190,12 @@ class _RemoteChangesSheetState extends State<RemoteChangesSheet> {
               foregroundColor: tokens.signalNeedsYou,
             ),
             icon: const Icon(LucideIcons300.ban, size: 15),
-            label: const Text('Cancel'),
+            label: Text(context.l10n.commonCancel),
           )
         else
           InstrumentIconButton(
             icon: LucideIcons300.refreshCw,
-            tooltip: 'Refresh repository status',
+            tooltip: context.l10n.changesRefresh,
             onPressed: _loadStatus,
           ),
       ],
@@ -206,7 +209,7 @@ class _RemoteChangesSheetState extends State<RemoteChangesSheet> {
               padding: EdgeInsets.fromLTRB(gutter, 8, gutter, 0),
               child: InstrumentCallout(
                 icon: LucideIcons300.triangleAlert,
-                title: 'Git operation failed',
+                title: context.l10n.changesFailed,
                 body: _error,
                 accentColor: tokens.signalDanger,
               ),
@@ -216,7 +219,7 @@ class _RemoteChangesSheetState extends State<RemoteChangesSheet> {
               padding: EdgeInsets.fromLTRB(gutter, 8, gutter, 0),
               child: InstrumentCallout(
                 icon: LucideIcons300.gitCommitHorizontal,
-                title: 'Committed ${_lastCommit!.hash}',
+                title: context.l10n.changesCommitted(_lastCommit!.hash),
                 body: _lastCommit!.summary,
                 accentColor: tokens.signalPositive,
               ),
@@ -249,7 +252,7 @@ class _RemoteChangesSheetState extends State<RemoteChangesSheet> {
         children: <Widget>[
           InstrumentBadge(
             icon: LucideIcons300.gitBranch,
-            label: status.branch ?? 'HEAD (detached)',
+            label: status.branch ?? context.l10n.changesDetached,
             foreground: tokens.fgPrimary,
             background: tokens.bgSurface,
             borderColor: tokens.borderHairline,
@@ -260,7 +263,7 @@ class _RemoteChangesSheetState extends State<RemoteChangesSheet> {
             background: tokens.bgSurfaceHover,
           ),
           InstrumentBadge(
-            label: '${status.dirtyCount} dirty',
+            label: context.l10n.changesDirty(status.dirtyCount),
             foreground: status.dirtyCount > 0
                 ? tokens.signalNeedsYou
                 : tokens.signalPositive,
@@ -270,7 +273,11 @@ class _RemoteChangesSheetState extends State<RemoteChangesSheet> {
                 .withValues(alpha: 0.12),
           ),
           Text(
-            '${status.stagedCount} staged · ${status.unstagedCount} unstaged · ${status.untrackedCount} untracked',
+            context.l10n.changesSummary(
+              status.stagedCount,
+              status.unstagedCount,
+              status.untrackedCount,
+            ),
             style: AnywhereTypography.microMeta(tokens),
           ),
         ],
@@ -290,7 +297,7 @@ class _RemoteChangesSheetState extends State<RemoteChangesSheet> {
             ),
             const SizedBox(width: 10),
             Text(
-              'Inspecting repository changes...',
+              context.l10n.changesLoading,
               style: AnywhereTypography.cardSecondary(tokens),
             ),
           ],
@@ -304,7 +311,7 @@ class _RemoteChangesSheetState extends State<RemoteChangesSheet> {
         child: Padding(
           padding: EdgeInsets.all(gutter),
           child: Text(
-            'Working tree is clean.',
+            context.l10n.changesClean,
             style: AnywhereTypography.cardSecondary(tokens),
           ),
         ),
@@ -319,17 +326,17 @@ class _RemoteChangesSheetState extends State<RemoteChangesSheet> {
         if (status.limited && index == 0) {
           return InstrumentCallout(
             icon: LucideIcons300.triangleAlert,
-            title: 'Changed files list truncated',
-            body: 'Repository has more modified files than the display cap.',
+            title: context.l10n.changesTruncated,
+            body: context.l10n.changesTruncatedBody,
             accentColor: tokens.signalNeedsYou,
           );
         }
         final file = status.files[status.limited ? index - 1 : index];
         final badgeColor = _statusBadgeColor(file.status, tokens);
         final stateTags = <String>[
-          if (file.staged) 'staged',
-          if (file.unstaged) 'unstaged',
-          if (file.untracked) 'untracked',
+          if (file.staged) context.l10n.changesStaged,
+          if (file.unstaged) context.l10n.changesUnstaged,
+          if (file.untracked) context.l10n.changesUntracked,
         ].join(' · ');
 
         return HerdrGroupCard(
@@ -395,7 +402,7 @@ class _RemoteChangesSheetState extends State<RemoteChangesSheet> {
                     const SizedBox(width: 8),
                     if (file.binary)
                       InstrumentBadge(
-                        label: 'binary',
+                        label: context.l10n.changesBinaryTag,
                         foreground: tokens.fgMuted,
                         background: tokens.bgSurfaceRaised,
                       )
@@ -444,7 +451,7 @@ class _RemoteChangesSheetState extends State<RemoteChangesSheet> {
             ),
             const SizedBox(width: 10),
             Text(
-              'Loading unified diff...',
+              context.l10n.changesLoadingDiff,
               style: AnywhereTypography.cardSecondary(tokens),
             ),
           ],
@@ -537,8 +544,8 @@ class _RemoteChangesSheetState extends State<RemoteChangesSheet> {
             padding: EdgeInsets.fromLTRB(gutter, 0, gutter, 8),
             child: InstrumentCallout(
               icon: LucideIcons300.triangleAlert,
-              title: 'Diff truncated at 1500 lines',
-              body: 'Large diff output is capped at 1500 lines for mobile rendering.',
+              title: context.l10n.changesDiffTruncated,
+              body: context.l10n.changesDiffTruncatedBody,
               accentColor: tokens.signalNeedsYou,
             ),
           ),
@@ -548,8 +555,8 @@ class _RemoteChangesSheetState extends State<RemoteChangesSheet> {
                   padding: EdgeInsets.all(gutter),
                   child: InstrumentCallout(
                     icon: LucideIcons300.fileQuestion,
-                    title: 'Binary file changed',
-                    body: 'Text diff is unavailable for binary assets.',
+                    title: context.l10n.changesBinary,
+                    body: context.l10n.changesBinaryBody,
                     accentColor: tokens.fgSecondary,
                   ),
                 )
@@ -773,7 +780,7 @@ class _RemoteChangesSheetState extends State<RemoteChangesSheet> {
                   .copyWith(fontSize: 13.5, fontWeight: FontWeight.w500),
               decoration: instrumentInputDecoration(
                 tokens,
-                hintText: 'Commit message...',
+                hintText: context.l10n.changesCommitHint,
               ),
             ),
           ),
@@ -783,7 +790,11 @@ class _RemoteChangesSheetState extends State<RemoteChangesSheet> {
             style: instrumentPrimaryButtonStyle(context),
             onPressed: canCommit ? _commitAll : null,
             icon: const Icon(LucideIcons300.gitCommitHorizontal, size: 16),
-            label: Text(_committing ? 'Committing...' : 'Stage all & Commit'),
+            label: Text(
+              _committing
+                  ? context.l10n.changesCommitting
+                  : context.l10n.changesCommit,
+            ),
           ),
         ],
       ),

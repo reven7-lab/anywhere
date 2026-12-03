@@ -292,5 +292,276 @@
   },
   "uiExitDemo": "Exit demo",
   "uiDemo": "Demo",
-  "alertDismiss": "Dismiss alert"
+  "alertDismiss": "Dismiss alert",
+  "jumpSearchCommandsHint": "Search commands...",
+  "jumpSearchHint": "Jump to a terminal...",
+  "jumpClearSearch": "Clear search",
+  "jumpGroupCommands": "COMMANDS",
+  "jumpGroupMatches": "MATCHES",
+  "jumpLoading": "Space loading...",
+  "jumpMachineKind": "Machine",
+  "jumpSpaceKind": "Space",
+  "jumpNoMatches": "No matching terminals, spaces, or sub-agents.",
+  "paletteZoomIn": "Zoom In Terminal",
+  "paletteZoomOut": "Zoom Out Terminal",
+  "paletteZoomReset": "Reset Terminal Zoom",
+  "paletteZoomResetSubtitle": "Reset font size to {size} sp",
+  "@paletteZoomResetSubtitle": {
+    "placeholders": {
+      "size": {
+        "type": "String"
+      }
+    }
+  },
+  "paletteSwitchTheme": "Switch Theme: {theme}",
+  "@paletteSwitchTheme": {
+    "placeholders": {
+      "theme": {
+        "type": "String"
+      }
+    }
+  },
+  "paletteAppearance": "Appearance",
+  "paletteNextAgent": "Next Actionable Agent",
+  "paletteNextAgentSubtitle": "Jump to next item in Inbox order",
+  "palettePrevAgent": "Previous Actionable Agent",
+  "palettePrevAgentSubtitle": "Jump to previous item in Inbox order",
+  "paletteDemoEnable": "Enable Demo Mode",
+  "paletteDemoDisable": "Disable Demo Mode",
+  "paletteDemoSubtitle": "Toggle interactive offline demo spaces",
+  "paletteOpenMachines": "Open Machines",
+  "paletteOpenMachinesSubtitle": "SSH profiles, Jump Hosts, credentials & readiness",
+  "paletteOpenSettings": "Open Settings",
+  "paletteOpenSettingsSubtitle": "Appearance, Ghostty themes, font, key bar & dictation",
+  "paletteNewTerminal": "New Terminal / Agent",
+  "paletteNewTerminalSubtitle": "Launch installed agent, template, command, or Space",
+  "paletteOpenFiles": "Open Remote Files",
+  "paletteOpenFilesSubtitle": "Browse active Space directory",
+  "paletteOpenChanges": "Open Remote Changes & Commit",
+  "paletteOpenChangesSubtitle": "Inspect git status, diff & commit",
+  "paletteWorktrees": "Manage Git Worktrees",
+  "paletteWorktreesSubtitle": "New, open, or remove linked worktrees",
+  "paletteReopenTab": "Reopen Recent Tab",
+  "paletteReopenTabSubtitle": "Restore the most recently closed Tab",
+  "paletteNoMatches": "No matching commands.",
+  "paletteSwitchToJump": "Switch to Jump",
+  "paletteSwitchToCommands": "Switch to Commands",
+  "newMenuConnectFirst": "Connect a Machine first to discover Agents and Templates.",
+  "newMenuTitle": "New Terminal / Agent",
+  "newMenuNoMachine": "No connected Machine",
+  "newMenuStale": "Stale",
+  "newMenuCached": "Cached",
+  "newMenuRefresh": "Refresh installed agents and templates",
+  "newMenuActionFailed": "Action failed",
+  "newMenuLoading": "Loading cached agents and templates...",
+  "newMenuDefaultShell": "Default Shell (Terminal)",
+  "newMenuDefaultShellSubtitle": "Open default login shell in {folder}",
+  "@newMenuDefaultShellSubtitle": {
+    "placeholders": {
+      "folder": {
+        "type": "String"
+      }
+    }
+  },
+  "newMenuInstalledAgents": "Installed Agents",
+  "newMenuNoInstalledAgents": "No installed agent CLIs reported on this Machine.",
+  "newMenuNotDetected": "Not Detected on Machine",
+  "newMenuTemplates": "Templates",
+  "newMenuNoTemplates": "No agent Templates configured on this Machine.",
+  "newMenuCustomCommand": "Custom Command",
+  "newMenuCommand": "Command",
+  "newMenuCommandHint": "e.g. zsh, claude, or cargo test",
+  "newMenuCommandRequired": "Enter a command to launch",
+  "newMenuWorkingDirectory": "Working Directory (optional)",
+  "newMenuLaunch": "Launch Terminal",
+  "newMenuSpaceActions": "Space & Worktree Actions",
+  "newMenuNewSpace": "New Space",
+  "newMenuNewWorktree": "New Worktree",
+  "newMenuOpenWorktree": "Open Worktree",
+  "newMenuInstalled": "Installed",
+  "newMenuNotInstalled": "Not Installed",
+  "newMenuSpaceName": "Space Name",
+  "newMenuSpaceNameHint": "e.g. billing-api",
+  "newMenuRequired": "Required",
+  "newMenuRemoteFolder": "Remote Folder",
+  "newMenuEmoji": "Leading Emoji (optional)",
+  "newMenuEmojiHelper": "Optional user-chosen Space avatar badge",
+  "newMenuIdentityTone": "Identity tone",
+  "newMenuSpaceColor": "Space color {color}",
+  "@newMenuSpaceColor": {
+    "placeholders": {
+      "color": {
+        "type": "String"
+      }
+    }
+  },
+  "newMenuCreateSpace": "Create Space",
+  "worktreeAttached": "Attached worktree as nested Space.",
+  "worktreeCreated": "Created worktree {name} and nested Space.",
+  "@worktreeCreated": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "worktreeRemoved": "Removed worktree {name}.",
+  "@worktreeRemoved": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "worktreeTitle": "Git Worktrees",
+  "worktreeRefresh": "Refresh worktrees",
+  "worktreeNew": "New Worktree",
+  "worktreeOpenByPath": "Open by Path",
+  "worktreeOperationFailed": "Worktree operation failed",
+  "worktreeSection": "Worktrees",
+  "worktreeLoading": "Loading worktrees...",
+  "worktreeEmpty": "No git worktrees found for this folder.",
+  "worktreeMain": "Main",
+  "worktreeLinked": "Linked",
+  "worktreeLocked": "Locked",
+  "worktreeLockedTitle": "Locked worktree",
+  "worktreeLockReason": "Lock reason: {reason}",
+  "@worktreeLockReason": {
+    "placeholders": {
+      "reason": {
+        "type": "String"
+      }
+    }
+  },
+  "worktreeOpenAsSpace": "Open as Space",
+  "worktreeRemove": "Remove",
+  "worktreeOpenExisting": "Open Existing Worktree",
+  "worktreePath": "Worktree Path",
+  "worktreePathRequired": "Enter a worktree path",
+  "worktreeCreateFailed": "Create failed",
+  "worktreeBranchName": "Branch Name",
+  "worktreeBranchHint": "e.g. feat/retry-jitter",
+  "worktreeBranchRequired": "Branch name required",
+  "worktreeBaseRef": "Base Ref (optional)",
+  "worktreeBaseRefHint": "e.g. main or origin/main",
+  "worktreeTargetDir": "Target Directory Path",
+  "worktreeTargetDirHelper": "Auto-slugified from branch name",
+  "worktreeCreating": "Creating...",
+  "worktreeCreate": "Create Worktree",
+  "worktreeRemoveTitle": "Remove Worktree",
+  "worktreeRemoveFailed": "Removal failed",
+  "worktreeMainCannotRemove": "Main worktree cannot be removed",
+  "worktreeOnlyLinked": "Only linked worktrees can be deleted.",
+  "worktreeDirty": "Dirty working tree",
+  "worktreeDirtyBody": "Uncommitted changes or untracked files exist and will be permanently lost.",
+  "worktreeUnpushed": "Unpushed nested submodules",
+  "worktreeUnpushedBody": "Submodules have unpushed commits: {names}",
+  "@worktreeUnpushedBody": {
+    "placeholders": {
+      "names": {
+        "type": "String"
+      }
+    }
+  },
+  "worktreeLockedFirst": "Worktree is locked — unlock first",
+  "worktreeLockedBody": "Lock reason: {reason}. Run `git worktree unlock` before removing; Force Remove is disabled while locked.",
+  "@worktreeLockedBody": {
+    "placeholders": {
+      "reason": {
+        "type": "String"
+      }
+    }
+  },
+  "worktreeConfirmForce": "Confirm Force Remove",
+  "worktreeConfirmForceBody": "Override safety guards and permanently discard local worktree state.",
+  "worktreeClean": "Worktree is clean",
+  "worktreeCleanBody": "No dirty files, unpushed submodules, or locks detected.",
+  "worktreeForceRemove": "Force Remove",
+  "filesCopiedPath": "Copied path to clipboard",
+  "filesInsertedPath": "Inserted path into terminal",
+  "filesSentPath": "Sent path to active terminal",
+  "filesPreviewTitle": "File Preview",
+  "filesTitle": "Remote Files",
+  "filesBack": "Back to file tree",
+  "filesError": "Remote file error",
+  "filesListing": "Listing remote directory...",
+  "filesTruncated": "Directory listing truncated",
+  "filesTruncatedBody": "Showing up to 500 entries per folder (5,000 total cap). Open a subdirectory to inspect deeper paths.",
+  "filesEmpty": "Directory is empty.",
+  "filesLoadingPreview": "Loading file preview...",
+  "filesLines": "{count, plural, =1{1 line} other{{count} lines}}",
+  "@filesLines": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "filesInsertPath": "Insert path into terminal",
+  "filesCopyPath": "Copy Path",
+  "filesPreviewTruncated": "Preview truncated at 400 KiB",
+  "filesPreviewTruncatedBody": "Read-only preview displays the first 400 KiB of the file.",
+  "filesBinary": "Binary file cannot be previewed",
+  "filesBinaryBody": "You can still copy or insert its remote path into the terminal.",
+  "changesDiffTitle": "Unified Diff",
+  "changesTitle": "Remote Changes",
+  "changesBack": "Back to changed files",
+  "changesRefresh": "Refresh repository status",
+  "changesFailed": "Git operation failed",
+  "changesCommitted": "Committed {hash}",
+  "@changesCommitted": {
+    "placeholders": {
+      "hash": {
+        "type": "String"
+      }
+    }
+  },
+  "changesDetached": "HEAD (detached)",
+  "changesDirty": "{count} dirty",
+  "@changesDirty": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "changesSummary": "{staged} staged · {unstaged} unstaged · {untracked} untracked",
+  "@changesSummary": {
+    "placeholders": {
+      "staged": {
+        "type": "int"
+      },
+      "unstaged": {
+        "type": "int"
+      },
+      "untracked": {
+        "type": "int"
+      }
+    }
+  },
+  "changesLoading": "Inspecting repository changes...",
+  "changesClean": "Working tree is clean.",
+  "changesTruncated": "Changed files list truncated",
+  "changesTruncatedBody": "Repository has more modified files than the display cap.",
+  "changesStaged": "staged",
+  "changesUnstaged": "unstaged",
+  "changesUntracked": "untracked",
+  "changesBinaryTag": "binary",
+  "changesLoadingDiff": "Loading unified diff...",
+  "changesDiffTruncated": "Diff truncated at 1500 lines",
+  "changesDiffTruncatedBody": "Large diff output is capped at 1500 lines for mobile rendering.",
+  "changesBinary": "Binary file changed",
+  "changesBinaryBody": "Text diff is unavailable for binary assets.",
+  "changesCommitHint": "Commit message...",
+  "changesCommitting": "Committing...",
+  "changesCommit": "Stage all & Commit",
+  "appUnlockKeyFor": "Unlock key for {name}",
+  "@appUnlockKeyFor": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "appStartFailed": "Unable to start anywhere core"
 }
