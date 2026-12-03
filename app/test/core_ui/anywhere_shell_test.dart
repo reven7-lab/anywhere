@@ -6,6 +6,7 @@ import 'package:anywhere/features/machines/machines_manager_screen.dart';
 import 'package:anywhere/features/overview/pane_overview_view.dart';
 import 'package:anywhere/features/settings/settings_screen.dart';
 import 'package:anywhere/features/shell/anywhere_shell.dart';
+import 'package:anywhere/features/shell/connection_prompts.dart';
 import 'package:anywhere/terminal/terminal_canvas.dart';
 import 'package:anywhere/terminal/terminal_screen.dart';
 import 'package:anywhere/theme/anywhere_theme.dart';
@@ -189,7 +190,7 @@ void main() {
           theme: buildAnywhereTheme(AnywhereThemePreset.graphite),
           builder: (context, child) => MediaQuery(
             data: MediaQuery.of(context).copyWith(disableAnimations: true),
-            child: child!,
+            child: ConnectionPrompts(controller: controller, child: child!),
           ),
           home: AnywhereShell(controller: controller),
         ),

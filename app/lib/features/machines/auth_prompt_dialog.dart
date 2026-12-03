@@ -70,8 +70,8 @@ class _AuthPromptDialogState extends State<AuthPromptDialog> {
       ctrl.clear();
     }
     if (!mounted) return;
-    final nav = Navigator.of(context);
-    if (widget.popOnResolve && nav.canPop()) {
+    final nav = widget.popOnResolve ? Navigator.maybeOf(context) : null;
+    if (nav != null && nav.canPop()) {
       nav.pop(!cancelled);
     } else {
       setState(() => _submitting = false);

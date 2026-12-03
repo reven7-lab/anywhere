@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import 'core/anywhere_client.dart';
 import 'core/frb_anywhere_client.dart';
 import 'features/shell/anywhere_shell.dart';
+import 'features/shell/connection_prompts.dart';
 import 'l10n/l10n.dart';
 import 'theme/anywhere_theme.dart';
 import 'theme/instrument_spinner.dart';
@@ -147,7 +148,7 @@ class _AnywhereAppState extends State<AnywhereApp> {
                 statusBarBrightness:
                     isDark ? Brightness.dark : Brightness.light,
               ),
-              child: child!,
+              child: ConnectionPrompts(controller: _controller, child: child!),
             );
           },
           home: Builder(
