@@ -128,6 +128,8 @@ Space swatches: teal `#2BB5A0`, amber `#E0894A`, indigo `#6E8BF5`, slate `#9A93A
    - Settings is a flat grouped list with monochrome icons and uppercase group labels; machines are listed once.
    - Machines & SSH uses a typographic segmented control (`Machines / Jump hosts / Credentials / Import`).
    - Add and Edit open full-screen forms with persistent labels: required fields first, an `Advanced` section collapsed by default.
+   - Authentication is a `Sign in with  Password | Key | Ask each time` segmented control. `Password` (the default for new entries) shows a masked field with a show/hide toggle and saves a `user@host` password credential; an edit leaves it unchanged unless retyped. `Key` picks a key credential; `Ask each time` saves nothing.
+   - The Credentials list shows a saved password as a label, a `Password` badge and a delete action; its value is never shown.
 9. **Foldable sidebar**: the same language. A flat list, uppercase group labels, a `nav.indicator` fill for the selection, and status glyphs instead of tiles.
 
 ---
