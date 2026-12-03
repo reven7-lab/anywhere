@@ -431,6 +431,47 @@ void main() {
   );
 
   testWidgets(
+    'a keyboard hidden by back or its own hide key turns the keyboard button off',
+    (WidgetTester tester) async {
+      final client = _LinkFakeClient();
+      final platform = PlatformServices.fake();
+      final controller = AnywhereController(client: client, platform: platform);
+      await controller.initialize(dbPath: ':memory:');
+      addTearDown(tester.view.resetViewInsets);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: buildAnywhereTheme(AnywhereThemePreset.graphite),
+          home: TerminalScreen(
+            controller: controller,
+            machineId: FakeAnywhereClient.demoMachineId,
+            terminalAddr: 't1',
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      bool keyboardOn() => tester.widget<TactileKeyBar>(find.byType(TactileKeyBar)).directKeyboardActive;
+
+      await tester.tap(find.byKey(const Key('keybar-keyboard-btn')));
+      await tester.pump();
+      expect(keyboardOn(), isTrue);
+
+      tester.view.viewInsets = const FakeViewPadding(bottom: 900);
+      await tester.pump();
+      expect(keyboardOn(), isTrue);
+
+      tester.view.viewInsets = FakeViewPadding.zero;
+      await tester.pump();
+      expect(keyboardOn(), isFalse);
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      controller.dispose();
+      await platform.dispose();
+      await client.dispose();
+    },
+  );
+
+  testWidgets(
     'the compose card sits above the key bar and the terminal ends above it, so nothing covers the last rows',
     (WidgetTester tester) async {
       final client = _LinkFakeClient();

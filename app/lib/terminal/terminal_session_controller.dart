@@ -23,6 +23,13 @@ class TerminalSessionController extends ChangeNotifier {
     _inputSub = controller.platform.terminalInputDelegate.events.listen(
       handleDirectInput,
     );
+    // Going to the background drops every Terminal stream, and a reconnected Machine has none,
+    // so an open Terminal attaches again or its screen freezes.
+    _lifecycleSub = controller.platform.lifecycleBridge.stream.listen((phase) {
+      if (phase == AppLifecyclePhase.foregroundActive) unawaited(_reattach());
+    });
+    _machineState = _currentMachineState();
+    controller.snapshotListenable.addListener(_onSnapshot);
   }
 
   static const double minZoomScale = 0.65;
@@ -56,6 +63,9 @@ class TerminalSessionController extends ChangeNotifier {
   bool _directKeyboardActive = false;
   bool _composeOpen = false;
   StreamSubscription<TerminalInputEvent>? _inputSub;
+  StreamSubscription<AppLifecyclePhase>? _lifecycleSub;
+  FfiMachineConnectionState? _machineState;
+  double _keyboardInset = 0.0;
   double _verticalScrollRemainder = 0.0;
   bool _disposed = false;
 
@@ -115,6 +125,39 @@ class TerminalSessionController extends ChangeNotifier {
       if (measuredGridSize() != dims) await sendFitPhoneResize();
     } catch (_) {
       // Frame stream updates remain authoritative if attach fails transiently.
+    }
+  }
+
+  Future<void> _reattach() async {
+    if (_disposed || !_attached) return;
+    await attach();
+  }
+
+  FfiMachineConnectionState? _currentMachineState() => controller.snapshot?.machines
+      .where((m) => m.machineId == _machineId)
+      .firstOrNull
+      ?.state;
+
+  void _onSnapshot() {
+    final previous = _machineState;
+    _machineState = _currentMachineState();
+    if (previous != null &&
+        previous != FfiMachineConnectionState.connected &&
+        _machineState == FfiMachineConnectionState.connected) {
+      unawaited(_reattach());
+    }
+  }
+
+  /// The soft keyboard's height at the bottom of the window. Back, the keyboard's own hide key or
+  /// leaving the app hide it without telling the input connection, so a drop to zero ends
+  /// direct input and the next tap shows the keyboard again.
+  void updateKeyboardInset(double inset) {
+    final wasShown = _keyboardInset > 0;
+    _keyboardInset = inset;
+    if (wasShown && inset == 0 && _directKeyboardActive) {
+      _directKeyboardActive = false;
+      _notify();
+      unawaited(controller.platform.terminalInputDelegate.unfocus());
     }
   }
 
@@ -587,6 +630,8 @@ class TerminalSessionController extends ChangeNotifier {
     _disposed = true;
     _settleTimer?.cancel();
     _inputSub?.cancel();
+    _lifecycleSub?.cancel();
+    controller.snapshotListenable.removeListener(_onSnapshot);
     if (_directKeyboardActive) {
       unawaited(controller.platform.terminalInputDelegate.unfocus());
     }

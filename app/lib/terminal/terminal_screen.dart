@@ -47,7 +47,7 @@ class TerminalScreen extends StatefulWidget {
   State<TerminalScreen> createState() => _TerminalScreenState();
 }
 
-class _TerminalScreenState extends State<TerminalScreen> {
+class _TerminalScreenState extends State<TerminalScreen> with WidgetsBindingObserver {
   static const double _canvasInsetHorizontal = 8.0;
   static const double _canvasInsetTop = 6.0;
 
@@ -60,6 +60,7 @@ class _TerminalScreenState extends State<TerminalScreen> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _session = TerminalSessionController(
       controller: widget.controller,
       machineId: widget.machineId,
@@ -88,7 +89,13 @@ class _TerminalScreenState extends State<TerminalScreen> {
   }
 
   @override
+  void didChangeMetrics() {
+    if (mounted) _session.updateKeyboardInset(View.of(context).viewInsets.bottom);
+  }
+
+  @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _session.dispose();
     _searchCtrl.dispose();
     _searchFocus.dispose();
