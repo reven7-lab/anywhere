@@ -72,6 +72,7 @@ class TerminalSessionController extends ChangeNotifier {
 
   bool _directKeyboardActive = false;
   bool _composeOpen = false;
+  Future<void> _directInputQueue = Future<void>.value();
   StreamSubscription<TerminalInputEvent>? _inputSub;
   StreamSubscription<AppLifecyclePhase>? _lifecycleSub;
   FfiMachineConnectionState? _machineState;
@@ -302,23 +303,30 @@ class TerminalSessionController extends ChangeNotifier {
     );
   }
 
+  void _enqueueDirectInput(Future<void> Function() op) {
+    _directInputQueue = _directInputQueue
+        .then((_) => _disposed ? Future<void>.value() : op())
+        .catchError((Object _) {});
+  }
+
   void handleDirectInput(TerminalInputEvent event) {
     if (!_directKeyboardActive) return;
     switch (event.kind) {
       case TerminalInputEventKind.commitText:
         if (event.text.isNotEmpty) {
-          unawaited(
-            controller.client.sendTerminalBytes(
+          final bytes = utf8.encode(event.text);
+          _enqueueDirectInput(
+            () => controller.client.sendTerminalBytes(
               machineId: _machineId,
               terminalAddr: _terminalAddr,
-              bytes: utf8.encode(event.text),
+              bytes: bytes,
             ),
           );
         }
       case TerminalInputEventKind.deleteBackward:
         for (var i = 0; i < event.deleteCount; i++) {
-          unawaited(
-            controller.client.sendTerminalKeyEvent(
+          _enqueueDirectInput(
+            () => controller.client.sendTerminalKeyEvent(
               machineId: _machineId,
               terminalAddr: _terminalAddr,
               input: const FfiKeyInput(
@@ -333,18 +341,19 @@ class TerminalSessionController extends ChangeNotifier {
           );
         }
       case TerminalInputEventKind.keyEvent:
-        unawaited(
-          controller.client.sendTerminalKeyEvent(
+        final input = FfiKeyInput(
+          action: event.isDown ? FfiKeyAction.press : FfiKeyAction.release,
+          key: event.key,
+          modsBits: event.modsBits,
+          consumedModsBits: 0,
+          composing: false,
+          unshiftedCodepoint: 0,
+        );
+        _enqueueDirectInput(
+          () => controller.client.sendTerminalKeyEvent(
             machineId: _machineId,
             terminalAddr: _terminalAddr,
-            input: FfiKeyInput(
-              action: event.isDown ? FfiKeyAction.press : FfiKeyAction.release,
-              key: event.key,
-              modsBits: event.modsBits,
-              consumedModsBits: 0,
-              composing: false,
-              unshiftedCodepoint: 0,
-            ),
+            input: input,
           ),
         );
       case TerminalInputEventKind.composingText:

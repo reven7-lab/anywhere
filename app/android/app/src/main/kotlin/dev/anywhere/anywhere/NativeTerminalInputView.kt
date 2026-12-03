@@ -160,6 +160,20 @@ private class NativeTerminalInputPlatformView(
             }
             return super.sendKeyEvent(event)
         }
+
+        override fun performEditorAction(editorAction: Int): Boolean {
+            mainHandler.post {
+                channel.invokeMethod(
+                    "onKeyEvent",
+                    mapOf(
+                        "key" to "enter",
+                        "modsBits" to 0,
+                        "isDown" to true,
+                    ),
+                )
+            }
+            return true
+        }
     }
 
     private fun buildModsBits(event: KeyEvent): Int {
