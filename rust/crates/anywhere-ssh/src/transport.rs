@@ -95,6 +95,7 @@ pub struct KeyboardInteractivePrompt {
 pub struct KeyboardInteractiveRequest {
     pub hop: HopKind,
     pub host: String,
+    pub username: String,
     pub name: String,
     pub instructions: String,
     pub prompts: Vec<KeyboardInteractivePrompt>,
@@ -1236,6 +1237,7 @@ async fn try_keyboard_interactive(
                     let req = KeyboardInteractiveRequest {
                         hop,
                         host: host.to_owned(),
+                        username: username.to_owned(),
                         name,
                         instructions,
                         prompts: prompts

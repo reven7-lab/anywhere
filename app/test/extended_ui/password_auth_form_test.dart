@@ -185,4 +185,29 @@ void main() {
     expect(find.byKey(const ValueKey<String>('cred-copy-pub-cred-pw')), findsNothing);
     expect(find.byKey(const ValueKey<String>('cred-delete-cred-pw')), findsOneWidget);
   });
+
+  testWidgets('a non-default port is part of the label, and leaving Password '
+      'removes the password it saved', (tester) async {
+    await pumpScreen(tester);
+    await tapKey(tester, 'add-profile-btn');
+    await fillProfile(tester);
+    await tester.enterText(
+      find.byKey(const ValueKey<String>('profile-port-field')),
+      '2223',
+    );
+    await tester.enterText(
+      find.byKey(const ValueKey<String>('auth-password-field')),
+      'hunter2',
+    );
+    await tapKey(tester, 'profile-save-btn');
+    final cred = (await client.listCredentialMeta()).single;
+    expect(cred.label, 'ubuntu@10.0.4.12:2223');
+
+    final id = (await client.listSshProfiles()).single.id;
+    await tapKey(tester, 'machine-edit-$id');
+    await tapKey(tester, 'auth-method-ask');
+    await tapKey(tester, 'profile-save-btn');
+    expect(await client.listCredentialMeta(), isEmpty);
+    expect(await vault().readSecret(cred.slotId), isNull);
+  });
 }

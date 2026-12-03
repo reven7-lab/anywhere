@@ -278,7 +278,7 @@ impl AuthCallbacks for DialAuthCallbacks {
                 machine_id: self.machine_id.clone(),
                 hop: request.hop,
                 host: request.host,
-                username: String::new(),
+                username: request.username,
                 kind: AuthPromptKind::KeyboardInteractive,
                 title: request.name,
                 instructions: request.instructions,

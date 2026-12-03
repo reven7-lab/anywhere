@@ -758,6 +758,7 @@ Widget _hostPortRow({
   required AnywhereTokens tokens,
   required AppLocalizations l10n,
   required Key hostKey,
+  required Key portKey,
   required TextEditingController hostCtrl,
   required TextEditingController portCtrl,
 }) {
@@ -782,6 +783,7 @@ Widget _hostPortRow({
       const SizedBox(width: 10),
       Expanded(
         child: TextFormField(
+          key: portKey,
           controller: portCtrl,
           keyboardType: TextInputType.number,
           decoration: instrumentInputDecoration(
@@ -874,7 +876,11 @@ class _SshProfileEditorPageState extends State<_SshProfileEditorPage> {
     final bin = _herdrBinCtrl.text.trim();
     final credentialSlotId = await _signIn.save(
       widget.controller,
-      label: '${_userCtrl.text.trim()}@${_hostCtrl.text.trim()}',
+      label: passwordCredentialLabel(
+        _userCtrl.text.trim(),
+        _hostCtrl.text.trim(),
+        int.parse(_portCtrl.text.trim()),
+      ),
     );
     await widget.controller.client.upsertSshProfile(
       record: FfiSshProfileRecord(
@@ -932,6 +938,7 @@ class _SshProfileEditorPageState extends State<_SshProfileEditorPage> {
           tokens: tokens,
           l10n: context.l10n,
           hostKey: const ValueKey<String>('profile-host-field'),
+          portKey: const ValueKey<String>('profile-port-field'),
           hostCtrl: _hostCtrl,
           portCtrl: _portCtrl,
         ),
@@ -1109,7 +1116,11 @@ class _JumpHostEditorPageState extends State<_JumpHostEditorPage> {
     final nowMs = BigInt.from(DateTime.now().millisecondsSinceEpoch);
     final credentialSlotId = await _signIn.save(
       widget.controller,
-      label: '${_userCtrl.text.trim()}@${_hostCtrl.text.trim()}',
+      label: passwordCredentialLabel(
+        _userCtrl.text.trim(),
+        _hostCtrl.text.trim(),
+        int.parse(_portCtrl.text.trim()),
+      ),
     );
     await widget.controller.client.upsertJumpHost(
       record: FfiJumpHostRecord(
@@ -1158,6 +1169,7 @@ class _JumpHostEditorPageState extends State<_JumpHostEditorPage> {
           tokens: tokens,
           l10n: context.l10n,
           hostKey: const ValueKey<String>('jump-host-field'),
+          portKey: const ValueKey<String>('jump-port-field'),
           hostCtrl: _hostCtrl,
           portCtrl: _portCtrl,
         ),

@@ -281,6 +281,7 @@ async fn dial_auth_callbacks_and_passphrase_unlock_route_exact_machine_id() {
         let p = rx.recv().await.unwrap();
         assert_eq!(p.machine_id, "m-exact");
         assert_eq!(p.kind, AuthPromptKind::KeyboardInteractive);
+        assert_eq!(p.username, "dev");
         assert!(b.resolve_auth(
             &p.request_id,
             AuthResponse {
@@ -293,6 +294,7 @@ async fn dial_auth_callbacks_and_passphrase_unlock_route_exact_machine_id() {
         .keyboard_interactive(KeyboardInteractiveRequest {
             hop: HopKind::Target,
             host: "shared.example".into(),
+            username: "dev".into(),
             name: "MFA".into(),
             instructions: "Enter OTP".into(),
             prompts: vec![KeyboardInteractivePrompt {

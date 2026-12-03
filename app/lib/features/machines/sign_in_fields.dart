@@ -13,6 +13,10 @@ const String kPasswordCredentialAlgorithm = 'password';
 bool isPasswordCredential(FfiSshCredentialMetaRecord meta) =>
     meta.algorithm == kPasswordCredentialAlgorithm;
 
+/// `user@host`, plus `:port` when it is not 22.
+String passwordCredentialLabel(String user, String host, int port) =>
+    port == 22 ? '$user@$host' : '$user@$host:$port';
+
 enum SignInMethod { password, key, ask }
 
 /// How a Machine or Jump Host signs in, as edited in its form.
@@ -45,10 +49,17 @@ class SignInChoice {
   void dispose() => password.dispose();
 
   /// Stores a newly typed password and returns the credential slot to bind.
+  /// Leaving Password deletes the password this form saved before, since
+  /// nothing else can pick it.
   Future<String?> save(
     AnywhereController controller, {
     required String label,
   }) async {
+    final previous = savedPasswordSlot;
+    if (method != SignInMethod.password && previous != null) {
+      await controller.platform.credentialVault.deleteSecret(previous);
+      await controller.client.deleteCredentialMeta(slotId: previous);
+    }
     switch (method) {
       case SignInMethod.ask:
         return null;
