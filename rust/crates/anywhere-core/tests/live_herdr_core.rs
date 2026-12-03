@@ -470,3 +470,25 @@ async fn live_herdr_core_events_subscribe_adopts_labeled_terminals_into_spaces()
     let _ = transport.terminal_remove(&addr).await;
     transport.server_stop().await.unwrap();
 }
+
+#[tokio::test]
+async fn live_core_starts_a_shell_when_the_folder_is_tilde() {
+    let mut env = IsolatedHerdrCore::new();
+    let transport = env.connect_stdio().await;
+    let core = AnywhereCore::in_memory().unwrap();
+    core.attach_transport("live-home", transport.clone(), true)
+        .await
+        .unwrap();
+
+    let addr = core
+        .run_new_terminal_or_agent("live-home", "~", vec!["bash".into()], None, None, None)
+        .await
+        .expect("a shell starts in the remote home");
+
+    let home = std::env::var("HOME").unwrap();
+    let space = core.snapshot().spaces.into_iter().next().expect("a space");
+    assert_eq!(space.folder, home.trim_end_matches('/'));
+    let local = addr.rsplit('/').next().unwrap().to_owned();
+    let _ = transport.terminal_kill(&local).await;
+    let _ = transport.terminal_remove(&local).await;
+}

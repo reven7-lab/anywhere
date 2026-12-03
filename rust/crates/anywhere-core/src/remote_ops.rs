@@ -1479,7 +1479,7 @@ async fn inspect_unpushed_submodules<T: CoreTransport + ?Sized>(
     Ok((!mods.is_empty(), unpushed))
 }
 
-async fn expand_remote_tilde<T: CoreTransport + ?Sized>(
+pub(crate) async fn expand_remote_tilde<T: CoreTransport + ?Sized>(
     scheduler: &RemoteOpScheduler,
     transport: &T,
     raw: &str,
