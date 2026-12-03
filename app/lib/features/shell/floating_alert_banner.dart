@@ -60,49 +60,56 @@ class _FloatingAlertBannerState extends State<FloatingAlertBanner> {
           ),
           onDismissed: (_) => widget.onDismiss(),
           child: HerdrMattePill(
-            borderRadius: BorderRadius.circular(999),
+            borderRadius: BorderRadius.circular(14),
             backgroundColor: tokens.bgSurfaceRaised,
-            borderColor: tokens.borderTopHighlight,
             elevated: true,
-            padding: const EdgeInsets.fromLTRB(16, 2, 4, 2),
+            padding: const EdgeInsets.fromLTRB(14, 2, 4, 2),
             child: Material(
               color: Colors.transparent,
               child: InkWell(
                 key: const Key('floating-alert-banner'),
                 onTap: widget.onTap,
-                borderRadius: BorderRadius.circular(999),
+                borderRadius: BorderRadius.circular(14),
                 child: ConstrainedBox(
-                  constraints: const BoxConstraints(minHeight: 48),
+                  constraints: const BoxConstraints(minHeight: 52),
                   child: Row(
                     children: <Widget>[
-                      Icon(
-                        LucideIcons300.bell,
-                        size: 18,
-                        color: tokens.signalDone,
+                      StatusGlyph(
+                        bucket: isBlocked
+                            ? FfiInboxBucket.needsYou
+                            : FfiInboxBucket.done,
+                        size: 16,
+                        unread: true,
                       ),
-                      const SizedBox(width: 10),
+                      const SizedBox(width: 12),
                       Expanded(
-                        child: Text.rich(
-                          TextSpan(
-                            children: <InlineSpan>[
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: <Widget>[
+                            Text(
+                              widget.alert.title,
+                              style: AnywhereTypography.cardPrimary(
+                                tokens,
+                              ).copyWith(fontSize: 14),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                            Text.rich(
                               TextSpan(
-                                text:
-                                    '${widget.spaceName} · ${widget.alert.title} ',
-                                style: AnywhereTypography.cardPrimary(tokens)
-                                    .copyWith(fontSize: 14),
+                                children: <InlineSpan>[
+                                  TextSpan(text: '${widget.spaceName} · '),
+                                  TextSpan(
+                                    text: tailText,
+                                    style: TextStyle(color: tailColor),
+                                  ),
+                                ],
                               ),
-                              TextSpan(
-                                text: tailText,
-                                style: AnywhereTypography.cardPrimary(tokens)
-                                    .copyWith(
-                                  fontSize: 14,
-                                  color: tailColor,
-                                ),
-                              ),
-                            ],
-                          ),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
+                              style: AnywhereTypography.microMeta(tokens),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ],
                         ),
                       ),
                       InstrumentIconButton(

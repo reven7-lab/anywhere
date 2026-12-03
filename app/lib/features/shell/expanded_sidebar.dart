@@ -68,33 +68,16 @@ class ExpandedSidebar extends StatelessWidget {
                 padding: const EdgeInsets.fromLTRB(14, 12, 12, 10),
                 child: Row(
                   children: <Widget>[
-                    Container(
-                      width: 26,
-                      height: 26,
-                      decoration: BoxDecoration(
-                        gradient: tokens.primaryButtonGradient(),
-                        borderRadius: BorderRadius.circular(7.5),
-                        border: Border.all(
-                          color: Colors.white.withValues(alpha: 0.22),
-                          width: 0.75,
-                        ),
-                      ),
-                      alignment: Alignment.center,
-                      child: const Icon(
-                        LucideIcons300.terminal,
-                        size: 14,
-                        color: Colors.white,
-                      ),
+                    Icon(
+                      LucideIcons300.squareTerminal,
+                      size: 18,
+                      color: tokens.fgPrimary,
                     ),
-                    const SizedBox(width: 10),
+                    const SizedBox(width: 8),
                     Expanded(
                       child: Text(
                         'anywhere',
-                        style: AnywhereTypography.cardPrimary(tokens).copyWith(
-                          fontSize: 18,
-                          fontWeight: FontWeight.w700,
-                          letterSpacing: -0.3,
-                        ),
+                        style: AnywhereTypography.title(tokens),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                       ),
@@ -125,11 +108,8 @@ class ExpandedSidebar extends StatelessWidget {
                                 horizontal: 12,
                               ),
                               decoration: BoxDecoration(
-                                gradient: tokens.surfaceGradient(),
-                                borderRadius: BorderRadius.circular(11),
-                                border: Border.all(
-                                  color: tokens.borderHairline,
-                                ),
+                                color: tokens.bgSurface,
+                                borderRadius: BorderRadius.circular(12),
                               ),
                               child: Row(
                                 children: <Widget>[
@@ -142,9 +122,9 @@ class ExpandedSidebar extends StatelessWidget {
                                   Expanded(
                                     child: Text(
                                       'Jump to a terminal...',
-                                      style: AnywhereTypography.microMeta(
+                                      style: AnywhereTypography.cardSecondary(
                                         tokens,
-                                      ).copyWith(fontSize: 13),
+                                      ).copyWith(color: tokens.fgMuted),
                                       maxLines: 1,
                                       overflow: TextOverflow.ellipsis,
                                     ),
@@ -155,10 +135,9 @@ class ExpandedSidebar extends StatelessWidget {
                                       vertical: 1.5,
                                     ),
                                     decoration: BoxDecoration(
-                                      color: tokens.bgSurfaceRaised,
                                       borderRadius: BorderRadius.circular(5),
                                       border: Border.all(
-                                        color: tokens.borderHairline,
+                                        color: tokens.borderTopHighlight,
                                       ),
                                     ),
                                     child: Text(
@@ -310,25 +289,16 @@ class _ExpandedSpacesZoneState extends State<_ExpandedSpacesZone> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
-        Padding(
-          padding: const EdgeInsets.fromLTRB(14, 0, 4, 0),
-          child: Row(
-            children: <Widget>[
-              Expanded(
-                child: Text(
-                  'Spaces',
-                  style: AnywhereTypography.sectionKicker(tokens),
-                ),
-              ),
-              InstrumentIconButton(
-                icon: LucideIcons300.plus,
-                tooltip: 'New',
-                iconSize: 16,
-                visualSize: 34,
-                iconColor: tokens.fgMuted,
-                onPressed: widget.onOpenNew,
-              ),
-            ],
+        InstrumentSectionHeader(
+          'Spaces',
+          padding: const EdgeInsets.fromLTRB(16, 4, 4, 0),
+          trailing: InstrumentIconButton(
+            icon: LucideIcons300.plus,
+            tooltip: 'New',
+            iconSize: 16,
+            visualSize: 34,
+            iconColor: tokens.fgSecondary,
+            onPressed: widget.onOpenNew,
           ),
         ),
         Expanded(
@@ -337,25 +307,12 @@ class _ExpandedSpacesZoneState extends State<_ExpandedSpacesZone> {
             children: <Widget>[
               for (final entry in byMachine.entries) ...<Widget>[
                 Padding(
-                  padding: const EdgeInsets.fromLTRB(6, 2, 6, 4),
-                  child: Row(
-                    children: <Widget>[
-                      Icon(
-                        LucideIcons300.monitor,
-                        size: 12,
-                        color: tokens.fgMuted,
-                      ),
-                      const SizedBox(width: 6),
-                      Expanded(
-                        child: Text(
-                          entry.key,
-                          style: AnywhereTypography.microMeta(tokens)
-                              .copyWith(fontSize: 12),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                    ],
+                  padding: const EdgeInsets.fromLTRB(8, 6, 8, 4),
+                  child: Text(
+                    entry.key,
+                    style: AnywhereTypography.microMeta(tokens),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                   ),
                 ),
                 for (final space in entry.value)
@@ -376,7 +333,7 @@ class _ExpandedSpacesZoneState extends State<_ExpandedSpacesZone> {
     return Padding(
       padding: const EdgeInsets.only(bottom: 2),
       child: Material(
-        color: selected ? tokens.bgSurfaceRaised : Colors.transparent,
+        color: selected ? tokens.navIndicator : Colors.transparent,
         borderRadius: BorderRadius.circular(10),
         child: InkWell(
           onTap: () {
@@ -388,7 +345,6 @@ class _ExpandedSpacesZoneState extends State<_ExpandedSpacesZone> {
             widget.onSelectSpace(space);
           },
           borderRadius: BorderRadius.circular(10),
-          hoverColor: tokens.bgSurfaceHover.withValues(alpha: 0.6),
           child: ConstrainedBox(
             constraints: const BoxConstraints(minHeight: 40),
             child: Padding(
@@ -399,10 +355,8 @@ class _ExpandedSpacesZoneState extends State<_ExpandedSpacesZone> {
                     name: space.name,
                     color: space.color,
                     emoji: space.emoji,
-                    size: 26,
-                    radius: 7,
                   ),
-                  const SizedBox(width: 10),
+                  const SizedBox(width: 8),
                   Expanded(
                     child: Text(
                       space.name,
@@ -464,10 +418,9 @@ class _ExpandedSpacesZoneState extends State<_ExpandedSpacesZone> {
                 name: space.name,
                 color: space.color,
                 emoji: space.emoji,
-                size: 22,
-                radius: 6,
+                size: 16,
               ),
-              const SizedBox(width: 8),
+              const SizedBox(width: 6),
               Expanded(
                 child: Text(
                   space.name,
@@ -522,9 +475,7 @@ class _ExpandedSpacesZoneState extends State<_ExpandedSpacesZone> {
     return Padding(
       padding: const EdgeInsets.only(bottom: 3),
       child: Material(
-        color: isActive
-            ? tokens.bgSurfaceRaised.withValues(alpha: 0.7)
-            : Colors.transparent,
+        color: isActive ? tokens.navIndicator : Colors.transparent,
         borderRadius: BorderRadius.circular(10),
         child: InkWell(
           onTap: () {
@@ -533,7 +484,6 @@ class _ExpandedSpacesZoneState extends State<_ExpandedSpacesZone> {
             widget.onSelectTab(space, tab);
           },
           borderRadius: BorderRadius.circular(10),
-          hoverColor: tokens.bgSurfaceHover.withValues(alpha: 0.6),
           child: ConstrainedBox(
             constraints: const BoxConstraints(minHeight: 44),
             child: Padding(
@@ -672,12 +622,11 @@ class _ExpandedSpacesZoneState extends State<_ExpandedSpacesZone> {
     return Padding(
       padding: const EdgeInsets.only(bottom: 3),
       child: Material(
-        color: selected ? tokens.bgSurfaceRaised : Colors.transparent,
+        color: selected ? tokens.navIndicator : Colors.transparent,
         borderRadius: BorderRadius.circular(10),
         child: InkWell(
           onTap: () => unawaited(widget.onSelectPane(space, pane)),
           borderRadius: BorderRadius.circular(10),
-          hoverColor: tokens.bgSurfaceHover.withValues(alpha: 0.6),
           child: ConstrainedBox(
             constraints: const BoxConstraints(minHeight: 42),
             child: Padding(
@@ -686,9 +635,8 @@ class _ExpandedSpacesZoneState extends State<_ExpandedSpacesZone> {
                 children: <Widget>[
                   Icon(
                     shell ? LucideIcons300.squareTerminal : LucideIcons300.bot,
-                    size: 14,
-                    color:
-                        shell ? tokens.fgSecondary : const Color(0xFFE07A47),
+                    size: 15,
+                    color: tokens.fgSecondary,
                   ),
                   const SizedBox(width: 8),
                   Expanded(
@@ -702,22 +650,9 @@ class _ExpandedSpacesZoneState extends State<_ExpandedSpacesZone> {
                       overflow: TextOverflow.ellipsis,
                     ),
                   ),
-                  if (bucket == FfiInboxBucket.needsYou) ...<Widget>[
+                  if (bucket != FfiInboxBucket.idle) ...<Widget>[
                     const SizedBox(width: 6),
-                    const NeedsYouPill(compact: true),
-                  ] else if (bucket == FfiInboxBucket.working) ...<Widget>[
-                    const SizedBox(width: 6),
-                    InstrumentSpinner(size: 13, color: tokens.signalWorking),
-                  ] else if (bucket == FfiInboxBucket.done) ...<Widget>[
-                    const SizedBox(width: 6),
-                    Container(
-                      width: 6,
-                      height: 6,
-                      decoration: BoxDecoration(
-                        color: tokens.signalDone,
-                        shape: BoxShape.circle,
-                      ),
-                    ),
+                    StatusGlyph(bucket: bucket, size: 13),
                   ],
                 ],
               ),
@@ -745,9 +680,6 @@ class _ExpandedInboxZone extends StatelessWidget {
     final tokens = AnywhereTokens.of(context);
     final snapshot = controller.snapshot;
     final inbox = snapshot?.inboxPriority;
-    final spacesById = <String, FfiSpaceSnapshot>{
-      for (final s in snapshot?.spaces ?? const <FfiSpaceSnapshot>[]) s.id: s,
-    };
     final items = <FfiInboxItem>[
       ...?inbox?.pinned,
       if (inbox != null)
@@ -757,9 +689,9 @@ class _ExpandedInboxZone extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
-        Padding(
-          padding: const EdgeInsets.fromLTRB(14, 10, 14, 6),
-          child: Text('Inbox', style: AnywhereTypography.sectionKicker(tokens)),
+        const InstrumentSectionHeader(
+          'Inbox',
+          padding: EdgeInsets.fromLTRB(16, 14, 16, 6),
         ),
         Expanded(
           child: ListView.builder(
@@ -767,7 +699,6 @@ class _ExpandedInboxZone extends StatelessWidget {
             itemCount: items.length,
             itemBuilder: (context, index) {
               final item = items[index];
-              final space = spacesById[item.spaceId];
               final selected = item.qualifiedTerminal == activeQualified;
               final isUrgent =
                   item.effectiveBucket == FfiInboxBucket.needsYou;
@@ -775,18 +706,8 @@ class _ExpandedInboxZone extends StatelessWidget {
                 padding: const EdgeInsets.only(bottom: 3),
                 child: DecoratedBox(
                   decoration: BoxDecoration(
-                    color: selected
-                        ? tokens.bgSurfaceRaised
-                        : Colors.transparent,
+                    color: selected ? tokens.navIndicator : Colors.transparent,
                     borderRadius: BorderRadius.circular(10),
-                    border: selected
-                        ? Border.all(
-                            color: isUrgent
-                                ? tokens.signalNeedsYou.withValues(alpha: 0.45)
-                                : tokens.borderTopHighlight,
-                            width: 1,
-                          )
-                        : null,
                   ),
                   child: Material(
                     color: Colors.transparent,
@@ -794,8 +715,7 @@ class _ExpandedInboxZone extends StatelessWidget {
                     child: InkWell(
                       onTap: () => unawaited(onSelectItem(item)),
                       borderRadius: BorderRadius.circular(10),
-                      hoverColor: tokens.bgSurfaceHover.withValues(alpha: 0.6),
-                      child: ConstrainedBox(
+                                  child: ConstrainedBox(
                         constraints: const BoxConstraints(minHeight: 48),
                         child: Padding(
                           padding: const EdgeInsets.symmetric(
@@ -804,17 +724,12 @@ class _ExpandedInboxZone extends StatelessWidget {
                           ),
                           child: Row(
                             children: <Widget>[
-                              SpaceIdentityTile(
-                                name: space?.name ?? item.spaceName,
-                                color: space?.color ??
-                                    const FfiSpaceColor(
-                                      preset: FfiSpaceColorPreset.indigo,
-                                    ),
-                                emoji: space?.emoji,
-                                size: 28,
-                                radius: 7,
+                              StatusGlyph(
+                                bucket: item.effectiveBucket,
+                                size: 14,
+                                unread: item.unread,
                               ),
-                              const SizedBox(width: 9),
+                              const SizedBox(width: 10),
                               Expanded(
                                 child: Column(
                                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -836,34 +751,13 @@ class _ExpandedInboxZone extends StatelessWidget {
                                             overflow: TextOverflow.ellipsis,
                                           ),
                                         ),
-                                        if (!isUrgent) ...<Widget>[
-                                          const SizedBox(width: 6),
-                                          if (item.effectiveBucket ==
-                                                  FfiInboxBucket.done &&
-                                              item.unread)
-                                            Container(
-                                              width: 7,
-                                              height: 7,
-                                              decoration: BoxDecoration(
-                                                color: tokens.signalDone,
-                                                shape: BoxShape.circle,
-                                              ),
-                                            )
-                                          else if (item.effectiveBucket ==
-                                              FfiInboxBucket.working)
-                                            InstrumentSpinner(
-                                              size: 13,
-                                              color: tokens.signalWorking,
-                                            )
-                                          else
-                                            Text(
-                                              formatRelativeAge(item.sinceMs),
-                                              style:
-                                                  AnywhereTypography.microMeta(
-                                                tokens,
-                                              ).copyWith(fontSize: 11.5),
-                                            ),
-                                        ],
+                                        const SizedBox(width: 6),
+                                        Text(
+                                          formatRelativeAge(item.sinceMs),
+                                          style: AnywhereTypography.microMeta(
+                                            tokens,
+                                          ).copyWith(fontSize: 11.5),
+                                        ),
                                       ],
                                     ),
                                     const SizedBox(height: 2),
@@ -874,15 +768,16 @@ class _ExpandedInboxZone extends StatelessWidget {
                                             item.spaceName,
                                             style: AnywhereTypography.microMeta(
                                               tokens,
-                                            ).copyWith(fontSize: 11.5),
+                                            ).copyWith(
+                                              fontSize: 11.5,
+                                              color: isUrgent
+                                                  ? tokens.signalNeedsYou
+                                                  : null,
+                                            ),
                                             maxLines: 1,
                                             overflow: TextOverflow.ellipsis,
                                           ),
                                         ),
-                                        if (isUrgent) ...<Widget>[
-                                          const SizedBox(width: 6),
-                                          const NeedsYouPill(compact: true),
-                                        ],
                                       ],
                                     ),
                                   ],

@@ -462,24 +462,11 @@ class _TerminalScreenState extends State<TerminalScreen> {
     required ResolvedPaneContext? paneCtx,
   }) {
     final isFitPhone = _session.attachMode == FfiAttachMode.fitPhone;
-    final pillSurface = (isLightCanvas ? Colors.black : Colors.white)
-        .withValues(alpha: isLightCanvas ? 0.05 : 0.06);
-    final pillBorder = (isLightCanvas ? Colors.black : Colors.white)
-        .withValues(alpha: isLightCanvas ? 0.10 : 0.11);
 
     return Container(
       key: const Key('terminal-header'),
-      height: 52,
+      height: 56,
       decoration: BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: <Color>[
-            (isLightCanvas ? Colors.black : Colors.white)
-                .withValues(alpha: isLightCanvas ? 0.03 : 0.035),
-            Colors.transparent,
-          ],
-        ),
         border: Border(
           bottom: BorderSide(
             color: (isLightCanvas ? Colors.black : Colors.white)
@@ -523,7 +510,7 @@ class _TerminalScreenState extends State<TerminalScreen> {
                 },
                 child: Column(
                   mainAxisAlignment: MainAxisAlignment.center,
-                  crossAxisAlignment: CrossAxisAlignment.center,
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: <Widget>[
                     Text(
                       title,
@@ -536,39 +523,47 @@ class _TerminalScreenState extends State<TerminalScreen> {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                     ),
-                    const SizedBox(height: 1),
-                    Text(
-                      subtitle,
-                      style: AnywhereTypography.microMeta(tokens).copyWith(
-                        fontSize: 11.5,
-                        color: headerMuted,
-                        height: 1.15,
-                      ),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                    if (panes.length > 1) ...<Widget>[
-                      const SizedBox(height: 4),
-                      Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: List<Widget>.generate(panes.length, (i) {
-                          final active = i == activePaneIndex;
-                          return Container(
-                            margin: const EdgeInsets.symmetric(horizontal: 2),
-                            width: active ? 10 : 4,
-                            height: 3.5,
-                            decoration: BoxDecoration(
-                              color: active
-                                  ? (isLightCanvas
+                    const SizedBox(height: 2),
+                    Row(
+                      children: <Widget>[
+                        Flexible(
+                          child: Text(
+                            subtitle,
+                            style: AnywhereTypography.microMeta(tokens)
+                                .copyWith(
+                                  fontSize: 11.5,
+                                  color: headerMuted,
+                                  height: 1.15,
+                                ),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                        if (panes.length > 1) ...<Widget>[
+                          const SizedBox(width: 8),
+                          Row(
+                            key: const Key('terminal-pane-dots'),
+                            mainAxisSize: MainAxisSize.min,
+                            children: List<Widget>.generate(panes.length, (
+                              i,
+                            ) {
+                              final active = i == activePaneIndex;
+                              return Container(
+                                margin: const EdgeInsets.only(right: 3),
+                                width: active ? 10 : 4,
+                                height: 4,
+                                decoration: BoxDecoration(
+                                  color: active
                                       ? headerFg
-                                      : tokens.signalDone)
-                                  : headerMuted.withValues(alpha: 0.45),
-                              borderRadius: BorderRadius.circular(999),
-                            ),
-                          );
-                        }),
-                      ),
-                    ],
+                                      : headerMuted.withValues(alpha: 0.5),
+                                  borderRadius: BorderRadius.circular(999),
+                                ),
+                              );
+                            }),
+                          ),
+                        ],
+                      ],
+                    ),
                   ],
                 ),
               ),
@@ -595,22 +590,11 @@ class _TerminalScreenState extends State<TerminalScreen> {
                         minHeight: 48,
                       ),
                       child: Center(
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 7,
-                            vertical: 5,
-                          ),
-                          decoration: BoxDecoration(
-                            color: pillSurface,
-                            borderRadius: BorderRadius.circular(9),
-                            border: Border.all(color: pillBorder, width: 1),
-                          ),
-                          child: PaneMapIcon(
-                            tab: paneCtx?.tab,
-                            width: 22,
-                            height: 19,
-                            filledFocused: true,
-                          ),
+                        child: PaneMapIcon(
+                          tab: paneCtx?.tab,
+                          width: 22,
+                          height: 18,
+                          filledFocused: true,
                         ),
                       ),
                     ),
@@ -620,11 +604,6 @@ class _TerminalScreenState extends State<TerminalScreen> {
             ),
             PopupMenuButton<String>(
               tooltip: 'Terminal actions',
-              color: tokens.bgSurface,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(14),
-                side: BorderSide(color: tokens.borderHairline),
-              ),
               onSelected: (value) =>
                   unawaited(_handleOverflowAction(value, paneCtx)),
               itemBuilder: (context) => <PopupMenuEntry<String>>[
@@ -687,8 +666,8 @@ class _TerminalScreenState extends State<TerminalScreen> {
                 child: Center(
                   child: Icon(
                     LucideIcons300.ellipsisVertical,
-                    size: 18,
-                    color: headerMuted,
+                    size: 20,
+                    color: headerFg,
                   ),
                 ),
               ),
