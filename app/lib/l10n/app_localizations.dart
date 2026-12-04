@@ -3302,6 +3302,30 @@ abstract class AppLocalizations {
   /// **'Relay only (disable P2P)'**
   String get easyTierDisableP2p;
 
+  /// No description provided for @easyTierStunServers.
+  ///
+  /// In en, this message translates to:
+  /// **'Custom STUN servers (optional)'**
+  String get easyTierStunServers;
+
+  /// No description provided for @easyTierStunServersHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Leave blank to disable STUN (e.g. stun.example.com:3478)'**
+  String get easyTierStunServersHint;
+
+  /// No description provided for @easyTierStunServersHelper.
+  ///
+  /// In en, this message translates to:
+  /// **'Blank disables all STUN traffic (never contacts easytier.cn). One host or host:port per line.'**
+  String get easyTierStunServersHelper;
+
+  /// No description provided for @easyTierStunServersInvalid.
+  ///
+  /// In en, this message translates to:
+  /// **'Use host or host:port (txt: and URL schemes are disallowed)'**
+  String get easyTierStunServersInvalid;
+
   /// No description provided for @easyTierInAppNotice.
   ///
   /// In en, this message translates to:

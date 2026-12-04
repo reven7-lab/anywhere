@@ -414,6 +414,7 @@ void main() {
           peers: const <String>['tcp://198.51.100.10:11010'],
           encryptionAlgorithm: 'aes-gcm',
           disableP2P: false,
+          stunServers: const <String>[],
           createdMs: BigInt.from(1),
           updatedMs: BigInt.from(1),
         ),

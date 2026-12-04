@@ -15,6 +15,7 @@ use anywhere_ssh::{BoxAsyncStream, SecretText, SshError, StreamDialer};
 use easytier::instance::factory::{NativeCoreInstance, create_native_instance};
 use easytier_core::config::toml::{ConfigLoader as _, NetworkIdentity, PeerConfig, TomlConfig};
 use easytier_core::gateway::DataPlaneErrorKind;
+use easytier_core::instance::CoreInstanceState;
 use sha2::{Digest, Sha256};
 use tokio::sync::Mutex as AsyncMutex;
 use url::Url;
@@ -24,6 +25,7 @@ use crate::store::EasyTierNetworkRecord;
 
 pub const ALLOWED_ENCRYPTION_ALGORITHMS: &[&str] = &["aes-gcm", "aes-256-gcm", "chacha20"];
 pub const ALLOWED_PEER_SCHEMES: &[&str] = &["tcp", "udp", "ws", "wss"];
+pub const ANONYMOUS_HOSTNAME: &str = "anywhere-mobile";
 const DEFAULT_CONNECT_CONVERGENCE_TIMEOUT: Duration = Duration::from_secs(20);
 const RETRY_INTERVAL: Duration = Duration::from_millis(150);
 
@@ -63,7 +65,73 @@ pub fn validate_easytier_network(record: &EasyTierNetworkRecord) -> Result<(), C
     if let Some(raw_ip) = record.ipv4.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
         parse_ipv4_inet(raw_ip)?;
     }
+    for raw_stun in &record.stun_servers {
+        validate_stun_server(raw_stun)?;
+    }
     Ok(())
+}
+
+fn validate_stun_server(raw: &str) -> Result<String, CoreError> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return Err(CoreError::InvalidConfig(
+            "EasyTier STUN server entry cannot be empty".to_owned(),
+        ));
+    }
+    if trimmed.chars().any(|c| c.is_whitespace() || c.is_control()) {
+        return Err(CoreError::InvalidConfig(format!(
+            "invalid EasyTier STUN server '{trimmed}': whitespace/control characters not allowed"
+        )));
+    }
+    if trimmed.contains("://")
+        || trimmed.contains('/')
+        || trimmed.to_ascii_lowercase().starts_with("txt:")
+    {
+        return Err(CoreError::InvalidConfig(format!(
+            "unsupported EasyTier STUN server '{trimmed}': use host or host:port (txt:, paths, and URL schemes are disallowed)"
+        )));
+    }
+    if let Ok(sock) = trimmed.parse::<SocketAddr>() {
+        if sock.port() == 0 {
+            return Err(CoreError::InvalidConfig(format!(
+                "invalid EasyTier STUN server '{trimmed}': port must be 1..=65535"
+            )));
+        }
+        return Ok(trimmed.to_owned());
+    }
+    if trimmed.parse::<IpAddr>().is_ok() {
+        return Ok(trimmed.to_owned());
+    }
+    if trimmed.starts_with('[') {
+        let inner = trimmed
+            .strip_prefix('[')
+            .and_then(|s| s.strip_suffix(']'))
+            .unwrap_or_default();
+        if inner.parse::<std::net::Ipv6Addr>().is_ok() {
+            return Ok(trimmed.to_owned());
+        }
+        return Err(CoreError::InvalidConfig(format!(
+            "invalid EasyTier STUN server '{trimmed}': invalid IPv6 literal"
+        )));
+    }
+    if let Some((host, port_str)) = trimmed.rsplit_once(':') {
+        if host.is_empty() || host.contains(':') {
+            return Err(CoreError::InvalidConfig(format!(
+                "invalid EasyTier STUN server '{trimmed}': invalid host"
+            )));
+        }
+        let port: u16 = port_str.parse().map_err(|_| {
+            CoreError::InvalidConfig(format!(
+                "invalid EasyTier STUN server '{trimmed}': invalid port"
+            ))
+        })?;
+        if port == 0 {
+            return Err(CoreError::InvalidConfig(format!(
+                "invalid EasyTier STUN server '{trimmed}': port must be 1..=65535"
+            )));
+        }
+    }
+    Ok(trimmed.to_owned())
 }
 
 fn parse_peer_url(raw: &str) -> Result<Url, CoreError> {
@@ -115,6 +183,8 @@ pub fn build_hardened_toml_config(
 
     let cfg = TomlConfig::default();
     cfg.set_inst_name(format!("anywhere-{}", record.id));
+    // Never leak the device's real OS hostname to EasyTier relays or peers.
+    cfg.set_hostname(Some(ANONYMOUS_HOSTNAME.to_owned()));
 
     let secret = network_secret.unwrap_or_default().to_owned();
     let has_secret = !secret.is_empty();
@@ -140,6 +210,21 @@ pub fn build_hardened_toml_config(
     cfg.set_listeners(Vec::new());
     cfg.set_socks5_portal(None);
     cfg.set_port_forwards(Vec::new());
+
+    // Never fall back to EasyTier's built-in STUN defaults (e.g. stun.easytier.cn).
+    // Relay-only mode forces all STUN lists empty; P2P mode only uses explicit user STUN servers.
+    let udp_stuns = if record.disable_p2p {
+        Vec::new()
+    } else {
+        record
+            .stun_servers
+            .iter()
+            .map(|s| validate_stun_server(s))
+            .collect::<Result<Vec<_>, _>>()?
+    };
+    cfg.set_stun_servers(Some(udp_stuns));
+    cfg.set_tcp_stun_servers(Some(Vec::new()));
+    cfg.set_stun_servers_v6(Some(Vec::new()));
 
     if let Some(raw_ip) = record.ipv4.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
         cfg.set_ipv4(Some(parse_ipv4_inet(raw_ip)?));
@@ -195,6 +280,11 @@ fn config_fingerprint(record: &EasyTierNetworkRecord, network_secret: Option<&st
     );
     hasher.update(b"\0");
     hasher.update([u8::from(record.disable_p2p)]);
+    hasher.update(b"\0");
+    for stun in &record.stun_servers {
+        hasher.update(stun.trim().as_bytes());
+        hasher.update(b"\x1f");
+    }
     let digest = hasher.finalize();
     let mut out = String::with_capacity(digest.len() * 2);
     for b in digest {
@@ -230,6 +320,7 @@ impl EasyTierPool {
         let mut guard = self.instances.lock().await;
         if let Some(existing) = guard.get(&record.id)
             && existing.fingerprint == fp
+            && existing.instance.state() == CoreInstanceState::Running
         {
             return Ok(Arc::clone(&existing.instance));
         }
@@ -434,6 +525,7 @@ mod tests {
             ipv4: None,
             encryption_algorithm: "aes-gcm".to_owned(),
             disable_p2p: false,
+            stun_servers: Vec::new(),
             created_ms: 1,
             updated_ms: 1,
         }
@@ -457,10 +549,38 @@ mod tests {
         rec.ipv4 = Some("not-an-ip".to_owned());
         assert!(validate_easytier_network(&rec).is_err());
 
-        // Valid config enforces zero-TUN, zero-listeners, encryption, no foreign relay.
+        // Reject dynamic txt: STUN indirection and URL schemes in STUN entries.
         rec.ipv4 = Some("10.144.144.10/24".to_owned());
+        rec.stun_servers = vec!["txt:stun.easytier.cn".to_owned()];
+        assert!(validate_easytier_network(&rec).is_err());
+        rec.stun_servers = vec!["stun://stun.example.com:3478".to_owned()];
+        assert!(validate_easytier_network(&rec).is_err());
+
+        // Valid config enforces anonymous hostname, zero-TUN, zero-listeners, empty STUN by default.
+        rec.stun_servers = Vec::new();
+        rec.disable_p2p = false;
+        let cfg_default = build_hardened_toml_config(&rec, Some("strong-passphrase-123")).unwrap();
+        assert_eq!(cfg_default.get_hostname(), ANONYMOUS_HOSTNAME);
+        assert_eq!(cfg_default.get_stun_servers(), Some(Vec::new()));
+        assert_eq!(cfg_default.get_tcp_stun_servers(), Some(Vec::new()));
+        assert_eq!(cfg_default.get_stun_servers_v6(), Some(Vec::new()));
+
+        // Custom STUN applies in P2P mode, and is forced empty in relay-only (disable_p2p) mode.
+        rec.stun_servers = vec!["stun.example.com:3478".to_owned()];
+        let cfg_custom = build_hardened_toml_config(&rec, Some("strong-passphrase-123")).unwrap();
+        assert_eq!(
+            cfg_custom.get_stun_servers(),
+            Some(vec!["stun.example.com:3478".to_owned()])
+        );
+        assert_eq!(cfg_custom.get_tcp_stun_servers(), Some(Vec::new()));
+        assert_eq!(cfg_custom.get_stun_servers_v6(), Some(Vec::new()));
+
         rec.disable_p2p = true;
         let cfg = build_hardened_toml_config(&rec, Some("strong-passphrase-123")).unwrap();
+        assert_eq!(cfg.get_hostname(), ANONYMOUS_HOSTNAME);
+        assert_eq!(cfg.get_stun_servers(), Some(Vec::new()));
+        assert_eq!(cfg.get_tcp_stun_servers(), Some(Vec::new()));
+        assert_eq!(cfg.get_stun_servers_v6(), Some(Vec::new()));
         assert!(cfg.get_listeners().unwrap_or_default().is_empty());
         assert!(cfg.get_socks5_portal().is_none());
         assert!(cfg.get_port_forwards().is_empty());
@@ -540,6 +660,7 @@ mod tests {
             ipv4: Some("10.144.144.2/24".to_owned()),
             encryption_algorithm: "aes-gcm".to_owned(),
             disable_p2p: true,
+            stun_servers: Vec::new(),
             created_ms: 1,
             updated_ms: 1,
         };

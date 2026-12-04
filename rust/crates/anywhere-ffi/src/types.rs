@@ -1107,6 +1107,7 @@ pub struct FfiEasyTierNetworkRecord {
     pub ipv4: Option<String>,
     pub encryption_algorithm: String,
     pub disable_p2p: bool,
+    pub stun_servers: Vec<String>,
     pub created_ms: u64,
     pub updated_ms: u64,
 }
@@ -1122,6 +1123,7 @@ impl From<EasyTierNetworkRecord> for FfiEasyTierNetworkRecord {
             ipv4: v.ipv4,
             encryption_algorithm: v.encryption_algorithm,
             disable_p2p: v.disable_p2p,
+            stun_servers: v.stun_servers,
             created_ms: v.created_ms,
             updated_ms: v.updated_ms,
         }
@@ -1139,6 +1141,7 @@ impl From<FfiEasyTierNetworkRecord> for EasyTierNetworkRecord {
             ipv4: v.ipv4,
             encryption_algorithm: v.encryption_algorithm,
             disable_p2p: v.disable_p2p,
+            stun_servers: v.stun_servers,
             created_ms: v.created_ms,
             updated_ms: v.updated_ms,
         }
@@ -1313,11 +1316,27 @@ impl From<FfiCredentialInput> for SshCredential {
 }
 
 /// Credential bundle passed in memory when dialing a Machine (target + optional Jump Host + EasyTier secret).
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub struct FfiConnectCredentials {
     pub target: FfiCredentialInput,
     pub jump_host: Option<FfiCredentialInput>,
     pub easytier_network_secret: Option<String>,
+}
+
+impl fmt::Debug for FfiConnectCredentials {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("FfiConnectCredentials")
+            .field("target", &self.target)
+            .field("jump_host", &self.jump_host)
+            .field(
+                "has_easytier_secret",
+                &self
+                    .easytier_network_secret
+                    .as_deref()
+                    .is_some_and(|s| !s.is_empty()),
+            )
+            .finish()
+    }
 }
 
 impl From<FfiConnectCredentials> for ConnectCredentials {

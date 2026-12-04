@@ -698,14 +698,20 @@ class _MachinesManagerScreenState extends State<MachinesManagerScreen> {
                         iconSize: 18,
                         iconColor: tokens.fgMuted,
                         onPressed: () async {
-                          await widget.controller.client
-                              .deleteEasyTierNetwork(id: net.id);
-                          final slotId = net.secretSlotId;
-                          if (slotId != null && slotId.isNotEmpty) {
-                            await widget.controller.platform.credentialVault
-                                .deleteSecret(slotId);
+                          try {
+                            final deleted = await widget.controller.client
+                                .deleteEasyTierNetwork(id: net.id);
+                            final slotId = net.secretSlotId;
+                            if (deleted &&
+                                slotId != null &&
+                                slotId.isNotEmpty) {
+                              await widget.controller.platform.credentialVault
+                                  .deleteSecret(slotId);
+                            }
+                            await _reloadAll();
+                          } catch (err) {
+                            if (mounted) setState(() => _error = '$err');
                           }
-                          await _reloadAll();
                         },
                       ),
                     ],
@@ -1003,38 +1009,42 @@ class _SshProfileEditorPageState extends State<_SshProfileEditorPage> {
   Future<void> _save() async {
     if (_formKey.currentState?.validate() != true) return;
     setState(() => _saving = true);
-    final nowMs = BigInt.from(DateTime.now().millisecondsSinceEpoch);
-    final id = widget.existing?.id ?? 'm-$nowMs';
-    final session = _hcSessionCtrl.text.trim();
-    final bin = _herdrBinCtrl.text.trim();
-    final credentialSlotId = await _signIn.save(
-      widget.controller,
-      label: passwordCredentialLabel(
-        _userCtrl.text.trim(),
-        _hostCtrl.text.trim(),
-        int.parse(_portCtrl.text.trim()),
-      ),
-    );
-    await widget.controller.client.upsertSshProfile(
-      record: FfiSshProfileRecord(
-        id: id,
-        name: _nameCtrl.text.trim(),
-        host: _hostCtrl.text.trim(),
-        port: int.parse(_portCtrl.text.trim()),
-        username: _userCtrl.text.trim(),
-        jumpHostId: _jumpHostId,
-        easytierNetworkId: _easyTierNetworkId,
-        credentialSlotId: credentialSlotId,
-        hcSession: session.isEmpty ? null : session,
-        herdrCoreBin: bin.isEmpty ? null : bin,
-        remoteOs: _remoteOs,
-        enabled: _enabled,
-        lastCoreId: widget.existing?.lastCoreId,
-        createdMs: widget.existing?.createdMs ?? nowMs,
-        updatedMs: nowMs,
-      ),
-    );
-    if (mounted) Navigator.of(context).pop(true);
+    try {
+      final nowMs = BigInt.from(DateTime.now().millisecondsSinceEpoch);
+      final id = widget.existing?.id ?? 'm-$nowMs';
+      final session = _hcSessionCtrl.text.trim();
+      final bin = _herdrBinCtrl.text.trim();
+      final credentialSlotId = await _signIn.save(
+        widget.controller,
+        label: passwordCredentialLabel(
+          _userCtrl.text.trim(),
+          _hostCtrl.text.trim(),
+          int.parse(_portCtrl.text.trim()),
+        ),
+      );
+      await widget.controller.client.upsertSshProfile(
+        record: FfiSshProfileRecord(
+          id: id,
+          name: _nameCtrl.text.trim(),
+          host: _hostCtrl.text.trim(),
+          port: int.parse(_portCtrl.text.trim()),
+          username: _userCtrl.text.trim(),
+          jumpHostId: _jumpHostId,
+          easytierNetworkId: _easyTierNetworkId,
+          credentialSlotId: credentialSlotId,
+          hcSession: session.isEmpty ? null : session,
+          herdrCoreBin: bin.isEmpty ? null : bin,
+          remoteOs: _remoteOs,
+          enabled: _enabled,
+          lastCoreId: widget.existing?.lastCoreId,
+          createdMs: widget.existing?.createdMs ?? nowMs,
+          updatedMs: nowMs,
+        ),
+      );
+      if (mounted) Navigator.of(context).pop(true);
+    } catch (_) {
+      if (mounted) setState(() => _saving = false);
+    }
   }
 
   @override
@@ -1288,28 +1298,32 @@ class _JumpHostEditorPageState extends State<_JumpHostEditorPage> {
   Future<void> _save() async {
     if (_formKey.currentState?.validate() != true) return;
     setState(() => _saving = true);
-    final nowMs = BigInt.from(DateTime.now().millisecondsSinceEpoch);
-    final credentialSlotId = await _signIn.save(
-      widget.controller,
-      label: passwordCredentialLabel(
-        _userCtrl.text.trim(),
-        _hostCtrl.text.trim(),
-        int.parse(_portCtrl.text.trim()),
-      ),
-    );
-    await widget.controller.client.upsertJumpHost(
-      record: FfiJumpHostRecord(
-        id: widget.existing?.id ?? 'jh-$nowMs',
-        name: _nameCtrl.text.trim(),
-        host: _hostCtrl.text.trim(),
-        port: int.parse(_portCtrl.text.trim()),
-        username: _userCtrl.text.trim(),
-        credentialSlotId: credentialSlotId,
-        createdMs: widget.existing?.createdMs ?? nowMs,
-        updatedMs: nowMs,
-      ),
-    );
-    if (mounted) Navigator.of(context).pop(true);
+    try {
+      final nowMs = BigInt.from(DateTime.now().millisecondsSinceEpoch);
+      final credentialSlotId = await _signIn.save(
+        widget.controller,
+        label: passwordCredentialLabel(
+          _userCtrl.text.trim(),
+          _hostCtrl.text.trim(),
+          int.parse(_portCtrl.text.trim()),
+        ),
+      );
+      await widget.controller.client.upsertJumpHost(
+        record: FfiJumpHostRecord(
+          id: widget.existing?.id ?? 'jh-$nowMs',
+          name: _nameCtrl.text.trim(),
+          host: _hostCtrl.text.trim(),
+          port: int.parse(_portCtrl.text.trim()),
+          username: _userCtrl.text.trim(),
+          credentialSlotId: credentialSlotId,
+          createdMs: widget.existing?.createdMs ?? nowMs,
+          updatedMs: nowMs,
+        ),
+      );
+      if (mounted) Navigator.of(context).pop(true);
+    } catch (_) {
+      if (mounted) setState(() => _saving = false);
+    }
   }
 
   @override
@@ -1399,7 +1413,11 @@ bool _isValidEasyTierPeerUrl(String raw) {
   if (uri == null || !_kEasyTierAllowedSchemes.contains(uri.scheme)) {
     return false;
   }
-  return uri.host.isNotEmpty;
+  if (uri.host.isEmpty) return false;
+  if (uri.scheme == 'tcp' || uri.scheme == 'udp') {
+    return uri.hasPort && uri.port > 0 && uri.port <= 65535;
+  }
+  return !uri.hasPort || (uri.port > 0 && uri.port <= 65535);
 }
 
 bool _isValidIpv4Cidr(String raw) {
@@ -1412,6 +1430,40 @@ bool _isValidIpv4Cidr(String raw) {
   for (final o in octets) {
     final n = int.tryParse(o);
     if (n == null || n < 0 || n > 255) return false;
+  }
+  return true;
+}
+
+bool _isValidStunServer(String raw) {
+  final trimmed = raw.trim();
+  if (trimmed.isEmpty) return false;
+  if (RegExp(r'[\s\x00-\x1f\x7f]').hasMatch(trimmed)) return false;
+  if (trimmed.contains('://') ||
+      trimmed.contains('/') ||
+      trimmed.toLowerCase().startsWith('txt:')) {
+    return false;
+  }
+  if (trimmed.startsWith('[')) {
+    final endBracket = trimmed.indexOf(']');
+    if (endBracket <= 1) return false;
+    final rest = trimmed.substring(endBracket + 1);
+    if (rest.isEmpty) return true;
+    if (!rest.startsWith(':')) return false;
+    final port = int.tryParse(rest.substring(1));
+    return port != null && port >= 1 && port <= 65535;
+  }
+  final firstColon = trimmed.indexOf(':');
+  final lastColon = trimmed.lastIndexOf(':');
+  if (firstColon != -1) {
+    if (firstColon != lastColon) {
+      // Bare IPv6 literal without port: allow hex + colons only.
+      return RegExp(r'^[0-9a-fA-F:]+$').hasMatch(trimmed);
+    }
+    final host = trimmed.substring(0, lastColon);
+    final port = int.tryParse(trimmed.substring(lastColon + 1));
+    if (host.isEmpty || port == null || port < 1 || port > 65535) {
+      return false;
+    }
   }
   return true;
 }
@@ -1438,6 +1490,7 @@ class _EasyTierNetworkEditorPageState
   late final TextEditingController _secretCtrl;
   late final TextEditingController _peersCtrl;
   late final TextEditingController _ipv4Ctrl;
+  late final TextEditingController _stunCtrl;
   late String _encryptionAlgorithm;
   late bool _disableP2p;
   bool _obscureSecret = true;
@@ -1453,6 +1506,7 @@ class _EasyTierNetworkEditorPageState
     _secretCtrl = TextEditingController();
     _peersCtrl = TextEditingController(text: e?.peers.join('\n') ?? '');
     _ipv4Ctrl = TextEditingController(text: e?.ipv4 ?? '');
+    _stunCtrl = TextEditingController(text: e?.stunServers.join('\n') ?? '');
     _encryptionAlgorithm =
         _kEasyTierAllowedAlgorithms.contains(e?.encryptionAlgorithm)
             ? e!.encryptionAlgorithm
@@ -1462,11 +1516,13 @@ class _EasyTierNetworkEditorPageState
 
   @override
   void dispose() {
+    _secretCtrl.clear();
     _nameCtrl.dispose();
     _networkNameCtrl.dispose();
     _secretCtrl.dispose();
     _peersCtrl.dispose();
     _ipv4Ctrl.dispose();
+    _stunCtrl.dispose();
     super.dispose();
   }
 
@@ -1480,15 +1536,12 @@ class _EasyTierNetworkEditorPageState
       final nowMs = BigInt.from(DateTime.now().millisecondsSinceEpoch);
       final id = widget.existing?.id ?? 'et-$nowMs';
       final secret = _secretCtrl.text;
-      String? secretSlotId = widget.existing?.secretSlotId;
-      if (secret.isNotEmpty) {
-        secretSlotId = secretSlotId ?? 'et-secret-$id';
-        await widget.controller.platform.credentialVault.writeSecret(
-          secretSlotId,
-          CredentialSecretPayload.password(secret),
-        );
-      }
+      final existingSlotId = widget.existing?.secretSlotId;
+      final secretSlotId =
+          secret.isNotEmpty ? (existingSlotId ?? 'et-secret-$id') : existingSlotId;
       final ipv4Text = _ipv4Ctrl.text.trim();
+      // Persist validated record in Rust BEFORE mutating CredentialVault so a
+      // rejected config never orphans or overwrites an existing Vault secret.
       await widget.controller.client.upsertEasyTierNetwork(
         record: FfiEasyTierNetworkRecord(
           id: id,
@@ -1499,10 +1552,17 @@ class _EasyTierNetworkEditorPageState
           ipv4: ipv4Text.isEmpty ? null : ipv4Text,
           encryptionAlgorithm: _encryptionAlgorithm,
           disableP2P: _disableP2p,
+          stunServers: _parsePeerUrls(_stunCtrl.text),
           createdMs: widget.existing?.createdMs ?? nowMs,
           updatedMs: nowMs,
         ),
       );
+      if (secret.isNotEmpty && secretSlotId != null) {
+        await widget.controller.platform.credentialVault.writeSecret(
+          secretSlotId,
+          CredentialSecretPayload.password(secret),
+        );
+      }
       if (mounted) Navigator.of(context).pop(true);
     } catch (err) {
       if (mounted) {
@@ -1681,6 +1741,30 @@ class _EasyTierNetworkEditorPageState
             l10n.easyTierDisableP2p,
             style: AnywhereTypography.title(tokens),
           ),
+        ),
+        const SizedBox(height: 8),
+        TextFormField(
+          key: const ValueKey<String>('easytier-stun-field'),
+          controller: _stunCtrl,
+          enabled: !_disableP2p,
+          keyboardType: TextInputType.multiline,
+          minLines: 1,
+          maxLines: 3,
+          autocorrect: false,
+          decoration: instrumentInputDecoration(
+            tokens,
+            labelText: l10n.easyTierStunServers,
+            hintText: l10n.easyTierStunServersHint,
+            helperText: l10n.easyTierStunServersHelper,
+          ),
+          validator: (String? v) {
+            if (_disableP2p) return null;
+            final stuns = _parsePeerUrls(v ?? '');
+            if (stuns.any((s) => !_isValidStunServer(s))) {
+              return l10n.easyTierStunServersInvalid;
+            }
+            return null;
+          },
         ),
       ],
     );

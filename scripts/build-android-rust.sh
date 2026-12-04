@@ -37,7 +37,15 @@ for target_dir in x86_64-linux-android aarch64-linux-android; do
   fi
 done
 
+if [[ -f "${ANYWHERE_GHOSTTY_CACHE}/SHA256SUMS" ]]; then
+  echo "Verifying prebuilt libghostty-vt checksums..."
+  (cd "${ANYWHERE_GHOSTTY_CACHE}" && sha256sum -c SHA256SUMS >/dev/null)
+  echo "OK: libghostty-vt SHA256SUMS verified."
+fi
+
 mkdir -p "${OUT_DIR}"
+
+"${SCRIPT_DIR}/verify-rust-supply-chain.sh"
 
 # Keep build-machine paths (home directory, checkout location) out of panic
 # locations and other strings embedded in the shipped libraries.
@@ -56,7 +64,7 @@ echo "Building anywhere-ffi for Android (arm64-v8a, x86_64; API ${PLATFORM_API};
     -t x86_64 \
     -P "${PLATFORM_API}" \
     -o "${OUT_DIR}" \
-    build -p anywhere-ffi "${BUILD_FLAGS[@]}"
+    build --locked -p anywhere-ffi "${BUILD_FLAGS[@]}"
 )
 
 for abi in arm64-v8a x86_64; do

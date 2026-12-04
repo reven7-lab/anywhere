@@ -557,6 +557,25 @@ impl AnywhereCore {
                         );
                         return Err(err);
                     }
+                    let has_expected_secret = record
+                        .secret_slot_id
+                        .as_deref()
+                        .is_some_and(|s| !s.trim().is_empty());
+                    let has_supplied_secret = raw_easytier_secret
+                        .as_ref()
+                        .is_some_and(|s| !s.expose().is_empty());
+                    if has_expected_secret && !has_supplied_secret {
+                        let msg = format!(
+                            "EasyTier network '{}' requires its saved Vault secret before dialing",
+                            record.name
+                        );
+                        let ssh_err = SshError::Auth {
+                            hop: HopKind::Target,
+                            message: msg.clone(),
+                        };
+                        self.record_error_and_prune_creds(machine_id, &ssh_err);
+                        return Err(CoreError::InvalidConfig(msg));
+                    }
                     Some((record, raw_easytier_secret.clone()))
                 }
                 None => None,
@@ -2405,6 +2424,13 @@ impl AnywhereCore {
         crate::easytier::validate_easytier_network(record)?;
         self.store.upsert_easytier_network(record)?;
         self.dial.dialer().stop_easytier_network(&record.id).await;
+        if let Ok(profiles) = self.store.list_ssh_profiles() {
+            for p in profiles {
+                if p.easytier_network_id.as_deref() == Some(record.id.as_str()) {
+                    self.dial.clear_session_credentials(&p.id);
+                }
+            }
+        }
         Ok(())
     }
 
@@ -2414,6 +2440,13 @@ impl AnywhereCore {
 
     pub async fn delete_easytier_network(&self, id: &str) -> Result<bool, CoreError> {
         self.dial.dialer().stop_easytier_network(id).await;
+        if let Ok(profiles) = self.store.list_ssh_profiles() {
+            for p in profiles {
+                if p.easytier_network_id.as_deref() == Some(id) {
+                    self.dial.clear_session_credentials(&p.id);
+                }
+            }
+        }
         self.store.delete_easytier_network(id)
     }
 
@@ -2584,6 +2617,13 @@ impl AnywhereCore {
     }
 
     pub fn import_config_json(&self, json: &str) -> Result<(), CoreError> {
+        let exported: crate::store::ExportedConfig = serde_json::from_str(json)?;
+        for net in &exported.easytier_networks {
+            crate::easytier::validate_easytier_network(net)?;
+        }
+        for line in &exported.known_hosts {
+            KnownHostsStore::parse(line)?;
+        }
         self.store.import_config_json(json, self.clock.now_ms())?;
         self.dial.sync_known_hosts(&self.store)?;
         let prefs = self.store.load_preferences()?;

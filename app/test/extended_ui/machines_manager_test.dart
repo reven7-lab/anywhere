@@ -574,6 +574,23 @@ void main() {
         find.byKey(const ValueKey<String>('easytier-peers-field')),
         'tcp://198.51.100.10:11010',
       );
+      final stunField = find.byKey(const ValueKey<String>('easytier-stun-field'));
+      await tester.scrollUntilVisible(
+        stunField,
+        200,
+        scrollable: find.descendant(
+          of: find.byType(ListView),
+          matching: find.byType(Scrollable),
+        ).last,
+      );
+      await tester.ensureVisible(stunField);
+      await tester.pumpAndSettle();
+      await tester.enterText(stunField, 'txt:stun.easytier.cn');
+      await tester.tap(find.byKey(const ValueKey<String>('easytier-save-btn')));
+      await tester.pumpAndSettle();
+      expect(await client.listEasyTierNetworks(), isEmpty);
+
+      await tester.enterText(stunField, 'stun.example.com:3478');
       await tester.tap(find.byKey(const ValueKey<String>('easytier-save-btn')));
       await tester.pumpAndSettle();
 
@@ -583,6 +600,7 @@ void main() {
       expect(networks.first.networkName, 'lab-net');
       expect(networks.first.peers, const <String>['tcp://198.51.100.10:11010']);
       expect(networks.first.encryptionAlgorithm, 'aes-gcm');
+      expect(networks.first.stunServers, const <String>['stun.example.com:3478']);
       final slotId = networks.first.secretSlotId!;
       expect(
         (await platform.credentialVault.readSecret(slotId))?.password,
@@ -661,6 +679,7 @@ void main() {
           peers: const <String>['tcp://198.51.100.10:11010'],
           encryptionAlgorithm: 'aes-gcm',
           disableP2P: false,
+          stunServers: const <String>[],
           createdMs: BigInt.from(1),
           updatedMs: BigInt.from(1),
         ),
