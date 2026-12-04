@@ -61,9 +61,8 @@ class CredentialSecretPayload {
 abstract class CredentialVault {
   Future<void> writeSecret(
     String slotId,
-    CredentialSecretPayload payload, {
-    bool requireBiometric = false,
-  });
+    CredentialSecretPayload payload,
+  );
 
   Future<CredentialSecretPayload?> readSecret(
     String slotId, {
@@ -91,13 +90,12 @@ class MethodChannelCredentialVault implements CredentialVault {
   @override
   Future<void> writeSecret(
     String slotId,
-    CredentialSecretPayload payload, {
-    bool requireBiometric = false,
-  }) async {
+    CredentialSecretPayload payload,
+  ) async {
     await _channel.invokeMethod<void>('writeSecret', <String, Object?>{
       'slotId': slotId,
       'payload': payload.toMap(),
-      'requireBiometric': requireBiometric,
+      'requireBiometric': payload.requireBiometric,
     });
   }
 
@@ -160,11 +158,10 @@ class InMemoryCredentialVault implements CredentialVault {
   @override
   Future<void> writeSecret(
     String slotId,
-    CredentialSecretPayload payload, {
-    bool requireBiometric = false,
-  }) async {
+    CredentialSecretPayload payload,
+  ) async {
     _secrets[slotId] = payload;
-    if (requireBiometric) {
+    if (payload.requireBiometric) {
       _biometricSlots.add(slotId);
     } else {
       _biometricSlots.remove(slotId);

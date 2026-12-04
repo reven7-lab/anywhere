@@ -9,7 +9,6 @@ import '../../core/anywhere_router.dart';
 import '../../core/snapshot_queries.dart';
 import '../../theme/anywhere_theme.dart';
 import '../../ui/anywhere_ui.dart';
-import '../inbox/inbox_view.dart';
 import '../../l10n/l10n.dart';
 
 typedef OpenSpaceOverviewCallback = void Function(
@@ -40,61 +39,17 @@ class SpacesView extends StatefulWidget {
 }
 
 class _SpacesViewState extends State<SpacesView> {
-  final Map<String, List<FfiHostReadinessIssue>> _readinessByMachine =
-      <String, List<FfiHostReadinessIssue>>{};
-  final Set<String> _checkedReadiness = <String>{};
   @override
   void initState() {
     super.initState();
-    widget.controller.snapshotListenable.addListener(_refreshReadinessIfNeeded);
-    _refreshReadinessIfNeeded();
+    unawaited(widget.controller.ensureConnectedHostReadiness());
   }
 
   @override
   void didUpdateWidget(covariant SpacesView oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.controller != widget.controller) {
-      oldWidget.controller.snapshotListenable.removeListener(
-        _refreshReadinessIfNeeded,
-      );
-      widget.controller.snapshotListenable.addListener(
-        _refreshReadinessIfNeeded,
-      );
-      _checkedReadiness.clear();
-      _refreshReadinessIfNeeded();
-    }
-  }
-
-  @override
-  void dispose() {
-    widget.controller.snapshotListenable.removeListener(
-      _refreshReadinessIfNeeded,
-    );
-    super.dispose();
-  }
-
-  void _refreshReadinessIfNeeded() {
-    final machines =
-        widget.controller.snapshot?.machines ?? const <FfiMachineStatus>[];
-    for (final m in machines) {
-      if (m.state == FfiMachineConnectionState.connected &&
-          !_checkedReadiness.contains(m.machineId)) {
-        _checkedReadiness.add(m.machineId);
-        unawaited(_loadReadiness(m.machineId));
-      }
-    }
-  }
-
-  Future<void> _loadReadiness(String machineId) async {
-    try {
-      final issues = await widget.controller.client.checkHostReadiness(
-        machineId: machineId,
-      );
-      if (mounted) {
-        setState(() => _readinessByMachine[machineId] = issues);
-      }
-    } catch (_) {
-      // Ignore transient host check errors.
+      unawaited(widget.controller.ensureConnectedHostReadiness());
     }
   }
 
@@ -467,9 +422,13 @@ class _SpacesViewState extends State<SpacesView> {
 
   @override
   Widget build(BuildContext context) {
-    return ValueListenableBuilder<FfiAppSnapshot?>(
-      valueListenable: widget.controller.snapshotListenable,
-      builder: (context, snapshot, _) {
+    return ListenableBuilder(
+      listenable: Listenable.merge(<Listenable>[
+        widget.controller.snapshotListenable,
+        widget.controller.hostReadinessListenable,
+      ]),
+      builder: (context, _) {
+        final snapshot = widget.controller.snapshot;
         final tokens = AnywhereTokens.of(context);
         final machines = snapshot?.machines ?? const <FfiMachineStatus>[];
         final spaces = snapshot?.spaces ?? const <FfiSpaceSnapshot>[];
@@ -579,8 +538,7 @@ class _SpacesViewState extends State<SpacesView> {
     required Map<String, FfiSpaceSnapshot> spacesById,
   }) {
     final isRebuilt = status?.hintKind == FfiDisconnectHintKind.rebuiltConnect;
-    final readiness =
-        _readinessByMachine[machineId] ?? const <FfiHostReadinessIssue>[];
+    final readiness = widget.controller.hostReadinessFor(machineId);
 
     final label = AnywhereTypography.sectionKicker(tokens);
     final machineName = status?.name ?? machineId;

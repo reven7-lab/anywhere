@@ -4,9 +4,8 @@
 use crate::error::CoreError;
 use crate::transport::{AttachedStreamHandle, CoreTransport, fresh_random_id};
 use anywhere_protocol::{
-    InterruptResult, KeysResult, PutResult, SendResult, TerminalAttachParams,
-    TerminalPutBeginParams, TerminalPutChunkParams, TerminalPutParams, TerminalSendParams,
-    TerminalStreamEvent,
+    PutResult, TerminalAttachParams, TerminalPutBeginParams, TerminalPutChunkParams,
+    TerminalPutParams, TerminalStreamEvent,
 };
 use anywhere_vt::{
     ClipboardWriteEvent, DesktopNotification, KeyInput, KittyImageFrame, LinkContext, LinkHit,
@@ -238,22 +237,13 @@ impl TerminalManager {
             });
         }
 
-        // Evict LRU if at capacity.
-        while self.active.len() >= self.max_active {
-            if let Some(oldest) = self.active_lru.pop_front()
-                && let Some(mut evicted) = self.active.remove(&oldest)
-            {
-                evicted.detach_stream();
-            } else {
-                break;
-            }
-        }
-
         self.open_terminal(transport, key, AttachMode::Observer, viewport_cols, viewport_rows)
             .await
     }
 
-    /// Opens a new cached session with one attach in `mode`, replaying the Terminal's scrollback.
+    /// Opens a new cached session with one attach in `mode`, replaying the Terminal's scrollback
+    /// and enforcing `max_active` LRU eviction so both `show_terminal` and `attach_terminal`
+    /// maintain the active terminal cap.
     /// Later re-attaches of the same session pass `history: 0` so it is never replayed twice.
     async fn open_terminal<T: CoreTransport + ?Sized>(
         &mut self,
@@ -263,6 +253,15 @@ impl TerminalManager {
         viewport_cols: u16,
         viewport_rows: u16,
     ) -> Result<TerminalFrameOutput, CoreError> {
+        while self.active.len() >= self.max_active {
+            if let Some(oldest) = self.active_lru.pop_front()
+                && let Some(mut evicted) = self.active.remove(&oldest)
+            {
+                evicted.detach_stream();
+            } else {
+                break;
+            }
+        }
         let (cols, rows) = match mode {
             AttachMode::Observer => (viewport_cols.max(1), viewport_rows.max(1)),
             AttachMode::FitPhone { cols, rows } => (cols.max(1), rows.max(1)),
@@ -636,46 +635,6 @@ impl TerminalManager {
         stream.send_input(bytes)
     }
 
-    /// Sends Compose text via `terminal.send` RPC without touching desktop PTY dimensions.
-    pub async fn compose_send<T: CoreTransport + ?Sized>(
-        &self,
-        transport: &T,
-        terminal_addr: &str,
-        text: &str,
-    ) -> Result<SendResult, CoreError> {
-        transport
-            .terminal_send(&TerminalSendParams {
-                terminal: terminal_addr.to_owned(),
-                text: text.to_owned(),
-                force: false,
-                only_if: None,
-                wait: false,
-                timeout: None,
-                caller: None,
-            })
-            .await
-    }
-
-    /// Sends Key bar key tokens via `terminal.keys` RPC without touching desktop PTY dimensions.
-    pub async fn send_keys<T: CoreTransport + ?Sized>(
-        &self,
-        transport: &T,
-        terminal_addr: &str,
-        keys: Vec<String>,
-    ) -> Result<KeysResult, CoreError> {
-        transport.terminal_keys(terminal_addr, keys).await
-    }
-
-    /// Sends interrupt (`terminal.interrupt`) without touching desktop PTY dimensions.
-    pub async fn interrupt<T: CoreTransport + ?Sized>(
-        &self,
-        transport: &T,
-        terminal_addr: &str,
-        timeout: Option<f64>,
-    ) -> Result<InterruptResult, CoreError> {
-        transport.terminal_interrupt(terminal_addr, timeout).await
-    }
-
     /// Uploads an image/file to the remote terminal using single-shot `terminal.put` (<= 32 KiB)
     /// or chunked `put_begin`/`put_chunk`/`put_finish` (> 32 KiB when supported).
     pub async fn upload_image<T: CoreTransport + ?Sized>(
@@ -731,41 +690,6 @@ impl TerminalManager {
                 Err(err)
             }
         }
-    }
-
-    /// Uploads an image/file and optionally pastes the uploaded remote path into the terminal.
-    pub async fn paste_image<T: CoreTransport + ?Sized>(
-        &mut self,
-        transport: &T,
-        key: &TerminalKey,
-        filename: &str,
-        bytes: &[u8],
-        paste_path: bool,
-    ) -> Result<PutResult, CoreError> {
-        let put_res = Self::upload_image(transport, &key.terminal_addr, filename, bytes).await?;
-
-        if paste_path {
-            if let Some(session) = self.active.get(key)
-                && let Some(stream) = &session.stream
-            {
-                let payload = session.vt.encode_paste(&put_res.path)?;
-                stream.send_input(&payload)?;
-            } else {
-                transport
-                    .terminal_send(&TerminalSendParams {
-                        terminal: key.terminal_addr.clone(),
-                        text: put_res.path.clone(),
-                        force: false,
-                        only_if: None,
-                        wait: false,
-                        timeout: None,
-                        caller: None,
-                    })
-                    .await?;
-            }
-        }
-
-        Ok(put_res)
     }
 
     /// Reads a decoded RGBA8888 Kitty image frame from a cached terminal.

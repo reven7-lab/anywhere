@@ -5,6 +5,7 @@ import '../../core/anywhere_client.dart';
 import '../../l10n/l10n.dart';
 import '../../theme/anywhere_theme.dart';
 import '../../ui/anywhere_ui.dart';
+import 'ssh_validators.dart';
 
 /// Host key verification dialog supporting Jump Host / Target hops, CA certificate
 /// inspection, key-changed warnings, and strict lockout on revoked keys.
@@ -13,12 +14,10 @@ class HostKeyPromptDialog extends StatefulWidget {
     super.key,
     required this.controller,
     required this.prompt,
-    this.popOnResolve = true,
   });
 
   final AnywhereController controller;
   final FfiHostKeyPrompt prompt;
-  final bool popOnResolve;
 
   @override
   State<HostKeyPromptDialog> createState() => _HostKeyPromptDialogState();
@@ -36,22 +35,14 @@ class _HostKeyPromptDialogState extends State<HostKeyPromptDialog> {
   Future<void> _resolve(FfiHostKeyDecision decision) async {
     if (_submitting) return;
     setState(() => _submitting = true);
-    var resolved = false;
     try {
       await widget.controller.resolveHostKeyPrompt(
         widget.prompt.requestId,
         decision,
       );
-      resolved = true;
     } finally {
       if (mounted) {
-        final nav =
-            resolved && widget.popOnResolve ? Navigator.maybeOf(context) : null;
-        if (nav != null && nav.canPop()) {
-          nav.pop(decision);
-        } else {
-          setState(() => _submitting = false);
-        }
+        setState(() => _submitting = false);
       }
     }
   }
@@ -200,7 +191,7 @@ class _HostKeyPromptDialogState extends State<HostKeyPromptDialog> {
                     _kvRow(
                       tokens,
                       'Validity',
-                      '${_formatUnixTimestamp(cert.validAfter)} → ${_formatUnixTimestamp(cert.validBefore)}',
+                      '${formatOpenSshUnixTimestamp(cert.validAfter)} → ${formatOpenSshUnixTimestamp(cert.validBefore)}',
                     ),
                   ],
                 ),
@@ -309,24 +300,4 @@ class _HostKeyPromptDialogState extends State<HostKeyPromptDialog> {
       ],
     );
   }
-}
-
-// Dart DateTime supports up to +/- 8.64e15 ms (~275,760 years). OpenSSH uses
-// u64::MAX (18446744073709551615) for "forever" certificates.
-final BigInt _kMaxSafeUnixSeconds = BigInt.from(8640000000000);
-
-String _formatUnixTimestamp(BigInt seconds) {
-  if (seconds < BigInt.zero || seconds > _kMaxSafeUnixSeconds) {
-    return 'forever';
-  }
-  final dt = DateTime.fromMillisecondsSinceEpoch(
-    seconds.toInt() * 1000,
-    isUtc: true,
-  );
-  final y = dt.year.toString().padLeft(4, '0');
-  final m = dt.month.toString().padLeft(2, '0');
-  final d = dt.day.toString().padLeft(2, '0');
-  final h = dt.hour.toString().padLeft(2, '0');
-  final min = dt.minute.toString().padLeft(2, '0');
-  return '$y-$m-$d $h:${min}Z';
 }

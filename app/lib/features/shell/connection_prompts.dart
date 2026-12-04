@@ -56,7 +56,6 @@ class _PromptLayer extends StatelessWidget {
               key: ValueKey<String>(hostKeyPrompt.requestId),
               controller: controller,
               prompt: hostKeyPrompt,
-              popOnResolve: false,
             ),
           );
         }
@@ -67,7 +66,6 @@ class _PromptLayer extends StatelessWidget {
               key: ValueKey<String>(authPrompt.requestId),
               controller: controller,
               prompt: authPrompt,
-              popOnResolve: false,
             ),
           );
         }

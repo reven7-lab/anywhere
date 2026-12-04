@@ -11,7 +11,7 @@ use std::pin::Pin;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use anywhere_ssh::{BoxAsyncStream, SecretText, SshError, StreamDialer};
+use anywhere_ssh::{BoxAsyncStream, HopKind, SecretText, SshError, StreamDialer};
 use easytier::instance::factory::{NativeCoreInstance, create_native_instance};
 use easytier_core::config::toml::{ConfigLoader as _, NetworkIdentity, PeerConfig, TomlConfig};
 use easytier_core::gateway::DataPlaneErrorKind;
@@ -21,7 +21,7 @@ use tokio::sync::Mutex as AsyncMutex;
 use url::Url;
 
 use crate::error::CoreError;
-use crate::store::EasyTierNetworkRecord;
+use crate::store::{EasyTierNetworkRecord, LocalStore};
 
 pub const ALLOWED_ENCRYPTION_ALGORITHMS: &[&str] = &["aes-gcm", "aes-256-gcm", "chacha20"];
 pub const ALLOWED_PEER_SCHEMES: &[&str] = &["tcp", "udp", "ws", "wss"];
@@ -69,6 +69,59 @@ pub fn validate_easytier_network(record: &EasyTierNetworkRecord) -> Result<(), C
         validate_stun_server(raw_stun)?;
     }
     Ok(())
+}
+
+pub(crate) type EasyTierDialTarget = (EasyTierNetworkRecord, Option<SecretText>);
+
+/// Loads, validates, and checks secret availability for an EasyTier network referenced by a profile.
+/// Returns both the domain [`CoreError`] and the matching [`SshError`] classification on failure.
+pub(crate) fn prepare_easytier_for_dial(
+    store: &LocalStore,
+    network_id: Option<&str>,
+    raw_secret: Option<&SecretText>,
+) -> Result<Option<EasyTierDialTarget>, Box<(CoreError, SshError)>> {
+    let Some(net_id) = network_id else {
+        return Ok(None);
+    };
+    let record = match store.get_easytier_network(net_id) {
+        Ok(Some(rec)) => rec,
+        Ok(None) => {
+            let err = CoreError::InvalidConfig(format!("easytier network `{net_id}` not found"));
+            let ssh = SshError::Channel {
+                message: err.to_string(),
+            };
+            return Err(Box::new((err, ssh)));
+        }
+        Err(err) => {
+            let ssh = SshError::Channel {
+                message: err.to_string(),
+            };
+            return Err(Box::new((err, ssh)));
+        }
+    };
+    if let Err(err) = validate_easytier_network(&record) {
+        let ssh = SshError::Channel {
+            message: err.to_string(),
+        };
+        return Err(Box::new((err, ssh)));
+    }
+    let has_expected_secret = record
+        .secret_slot_id
+        .as_deref()
+        .is_some_and(|s| !s.trim().is_empty());
+    let has_supplied_secret = raw_secret.is_some_and(|s| !s.expose().is_empty());
+    if has_expected_secret && !has_supplied_secret {
+        let msg = format!(
+            "EasyTier network '{}' requires its saved Vault secret before dialing",
+            record.name
+        );
+        let ssh = SshError::Auth {
+            hop: HopKind::Target,
+            message: msg.clone(),
+        };
+        return Err(Box::new((CoreError::InvalidConfig(msg), ssh)));
+    }
+    Ok(Some((record, raw_secret.cloned())))
 }
 
 fn validate_stun_server(raw: &str) -> Result<String, CoreError> {

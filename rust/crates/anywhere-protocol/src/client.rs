@@ -192,22 +192,30 @@ impl AttachedTerminal {
         self.automatic_input
     }
 
-    /// Receives the next stream event and replenishes `CREDIT` for consumed `DATA` bytes.
-    pub async fn recv(&mut self) -> Option<TerminalStreamEvent> {
-        let item = self.rx.recv().await?;
+    fn handle_raw_item(&self, item: RawChannelItem) -> TerminalStreamEvent {
         match item {
             RawChannelItem::Data(bytes) => {
                 if !bytes.is_empty() {
                     let _ = self.client.send_credit(self.channel, bytes.len() as u32);
                 }
-                Some(TerminalStreamEvent::Data(bytes))
+                TerminalStreamEvent::Data(bytes)
             }
-            RawChannelItem::Resize { cols, rows } => {
-                Some(TerminalStreamEvent::Resize { cols, rows })
-            }
-            RawChannelItem::Closed(payload) => Some(TerminalStreamEvent::Closed(payload)),
-            RawChannelItem::Lost => Some(TerminalStreamEvent::Lost),
+            RawChannelItem::Resize { cols, rows } => TerminalStreamEvent::Resize { cols, rows },
+            RawChannelItem::Closed(payload) => TerminalStreamEvent::Closed(payload),
+            RawChannelItem::Lost => TerminalStreamEvent::Lost,
         }
+    }
+
+    /// Receives the next stream event and replenishes `CREDIT` for consumed `DATA` bytes.
+    pub async fn recv(&mut self) -> Option<TerminalStreamEvent> {
+        let item = self.rx.recv().await?;
+        Some(self.handle_raw_item(item))
+    }
+
+    /// Non-blocking poll for the next stream event, replenishing `CREDIT` only when consumed.
+    pub fn try_recv(&mut self) -> Result<TerminalStreamEvent, mpsc::error::TryRecvError> {
+        let item = self.rx.try_recv()?;
+        Ok(self.handle_raw_item(item))
     }
 
     pub fn send_input(&self, bytes: &[u8]) -> Result<(), ProtocolError> {

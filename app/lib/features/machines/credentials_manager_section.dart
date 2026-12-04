@@ -7,7 +7,7 @@ import '../../core/anywhere_client.dart';
 import '../../l10n/l10n.dart';
 import '../../theme/anywhere_theme.dart';
 import '../../ui/anywhere_ui.dart';
-import 'sign_in_fields.dart';
+import 'ssh_validators.dart';
 
 /// SSH Credentials & OpenSSH CA Certificates manager backed by platform `CredentialVault`.
 class CredentialsManagerSection extends StatefulWidget {
@@ -169,16 +169,14 @@ class _CredentialsManagerSectionState extends State<CredentialsManagerSection> {
   }
 
   Future<void> _openReplaceCertDialog(FfiSshCredentialMetaRecord meta) async {
-    final replaced = await showDialog<bool>(
+    final reconnectedCount = await showDialog<int>(
       context: context,
       builder: (BuildContext dialogContext) => _ReplaceCertificateDialog(
         controller: widget.controller,
         meta: meta,
       ),
     );
-    if (replaced == true && mounted) {
-      final reconnectedCount = await _reconnectAuthPausedForSlot(meta.slotId);
-      if (!mounted) return;
+    if (reconnectedCount != null && mounted) {
       setState(() {
         _feedback = reconnectedCount > 0
             ? context.l10n.credentialsCertReplacedReconnecting(reconnectedCount)
@@ -187,39 +185,6 @@ class _CredentialsManagerSectionState extends State<CredentialsManagerSection> {
       });
       await widget.onChanged();
     }
-  }
-
-  Future<int> _reconnectAuthPausedForSlot(String slotId) async {
-    final snapshot = widget.controller.snapshot;
-    if (snapshot == null) return 0;
-    final authPausedIds = snapshot.machines
-        .where((m) => m.state == FfiMachineConnectionState.authPaused)
-        .map((m) => m.machineId)
-        .toSet();
-    if (authPausedIds.isEmpty) return 0;
-
-    final profiles = await widget.controller.client.listSshProfiles();
-    final jumps = await widget.controller.client.listJumpHosts();
-    final matchingJumpIds = jumps
-        .where((j) => j.credentialSlotId == slotId)
-        .map((j) => j.id)
-        .toSet();
-
-    var triggered = 0;
-    for (final profile in profiles) {
-      if (!authPausedIds.contains(profile.id)) continue;
-      final usesSlot = profile.credentialSlotId == slotId ||
-          (profile.jumpHostId != null &&
-              matchingJumpIds.contains(profile.jumpHostId));
-      if (!usesSlot) continue;
-      try {
-        await widget.controller.connectMachineWithVault(profile.id);
-        triggered++;
-      } catch (_) {
-        // Leave machine diagnostics updated by connectMachineWithVault.
-      }
-    }
-    return triggered;
   }
 
   Future<void> _inspectCertificate(FfiSshCredentialMetaRecord meta) async {
@@ -275,13 +240,13 @@ class _CredentialsManagerSectionState extends State<CredentialsManagerSection> {
                   _certDetailLine(
                     tokens,
                     'Validity',
-                    '${_fmtEpoch(info.validAfter)} → ${_fmtEpoch(info.validBefore)}',
+                    '${formatOpenSshUnixTimestamp(info.validAfter)} → ${formatOpenSshUnixTimestamp(info.validBefore)}',
                   ),
                   if (info.remainingSeconds != null)
                     _certDetailLine(
                       tokens,
                       'Remaining TTL',
-                      _fmtDuration(info.remainingSeconds!.toInt()),
+                      formatCertDuration(info.remainingSeconds!.toInt()),
                     ),
                 ],
               ),
@@ -302,8 +267,7 @@ class _CredentialsManagerSectionState extends State<CredentialsManagerSection> {
   }
 
   Future<void> _deleteCredential(FfiSshCredentialMetaRecord meta) async {
-    await widget.controller.platform.credentialVault.deleteSecret(meta.slotId);
-    await widget.controller.client.deleteCredentialMeta(slotId: meta.slotId);
+    await widget.controller.credentials.deleteCredential(meta.slotId);
     if (mounted) {
       setState(() => _feedback = context.l10n.credentialsDeleted(meta.label));
     }
@@ -396,7 +360,7 @@ class _CredentialsManagerSectionState extends State<CredentialsManagerSection> {
   ) {
     if (isPasswordCredential(meta)) return _buildPasswordCard(meta, tokens);
     final hasCert = meta.certKeyId != null && meta.certKeyId!.isNotEmpty;
-    final expiry = _evaluateCertExpiry(
+    final expiry = evaluateCertExpiry(
       validAfter: meta.certValidAfter,
       validBefore: meta.certValidBefore,
       tokens: tokens,
@@ -414,7 +378,7 @@ class _CredentialsManagerSectionState extends State<CredentialsManagerSection> {
           meta.certValidBefore != null)
         (
           'Validity',
-          '${_fmtEpoch(meta.certValidAfter!)} → ${_fmtEpoch(meta.certValidBefore!)}',
+          '${formatOpenSshUnixTimestamp(meta.certValidAfter!)} → ${formatOpenSshUnixTimestamp(meta.certValidBefore!)}',
         ),
     ];
 
@@ -622,57 +586,6 @@ class _CredentialsManagerSectionState extends State<CredentialsManagerSection> {
   }
 }
 
-final BigInt _kMaxSafeUnixSeconds = BigInt.from(8640000000000);
-final BigInt _kOneDaySeconds = BigInt.from(86400);
-
-({String label, Color color})? _evaluateCertExpiry({
-  required BigInt? validAfter,
-  required BigInt? validBefore,
-  required AnywhereTokens tokens,
-  required AppLocalizations l10n,
-}) {
-  if (validBefore == null) return null;
-  final nowSec = BigInt.from(DateTime.now().millisecondsSinceEpoch ~/ 1000);
-  final afterSec = validAfter ?? BigInt.zero;
-  if (nowSec < afterSec) {
-    return (label: l10n.credentialsNotYetValid, color: tokens.signalNeedsYou);
-  }
-  final remaining = validBefore - nowSec;
-  if (remaining <= BigInt.zero) {
-    return (label: l10n.credentialsExpired, color: tokens.signalDanger);
-  }
-  if (remaining < _kOneDaySeconds) {
-    return (
-      label: l10n.credentialsExpiring(_fmtDuration(remaining.toInt())),
-      color: tokens.signalNeedsYou,
-    );
-  }
-  return (label: l10n.credentialsValid, color: tokens.signalPositive);
-}
-
-String _fmtEpoch(BigInt seconds) {
-  if (seconds < BigInt.zero || seconds > _kMaxSafeUnixSeconds) {
-    return 'forever';
-  }
-  final dt = DateTime.fromMillisecondsSinceEpoch(
-    seconds.toInt() * 1000,
-    isUtc: true,
-  );
-  final y = dt.year.toString().padLeft(4, '0');
-  final m = dt.month.toString().padLeft(2, '0');
-  final d = dt.day.toString().padLeft(2, '0');
-  final h = dt.hour.toString().padLeft(2, '0');
-  final min = dt.minute.toString().padLeft(2, '0');
-  return '$y-$m-$d $h:${min}Z';
-}
-
-String _fmtDuration(int seconds) {
-  if (seconds < 60) return '${seconds}s';
-  if (seconds < 3600) return '${seconds ~/ 60}m';
-  if (seconds < 86400) return '${seconds ~/ 3600}h';
-  return '${seconds ~/ 86400}d';
-}
-
 class _KeygenDialog extends StatefulWidget {
   const _KeygenDialog({
     required this.controller,
@@ -816,34 +729,16 @@ class _KeygenDialogState extends State<_KeygenDialog> {
                     _error = null;
                   });
                   try {
-                    final nowMs = DateTime.now().millisecondsSinceEpoch;
-                    final slotId = 'cred-$nowMs';
                     final passphrase = _passphraseCtrl.text.isEmpty
                         ? null
                         : _passphraseCtrl.text;
-                    final kp = await widget.controller.client.generateSshKeypair(
+                    final kp = await widget.controller.credentials
+                        .generateKeyCredential(
                       algorithm: _algorithm,
+                      label: _labelCtrl.text.trim(),
                       comment: _commentCtrl.text.trim(),
                       passphrase: passphrase,
-                    );
-                    await widget.controller.platform.credentialVault.writeSecret(
-                      slotId,
-                      CredentialSecretPayload(
-                        privateKeyPem: kp.privateKeyPem,
-                        passphrase: passphrase,
-                      ),
                       requireBiometric: _requireBiometric,
-                    );
-                    await widget.controller.client.upsertCredentialMeta(
-                      record: FfiSshCredentialMetaRecord(
-                        slotId: slotId,
-                        label: _labelCtrl.text.trim(),
-                        algorithm: _algorithm.name,
-                        fingerprintSha256: kp.fingerprintSha256,
-                        publicKeyOpenssh: kp.publicKeyOpenssh,
-                        certPrincipals: const <String>[],
-                        createdMs: BigInt.from(nowMs),
-                      ),
                     );
                     if (context.mounted) {
                       Navigator.of(context).pop(kp);
@@ -1071,47 +966,15 @@ class _ImportCredentialDialogState extends State<_ImportCredentialDialog> {
                     _error = null;
                   });
                   try {
-                    final keyPem = _privateKeyCtrl.text.trim();
                     final passphrase = _passphraseCtrl.text.isEmpty
                         ? null
                         : _passphraseCtrl.text;
-                    final certPem = _certCtrl.text.trim();
-                    FfiCertificateInfo? certInfo;
-                    if (certPem.isNotEmpty) {
-                      certInfo = await widget.controller.client
-                          .verifyCertificateMatchesKey(
-                        certOpenssh: certPem,
-                        privateKeyPem: keyPem,
-                        passphrase: passphrase,
-                      );
-                    }
-                    final nowMs = DateTime.now().millisecondsSinceEpoch;
-                    final slotId = 'cred-$nowMs';
-                    await widget.controller.platform.credentialVault.writeSecret(
-                      slotId,
-                      CredentialSecretPayload(
-                        privateKeyPem: keyPem,
-                        passphrase: passphrase,
-                        certificateOpenssh: certPem.isEmpty ? null : certPem,
-                      ),
+                    await widget.controller.credentials.importKeyCredential(
+                      label: _labelCtrl.text.trim(),
+                      privateKeyPem: _privateKeyCtrl.text.trim(),
+                      passphrase: passphrase,
+                      certificateOpenssh: _certCtrl.text.trim(),
                       requireBiometric: _requireBiometric,
-                    );
-                    await widget.controller.client.upsertCredentialMeta(
-                      record: FfiSshCredentialMetaRecord(
-                        slotId: slotId,
-                        label: _labelCtrl.text.trim(),
-                        algorithm: certInfo?.algorithm ?? 'openssh',
-                        fingerprintSha256:
-                            certInfo?.publicKeyFingerprintSha256 ?? 'imported',
-                        publicKeyOpenssh: certPem.isNotEmpty ? certPem : 'imported',
-                        certKeyId: certInfo?.keyId,
-                        certPrincipals:
-                            certInfo?.validPrincipals ?? const <String>[],
-                        certValidAfter: certInfo?.validAfter,
-                        certValidBefore: certInfo?.validBefore,
-                        certCaFingerprint: certInfo?.caFingerprintSha256,
-                        createdMs: BigInt.from(nowMs),
-                      ),
                     );
                     if (context.mounted) {
                       Navigator.of(context).pop(true);
@@ -1249,7 +1112,7 @@ class _ReplaceCertificateDialogState extends State<_ReplaceCertificateDialog> {
       ),
       actions: <Widget>[
         TextButton(
-          onPressed: _saving ? null : () => Navigator.of(context).pop(false),
+          onPressed: _saving ? null : () => Navigator.of(context).pop(),
           style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
           child: Text(context.l10n.commonCancel),
         ),
@@ -1270,50 +1133,16 @@ class _ReplaceCertificateDialogState extends State<_ReplaceCertificateDialog> {
                     _error = null;
                   });
                   try {
-                    final existing = await widget
-                        .controller.platform.credentialVault
-                        .readSecret(
-                      widget.meta.slotId,
+                    final result = await widget.controller.credentials
+                        .replaceCertificateAndReconnect(
+                      meta: widget.meta,
+                      certificateOpenssh: newCert,
                       biometricPromptTitle: l10n.credentialsVerifyPrompt,
-                    );
-                    if (existing == null) {
-                      throw StateError(
-                        l10n.credentialsKeyMissing(widget.meta.label),
-                      );
-                    }
-                    final info = await widget.controller.client
-                        .verifyCertificateMatchesKey(
-                      certOpenssh: newCert,
-                      privateKeyPem: existing.privateKeyPem,
-                      passphrase: existing.passphrase,
-                    );
-                    await widget.controller.platform.credentialVault.writeSecret(
-                      widget.meta.slotId,
-                      CredentialSecretPayload(
-                        privateKeyPem: existing.privateKeyPem,
-                        passphrase: existing.passphrase,
-                        certificateOpenssh: newCert,
-                        requireBiometric: existing.requireBiometric,
-                      ),
-                      requireBiometric: existing.requireBiometric,
-                    );
-                    await widget.controller.client.upsertCredentialMeta(
-                      record: FfiSshCredentialMetaRecord(
-                        slotId: widget.meta.slotId,
-                        label: widget.meta.label,
-                        algorithm: widget.meta.algorithm,
-                        fingerprintSha256: widget.meta.fingerprintSha256,
-                        publicKeyOpenssh: widget.meta.publicKeyOpenssh,
-                        certKeyId: info.keyId,
-                        certPrincipals: info.validPrincipals,
-                        certValidAfter: info.validAfter,
-                        certValidBefore: info.validBefore,
-                        certCaFingerprint: info.caFingerprintSha256,
-                        createdMs: widget.meta.createdMs,
-                      ),
+                      missingKeyMessage:
+                          l10n.credentialsKeyMissing(widget.meta.label),
                     );
                     if (context.mounted) {
-                      Navigator.of(context).pop(true);
+                      Navigator.of(context).pop(result.reconnectedCount);
                     }
                   } catch (err) {
                     if (!mounted) return;

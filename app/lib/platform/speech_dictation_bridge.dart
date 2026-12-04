@@ -59,6 +59,15 @@ class SpeechDictationEvent {
   }
 }
 
+/// Shared connectivity policy gating offline speech model downloads.
+Future<bool> isOfflineSpeechDownloadAllowed({
+  required bool wifiOnly,
+  required NetworkMonitor networkMonitor,
+}) async {
+  final status = await networkMonitor.refresh();
+  return status.online && (!wifiOnly || status.isWifi);
+}
+
 /// Platform-agnostic speech dictation bridge supporting live partial results, RMS waveform
 /// levels, runtime microphone permissions, and Wi-Fi-guarded offline model preparation.
 abstract class SpeechDictationBridge {
@@ -172,8 +181,11 @@ class MethodChannelSpeechDictationBridge implements SpeechDictationBridge {
     required NetworkMonitor networkMonitor,
     String? localeId,
   }) async {
-    final status = await networkMonitor.refresh();
-    if (!status.online || (wifiOnly && !status.isWifi)) {
+    final allowed = await isOfflineSpeechDownloadAllowed(
+      wifiOnly: wifiOnly,
+      networkMonitor: networkMonitor,
+    );
+    if (!allowed) {
       return OfflineModelStatus.blockedNeedsWifi;
     }
     final name = await _methodChannel.invokeMethod<String>(
@@ -271,8 +283,11 @@ class FakeSpeechDictationBridge implements SpeechDictationBridge {
     required NetworkMonitor networkMonitor,
     String? localeId,
   }) async {
-    final net = await networkMonitor.refresh();
-    if (!net.online || (wifiOnly && !net.isWifi)) {
+    final allowed = await isOfflineSpeechDownloadAllowed(
+      wifiOnly: wifiOnly,
+      networkMonitor: networkMonitor,
+    );
+    if (!allowed) {
       return OfflineModelStatus.blockedNeedsWifi;
     }
     offlineModelStatus = OfflineModelStatus.ready;

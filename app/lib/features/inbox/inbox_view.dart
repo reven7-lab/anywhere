@@ -11,11 +11,7 @@ import '../../ui/anywhere_ui.dart';
 import 'sub_agent_sheet.dart';
 import '../../l10n/l10n.dart';
 
-typedef OpenTerminalCallback = void Function(
-  String machineId,
-  String terminalAddr,
-  String? paneId,
-);
+export '../../core/snapshot_queries.dart' show OpenTerminalCallback;
 
 /// Agent Inbox body: flat priority sections of agent rows (status glyph,
 /// task title, mono provenance), swipe detents, long-press actions and
@@ -35,12 +31,7 @@ class InboxView extends StatelessWidget {
   final double bottomClearance;
 
   Future<void> _openItem(FfiInboxItem item) async {
-    if (item.unread) {
-      await controller.client.markSeen(
-        qualifiedTerminal: item.qualifiedTerminal,
-      );
-    }
-    await controller.client.setActivePane(paneId: item.paneId);
+    await controller.openInboxItem(item);
     onOpenTerminal(item.machineId, item.terminalAddr, item.paneId);
   }
 

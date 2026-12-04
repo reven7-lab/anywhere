@@ -97,7 +97,6 @@ class _RemoteFilesSheetState extends State<RemoteFilesSheet> {
   }
 
   Future<void> _loadDirectory(String relPath) async {
-    final opId = _opScope.start('ls');
     setState(() {
       _error = null;
       if (relPath.isEmpty) {
@@ -107,14 +106,16 @@ class _RemoteFilesSheetState extends State<RemoteFilesSheet> {
       }
     });
     try {
-      final listing = await widget.controller.client.listRemoteDirectory(
-        opId: opId,
-        machineId: widget.machineId,
-        root: widget.rootPath,
-        relPath: relPath,
-        totalSoFar: _loadedEntryCount,
+      final listing = await _opScope.run(
+        'ls',
+        (String opId) => widget.controller.client.listRemoteDirectory(
+          opId: opId,
+          machineId: widget.machineId,
+          root: widget.rootPath,
+          relPath: relPath,
+          totalSoFar: _loadedEntryCount,
+        ),
       );
-      _opScope.finish(opId);
       if (!mounted) return;
       final sorted = List<FfiFileEntry>.from(listing.entries)
         ..sort((a, b) {
@@ -131,7 +132,6 @@ class _RemoteFilesSheetState extends State<RemoteFilesSheet> {
         _loadingDirs.remove(relPath);
       });
     } catch (err) {
-      _opScope.finish(opId);
       if (!mounted) return;
       setState(() {
         _error = '$err';
@@ -155,7 +155,6 @@ class _RemoteFilesSheetState extends State<RemoteFilesSheet> {
   }
 
   Future<void> _openFilePreview(String fullPath, {String? relPath}) async {
-    final opId = _opScope.start('preview');
     setState(() {
       _loadingPreview = true;
       _error = null;
@@ -167,12 +166,14 @@ class _RemoteFilesSheetState extends State<RemoteFilesSheet> {
       }
     });
     try {
-      final preview = await widget.controller.client.previewRemoteFile(
-        opId: opId,
-        machineId: widget.machineId,
-        path: fullPath,
+      final preview = await _opScope.run(
+        'preview',
+        (String opId) => widget.controller.client.previewRemoteFile(
+          opId: opId,
+          machineId: widget.machineId,
+          path: fullPath,
+        ),
       );
-      _opScope.finish(opId);
       if (!mounted) return;
       setState(() {
         _preview = preview;
@@ -190,7 +191,6 @@ class _RemoteFilesSheetState extends State<RemoteFilesSheet> {
         });
       }
     } catch (err) {
-      _opScope.finish(opId);
       if (!mounted) return;
       setState(() {
         _error = '$err';

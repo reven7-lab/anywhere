@@ -33,6 +33,7 @@ class WorktreeManagerSheet extends StatefulWidget {
 }
 
 class _WorktreeManagerSheetState extends State<WorktreeManagerSheet> {
+  late final RemoteOpScope _opScope = RemoteOpScope(widget.controller);
   List<FfiWorktreeInfo> _worktrees = const <FfiWorktreeInfo>[];
   bool _loading = true;
   String? _error;
@@ -45,15 +46,25 @@ class _WorktreeManagerSheetState extends State<WorktreeManagerSheet> {
     _loadWorktrees();
   }
 
+  @override
+  void dispose() {
+    _opScope.dispose();
+    super.dispose();
+  }
+
   Future<void> _loadWorktrees() async {
     setState(() {
       _loading = true;
       _error = null;
     });
     try {
-      final list = await widget.controller.client.listWorktrees(
-        machineId: widget.machineId,
-        folder: widget.repoPath,
+      final list = await _opScope.run(
+        'wt-list',
+        (String opId) => widget.controller.client.listWorktrees(
+          opId: opId,
+          machineId: widget.machineId,
+          folder: widget.repoPath,
+        ),
       );
       if (!mounted) return;
       setState(() {
@@ -148,9 +159,13 @@ class _WorktreeManagerSheetState extends State<WorktreeManagerSheet> {
       _feedback = null;
     });
     try {
-      final check = await widget.controller.client.inspectWorktreeRemoval(
-        machineId: widget.machineId,
-        worktreePath: worktree.path,
+      final check = await _opScope.run(
+        'wt-inspect',
+        (String opId) => widget.controller.client.inspectWorktreeRemoval(
+          opId: opId,
+          machineId: widget.machineId,
+          worktreePath: worktree.path,
+        ),
       );
       if (!mounted) return;
       final removed = await showDialog<bool>(
@@ -481,6 +496,7 @@ class _CreateWorktreeDialog extends StatefulWidget {
 }
 
 class _CreateWorktreeDialogState extends State<_CreateWorktreeDialog> {
+  late final RemoteOpScope _opScope = RemoteOpScope(widget.controller);
   final GlobalKey<FormState> _formKey = GlobalKey<FormState>();
   final TextEditingController _branchCtrl = TextEditingController();
   final TextEditingController _baseRefCtrl = TextEditingController();
@@ -497,6 +513,7 @@ class _CreateWorktreeDialogState extends State<_CreateWorktreeDialog> {
 
   @override
   void dispose() {
+    _opScope.dispose();
     _branchCtrl.dispose();
     _baseRefCtrl.dispose();
     _targetDirCtrl.dispose();
@@ -609,14 +626,17 @@ class _CreateWorktreeDialogState extends State<_CreateWorktreeDialog> {
                     final dirOverride = _userEditedTargetDir
                         ? _targetDirCtrl.text.trim()
                         : widget.defaultWorktreeDir;
-                    final created =
-                        await widget.controller.client.createWorktree(
-                      machineId: widget.machineId,
-                      repoFolder: widget.repoPath,
-                      branch: branch,
-                      baseRef: baseRef.isEmpty ? null : baseRef,
-                      worktreeRootOverride:
-                          dirOverride.isEmpty ? null : dirOverride,
+                    final created = await _opScope.run(
+                      'wt-create',
+                      (String opId) => widget.controller.client.createWorktree(
+                        opId: opId,
+                        machineId: widget.machineId,
+                        repoFolder: widget.repoPath,
+                        branch: branch,
+                        baseRef: baseRef.isEmpty ? null : baseRef,
+                        worktreeRootOverride:
+                            dirOverride.isEmpty ? null : dirOverride,
+                      ),
                     );
                     await widget.controller.client.spaceCreate(
                       machineId: widget.machineId,
@@ -668,9 +688,16 @@ class _RemoveWorktreeDialog extends StatefulWidget {
 }
 
 class _RemoveWorktreeDialogState extends State<_RemoveWorktreeDialog> {
+  late final RemoteOpScope _opScope = RemoteOpScope(widget.controller);
   bool _forceConfirmed = false;
   bool _removing = false;
   String? _error;
+
+  @override
+  void dispose() {
+    _opScope.dispose();
+    super.dispose();
+  }
 
   bool get _hasLocked =>
       widget.check.locked != null && widget.check.locked!.trim().isNotEmpty;
@@ -686,10 +713,14 @@ class _RemoveWorktreeDialogState extends State<_RemoveWorktreeDialog> {
       _error = null;
     });
     try {
-      await widget.controller.client.removeWorktree(
-        machineId: widget.machineId,
-        worktreePath: widget.worktree.path,
-        force: force,
+      await _opScope.run(
+        'wt-remove',
+        (String opId) => widget.controller.client.removeWorktree(
+          opId: opId,
+          machineId: widget.machineId,
+          worktreePath: widget.worktree.path,
+          force: force,
+        ),
       );
       if (mounted) {
         Navigator.of(context).pop(true);

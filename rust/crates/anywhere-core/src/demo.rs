@@ -6,19 +6,17 @@ use crate::transport::{
     EventStreamHandle, conflict_rpc_error,
 };
 use anywhere_protocol::{
-    AttachResult, BlockedKind, Capabilities, CoreEvent, CoreInfo, Display, DocGetResult,
-    DocSetResult, Document, EventKind, EventNotification, EventsSubscribeParams, ExecResult,
-    FEATURE_ATTACH, FEATURE_AUTOMATIC_INPUT, FEATURE_EVENTS, FEATURE_FRAMED, FEATURE_PUT_CHUNKS,
+    AttachResult, BlockedKind, Capabilities, CoreEvent, CoreInfo, DocGetResult, DocSetResult,
+    Document, EventKind, EventNotification, EventsSubscribeParams, ExecResult, FEATURE_ATTACH,
+    FEATURE_AUTOMATIC_INPUT, FEATURE_EVENTS, FEATURE_FRAMED, FEATURE_PUT_CHUNKS,
     FEATURE_RESIZE_NOTIFICATIONS, FEATURE_SHELL, FEATURE_STATUS, FileReadParams, FileReadResult,
     HERDR_APP_DOC, HelloResult, InterruptResult, KeysResult, LabelsEventData, LayoutNode,
-    ListResult, Machine, MachineAddParams, MachineExecParams, MachineListResult,
-    PROTOCOL_GENERATION, PutBeginResult, PutPieceResult, PutResult, REQUIRED_METHODS, ReadResult,
-    RemoveResult, RunResult, SendResult, SharedSpace, SharedTab, Status, StatusEventData,
-    StatusResult, StatusState, StopResult, SubscribeResult, TemplateInfo, TemplatesResult,
-    Terminal, TerminalAttachParams, TerminalListParams, TerminalPutBeginParams,
-    TerminalPutChunkParams, TerminalPutParams, TerminalReadParams, TerminalRunParams,
-    TerminalSendParams, TerminalStreamEvent, TerminalWaitParams, WaitResult,
-    negotiate_capabilities,
+    MachineExecParams, MachineListResult, PROTOCOL_GENERATION, PutBeginResult, PutPieceResult,
+    PutResult, REQUIRED_METHODS, RemoveResult, RunResult, SendResult, SharedSpace, SharedTab,
+    Status, StatusEventData, StatusResult, StatusState, SubscribeResult, TemplateInfo,
+    TemplatesResult, Terminal, TerminalAttachParams, TerminalPutBeginParams,
+    TerminalPutChunkParams, TerminalPutParams, TerminalRunParams, TerminalSendParams,
+    TerminalStreamEvent, TerminalWaitParams, WaitResult, negotiate_capabilities,
 };
 use base64::Engine;
 use serde_json::{Map, Value, json};
@@ -83,14 +81,6 @@ impl AttachedSink for DemoAttachedSink {
             term.rows = rows;
         }
         inner.broadcast_pty(&self.terminal, TerminalStreamEvent::Resize { cols, rows });
-        Ok(())
-    }
-
-    fn focus(&self, _focused: bool) -> Result<(), CoreError> {
-        Ok(())
-    }
-
-    fn send_facts(&self, _display: &Display) -> Result<(), CoreError> {
         Ok(())
     }
 
@@ -755,38 +745,6 @@ impl CoreTransport for DemoTransport {
         Box::pin(async move { Ok(AttachedStreamHandle::new(result, true, rx, sink)) })
     }
 
-    fn terminal_list(
-        &self,
-        params: &TerminalListParams,
-    ) -> BoxFuture<'_, Result<ListResult, CoreError>> {
-        let inner = self.inner.lock().unwrap();
-        let terminals = inner
-            .terminals
-            .values()
-            .filter(|t| params.all || t.state == "live")
-            .cloned()
-            .collect();
-        Box::pin(async move {
-            Ok(ListResult {
-                terminals,
-                hidden_finished: 0,
-                machines: Vec::new(),
-            })
-        })
-    }
-
-    fn terminal_get(&self, terminal: &str) -> BoxFuture<'_, Result<Terminal, CoreError>> {
-        let res = self
-            .inner
-            .lock()
-            .unwrap()
-            .terminals
-            .get(terminal)
-            .cloned()
-            .ok_or_else(|| CoreError::TerminalNotFound(terminal.to_owned()));
-        Box::pin(async move { res })
-    }
-
     fn terminal_run(
         &self,
         params: &TerminalRunParams,
@@ -1051,28 +1009,6 @@ impl CoreTransport for DemoTransport {
         Box::pin(async move { res })
     }
 
-    fn terminal_read(
-        &self,
-        params: &TerminalReadParams,
-    ) -> BoxFuture<'_, Result<ReadResult, CoreError>> {
-        let text = self
-            .inner
-            .lock()
-            .unwrap()
-            .screens
-            .get(&params.terminal)
-            .map(|b| String::from_utf8_lossy(b).into_owned())
-            .unwrap_or_default();
-        Box::pin(async move {
-            Ok(ReadResult {
-                text,
-                complete: true,
-                how: "screen".into(),
-                why: None,
-            })
-        })
-    }
-
     fn doc_get(
         &self,
         name: &str,
@@ -1122,32 +1058,6 @@ impl CoreTransport for DemoTransport {
 
     fn machine_list(&self) -> BoxFuture<'_, Result<MachineListResult, CoreError>> {
         Box::pin(async { Ok(MachineListResult { machines: Vec::new() }) })
-    }
-
-    fn machine_add(
-        &self,
-        params: &MachineAddParams,
-    ) -> BoxFuture<'_, Result<Machine, CoreError>> {
-        let target = params.target.clone().unwrap_or_else(|| "demo".into());
-        Box::pin(async move {
-            Ok(Machine {
-                name: target.clone(),
-                target: target.clone(),
-                id: DEMO_CORE_ID.into(),
-                host: target,
-                version: "0.1.22".into(),
-                session: None,
-                temporary: false,
-                via: false,
-                keeps_running_after_logout: Some(true),
-                logout_linger_user: None,
-            })
-        })
-    }
-
-    fn machine_remove(&self, machine: &str) -> BoxFuture<'_, Result<RemoveResult, CoreError>> {
-        let removed = machine.to_owned();
-        Box::pin(async move { Ok(RemoveResult { removed }) })
     }
 
     fn machine_exec_cancellable(
@@ -1226,10 +1136,5 @@ impl CoreTransport for DemoTransport {
                 logout_linger_user: None,
             })
         })
-    }
-
-    fn server_stop(&self) -> BoxFuture<'_, Result<StopResult, CoreError>> {
-        self.closed.store(true, Ordering::SeqCst);
-        Box::pin(async { Ok(StopResult { stopped: true }) })
     }
 }

@@ -449,16 +449,14 @@ async fn wait_port_ready(port: u16, log_path: &Path) {
 #[tokio::test]
 async fn single_hop_jump_host_ca_cert_bridges_to_isolated_herdr_core_hello() {
     let harness = SshdHarness::start().await;
-    let verifier = Arc::new(KnownHostsVerifier::strict(harness.ca_known_hosts()));
-    let pool = JumpHostPool::new(
-        ConnectPolicy::default(),
-        verifier,
-        Arc::new(NoopAuthCallbacks),
-    );
+    let verifier: Arc<dyn anywhere_ssh::HostKeyVerifier> =
+        Arc::new(KnownHostsVerifier::strict(harness.ca_known_hosts()));
+    let auth: Arc<dyn anywhere_ssh::AuthCallbacks> = Arc::new(NoopAuthCallbacks);
+    let pool = JumpHostPool::new(ConnectPolicy::default());
 
     let profile = harness.jumped_target_profile("target-main");
     let conn = pool
-        .connect(&profile)
+        .connect(&profile, verifier, auth, None)
         .await
         .expect("connect to target via single-hop Jump Host with CA certs");
 
@@ -521,18 +519,19 @@ async fn single_hop_jump_host_ca_cert_bridges_to_isolated_herdr_core_hello() {
 #[tokio::test]
 async fn jump_host_pool_multiplexes_concurrent_targets_and_cascades_disconnect() {
     let harness = SshdHarness::start().await;
-    let verifier = Arc::new(KnownHostsVerifier::strict(harness.ca_known_hosts()));
-    let pool = JumpHostPool::new(
-        ConnectPolicy::default(),
-        verifier,
-        Arc::new(NoopAuthCallbacks),
-    );
+    let verifier: Arc<dyn anywhere_ssh::HostKeyVerifier> =
+        Arc::new(KnownHostsVerifier::strict(harness.ca_known_hosts()));
+    let auth: Arc<dyn anywhere_ssh::AuthCallbacks> = Arc::new(NoopAuthCallbacks);
+    let pool = JumpHostPool::new(ConnectPolicy::default());
 
     let p1 = harness.jumped_target_profile("target-a");
     let p2 = harness.jumped_target_profile("target-b");
 
     // Connect two targets concurrently over the same named Jump Host.
-    let (c1, c2) = tokio::try_join!(pool.connect(&p1), pool.connect(&p2))
+    let (c1, c2) = tokio::try_join!(
+        pool.connect(&p1, Arc::clone(&verifier), Arc::clone(&auth), None),
+        pool.connect(&p2, Arc::clone(&verifier), Arc::clone(&auth), None),
+    )
         .expect("concurrent targets should share single Jump Host");
 
     assert_eq!(pool.jump_dial_count(), 1);
@@ -583,11 +582,10 @@ async fn real_sshd_host_key_revocation_tofu_passphrase_key_and_hc_missing_diagno
     let revoked_store =
         KnownHostsStore::parse(&format!("@revoked [127.0.0.1]:* {}\n", harness.host_ca_pub))
             .unwrap();
-    let revoked_pool = JumpHostPool::new(
-        ConnectPolicy::default(),
-        Arc::new(KnownHostsVerifier::strict(revoked_store)),
-        Arc::new(NoopAuthCallbacks),
-    );
+    let revoked_pool = JumpHostPool::new(ConnectPolicy::default());
+    let revoked_verifier: Arc<dyn anywhere_ssh::HostKeyVerifier> =
+        Arc::new(KnownHostsVerifier::strict(revoked_store));
+    let noop_auth: Arc<dyn anywhere_ssh::AuthCallbacks> = Arc::new(NoopAuthCallbacks);
     let direct_profile = SshProfile {
         id: "direct-ecdsa".into(),
         host: "127.0.0.1".into(),
@@ -600,7 +598,10 @@ async fn real_sshd_host_key_revocation_tofu_passphrase_key_and_hc_missing_diagno
         jump_host: None,
         bootstrap: BootstrapOptions::unix().with_binary_path("/nonexistent/herdr-core-missing"),
     };
-    let revoked_err = match revoked_pool.connect(&direct_profile).await {
+    let revoked_err = match revoked_pool
+        .connect(&direct_profile, revoked_verifier, Arc::clone(&noop_auth), None)
+        .await
+    {
         Ok(_) => panic!("revoked host CA must block connection"),
         Err(err) => err,
     };
@@ -616,7 +617,7 @@ async fn real_sshd_host_key_revocation_tofu_passphrase_key_and_hc_missing_diagno
     // 2. Empty known_hosts triggers TOFU SHA-256 fingerprint prompt once, then trusts on reconnect.
     let tofu_prompts = Arc::new(AtomicUsize::new(0));
     let counter = Arc::clone(&tofu_prompts);
-    let tofu_verifier = Arc::new(KnownHostsVerifier::new(
+    let tofu_verifier: Arc<dyn anywhere_ssh::HostKeyVerifier> = Arc::new(KnownHostsVerifier::new(
         KnownHostsStore::new(),
         move |prompt: HostKeyPrompt| {
             let counter = Arc::clone(&counter);
@@ -627,14 +628,15 @@ async fn real_sshd_host_key_revocation_tofu_passphrase_key_and_hc_missing_diagno
             }
         },
     ));
-    let pool = JumpHostPool::new(
-        ConnectPolicy::default(),
-        tofu_verifier,
-        Arc::new(NoopAuthCallbacks),
-    );
+    let pool = JumpHostPool::new(ConnectPolicy::default());
 
     let conn1 = pool
-        .connect(&direct_profile)
+        .connect(
+            &direct_profile,
+            Arc::clone(&tofu_verifier),
+            Arc::clone(&noop_auth),
+            None,
+        )
         .await
         .expect("first connection accepted via TOFU with encrypted ECDSA key");
     assert_eq!(tofu_prompts.load(Ordering::SeqCst), 1);
@@ -654,7 +656,7 @@ async fn real_sshd_host_key_revocation_tofu_passphrase_key_and_hc_missing_diagno
 
     // Reconnect reuses persisted TOFU host key without prompting again.
     let conn2 = pool
-        .connect(&direct_profile)
+        .connect(&direct_profile, tofu_verifier, noop_auth, None)
         .await
         .expect("second connection trusted without TOFU prompt");
     assert_eq!(tofu_prompts.load(Ordering::SeqCst), 1);

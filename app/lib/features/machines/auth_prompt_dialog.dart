@@ -13,12 +13,10 @@ class AuthPromptDialog extends StatefulWidget {
     super.key,
     required this.controller,
     required this.prompt,
-    this.popOnResolve = true,
   });
 
   final AnywhereController controller;
   final FfiAuthPrompt prompt;
-  final bool popOnResolve;
 
   @override
   State<AuthPromptDialog> createState() => _AuthPromptDialogState();
@@ -62,25 +60,17 @@ class _AuthPromptDialogState extends State<AuthPromptDialog> {
     final answers = cancelled
         ? const <String>[]
         : _controllers.map((c) => c.text).toList(growable: false);
-    var resolved = false;
     try {
       await widget.controller.resolveAuthPrompt(
         widget.prompt.requestId,
         FfiAuthResponse(cancelled: cancelled, answers: answers),
       );
-      resolved = true;
     } finally {
       for (final ctrl in _controllers) {
         ctrl.clear();
       }
       if (mounted) {
-        final nav =
-            resolved && widget.popOnResolve ? Navigator.maybeOf(context) : null;
-        if (nav != null && nav.canPop()) {
-          nav.pop(!cancelled);
-        } else {
-          setState(() => _submitting = false);
-        }
+        setState(() => _submitting = false);
       }
     }
   }

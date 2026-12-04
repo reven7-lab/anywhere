@@ -60,25 +60,25 @@ class _RemoteChangesSheetState extends State<RemoteChangesSheet> {
   }
 
   Future<void> _loadStatus() async {
-    final opId = _opScope.start('git-status');
     setState(() {
       _loadingStatus = true;
       _error = null;
     });
     try {
-      final status = await widget.controller.client.getRepoStatus(
-        opId: opId,
-        machineId: widget.machineId,
-        cwd: widget.repoPath,
+      final status = await _opScope.run(
+        'git-status',
+        (String opId) => widget.controller.client.getRepoStatus(
+          opId: opId,
+          machineId: widget.machineId,
+          cwd: widget.repoPath,
+        ),
       );
-      _opScope.finish(opId);
       if (!mounted) return;
       setState(() {
         _status = status;
         _loadingStatus = false;
       });
     } catch (err) {
-      _opScope.finish(opId);
       if (!mounted) return;
       setState(() {
         _error = '$err';
@@ -90,29 +90,29 @@ class _RemoteChangesSheetState extends State<RemoteChangesSheet> {
   Future<void> _openDiff(FfiChangedFile file) async {
     final status = _status;
     if (status == null) return;
-    final opId = _opScope.start('git-diff');
     setState(() {
       _selectedFile = file;
       _loadingDiff = true;
       _error = null;
     });
     try {
-      final diff = await widget.controller.client.getFileDiff(
-        opId: opId,
-        machineId: widget.machineId,
-        root: status.root,
-        path: file.path,
-        isUntracked: file.untracked,
-        hasHead: status.hasHead,
+      final diff = await _opScope.run(
+        'git-diff',
+        (String opId) => widget.controller.client.getFileDiff(
+          opId: opId,
+          machineId: widget.machineId,
+          root: status.root,
+          path: file.path,
+          isUntracked: file.untracked,
+          hasHead: status.hasHead,
+        ),
       );
-      _opScope.finish(opId);
       if (!mounted) return;
       setState(() {
         _diff = diff;
         _loadingDiff = false;
       });
     } catch (err) {
-      _opScope.finish(opId);
       if (!mounted) return;
       setState(() {
         _error = '$err';
@@ -125,19 +125,20 @@ class _RemoteChangesSheetState extends State<RemoteChangesSheet> {
     final status = _status;
     final message = _commitController.text.trim();
     if (status == null || message.isEmpty || _committing) return;
-    final opId = _opScope.start('git-commit');
     setState(() {
       _committing = true;
       _error = null;
     });
     try {
-      final result = await widget.controller.client.gitCommitAll(
-        opId: opId,
-        machineId: widget.machineId,
-        root: status.root,
-        message: message,
+      final result = await _opScope.run(
+        'git-commit',
+        (String opId) => widget.controller.client.gitCommitAll(
+          opId: opId,
+          machineId: widget.machineId,
+          root: status.root,
+          message: message,
+        ),
       );
-      _opScope.finish(opId);
       if (!mounted) return;
       _commitController.clear();
       setState(() {
@@ -148,7 +149,6 @@ class _RemoteChangesSheetState extends State<RemoteChangesSheet> {
       });
       await _loadStatus();
     } catch (err) {
-      _opScope.finish(opId);
       if (!mounted) return;
       setState(() {
         _error = '$err';

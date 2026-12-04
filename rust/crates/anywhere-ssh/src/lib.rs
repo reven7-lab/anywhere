@@ -21,11 +21,11 @@ pub use known_hosts::{
 pub use ssh_config::{
     CredentialSlotHint, ImportedJumpHost, ImportedSshProfile, MAX_INCLUDE_DEPTH,
     ProxyJumpEndpoint, SkippedHostEntry, SshConfigImportResult, parse_single_proxy_jump,
-    parse_ssh_config_file, parse_ssh_config_text,
+    parse_ssh_config_file, parse_ssh_config_text, parse_ssh_config_with_loader,
 };
 pub use transport::{
     AsyncStream, AuthCallbacks, AuthFuture, BoxAsyncStream, ConnectPolicy, DisconnectEvent,
-    ExecBridge, ExecOutput, JumpHostPool, JumpHostSpec, KeyboardInteractivePrompt,
+    ExecBridge, ExecDiagnostics, ExecOutput, JumpHostPool, JumpHostSpec, KeyboardInteractivePrompt,
     KeyboardInteractiveRequest, NoopAuthCallbacks, PasswordPrompt, SshConnection, SshProfile,
     StreamDialer, validate_hop_chain,
 };

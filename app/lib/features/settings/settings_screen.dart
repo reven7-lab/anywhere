@@ -2,8 +2,9 @@ import 'package:lucide_icons_flutter/lucide_icons_300.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/anywhere_client.dart';
-import '../../l10n/l10n.dart';
 import '../../core/anywhere_router.dart';
+import '../../core/snapshot_queries.dart';
+import '../../l10n/l10n.dart';
 import '../../theme/anywhere_theme.dart';
 import '../../ui/anywhere_ui.dart';
 import '../machines/machines_manager_screen.dart';
@@ -31,6 +32,7 @@ class SettingsScreen extends StatefulWidget {
 class _SettingsScreenState extends State<SettingsScreen> {
   List<FfiSshProfileRecord> _profiles = const <FfiSshProfileRecord>[];
   OfflineModelStatus _offlineModelStatus = OfflineModelStatus.notInstalled;
+  String _appVersion = kFallbackAppVersion;
   String? _feedback;
   String? _error;
 
@@ -42,6 +44,17 @@ class _SettingsScreenState extends State<SettingsScreen> {
     super.initState();
     _loadProfiles();
     _loadOfflineModelStatus();
+    _loadAppVersion();
+  }
+
+  Future<void> _loadAppVersion() async {
+    try {
+      final version =
+          await widget.controller.platform.appEnvironment.getAppVersion();
+      if (mounted && version.isNotEmpty) {
+        setState(() => _appVersion = version);
+      }
+    } catch (_) {}
   }
 
   Future<void> _loadProfiles() async {
@@ -110,22 +123,16 @@ class _SettingsScreenState extends State<SettingsScreen> {
     FfiAppSnapshot? snapshot,
     AppLocalizations l10n,
   ) {
-    final runtimeById = <String, FfiMachineStatus>{
-      for (final m in snapshot?.machines ?? const <FfiMachineStatus>[])
-        m.machineId: m,
-    };
-    final profileById = <String, FfiSshProfileRecord>{
-      for (final p in _profiles) p.id: p,
-    };
-    final orderedIds = <String>{
-      ...runtimeById.keys,
-      ...profileById.keys,
-    };
+    final joined = joinMachinesAndProfiles(
+      profiles: _profiles,
+      statuses: snapshot?.machines ?? const <FfiMachineStatus>[],
+      profilesFirst: false,
+    );
 
-    return orderedIds.map((id) {
-      final status = runtimeById[id];
-      final profile = profileById[id];
-      final state = status?.state ?? FfiMachineConnectionState.disconnected;
+    return joined.map((entry) {
+      final status = entry.status;
+      final profile = entry.profile;
+      final state = entry.state;
       final isJump = profile?.jumpHostId != null ||
           (status != null && !status.isDirect);
       final trailingLabel = switch (state) {
@@ -146,8 +153,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
               : l10n.settingsMachineOffline,
       };
       return _SettingsMachineEntry(
-        id: id,
-        name: profile?.name ?? id,
+        id: entry.id,
+        name: profile?.name ?? entry.id,
         state: state,
         trailingLabel: trailingLabel,
       );
@@ -421,8 +428,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         icon: LucideIcons300.info,
                       ),
                       label: l10n.settingsAbout,
-                      value: 'v1.2.4',
-                      onTap: () => showAboutAnywhereDialog(context),
+                      value: 'v$_appVersion',
+                      onTap: () => showAboutAnywhereDialog(
+                        context,
+                        controller: widget.controller,
+                        appVersion: _appVersion,
+                      ),
                     ),
                   ],
                 ),

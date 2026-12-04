@@ -337,12 +337,38 @@ void main() {
       Navigator.of(tester.element(find.byType(SettingsScreen))).pop();
       await tester.pumpAndSettle();
 
-      // About & licenses dialog displays libghostty-vt version
+      // About & licenses dialog displays version from AppEnvironmentBridge and libghostty-vt version
+      final env = platform.appEnvironment as FakeAppEnvironmentBridge;
+      env.appVersion = '3.4.5';
+      await tester.pumpWidget(
+        buildTestHost(
+          controller: controller,
+          child: SettingsScreen(
+            key: const ValueKey<String>('settings-version-check'),
+            controller: controller,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final aboutScroll = find
+          .descendant(
+            of: find.byType(ListView),
+            matching: find.byType(Scrollable),
+          )
+          .first;
       final aboutRow = find.byKey(const ValueKey<String>('settings-row-about'));
-      await tester.scrollUntilVisible(aboutRow, 160, scrollable: mainScroll);
+      await tester.scrollUntilVisible(aboutRow, 160, scrollable: aboutScroll);
+      await tester.ensureVisible(aboutRow);
+      await tester.pumpAndSettle();
+      expect(find.text('v3.4.5'), findsOneWidget);
       await tester.tap(aboutRow);
       await tester.pumpAndSettle();
-      expect(find.textContaining('libghostty-vt'), findsOneWidget);
+      expect(find.textContaining('Version 3.4.5'), findsOneWidget);
+      expect(
+        find.textContaining('libghostty-vt ${client.vtLibraryVersion()}'),
+        findsOneWidget,
+      );
     },
   );
 

@@ -10,7 +10,6 @@ import '../../core/snapshot_queries.dart';
 import '../../terminal/terminal_canvas.dart';
 import '../../theme/anywhere_theme.dart';
 import '../../ui/anywhere_ui.dart';
-import '../inbox/inbox_view.dart';
 import '../../l10n/l10n.dart';
 
 /// Space overview: a quiet header with `+` (new terminal), underlined text tabs,

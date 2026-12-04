@@ -1,3 +1,4 @@
+import 'app_environment_bridge.dart';
 import 'app_lifecycle_bridge.dart';
 import 'credential_vault.dart';
 import 'media_clipboard_bridge.dart';
@@ -6,6 +7,7 @@ import 'network_monitor.dart';
 import 'sound_alert_player.dart';
 import 'speech_dictation_bridge.dart';
 
+export 'app_environment_bridge.dart';
 export 'app_lifecycle_bridge.dart';
 export 'credential_vault.dart';
 export 'media_clipboard_bridge.dart';
@@ -14,7 +16,7 @@ export 'network_monitor.dart';
 export 'sound_alert_player.dart';
 export 'speech_dictation_bridge.dart';
 
-/// Aggregate bundle of all 7 thin platform abstractions injected into `AnywhereController`.
+/// Aggregate bundle of thin platform abstractions injected into `AnywhereController`.
 class PlatformServices {
   PlatformServices({
     required this.credentialVault,
@@ -24,7 +26,8 @@ class PlatformServices {
     required this.soundAlertPlayer,
     required this.terminalInputDelegate,
     required this.speechDictation,
-  });
+    AppEnvironmentBridge? appEnvironment,
+  }) : appEnvironment = appEnvironment ?? FakeAppEnvironmentBridge();
 
   factory PlatformServices.live({
     TerminalInputBackend terminalInputBackend = TerminalInputBackend.flutter,
@@ -40,12 +43,14 @@ class PlatformServices {
               ? AndroidPlatformTerminalInputDelegate()
               : FlutterTerminalInputDelegate(),
       speechDictation: MethodChannelSpeechDictationBridge(),
+      appEnvironment: MethodChannelAppEnvironmentBridge(),
     );
   }
 
   factory PlatformServices.fake({
     Duration graceDuration = const Duration(seconds: 15),
     NetworkStatus initialNetwork = NetworkStatus.wifi,
+    String appVersion = kFallbackAppVersion,
   }) {
     return PlatformServices(
       credentialVault: InMemoryCredentialVault(),
@@ -58,6 +63,7 @@ class PlatformServices {
       soundAlertPlayer: FakeSoundAlertPlayer(),
       terminalInputDelegate: FlutterTerminalInputDelegate(),
       speechDictation: FakeSpeechDictationBridge(),
+      appEnvironment: FakeAppEnvironmentBridge(appVersion: appVersion),
     );
   }
 
@@ -68,6 +74,7 @@ class PlatformServices {
   final SoundAlertPlayer soundAlertPlayer;
   final NativeTerminalInputDelegate terminalInputDelegate;
   final SpeechDictationBridge speechDictation;
+  final AppEnvironmentBridge appEnvironment;
   bool _disposed = false;
 
   Future<void> dispose() async {

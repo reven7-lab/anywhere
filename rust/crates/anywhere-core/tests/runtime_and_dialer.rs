@@ -108,6 +108,7 @@ async fn prompt_broker_cleans_up_on_drop_timeout_and_per_machine_cancel() {
 
 #[tokio::test]
 async fn dial_host_key_verifier_handles_tofu_trust_reject_key_changed_and_revoked() {
+    use anywhere_core::clock::FakeClock;
     use anywhere_core::dialer::DialHostKeyVerifier;
     use anywhere_core::store::LocalStore;
     use anywhere_ssh::{
@@ -131,6 +132,7 @@ async fn dial_host_key_verifier_handles_tofu_trust_reject_key_changed_and_revoke
         Arc::clone(&known_hosts),
         Arc::clone(&store),
         Arc::clone(&broker),
+        Arc::new(FakeClock::new(1_700_000_000_000)),
     );
 
     let key_a = make_pub();
@@ -661,6 +663,7 @@ async fn concurrent_dials_on_shared_host_and_jump_host_route_prompts_to_exact_ma
         created_ms: 1,
         updated_ms: 1,
     })
+    .await
     .unwrap();
 
     for mid in ["m-alpha", "m-beta"] {
@@ -863,7 +866,7 @@ async fn atomic_invariants_delete_profile_known_hosts_sync_and_cancel_remote_op(
     rej_task.await.unwrap();
 
     // 2. import_config_json automatically re-syncs the live verifier without manual sync.
-    core.import_config_json(&exported).unwrap();
+    core.import_config_json(&exported).await.unwrap();
     core.connect_machine_with_secrets(
         "m-sync",
         Some(ConnectCredentials {
@@ -1312,5 +1315,448 @@ async fn easytier_network_secret_is_forwarded_to_dialer_and_cached_for_reconnect
 
     // import_config_json rejects invalid known_hosts or EasyTier records before writing SQLite.
     let bad_kh_json = r#"{"format_version":1,"jump_hosts":[],"easytier_networks":[],"ssh_profiles":[],"credential_meta":[],"known_hosts":["not-a-valid-host-line"],"preferences":{}}"#;
-    assert!(core.import_config_json(bad_kh_json).is_err());
+    assert!(core.import_config_json(bad_kh_json).await.is_err());
+}
+
+#[tokio::test]
+async fn dial_host_key_verifier_enforces_host_certificate_validity_window_using_injected_clock() {
+    use anywhere_core::clock::FakeClock;
+    use anywhere_core::dialer::DialHostKeyVerifier;
+    use anywhere_core::store::LocalStore;
+    use anywhere_ssh::{HostKeyFailure, HostKeyVerifier, KnownHostsStore, SshError};
+    use russh::keys::PublicKeyOrCertificate;
+    use russh::keys::ssh_key::{Algorithm, PrivateKey, certificate};
+    use std::sync::RwLock;
+
+    let ca = PrivateKey::random(&mut russh::keys::key::safe_rng(), Algorithm::Ed25519).unwrap();
+    let host_key =
+        PrivateKey::random(&mut russh::keys::key::safe_rng(), Algorithm::Ed25519).unwrap();
+
+    let mut builder = certificate::Builder::new_with_random_nonce(
+        &mut russh::keys::key::safe_rng(),
+        host_key.public_key(),
+        1_000,
+        2_000,
+    )
+    .unwrap();
+    builder.serial(42).unwrap();
+    builder.key_id("host-cert-window").unwrap();
+    builder.cert_type(certificate::CertType::Host).unwrap();
+    builder.valid_principal("prod.example").unwrap();
+    let cert = builder.sign(&ca).unwrap();
+    let presented = PublicKeyOrCertificate::Certificate(cert);
+
+    let ca_line = format!(
+        "@cert-authority *.example {}\n",
+        ca.public_key().to_openssh().unwrap()
+    );
+    let known_hosts = Arc::new(RwLock::new(KnownHostsStore::parse(&ca_line).unwrap()));
+    let store = Arc::new(LocalStore::open_in_memory().unwrap());
+    let broker = Arc::new(PromptBroker::new());
+    let clock = Arc::new(FakeClock::new(500_000)); // 500s < valid_after (1_000s)
+
+    let verifier = DialHostKeyVerifier::new(
+        "m-cert",
+        HopKind::Target,
+        Arc::clone(&known_hosts),
+        Arc::clone(&store),
+        Arc::clone(&broker),
+        Arc::clone(&clock) as Arc<dyn anywhere_core::Clock>,
+    );
+
+    // Before valid_after -> rejected.
+    let early_err = verifier
+        .verify_server_key("prod.example", 22, &presented)
+        .await
+        .unwrap_err();
+    assert!(matches!(
+        early_err,
+        SshError::HostKey {
+            reason: HostKeyFailure::CertificateInvalid { .. },
+            ..
+        }
+    ));
+
+    // Inside [valid_after, valid_before) -> trusted without prompting.
+    clock.set_ms(1_500_000);
+    verifier
+        .verify_server_key("prod.example", 22, &presented)
+        .await
+        .expect("certificate must be accepted inside validity window");
+
+    // At/after valid_before -> rejected as expired.
+    clock.set_ms(2_000_000);
+    let expired_err = verifier
+        .verify_server_key("prod.example", 22, &presented)
+        .await
+        .unwrap_err();
+    assert!(matches!(
+        expired_err,
+        SshError::HostKey {
+            reason: HostKeyFailure::CertificateInvalid { .. },
+            ..
+        }
+    ));
+}
+
+#[tokio::test]
+async fn ssh_exec_exit_127_classifies_as_hc_missing_and_pauses_retries() {
+    use anywhere_core::clock::FakeClock;
+    use anywhere_core::core::AnywhereCore;
+    use anywhere_core::dialer::{ConnectCredentials, RusshDialer};
+    use anywhere_core::error::CoreError;
+    use anywhere_core::lifecycle::{DisconnectHint, MachineConnectionState};
+    use anywhere_core::store::{LocalStore, SshProfileRecord};
+    use anywhere_ssh::{
+        ConnectPolicy, KnownHostsStore, RemoteOs, SecretText, SshCredential, SshError,
+    };
+    use russh::keys::ssh_key::{Algorithm, PrivateKey};
+    use russh::server::{self, Auth, ChannelOpenHandle, Msg, Server as _, Session};
+    use russh::{Channel, ChannelId};
+
+    #[derive(Clone)]
+    struct MissingHcServer;
+
+    struct MissingHcHandler;
+
+    impl server::Server for MissingHcServer {
+        type Handler = MissingHcHandler;
+
+        fn new_client(&mut self, _peer_addr: Option<std::net::SocketAddr>) -> Self::Handler {
+            MissingHcHandler
+        }
+    }
+
+    impl server::Handler for MissingHcHandler {
+        type Error = russh::Error;
+
+        async fn auth_password(&mut self, _user: &str, password: &str) -> Result<Auth, Self::Error> {
+            if password == "pw" {
+                Ok(Auth::Accept)
+            } else {
+                Ok(Auth::reject())
+            }
+        }
+
+        async fn channel_open_session(
+            &mut self,
+            _channel: Channel<Msg>,
+            reply: ChannelOpenHandle,
+            _session: &mut Session,
+        ) -> Result<(), Self::Error> {
+            reply.accept().await;
+            Ok(())
+        }
+
+        async fn exec_request(
+            &mut self,
+            channel: ChannelId,
+            _data: &[u8],
+            session: &mut Session,
+        ) -> Result<(), Self::Error> {
+            session.channel_success(channel)?;
+            session.extended_data(channel, 1, b"herdr-core: command not found\n".to_vec())?;
+            session.eof(channel)?;
+            session.exit_status_request(channel, 127)?;
+            session.close(channel)?;
+            Ok(())
+        }
+    }
+
+    let host_key =
+        PrivateKey::random(&mut russh::keys::key::safe_rng(), Algorithm::Ed25519).unwrap();
+    let host_pub = host_key.public_key().clone();
+    let cfg = server::Config {
+        auth_rejection_time: Duration::from_millis(10),
+        auth_rejection_time_initial: Some(Duration::from_millis(0)),
+        keys: vec![host_key],
+        ..server::Config::default()
+    };
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let srv = tokio::spawn(async move {
+        let mut s = MissingHcServer;
+        let _ = s.run_on_socket(Arc::new(cfg), &listener).await;
+    });
+
+    let mut kh = KnownHostsStore::new();
+    kh.add_host_key("127.0.0.1", port, &host_pub).unwrap();
+    let store = LocalStore::open_in_memory().unwrap();
+    store.save_known_hosts_store(&kh, 1).unwrap();
+
+    let clock = Arc::new(FakeClock::new(10_000));
+    let dialer = Arc::new(RusshDialer::new(ConnectPolicy::default()));
+    let core = Arc::new(AnywhereCore::with_clock_and_dialer(store, clock, dialer).unwrap());
+    core.upsert_ssh_profile(&SshProfileRecord {
+        id: "m-no-hc".into(),
+        name: "No HC".into(),
+        host: "127.0.0.1".into(),
+        port,
+        username: "dev".into(),
+        jump_host_id: None,
+        easytier_network_id: None,
+        credential_slot_id: None,
+        hc_session: None,
+        herdr_core_bin: None,
+        remote_os: RemoteOs::Unix,
+        enabled: true,
+        last_core_id: None,
+        created_ms: 1,
+        updated_ms: 1,
+    })
+    .unwrap();
+
+    let err = core
+        .connect_machine_with_secrets(
+            "m-no-hc",
+            Some(ConnectCredentials {
+                target: SshCredential::Password {
+                    password: SecretText::new("pw"),
+                },
+                jump_host: None,
+                easytier_network_secret: None,
+            }),
+        )
+        .await
+        .expect_err("missing herdr-core should fail connect");
+
+    assert!(
+        matches!(err, CoreError::Ssh(SshError::HcMissing { .. })),
+        "expected HcMissing error, got {err:?}"
+    );
+
+    let status = core
+        .snapshot()
+        .machines
+        .into_iter()
+        .find(|m| m.machine_id == "m-no-hc")
+        .unwrap();
+    assert_eq!(status.state, MachineConnectionState::AuthPaused);
+    assert!(matches!(status.hint, DisconnectHint::HcMissing { .. }));
+    assert_eq!(status.next_retry_at_ms, None);
+
+    srv.abort();
+}
+
+#[tokio::test]
+async fn suspended_lifecycle_transitions_connected_machines_immediately_and_executes_once() {
+    use anywhere_core::clock::FakeClock;
+    use anywhere_core::core::AnywhereCore;
+    use anywhere_core::dialer::{DialedMachine, FakeMachineDialer};
+    use anywhere_core::lifecycle::{AppLifecycleState, MachineConnectionState};
+    use anywhere_core::runtime::LifecycleInput;
+    use anywhere_core::store::{LocalStore, SshProfileRecord};
+    use anywhere_core::transport::FakeCoreTransport;
+    use anywhere_ssh::RemoteOs;
+    use tokio::sync::watch;
+
+    let clock = Arc::new(FakeClock::new(10_000));
+    let store = LocalStore::open_in_memory().unwrap();
+    let dialer = Arc::new(FakeMachineDialer::new(|_req| async move {
+        let (_tx, rx) = watch::channel(None);
+        Ok(DialedMachine {
+            transport: Arc::new(FakeCoreTransport::new("c-susp", "susp-box")),
+            disconnect_rx: rx,
+        })
+    }));
+    let core = Arc::new(
+        AnywhereCore::with_clock_and_dialer(store, clock.clone(), dialer.clone()).unwrap(),
+    );
+    core.upsert_ssh_profile(&SshProfileRecord {
+        id: "m-susp".into(),
+        name: "Susp Box".into(),
+        host: "10.0.0.5".into(),
+        port: 22,
+        username: "dev".into(),
+        jump_host_id: None,
+        easytier_network_id: None,
+        credential_slot_id: None,
+        hc_session: None,
+        herdr_core_bin: None,
+        remote_os: RemoteOs::Unix,
+        enabled: true,
+        last_core_id: None,
+        created_ms: 1,
+        updated_ms: 1,
+    })
+    .unwrap();
+
+    core.connect_machine_with_secrets("m-susp", None)
+        .await
+        .unwrap();
+    assert_eq!(
+        core.snapshot().machines[0].state,
+        MachineConnectionState::Connected
+    );
+
+    // Direct Suspended input must transition Connected -> Suspended immediately (no heartbeat wait)
+    // and execute CloseAllConnections exactly once.
+    core.handle_lifecycle_change(LifecycleInput::Suspended)
+        .await;
+    let snap = core.snapshot();
+    assert_eq!(snap.lifecycle, AppLifecycleState::Suspended);
+    assert_eq!(snap.machines[0].state, MachineConnectionState::Suspended);
+    assert_eq!(dialer.disconnect_all_count(), 1);
+
+    // Foreground -> BackgroundGrace -> 15s expiry must also call disconnect_all exactly once (not twice).
+    core.handle_lifecycle_change(LifecycleInput::ForegroundActive)
+        .await;
+    core.handle_lifecycle_change(LifecycleInput::BackgroundGrace)
+        .await;
+    clock.advance_ms(15_000);
+    let _ = core.tick_and_execute_lifecycle().await;
+    assert_eq!(core.snapshot().lifecycle, AppLifecycleState::Suspended);
+    assert_eq!(
+        dialer.disconnect_all_count(),
+        2,
+        "tick_and_execute_lifecycle must execute CloseAllConnections once, not twice"
+    );
+}
+
+#[tokio::test]
+async fn import_config_stops_removed_easytier_networks_and_jump_host_mutations_disconnect_pool() {
+    use anywhere_core::clock::FakeClock;
+    use anywhere_core::core::AnywhereCore;
+    use anywhere_core::dialer::{ConnectCredentials, DialedMachine, FakeMachineDialer};
+    use anywhere_core::store::{
+        EasyTierNetworkRecord, JumpHostRecord, LocalStore, SshProfileRecord,
+    };
+    use anywhere_core::transport::FakeCoreTransport;
+    use anywhere_ssh::{RemoteOs, SecretText, SshCredential};
+    use tokio::sync::watch;
+
+    let clock = Arc::new(FakeClock::new(20_000));
+    let store = LocalStore::open_in_memory().unwrap();
+    let dialer = Arc::new(FakeMachineDialer::new(|_req| async move {
+        let (_tx, rx) = watch::channel(None);
+        Ok(DialedMachine {
+            transport: Arc::new(FakeCoreTransport::new("c-cfg", "cfg-box")),
+            disconnect_rx: rx,
+        })
+    }));
+    let core =
+        Arc::new(AnywhereCore::with_clock_and_dialer(store, clock, dialer.clone()).unwrap());
+
+    let jump = JumpHostRecord {
+        id: "jh-1".into(),
+        name: "Bastion".into(),
+        host: "bastion.example".into(),
+        port: 22,
+        username: "ops".into(),
+        credential_slot_id: None,
+        created_ms: 1,
+        updated_ms: 1,
+    };
+    core.upsert_jump_host(&jump).await.unwrap();
+    let old_et = EasyTierNetworkRecord {
+        id: "et-old".into(),
+        name: "Old Mesh".into(),
+        network_name: "old-net".into(),
+        secret_slot_id: None,
+        peers: vec!["tcp://198.51.100.1:11010".into()],
+        ipv4: None,
+        encryption_algorithm: "aes-gcm".into(),
+        disable_p2p: true,
+        stun_servers: Vec::new(),
+        created_ms: 1,
+        updated_ms: 1,
+    };
+    core.upsert_easytier_network(&old_et).await.unwrap();
+    core.upsert_ssh_profile(&SshProfileRecord {
+        id: "m-jh".into(),
+        name: "Behind Jump".into(),
+        host: "10.0.1.2".into(),
+        port: 22,
+        username: "dev".into(),
+        jump_host_id: Some("jh-1".into()),
+        easytier_network_id: Some("et-old".into()),
+        credential_slot_id: None,
+        hc_session: None,
+        herdr_core_bin: None,
+        remote_os: RemoteOs::Unix,
+        enabled: true,
+        last_core_id: None,
+        created_ms: 1,
+        updated_ms: 1,
+    })
+    .unwrap();
+
+    core.connect_machine_with_secrets(
+        "m-jh",
+        Some(ConnectCredentials {
+            target: SshCredential::Password {
+                password: SecretText::new("pw"),
+            },
+            jump_host: Some(SshCredential::Password {
+                password: SecretText::new("jpw"),
+            }),
+            easytier_network_secret: None,
+        }),
+    )
+    .await
+    .unwrap();
+    assert!(core.has_session_credentials("m-jh"));
+
+    // Updating the Jump Host must disconnect the pooled Jump Host and clear dependent session creds.
+    let mut updated_jump = jump.clone();
+    updated_jump.port = 2222;
+    core.upsert_jump_host(&updated_jump).await.unwrap();
+    assert!(dialer.disconnected_jump_hosts().iter().any(|id| id == "jh-1"));
+    assert!(!core.has_session_credentials("m-jh"));
+
+    // Deleting the Jump Host also disconnects the pooled Jump Host and clears dependent session creds.
+    core.connect_machine_with_secrets(
+        "m-jh",
+        Some(ConnectCredentials {
+            target: SshCredential::Password {
+                password: SecretText::new("pw"),
+            },
+            jump_host: Some(SshCredential::Password {
+                password: SecretText::new("jpw"),
+            }),
+            easytier_network_secret: None,
+        }),
+    )
+    .await
+    .unwrap();
+    assert!(core.has_session_credentials("m-jh"));
+    let before_del = dialer.disconnected_jump_hosts().len();
+    assert!(core.delete_jump_host("jh-1").await.unwrap());
+    assert_eq!(dialer.disconnected_jump_hosts().len(), before_del + 1);
+    assert!(!core.has_session_credentials("m-jh"));
+
+    // Importing a config that does NOT contain `et-old` must still stop `et-old` atomically.
+    let new_cfg = serde_json::json!({
+        "format_version": 1,
+        "jump_hosts": [],
+        "easytier_networks": [{
+            "id": "et-new",
+            "name": "New Mesh",
+            "network_name": "new-net",
+            "secret_slot_id": null,
+            "peers": ["tcp://198.51.100.2:11010"],
+            "ipv4": null,
+            "encryption_algorithm": "aes-gcm",
+            "disable_p2p": true,
+            "stun_servers": [],
+            "created_ms": 2,
+            "updated_ms": 2
+        }],
+        "ssh_profiles": [],
+        "credential_meta": [],
+        "known_hosts": [],
+        "preferences": {}
+    })
+    .to_string();
+    let stopped_before = dialer.stopped_easytier_networks().len();
+    core.import_config_json(&new_cfg).await.unwrap();
+    let stopped_after = &dialer.stopped_easytier_networks()[stopped_before..];
+    assert!(
+        stopped_after.iter().any(|id| id == "et-old"),
+        "import_config_json must stop previously configured EasyTier network et-old; got {stopped_after:?}"
+    );
+    assert!(
+        stopped_after.iter().any(|id| id == "et-new"),
+        "import_config_json must stop newly imported EasyTier network et-new; got {stopped_after:?}"
+    );
 }

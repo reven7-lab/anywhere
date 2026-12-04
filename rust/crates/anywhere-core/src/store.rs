@@ -298,28 +298,7 @@ impl LocalStore {
 
     pub fn upsert_jump_host(&self, record: &JumpHostRecord) -> Result<(), CoreError> {
         let conn = self.conn.lock().unwrap();
-        conn.execute(
-            "INSERT INTO jump_hosts (id, name, host, port, username, credential_slot_id, created_ms, updated_ms)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)
-             ON CONFLICT(id) DO UPDATE SET
-               name = excluded.name,
-               host = excluded.host,
-               port = excluded.port,
-               username = excluded.username,
-               credential_slot_id = excluded.credential_slot_id,
-               updated_ms = excluded.updated_ms;",
-            params![
-                record.id,
-                record.name,
-                record.host,
-                i64::from(record.port),
-                record.username,
-                record.credential_slot_id,
-                record.created_ms as i64,
-                record.updated_ms as i64,
-            ],
-        )?;
-        Ok(())
+        upsert_jump_host_on(&conn, record, record.updated_ms)
     }
 
     pub fn delete_jump_host(&self, id: &str) -> Result<bool, CoreError> {
@@ -353,38 +332,7 @@ impl LocalStore {
 
     pub fn upsert_easytier_network(&self, record: &EasyTierNetworkRecord) -> Result<(), CoreError> {
         let conn = self.conn.lock().unwrap();
-        let peers_json = serde_json::to_string(&record.peers)?;
-        let stun_servers_json = serde_json::to_string(&record.stun_servers)?;
-        conn.execute(
-            "INSERT INTO easytier_networks (
-               id, name, network_name, secret_slot_id, peers_json, ipv4,
-               encryption_algorithm, disable_p2p, stun_servers_json, created_ms, updated_ms
-             ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)
-             ON CONFLICT(id) DO UPDATE SET
-               name = excluded.name,
-               network_name = excluded.network_name,
-               secret_slot_id = excluded.secret_slot_id,
-               peers_json = excluded.peers_json,
-               ipv4 = excluded.ipv4,
-               encryption_algorithm = excluded.encryption_algorithm,
-               disable_p2p = excluded.disable_p2p,
-               stun_servers_json = excluded.stun_servers_json,
-               updated_ms = excluded.updated_ms;",
-            params![
-                record.id,
-                record.name,
-                record.network_name,
-                record.secret_slot_id,
-                peers_json,
-                record.ipv4,
-                record.encryption_algorithm,
-                i64::from(record.disable_p2p),
-                stun_servers_json,
-                record.created_ms as i64,
-                record.updated_ms as i64,
-            ],
-        )?;
-        Ok(())
+        upsert_easytier_network_on(&conn, record, record.updated_ms)
     }
 
     pub fn delete_easytier_network(&self, id: &str) -> Result<bool, CoreError> {
@@ -459,48 +407,7 @@ impl LocalStore {
 
     pub fn upsert_ssh_profile(&self, record: &SshProfileRecord) -> Result<(), CoreError> {
         let conn = self.conn.lock().unwrap();
-        let remote_os = match record.remote_os {
-            RemoteOs::Unix => "unix",
-            RemoteOs::Windows => "windows",
-        };
-        conn.execute(
-            "INSERT INTO ssh_profiles (
-               id, name, host, port, username, jump_host_id, easytier_network_id, credential_slot_id,
-               hc_session, herdr_core_bin, remote_os, enabled, last_core_id, created_ms, updated_ms
-             ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15)
-             ON CONFLICT(id) DO UPDATE SET
-               name = excluded.name,
-               host = excluded.host,
-               port = excluded.port,
-               username = excluded.username,
-               jump_host_id = excluded.jump_host_id,
-               easytier_network_id = excluded.easytier_network_id,
-               credential_slot_id = excluded.credential_slot_id,
-               hc_session = excluded.hc_session,
-               herdr_core_bin = excluded.herdr_core_bin,
-               remote_os = excluded.remote_os,
-               enabled = excluded.enabled,
-               last_core_id = excluded.last_core_id,
-               updated_ms = excluded.updated_ms;",
-            params![
-                record.id,
-                record.name,
-                record.host,
-                i64::from(record.port),
-                record.username,
-                record.jump_host_id,
-                record.easytier_network_id,
-                record.credential_slot_id,
-                record.hc_session,
-                record.herdr_core_bin,
-                remote_os,
-                i64::from(record.enabled),
-                record.last_core_id,
-                record.created_ms as i64,
-                record.updated_ms as i64,
-            ],
-        )?;
-        Ok(())
+        upsert_ssh_profile_on(&conn, record, record.updated_ms)
     }
 
     pub fn delete_ssh_profile(&self, id: &str) -> Result<bool, CoreError> {
@@ -548,38 +455,7 @@ impl LocalStore {
 
     pub fn upsert_credential_meta(&self, record: &SshCredentialMetaRecord) -> Result<(), CoreError> {
         let conn = self.conn.lock().unwrap();
-        let principals_json = serde_json::to_string(&record.cert_principals)?;
-        conn.execute(
-            "INSERT INTO ssh_credential_meta (
-               slot_id, label, algorithm, fingerprint_sha256, public_key_openssh,
-               cert_key_id, cert_principals_json, cert_valid_after, cert_valid_before,
-               cert_ca_fingerprint, created_ms
-             ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)
-             ON CONFLICT(slot_id) DO UPDATE SET
-               label = excluded.label,
-               algorithm = excluded.algorithm,
-               fingerprint_sha256 = excluded.fingerprint_sha256,
-               public_key_openssh = excluded.public_key_openssh,
-               cert_key_id = excluded.cert_key_id,
-               cert_principals_json = excluded.cert_principals_json,
-               cert_valid_after = excluded.cert_valid_after,
-               cert_valid_before = excluded.cert_valid_before,
-               cert_ca_fingerprint = excluded.cert_ca_fingerprint;",
-            params![
-                record.slot_id,
-                record.label,
-                record.algorithm,
-                record.fingerprint_sha256,
-                record.public_key_openssh,
-                record.cert_key_id,
-                principals_json,
-                record.cert_valid_after.map(|v| v as i64),
-                record.cert_valid_before.map(|v| v as i64),
-                record.cert_ca_fingerprint,
-                record.created_ms as i64,
-            ],
-        )?;
-        Ok(())
+        upsert_credential_meta_on(&conn, record)
     }
 
     pub fn delete_credential_meta(&self, slot_id: &str) -> Result<bool, CoreError> {
@@ -623,16 +499,8 @@ impl LocalStore {
     // ---- Known Hosts ----
 
     pub fn add_known_host_line(&self, line: &str, now_ms: u64) -> Result<(), CoreError> {
-        let trimmed = line.trim();
-        if trimmed.is_empty() {
-            return Ok(());
-        }
         let conn = self.conn.lock().unwrap();
-        conn.execute(
-            "INSERT OR IGNORE INTO known_hosts (entry_line, created_ms) VALUES (?1, ?2);",
-            params![trimmed, now_ms as i64],
-        )?;
-        Ok(())
+        insert_known_host_line_on(&conn, line, now_ms)
     }
 
     pub fn list_known_host_lines(&self) -> Result<Vec<String>, CoreError> {
@@ -669,13 +537,7 @@ impl LocalStore {
         let tx = conn.transaction()?;
         tx.execute("DELETE FROM known_hosts;", [])?;
         for line in text.lines() {
-            let trimmed = line.trim();
-            if !trimmed.is_empty() {
-                tx.execute(
-                    "INSERT OR IGNORE INTO known_hosts (entry_line, created_ms) VALUES (?1, ?2);",
-                    params![trimmed, now_ms as i64],
-                )?;
-            }
+            insert_known_host_line_on(&tx, line, now_ms)?;
         }
         tx.commit()?;
         Ok(())
@@ -852,16 +714,7 @@ impl LocalStore {
         now_ms: u64,
     ) -> Result<(), CoreError> {
         let conn = self.conn.lock().unwrap();
-        let json = serde_json::to_string(prefs)?;
-        conn.execute(
-            "INSERT INTO preferences (singleton, json, updated_ms)
-             VALUES (1, ?1, ?2)
-             ON CONFLICT(singleton) DO UPDATE SET
-               json = excluded.json,
-               updated_ms = excluded.updated_ms;",
-            params![json, now_ms as i64],
-        )?;
-        Ok(())
+        save_preferences_on(&conn, prefs, now_ms)
     }
 
     pub fn load_preferences(&self) -> Result<UserPreferences, CoreError> {
@@ -935,164 +788,213 @@ impl LocalStore {
         let tx = conn.transaction()?;
 
         for meta in &cfg.credential_meta {
-            let principals_json = serde_json::to_string(&meta.cert_principals)?;
-            tx.execute(
-                "INSERT INTO ssh_credential_meta (
-                   slot_id, label, algorithm, fingerprint_sha256, public_key_openssh,
-                   cert_key_id, cert_principals_json, cert_valid_after, cert_valid_before,
-                   cert_ca_fingerprint, created_ms
-                 ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)
-                 ON CONFLICT(slot_id) DO UPDATE SET
-                   label = excluded.label,
-                   algorithm = excluded.algorithm,
-                   fingerprint_sha256 = excluded.fingerprint_sha256,
-                   public_key_openssh = excluded.public_key_openssh,
-                   cert_key_id = excluded.cert_key_id,
-                   cert_principals_json = excluded.cert_principals_json,
-                   cert_valid_after = excluded.cert_valid_after,
-                   cert_valid_before = excluded.cert_valid_before,
-                   cert_ca_fingerprint = excluded.cert_ca_fingerprint;",
-                params![
-                    meta.slot_id,
-                    meta.label,
-                    meta.algorithm,
-                    meta.fingerprint_sha256,
-                    meta.public_key_openssh,
-                    meta.cert_key_id,
-                    principals_json,
-                    meta.cert_valid_after.map(|v| v as i64),
-                    meta.cert_valid_before.map(|v| v as i64),
-                    meta.cert_ca_fingerprint,
-                    meta.created_ms as i64,
-                ],
-            )?;
+            upsert_credential_meta_on(&tx, meta)?;
         }
-
         for jump in &cfg.jump_hosts {
-            tx.execute(
-                "INSERT INTO jump_hosts (id, name, host, port, username, credential_slot_id, created_ms, updated_ms)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)
-                 ON CONFLICT(id) DO UPDATE SET
-                   name = excluded.name,
-                   host = excluded.host,
-                   port = excluded.port,
-                   username = excluded.username,
-                   credential_slot_id = excluded.credential_slot_id,
-                   updated_ms = excluded.updated_ms;",
-                params![
-                    jump.id,
-                    jump.name,
-                    jump.host,
-                    i64::from(jump.port),
-                    jump.username,
-                    jump.credential_slot_id,
-                    jump.created_ms as i64,
-                    now_ms as i64,
-                ],
-            )?;
+            upsert_jump_host_on(&tx, jump, now_ms)?;
         }
-
         for net in &cfg.easytier_networks {
-            let peers_json = serde_json::to_string(&net.peers)?;
-            let stun_servers_json = serde_json::to_string(&net.stun_servers)?;
-            tx.execute(
-                "INSERT INTO easytier_networks (
-                   id, name, network_name, secret_slot_id, peers_json, ipv4,
-                   encryption_algorithm, disable_p2p, stun_servers_json, created_ms, updated_ms
-                 ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)
-                 ON CONFLICT(id) DO UPDATE SET
-                   name = excluded.name,
-                   network_name = excluded.network_name,
-                   secret_slot_id = excluded.secret_slot_id,
-                   peers_json = excluded.peers_json,
-                   ipv4 = excluded.ipv4,
-                   encryption_algorithm = excluded.encryption_algorithm,
-                   disable_p2p = excluded.disable_p2p,
-                   stun_servers_json = excluded.stun_servers_json,
-                   updated_ms = excluded.updated_ms;",
-                params![
-                    net.id,
-                    net.name,
-                    net.network_name,
-                    net.secret_slot_id,
-                    peers_json,
-                    net.ipv4,
-                    net.encryption_algorithm,
-                    i64::from(net.disable_p2p),
-                    stun_servers_json,
-                    net.created_ms as i64,
-                    now_ms as i64,
-                ],
-            )?;
+            upsert_easytier_network_on(&tx, net, now_ms)?;
         }
-
         for profile in &cfg.ssh_profiles {
-            let remote_os = match profile.remote_os {
-                RemoteOs::Unix => "unix",
-                RemoteOs::Windows => "windows",
-            };
-            tx.execute(
-                "INSERT INTO ssh_profiles (
-                   id, name, host, port, username, jump_host_id, easytier_network_id, credential_slot_id,
-                   hc_session, herdr_core_bin, remote_os, enabled, last_core_id, created_ms, updated_ms
-                 ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15)
-                 ON CONFLICT(id) DO UPDATE SET
-                   name = excluded.name,
-                   host = excluded.host,
-                   port = excluded.port,
-                   username = excluded.username,
-                   jump_host_id = excluded.jump_host_id,
-                   easytier_network_id = excluded.easytier_network_id,
-                   credential_slot_id = excluded.credential_slot_id,
-                   hc_session = excluded.hc_session,
-                   herdr_core_bin = excluded.herdr_core_bin,
-                   remote_os = excluded.remote_os,
-                   enabled = excluded.enabled,
-                   last_core_id = excluded.last_core_id,
-                   updated_ms = excluded.updated_ms;",
-                params![
-                    profile.id,
-                    profile.name,
-                    profile.host,
-                    i64::from(profile.port),
-                    profile.username,
-                    profile.jump_host_id,
-                    profile.easytier_network_id,
-                    profile.credential_slot_id,
-                    profile.hc_session,
-                    profile.herdr_core_bin,
-                    remote_os,
-                    i64::from(profile.enabled),
-                    profile.last_core_id,
-                    profile.created_ms as i64,
-                    now_ms as i64,
-                ],
-            )?;
+            upsert_ssh_profile_on(&tx, profile, now_ms)?;
         }
-
         for line in &cfg.known_hosts {
-            let trimmed = line.trim();
-            if !trimmed.is_empty() {
-                tx.execute(
-                    "INSERT OR IGNORE INTO known_hosts (entry_line, created_ms) VALUES (?1, ?2);",
-                    params![trimmed, now_ms as i64],
-                )?;
-            }
+            insert_known_host_line_on(&tx, line, now_ms)?;
         }
-
-        let prefs_json = serde_json::to_string(&cfg.preferences)?;
-        tx.execute(
-            "INSERT INTO preferences (singleton, json, updated_ms)
-             VALUES (1, ?1, ?2)
-             ON CONFLICT(singleton) DO UPDATE SET
-               json = excluded.json,
-               updated_ms = excluded.updated_ms;",
-            params![prefs_json, now_ms as i64],
-        )?;
+        save_preferences_on(&tx, &cfg.preferences, now_ms)?;
 
         tx.commit()?;
         Ok(())
     }
+}
+
+fn upsert_jump_host_on(
+    conn: &Connection,
+    record: &JumpHostRecord,
+    updated_ms: u64,
+) -> Result<(), CoreError> {
+    conn.execute(
+        "INSERT INTO jump_hosts (id, name, host, port, username, credential_slot_id, created_ms, updated_ms)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)
+         ON CONFLICT(id) DO UPDATE SET
+           name = excluded.name,
+           host = excluded.host,
+           port = excluded.port,
+           username = excluded.username,
+           credential_slot_id = excluded.credential_slot_id,
+           updated_ms = excluded.updated_ms;",
+        params![
+            record.id,
+            record.name,
+            record.host,
+            i64::from(record.port),
+            record.username,
+            record.credential_slot_id,
+            record.created_ms as i64,
+            updated_ms as i64,
+        ],
+    )?;
+    Ok(())
+}
+
+fn upsert_easytier_network_on(
+    conn: &Connection,
+    record: &EasyTierNetworkRecord,
+    updated_ms: u64,
+) -> Result<(), CoreError> {
+    let peers_json = serde_json::to_string(&record.peers)?;
+    let stun_servers_json = serde_json::to_string(&record.stun_servers)?;
+    conn.execute(
+        "INSERT INTO easytier_networks (
+           id, name, network_name, secret_slot_id, peers_json, ipv4,
+           encryption_algorithm, disable_p2p, stun_servers_json, created_ms, updated_ms
+         ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)
+         ON CONFLICT(id) DO UPDATE SET
+           name = excluded.name,
+           network_name = excluded.network_name,
+           secret_slot_id = excluded.secret_slot_id,
+           peers_json = excluded.peers_json,
+           ipv4 = excluded.ipv4,
+           encryption_algorithm = excluded.encryption_algorithm,
+           disable_p2p = excluded.disable_p2p,
+           stun_servers_json = excluded.stun_servers_json,
+           updated_ms = excluded.updated_ms;",
+        params![
+            record.id,
+            record.name,
+            record.network_name,
+            record.secret_slot_id,
+            peers_json,
+            record.ipv4,
+            record.encryption_algorithm,
+            i64::from(record.disable_p2p),
+            stun_servers_json,
+            record.created_ms as i64,
+            updated_ms as i64,
+        ],
+    )?;
+    Ok(())
+}
+
+fn upsert_ssh_profile_on(
+    conn: &Connection,
+    record: &SshProfileRecord,
+    updated_ms: u64,
+) -> Result<(), CoreError> {
+    let remote_os = match record.remote_os {
+        RemoteOs::Unix => "unix",
+        RemoteOs::Windows => "windows",
+    };
+    conn.execute(
+        "INSERT INTO ssh_profiles (
+           id, name, host, port, username, jump_host_id, easytier_network_id, credential_slot_id,
+           hc_session, herdr_core_bin, remote_os, enabled, last_core_id, created_ms, updated_ms
+         ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15)
+         ON CONFLICT(id) DO UPDATE SET
+           name = excluded.name,
+           host = excluded.host,
+           port = excluded.port,
+           username = excluded.username,
+           jump_host_id = excluded.jump_host_id,
+           easytier_network_id = excluded.easytier_network_id,
+           credential_slot_id = excluded.credential_slot_id,
+           hc_session = excluded.hc_session,
+           herdr_core_bin = excluded.herdr_core_bin,
+           remote_os = excluded.remote_os,
+           enabled = excluded.enabled,
+           last_core_id = excluded.last_core_id,
+           updated_ms = excluded.updated_ms;",
+        params![
+            record.id,
+            record.name,
+            record.host,
+            i64::from(record.port),
+            record.username,
+            record.jump_host_id,
+            record.easytier_network_id,
+            record.credential_slot_id,
+            record.hc_session,
+            record.herdr_core_bin,
+            remote_os,
+            i64::from(record.enabled),
+            record.last_core_id,
+            record.created_ms as i64,
+            updated_ms as i64,
+        ],
+    )?;
+    Ok(())
+}
+
+fn upsert_credential_meta_on(
+    conn: &Connection,
+    record: &SshCredentialMetaRecord,
+) -> Result<(), CoreError> {
+    let principals_json = serde_json::to_string(&record.cert_principals)?;
+    conn.execute(
+        "INSERT INTO ssh_credential_meta (
+           slot_id, label, algorithm, fingerprint_sha256, public_key_openssh,
+           cert_key_id, cert_principals_json, cert_valid_after, cert_valid_before,
+           cert_ca_fingerprint, created_ms
+         ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)
+         ON CONFLICT(slot_id) DO UPDATE SET
+           label = excluded.label,
+           algorithm = excluded.algorithm,
+           fingerprint_sha256 = excluded.fingerprint_sha256,
+           public_key_openssh = excluded.public_key_openssh,
+           cert_key_id = excluded.cert_key_id,
+           cert_principals_json = excluded.cert_principals_json,
+           cert_valid_after = excluded.cert_valid_after,
+           cert_valid_before = excluded.cert_valid_before,
+           cert_ca_fingerprint = excluded.cert_ca_fingerprint;",
+        params![
+            record.slot_id,
+            record.label,
+            record.algorithm,
+            record.fingerprint_sha256,
+            record.public_key_openssh,
+            record.cert_key_id,
+            principals_json,
+            record.cert_valid_after.map(|v| v as i64),
+            record.cert_valid_before.map(|v| v as i64),
+            record.cert_ca_fingerprint,
+            record.created_ms as i64,
+        ],
+    )?;
+    Ok(())
+}
+
+fn insert_known_host_line_on(
+    conn: &Connection,
+    line: &str,
+    now_ms: u64,
+) -> Result<(), CoreError> {
+    let trimmed = line.trim();
+    if trimmed.is_empty() {
+        return Ok(());
+    }
+    conn.execute(
+        "INSERT OR IGNORE INTO known_hosts (entry_line, created_ms) VALUES (?1, ?2);",
+        params![trimmed, now_ms as i64],
+    )?;
+    Ok(())
+}
+
+fn save_preferences_on(
+    conn: &Connection,
+    prefs: &UserPreferences,
+    now_ms: u64,
+) -> Result<(), CoreError> {
+    let json = serde_json::to_string(prefs)?;
+    conn.execute(
+        "INSERT INTO preferences (singleton, json, updated_ms)
+         VALUES (1, ?1, ?2)
+         ON CONFLICT(singleton) DO UPDATE SET
+           json = excluded.json,
+           updated_ms = excluded.updated_ms;",
+        params![json, now_ms as i64],
+    )?;
+    Ok(())
 }
 
 fn apply_migrations(conn: &Connection) -> Result<(), CoreError> {

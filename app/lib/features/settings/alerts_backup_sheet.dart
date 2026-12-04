@@ -269,7 +269,17 @@ Future<void> showAlertsAndBackupSheet({
 }
 
 /// Shows the About & open-source licenses dialog.
-Future<void> showAboutAnywhereDialog(BuildContext context) {
+Future<void> showAboutAnywhereDialog(
+  BuildContext context, {
+  required AnywhereController controller,
+  String? appVersion,
+}) async {
+  final resolvedVersion =
+      appVersion ?? await controller.platform.appEnvironment.getAppVersion();
+  final vtVersion = controller.client.vtLibraryVersion().trim();
+  final engineLabel =
+      vtVersion.isEmpty ? 'libghostty-vt' : 'libghostty-vt $vtVersion';
+  if (!context.mounted) return;
   return showDialog<void>(
     context: context,
     builder: (BuildContext dialogContext) {
@@ -303,8 +313,8 @@ Future<void> showAboutAnywhereDialog(BuildContext context) {
             ),
             const SizedBox(height: 12),
             Text(
-              '${dialogContext.l10n.settingsAboutVersion('1.2.4')}\n'
-              '${dialogContext.l10n.settingsAboutEngine('libghostty-vt')}',
+              '${dialogContext.l10n.settingsAboutVersion(resolvedVersion)}\n'
+              '${dialogContext.l10n.settingsAboutEngine(engineLabel)}',
               style: AnywhereTypography.terminalMono(
                 color: tokens.fgSecondary,
                 fontSize: 12,
@@ -319,7 +329,7 @@ Future<void> showAboutAnywhereDialog(BuildContext context) {
               showLicensePage(
                 context: context,
                 applicationName: 'Anywhere',
-                applicationVersion: '1.2.4',
+                applicationVersion: resolvedVersion,
               );
             },
             style: TextButton.styleFrom(minimumSize: const Size(48, 48)),

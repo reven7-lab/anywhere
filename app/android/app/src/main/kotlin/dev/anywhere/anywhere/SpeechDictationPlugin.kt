@@ -8,7 +8,10 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.speech.ModelDownloadListener
 import android.speech.RecognitionListener
+import android.speech.RecognitionSupport
+import android.speech.RecognitionSupportCallback
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import androidx.core.app.ActivityCompat
@@ -33,7 +36,10 @@ class SpeechDictationPlugin(
     private var eventSink: EventChannel.EventSink? = null
     private var recognizer: SpeechRecognizer? = null
     private var pendingPermResult: MethodChannel.Result? = null
+    @Volatile
     private var offlineReady: Boolean = false
+    @Volatile
+    private var offlineDownloading: Boolean = false
 
     init {
         methodChannel.setMethodCallHandler(this)
@@ -63,8 +69,7 @@ class SpeechDictationPlugin(
                 result.success(null)
             }
             "getOfflineModelStatus" -> {
-                val status = if (offlineReady) "ready" else "notInstalled"
-                result.success(status)
+                queryOfflineModelStatus(result)
             }
             "prepareOfflineModel" -> {
                 val localeId = call.argument<String>("localeId")
@@ -160,6 +165,55 @@ class SpeechDictationPlugin(
         result.success(null)
     }
 
+    private fun queryOfflineModelStatus(result: MethodChannel.Result) {
+        if (offlineReady) {
+            result.success("ready")
+            return
+        }
+        if (offlineDownloading) {
+            result.success("downloading")
+            return
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            SpeechRecognizer.isOnDeviceRecognitionAvailable(activity)
+        ) {
+            mainHandler.post {
+                val sr = ensureRecognizer()
+                val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+                var replied = false
+                try {
+                    sr.checkRecognitionSupport(
+                        intent,
+                        ContextCompat.getMainExecutor(activity),
+                        object : RecognitionSupportCallback {
+                            override fun onSupportResult(recognitionSupport: RecognitionSupport) {
+                                if (replied) return
+                                replied = true
+                                val installed = recognitionSupport.installedOnDeviceLanguages
+                                val ready = installed.isNotEmpty()
+                                offlineReady = ready
+                                result.success(if (ready) "ready" else "notInstalled")
+                            }
+
+                            override fun onError(error: Int) {
+                                if (replied) return
+                                replied = true
+                                result.success("notInstalled")
+                            }
+                        },
+                    )
+                } catch (_: Throwable) {
+                    if (!replied) {
+                        replied = true
+                        result.success("notInstalled")
+                    }
+                }
+            }
+            return
+        }
+        result.success("notInstalled")
+    }
+
     private fun triggerOfflineModelDownload(localeId: String?, result: MethodChannel.Result) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
             SpeechRecognizer.isOnDeviceRecognitionAvailable(activity)
@@ -170,9 +224,39 @@ class SpeechDictationPlugin(
                         putExtra(RecognizerIntent.EXTRA_LANGUAGE, localeId)
                     }
                 }
-                ensureRecognizer()
-                runCatching { recognizer?.triggerModelDownload(intent) }
-                offlineReady = true
+                val sr = ensureRecognizer()
+                offlineDownloading = true
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                    runCatching {
+                        sr.triggerModelDownload(
+                            intent,
+                            ContextCompat.getMainExecutor(activity),
+                            object : ModelDownloadListener {
+                                override fun onProgress(completedPercent: Int) {}
+
+                                override fun onSuccess() {
+                                    offlineDownloading = false
+                                    offlineReady = true
+                                }
+
+                                override fun onScheduled() {
+                                    offlineDownloading = true
+                                }
+
+                                override fun onError(error: Int) {
+                                    offlineDownloading = false
+                                    offlineReady = false
+                                }
+                            },
+                        )
+                    }.onFailure {
+                        offlineDownloading = false
+                    }
+                } else {
+                    runCatching { sr.triggerModelDownload(intent) }.onFailure {
+                        offlineDownloading = false
+                    }
+                }
             }
             result.success("downloading")
             return
@@ -180,8 +264,8 @@ class SpeechDictationPlugin(
         result.success(if (offlineReady) "ready" else "notInstalled")
     }
 
-    private fun ensureRecognizer() {
-        if (recognizer != null) return
+    private fun ensureRecognizer(): SpeechRecognizer {
+        recognizer?.let { return it }
         val sr = SpeechRecognizer.createSpeechRecognizer(activity)
         sr.setRecognitionListener(
             object : RecognitionListener {
@@ -239,6 +323,7 @@ class SpeechDictationPlugin(
             },
         )
         recognizer = sr
+        return sr
     }
 
     private fun emitEvent(map: Map<String, Any>) {

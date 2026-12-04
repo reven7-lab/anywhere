@@ -58,7 +58,6 @@ class _TerminalCanvasViewState extends State<TerminalCanvasView> {
       <int, _DecodedKittyImage>{};
   final Set<int> _decodingIds = <int>{};
   ValueListenable<FfiTerminalFrame?>? _frameListenable;
-  Timer? _kittyAnimTimer;
   bool _disposed = false;
 
   @override
@@ -163,40 +162,6 @@ class _TerminalCanvasViewState extends State<TerminalCanvasView> {
         },
       );
     }
-
-    // Drive Kitty animation timer only when images exist and animations are allowed.
-    final hasKitty =
-        kittyFrames.isNotEmpty || (frame?.delta.imagePlacements.isNotEmpty ?? false);
-    if (hasKitty && !widget.isThumbnail) {
-      _scheduleKittyTick();
-    } else {
-      _kittyAnimTimer?.cancel();
-      _kittyAnimTimer = null;
-    }
-  }
-
-  void _scheduleKittyTick([Duration delay = const Duration(milliseconds: 120)]) {
-    if (_disposed || !mounted) return;
-    if (_kittyAnimTimer != null && _kittyAnimTimer!.isActive) return;
-    _kittyAnimTimer = Timer(delay, () async {
-      _kittyAnimTimer = null;
-      if (_disposed || !mounted) return;
-      if (MediaQuery.disableAnimationsOf(context)) return;
-      try {
-        final nowMs = BigInt.from(DateTime.now().millisecondsSinceEpoch);
-        final res = await widget.controller.client.tickKittyAnimations(
-          nowMs: nowMs,
-        );
-        if (_disposed || !mounted) return;
-        final nextMs = res.nextDueMs;
-        if (nextMs != null) {
-          final deltaMs = (nextMs - nowMs).toInt().clamp(16, 1000);
-          _scheduleKittyTick(Duration(milliseconds: deltaMs));
-        }
-      } catch (_) {
-        // Ignore transient bridge errors during teardown.
-      }
-    });
   }
 
   void _disposeAllImages() {
@@ -210,7 +175,6 @@ class _TerminalCanvasViewState extends State<TerminalCanvasView> {
   @override
   void dispose() {
     _disposed = true;
-    _kittyAnimTimer?.cancel();
     _frameListenable?.removeListener(_onFrameUpdated);
     _frameListenable = null;
     _disposeAllImages();
@@ -237,10 +201,23 @@ class _TerminalCanvasViewState extends State<TerminalCanvasView> {
       for (final entry in _decodedImages.entries) entry.key: entry.value.image,
     };
 
+    final rowsByY = widget.controller.frameRowsFor(
+      widget.machineId,
+      widget.terminalAddr,
+      isThumbnail: widget.isThumbnail,
+    );
+    final frameRevision = widget.controller.frameRevisionFor(
+      widget.machineId,
+      widget.terminalAddr,
+      isThumbnail: widget.isThumbnail,
+    );
+
     return RepaintBoundary(
       child: TerminalCanvasLeaf(
         key: widget.renderBoxKey,
         frame: _currentFrame,
+        rowsByY: rowsByY,
+        frameRevision: frameRevision,
         palette: palette,
         tokens: tokens,
         fontFamily: fontFamily,
@@ -261,6 +238,8 @@ class TerminalCanvasLeaf extends LeafRenderObjectWidget {
   const TerminalCanvasLeaf({
     super.key,
     required this.frame,
+    this.rowsByY,
+    this.frameRevision = 0,
     required this.palette,
     required this.tokens,
     required this.fontFamily,
@@ -274,6 +253,8 @@ class TerminalCanvasLeaf extends LeafRenderObjectWidget {
   });
 
   final FfiTerminalFrame? frame;
+  final Map<int, FfiDirtyRow>? rowsByY;
+  final int frameRevision;
   final GhosttyTerminalPalette palette;
   final AnywhereTokens tokens;
   final String fontFamily;
@@ -289,6 +270,8 @@ class TerminalCanvasLeaf extends LeafRenderObjectWidget {
   TerminalCanvasRenderBox createRenderObject(BuildContext context) {
     return TerminalCanvasRenderBox(
       frame: frame,
+      rowsByY: rowsByY,
+      frameRevision: frameRevision,
       palette: palette,
       tokens: tokens,
       fontFamily: fontFamily,
@@ -308,7 +291,9 @@ class TerminalCanvasLeaf extends LeafRenderObjectWidget {
     TerminalCanvasRenderBox renderObject,
   ) {
     renderObject
+      ..rowsByY = rowsByY
       ..frame = frame
+      ..frameRevision = frameRevision
       ..palette = palette
       ..tokens = tokens
       ..fontFamily = fontFamily
@@ -354,6 +339,8 @@ class TerminalCanvasRenderBox extends RenderBox {
 
   TerminalCanvasRenderBox({
     required FfiTerminalFrame? frame,
+    Map<int, FfiDirtyRow>? rowsByY,
+    this._frameRevision = 0,
     required this._palette,
     required this._tokens,
     required this._fontFamily,
@@ -364,12 +351,14 @@ class TerminalCanvasRenderBox extends RenderBox {
     required this._kittyImages,
     required this._isThumbnail,
     this.onMetricsChanged,
-  }) {
+  }) : _externalRows = rowsByY {
     _measureCellMetrics();
     _applyFrame(frame);
   }
 
   FfiTerminalFrame? _frame;
+  Map<int, FfiDirtyRow>? _externalRows;
+  int _frameRevision;
   GhosttyTerminalPalette _palette;
   AnywhereTokens _tokens;
   String _fontFamily;
@@ -386,9 +375,11 @@ class TerminalCanvasRenderBox extends RenderBox {
   double _cellWidth = 7.8;
   double _cellHeight = 18.0;
   String _lastTerminalKey = '';
-  final Map<int, FfiDirtyRow> _rowsByY = <int, FfiDirtyRow>{};
+  final Map<int, FfiDirtyRow> _ownRowsByY = <int, FfiDirtyRow>{};
   final LinkedHashMap<(String, int, bool, bool), TextPainter> _painterCache =
       LinkedHashMap<(String, int, bool, bool), TextPainter>();
+
+  Map<int, FfiDirtyRow> get _rowsByY => _externalRows ?? _ownRowsByY;
 
   int get gridCols => _gridCols;
   int get gridRows => _gridRows;
@@ -420,6 +411,21 @@ class TerminalCanvasRenderBox extends RenderBox {
     return (col: col, row: row);
   }
 
+  set rowsByY(Map<int, FfiDirtyRow>? value) {
+    if (identical(_externalRows, value)) return;
+    _externalRows = value;
+    if (value != null) {
+      _ownRowsByY.clear();
+    }
+    markNeedsPaint();
+  }
+
+  set frameRevision(int value) {
+    if (_frameRevision == value) return;
+    _frameRevision = value;
+    markNeedsPaint();
+  }
+
   set frame(FfiTerminalFrame? value) {
     if (identical(_frame, value)) return;
     _applyFrame(value);
@@ -429,7 +435,7 @@ class TerminalCanvasRenderBox extends RenderBox {
   void _applyFrame(FfiTerminalFrame? value) {
     _frame = value;
     if (value == null) {
-      _rowsByY.clear();
+      _ownRowsByY.clear();
       return;
     }
     final key = '${value.machineId}/${value.terminalAddr}/${value.isThumbnail}';
@@ -440,12 +446,17 @@ class TerminalCanvasRenderBox extends RenderBox {
     _gridCols = math.max(1, delta.cols);
     _gridRows = math.max(1, delta.rows);
 
+    if (_externalRows != null) {
+      // Rows are already accumulated in-place by AnywhereController.
+      return;
+    }
+
     if (dimsChanged || delta.dirty == FfiDirtyKind.full) {
-      _rowsByY.clear();
+      _ownRowsByY.clear();
     }
     for (final row in delta.dirtyRows) {
       if (row.y >= 0 && row.y < _gridRows) {
-        _rowsByY[row.y] = row;
+        _ownRowsByY[row.y] = row;
       }
     }
   }

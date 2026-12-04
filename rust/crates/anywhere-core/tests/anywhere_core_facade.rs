@@ -424,7 +424,7 @@ async fn a_second_profile_on_the_same_core_is_told_so_and_takes_over_once_the_fi
 #[tokio::test]
 async fn a_folder_given_as_tilde_starts_in_the_remote_home() {
     use anywhere_core::transport::CoreTransport;
-    use anywhere_protocol::{ExecResult, TerminalListParams};
+    use anywhere_protocol::ExecResult;
     use base64::Engine;
 
     let core = AnywhereCore::in_memory().unwrap();
@@ -472,9 +472,12 @@ async fn a_folder_given_as_tilde_starts_in_the_remote_home() {
         .collect();
     folders.sort();
     assert_eq!(folders, vec!["/home/dev", "/home/dev/proj"]);
-    let mut cwds: Vec<String> = fake
-        .terminal_list(&TerminalListParams::default())
+    let mut events = fake
+        .open_events(anywhere_protocol::EventsSubscribeParams::default())
         .await
+        .unwrap();
+    let mut cwds: Vec<String> = events
+        .take_snapshot()
         .unwrap()
         .terminals
         .into_iter()
@@ -576,4 +579,54 @@ async fn listing_tilde_resolves_the_remote_home_and_new_folder_space_uses_folder
     assert_eq!(spaces.len(), 1);
     assert_eq!(spaces[0].folder, "/home/dev/projects");
     assert_eq!(spaces[0].name, "projects");
+}
+
+#[tokio::test]
+async fn terminal_set_fit_phone_and_search_step_publish_local_frames() {
+    use anywhere_core::terminal::{AttachMode, TerminalKey};
+    use anywhere_protocol::TerminalStreamEvent;
+
+    let core = AnywhereCore::in_memory().unwrap();
+    let fake = Arc::new(FakeCoreTransport::new("c-pub", "pub-box"));
+    fake.insert_terminal(make_test_terminal("t1", "/work", vec!["sh"]));
+    core.attach_transport("m-pub", fake.clone(), true)
+        .await
+        .unwrap();
+
+    let key = TerminalKey::new("m-pub", "t1");
+    core.terminal_attach(&key, AttachMode::Observer, 80, 24)
+        .await
+        .unwrap();
+    fake.push_terminal_event(
+        "t1",
+        TerminalStreamEvent::Data(b"alpha\r\nneedle one\r\nneedle two\r\n".to_vec()),
+    );
+    let _ = core.terminal_poll(&key).await.unwrap();
+
+    let mut frames_rx = core.subscribe_terminal_frames();
+
+    // Toggling Fit Phone must publish the refreshed frame to subscribers.
+    let fit_delta = core
+        .terminal_set_fit_phone(&key, true, 40, 20)
+        .await
+        .unwrap();
+    let published_fit = frames_rx
+        .try_recv()
+        .expect("terminal_set_fit_phone must publish local frame");
+    assert_eq!(published_fit.key, key);
+    assert_eq!(published_fit.delta.cols, 40);
+    assert_eq!(published_fit.delta.rows, 20);
+    assert_eq!(published_fit.delta, fit_delta);
+
+    // Stepping scrollback search must also publish the highlighted frame to subscribers.
+    let _ = core
+        .terminal_search_query(&key, Some("needle"))
+        .await
+        .unwrap();
+    let (_state, search_delta) = core.terminal_search_step(&key, true).await.unwrap();
+    let published_search = frames_rx
+        .try_recv()
+        .expect("terminal_search_step must publish local frame");
+    assert_eq!(published_search.key, key);
+    assert_eq!(published_search.delta, search_delta);
 }

@@ -2,18 +2,17 @@
 
 use crate::error::CoreError;
 use anywhere_protocol::{
-    AttachResult, Capabilities, CoreInfo, Display, DocGetResult, DocSetResult, EventNotification,
-    EventsSubscribeParams, ExecResult, FEATURE_ATTACH, FEATURE_AUTOMATIC_INPUT, FEATURE_EVENTS,
-    FEATURE_FRAMED, FEATURE_PUT_CHUNKS, FEATURE_RESIZE_NOTIFICATIONS, FEATURE_SHELL,
-    FEATURE_STATUS, FileReadParams, FileReadResult, HandshakeConfig, HelloResult, InterruptResult,
-    KeysResult, ListResult, Machine, MachineAddParams, MachineExecParams, MachineListResult,
-    MachineView, PROTOCOL_GENERATION, PendingCall, ProtocolClient, ProtocolError, PutBeginResult,
-    PutPieceResult, PutResult, REQUIRED_METHODS, ReadResult, RemoveResult, RpcError, RpcErrorData,
-    RunResult, SendResult, StatusResult, StopResult, SubscribeResult, TemplateInfo,
-    TemplatesResult, Terminal, TerminalAttachParams, TerminalListParams, TerminalPutBeginParams,
-    TerminalPutChunkParams, TerminalPutParams, TerminalReadParams, TerminalRunParams,
-    TerminalSendParams, TerminalStreamEvent, TerminalWaitParams, WaitResult,
-    negotiate_capabilities,
+    AttachResult, AttachedTerminal, Capabilities, CoreInfo, DocGetResult, DocSetResult,
+    EventNotification, EventSubscription, EventsSubscribeParams, ExecResult, FEATURE_ATTACH,
+    FEATURE_AUTOMATIC_INPUT, FEATURE_EVENTS, FEATURE_FRAMED, FEATURE_PUT_CHUNKS,
+    FEATURE_RESIZE_NOTIFICATIONS, FEATURE_SHELL, FEATURE_STATUS, FileReadParams, FileReadResult,
+    HandshakeConfig, HelloResult, InterruptResult, KeysResult, MachineExecParams,
+    MachineListResult, MachineView, PROTOCOL_GENERATION, PendingCall, ProtocolClient,
+    ProtocolError, PutBeginResult, PutPieceResult, PutResult, REQUIRED_METHODS, RemoveResult,
+    RpcError, RpcErrorData, RunResult, SendResult, StatusResult, SubscribeResult, TemplateInfo,
+    TemplatesResult, Terminal, TerminalAttachParams, TerminalPutBeginParams,
+    TerminalPutChunkParams, TerminalPutParams, TerminalRunParams, TerminalSendParams,
+    TerminalStreamEvent, TerminalWaitParams, WaitResult, negotiate_capabilities,
 };
 use anywhere_ssh::{BootstrapOptions, SshConnection};
 use base64::Engine;
@@ -27,29 +26,36 @@ use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, AtomicUsize, Ordering}
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use tokio::io::{AsyncRead, AsyncWrite};
-use tokio::sync::{mpsc, oneshot};
+use tokio::sync::mpsc;
 
 /// Boxed `Send` future returned by `CoreTransport` methods.
 pub type BoxFuture<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
 
-/// Outbound control sink for an attached terminal stream.
+/// Outbound control sink for an attached terminal stream (used by fake and demo transports).
 pub trait AttachedSink: Send + Sync {
     fn send_input(&self, bytes: &[u8]) -> Result<(), CoreError>;
     fn send_automatic_input(&self, bytes: &[u8]) -> Result<(), CoreError>;
     fn resize(&self, cols: u16, rows: u16) -> Result<(), CoreError>;
-    fn focus(&self, focused: bool) -> Result<(), CoreError>;
-    fn send_facts(&self, display: &Display) -> Result<(), CoreError>;
     fn detach(&self) -> Result<(), CoreError>;
 }
 
+enum AttachedStreamBackend {
+    Protocol(Option<Box<AttachedTerminal>>),
+    Channel {
+        rx: mpsc::UnboundedReceiver<TerminalStreamEvent>,
+        sink: Arc<dyn AttachedSink>,
+    },
+}
+
 /// Attached terminal PTY stream handle abstracting real, demo, and fake transports.
+/// Real protocol streams pull directly from `AttachedTerminal` so 256 KiB `CREDIT` flow control
+/// is driven strictly by consumer reads rather than an eager background forwarder.
 pub struct AttachedStreamHandle {
     pub channel: u32,
     pub terminal: Terminal,
     pub resize_notifications: bool,
     pub automatic_input: bool,
-    rx: mpsc::UnboundedReceiver<TerminalStreamEvent>,
-    sink: Arc<dyn AttachedSink>,
+    backend: AttachedStreamBackend,
 }
 
 impl AttachedStreamHandle {
@@ -64,49 +70,105 @@ impl AttachedStreamHandle {
             terminal: result.terminal,
             resize_notifications: result.resize_notifications,
             automatic_input,
-            rx,
-            sink,
+            backend: AttachedStreamBackend::Channel { rx, sink },
+        }
+    }
+
+    pub fn from_protocol(attached: AttachedTerminal) -> Self {
+        Self {
+            channel: attached.channel(),
+            terminal: attached.terminal().clone(),
+            resize_notifications: attached.resize_notifications(),
+            automatic_input: attached.supports_automatic_input(),
+            backend: AttachedStreamBackend::Protocol(Some(Box::new(attached))),
         }
     }
 
     pub async fn recv(&mut self) -> Option<TerminalStreamEvent> {
-        self.rx.recv().await
+        match &mut self.backend {
+            AttachedStreamBackend::Protocol(Some(attached)) => attached.recv().await,
+            AttachedStreamBackend::Protocol(None) => None,
+            AttachedStreamBackend::Channel { rx, .. } => rx.recv().await,
+        }
     }
 
     pub fn try_recv(&mut self) -> Result<TerminalStreamEvent, mpsc::error::TryRecvError> {
-        self.rx.try_recv()
+        match &mut self.backend {
+            AttachedStreamBackend::Protocol(Some(attached)) => attached.try_recv(),
+            AttachedStreamBackend::Protocol(None) => Err(mpsc::error::TryRecvError::Disconnected),
+            AttachedStreamBackend::Channel { rx, .. } => rx.try_recv(),
+        }
     }
 
     pub fn send_input(&self, bytes: &[u8]) -> Result<(), CoreError> {
-        self.sink.send_input(bytes)
+        match &self.backend {
+            AttachedStreamBackend::Protocol(Some(attached)) => {
+                Ok(attached.send_input(bytes)?)
+            }
+            AttachedStreamBackend::Protocol(None) => Err(CoreError::Protocol(ProtocolError::Closed)),
+            AttachedStreamBackend::Channel { sink, .. } => sink.send_input(bytes),
+        }
     }
 
     pub fn send_automatic_input(&self, bytes: &[u8]) -> Result<(), CoreError> {
-        self.sink.send_automatic_input(bytes)
+        if !self.automatic_input {
+            return Ok(());
+        }
+        match &self.backend {
+            AttachedStreamBackend::Protocol(Some(attached)) => {
+                Ok(attached.send_automatic_input(bytes)?)
+            }
+            AttachedStreamBackend::Protocol(None) => Err(CoreError::Protocol(ProtocolError::Closed)),
+            AttachedStreamBackend::Channel { sink, .. } => sink.send_automatic_input(bytes),
+        }
     }
 
     pub fn resize(&self, cols: u16, rows: u16) -> Result<(), CoreError> {
-        self.sink.resize(cols, rows)
+        match &self.backend {
+            AttachedStreamBackend::Protocol(Some(attached)) => {
+                Ok(attached.resize(cols, rows)?)
+            }
+            AttachedStreamBackend::Protocol(None) => Err(CoreError::Protocol(ProtocolError::Closed)),
+            AttachedStreamBackend::Channel { sink, .. } => sink.resize(cols, rows),
+        }
     }
 
-    pub fn focus(&self, focused: bool) -> Result<(), CoreError> {
-        self.sink.focus(focused)
-    }
-
-    pub fn send_facts(&self, display: &Display) -> Result<(), CoreError> {
-        self.sink.send_facts(display)
-    }
-
-    pub fn detach(self) -> Result<(), CoreError> {
-        self.sink.detach()
+    pub fn detach(mut self) -> Result<(), CoreError> {
+        match &mut self.backend {
+            AttachedStreamBackend::Protocol(slot) => {
+                if let Some(attached) = slot.take() {
+                    attached.detach()?;
+                }
+                Ok(())
+            }
+            AttachedStreamBackend::Channel { sink, .. } => sink.detach(),
+        }
     }
 }
 
+impl Drop for AttachedStreamHandle {
+    fn drop(&mut self) {
+        if let AttachedStreamBackend::Protocol(slot) = &mut self.backend
+            && let Some(attached) = slot.take()
+        {
+            let _ = attached.detach();
+        }
+    }
+}
+
+enum EventStreamBackend {
+    Protocol(Option<EventSubscription>),
+    Channel {
+        rx: mpsc::UnboundedReceiver<Result<EventNotification, CoreError>>,
+        on_close: Option<Box<dyn FnOnce() + Send>>,
+    },
+}
+
 /// Active `events.subscribe` stream handle.
+/// Real protocol subscriptions pull directly from `EventSubscription` to preserve credit backpressure.
 pub struct EventStreamHandle {
     snapshot: Option<SubscribeResult>,
-    rx: mpsc::UnboundedReceiver<Result<EventNotification, CoreError>>,
-    on_close: Option<Box<dyn FnOnce() + Send>>,
+    backend: EventStreamBackend,
 }
 
 impl EventStreamHandle {
@@ -117,8 +179,15 @@ impl EventStreamHandle {
     ) -> Self {
         Self {
             snapshot: Some(snapshot),
-            rx,
-            on_close,
+            backend: EventStreamBackend::Channel { rx, on_close },
+        }
+    }
+
+    pub fn from_protocol(mut sub: EventSubscription) -> Self {
+        let snapshot = sub.take_snapshot();
+        Self {
+            snapshot: Some(snapshot),
+            backend: EventStreamBackend::Protocol(Some(sub)),
         }
     }
 
@@ -127,21 +196,38 @@ impl EventStreamHandle {
     }
 
     pub async fn next(&mut self) -> Option<Result<EventNotification, CoreError>> {
-        self.rx.recv().await
+        match &mut self.backend {
+            EventStreamBackend::Protocol(Some(sub)) => {
+                sub.next().await.map(|r| r.map_err(CoreError::Protocol))
+            }
+            EventStreamBackend::Protocol(None) => None,
+            EventStreamBackend::Channel { rx, .. } => rx.recv().await,
+        }
     }
 
     pub fn close(mut self) {
-        if let Some(close_fn) = self.on_close.take() {
-            close_fn();
+        self.close_inner();
+    }
+
+    fn close_inner(&mut self) {
+        match &mut self.backend {
+            EventStreamBackend::Protocol(slot) => {
+                if let Some(sub) = slot.take() {
+                    let _ = sub.close();
+                }
+            }
+            EventStreamBackend::Channel { on_close, .. } => {
+                if let Some(close_fn) = on_close.take() {
+                    close_fn();
+                }
+            }
         }
     }
 }
 
 impl Drop for EventStreamHandle {
     fn drop(&mut self) {
-        if let Some(close_fn) = self.on_close.take() {
-            close_fn();
-        }
+        self.close_inner();
     }
 }
 
@@ -229,13 +315,6 @@ pub trait CoreTransport: Send + Sync {
         params: &TerminalAttachParams,
     ) -> BoxFuture<'_, Result<AttachedStreamHandle, CoreError>>;
 
-    fn terminal_list(
-        &self,
-        params: &TerminalListParams,
-    ) -> BoxFuture<'_, Result<ListResult, CoreError>>;
-
-    fn terminal_get(&self, terminal: &str) -> BoxFuture<'_, Result<Terminal, CoreError>>;
-
     fn terminal_run(
         &self,
         params: &TerminalRunParams,
@@ -298,11 +377,6 @@ pub trait CoreTransport: Send + Sync {
         labels: BTreeMap<String, String>,
     ) -> BoxFuture<'_, Result<Terminal, CoreError>>;
 
-    fn terminal_read(
-        &self,
-        params: &TerminalReadParams,
-    ) -> BoxFuture<'_, Result<ReadResult, CoreError>>;
-
     fn doc_get(
         &self,
         name: &str,
@@ -318,13 +392,6 @@ pub trait CoreTransport: Send + Sync {
     ) -> BoxFuture<'_, Result<DocSetResult, CoreError>>;
 
     fn machine_list(&self) -> BoxFuture<'_, Result<MachineListResult, CoreError>>;
-
-    fn machine_add(
-        &self,
-        params: &MachineAddParams,
-    ) -> BoxFuture<'_, Result<Machine, CoreError>>;
-
-    fn machine_remove(&self, machine: &str) -> BoxFuture<'_, Result<RemoveResult, CoreError>>;
 
     fn machine_exec_cancellable(
         &self,
@@ -360,68 +427,9 @@ pub trait CoreTransport: Send + Sync {
     fn templates_list(&self) -> BoxFuture<'_, Result<TemplatesResult, CoreError>>;
 
     fn server_status(&self) -> BoxFuture<'_, Result<StatusResult, CoreError>>;
-
-    fn server_stop(&self) -> BoxFuture<'_, Result<StopResult, CoreError>>;
 }
 
 // ---- ProtocolCoreTransport ----
-
-struct ProtocolAttachedSink {
-    client: ProtocolClient,
-    channel: u32,
-    automatic_input: bool,
-    tx_cmd: mpsc::UnboundedSender<ProtocolSinkCmd>,
-}
-
-enum ProtocolSinkCmd {
-    Input(Vec<u8>),
-    AutomaticInput(Vec<u8>),
-    Resize(u16, u16),
-    Focus(bool),
-    Facts(Display),
-    Detach,
-}
-
-impl AttachedSink for ProtocolAttachedSink {
-    fn send_input(&self, bytes: &[u8]) -> Result<(), CoreError> {
-        self.tx_cmd
-            .send(ProtocolSinkCmd::Input(bytes.to_vec()))
-            .map_err(|_| CoreError::Protocol(ProtocolError::Closed))
-    }
-
-    fn send_automatic_input(&self, bytes: &[u8]) -> Result<(), CoreError> {
-        if !self.automatic_input {
-            return Ok(());
-        }
-        self.tx_cmd
-            .send(ProtocolSinkCmd::AutomaticInput(bytes.to_vec()))
-            .map_err(|_| CoreError::Protocol(ProtocolError::Closed))
-    }
-
-    fn resize(&self, cols: u16, rows: u16) -> Result<(), CoreError> {
-        self.tx_cmd
-            .send(ProtocolSinkCmd::Resize(cols, rows))
-            .map_err(|_| CoreError::Protocol(ProtocolError::Closed))
-    }
-
-    fn focus(&self, focused: bool) -> Result<(), CoreError> {
-        self.tx_cmd
-            .send(ProtocolSinkCmd::Focus(focused))
-            .map_err(|_| CoreError::Protocol(ProtocolError::Closed))
-    }
-
-    fn send_facts(&self, display: &Display) -> Result<(), CoreError> {
-        self.tx_cmd
-            .send(ProtocolSinkCmd::Facts(display.clone()))
-            .map_err(|_| CoreError::Protocol(ProtocolError::Closed))
-    }
-
-    fn detach(&self) -> Result<(), CoreError> {
-        let _ = self.tx_cmd.send(ProtocolSinkCmd::Detach);
-        let _ = (&self.client, self.channel);
-        Ok(())
-    }
-}
 
 /// Real `CoreTransport` backed by `anywhere_protocol::ProtocolClient`.
 #[derive(Clone)]
@@ -445,9 +453,21 @@ impl ProtocolCoreTransport {
         handshake: HandshakeConfig,
     ) -> Result<Self, CoreError> {
         let bridge = conn.open_herdr_core(options).await?;
+        let diag = bridge.diagnostics();
         let (reader, writer) = tokio::io::split(bridge);
-        let client = ProtocolClient::connect(reader, writer, handshake).await?;
-        Ok(Self { client })
+        match ProtocolClient::connect(reader, writer, handshake).await {
+            Ok(client) => Ok(Self { client }),
+            Err(err) => {
+                if matches!(
+                    err,
+                    ProtocolError::Handshake(_) | ProtocolError::Closed | ProtocolError::Wire(_)
+                ) && let Some(ssh_err) = diag.wait_and_diagnose(Duration::from_millis(250)).await
+                {
+                    return Err(CoreError::Ssh(ssh_err));
+                }
+                Err(CoreError::Protocol(err))
+            }
+        }
     }
 
     /// Connects over any bidirectional async stream pair.
@@ -515,40 +535,8 @@ impl CoreTransport for ProtocolCoreTransport {
     ) -> BoxFuture<'_, Result<EventStreamHandle, CoreError>> {
         let client = self.client.clone();
         Box::pin(async move {
-            let mut sub = client.events_subscribe(&params).await?;
-            let snapshot = sub.take_snapshot();
-            let (tx, rx) = mpsc::unbounded_channel();
-            let (stop_tx, mut stop_rx) = oneshot::channel::<()>();
-            tokio::spawn(async move {
-                loop {
-                    tokio::select! {
-                        biased;
-                        _ = &mut stop_rx => {
-                            let _ = sub.close();
-                            break;
-                        }
-                        maybe = sub.next() => match maybe {
-                            Some(Ok(ev)) => {
-                                if tx.send(Ok(ev)).is_err() {
-                                    let _ = sub.close();
-                                    break;
-                                }
-                            }
-                            Some(Err(err)) => {
-                                let _ = tx.send(Err(CoreError::Protocol(err)));
-                            }
-                            None => break,
-                        }
-                    }
-                }
-            });
-            Ok(EventStreamHandle::new(
-                snapshot,
-                rx,
-                Some(Box::new(move || {
-                    let _ = stop_tx.send(());
-                })),
-            ))
+            let sub = client.events_subscribe(&params).await?;
+            Ok(EventStreamHandle::from_protocol(sub))
         })
     }
 
@@ -559,85 +547,9 @@ impl CoreTransport for ProtocolCoreTransport {
         let client = self.client.clone();
         let params = params.clone();
         Box::pin(async move {
-            let mut attached = client.terminal_attach(&params).await?;
-            let channel = attached.channel();
-            let terminal = attached.terminal().clone();
-            let resize_notifications = attached.resize_notifications();
-            let automatic_input = attached.supports_automatic_input();
-
-            let (ev_tx, ev_rx) = mpsc::unbounded_channel();
-            let (cmd_tx, mut cmd_rx) = mpsc::unbounded_channel::<ProtocolSinkCmd>();
-            let sink = Arc::new(ProtocolAttachedSink {
-                client: client.clone(),
-                channel,
-                automatic_input,
-                tx_cmd: cmd_tx,
-            });
-
-            tokio::spawn(async move {
-                loop {
-                    tokio::select! {
-                        cmd = cmd_rx.recv() => match cmd {
-                            Some(ProtocolSinkCmd::Input(bytes)) => {
-                                let _ = attached.send_input(&bytes);
-                            }
-                            Some(ProtocolSinkCmd::AutomaticInput(bytes)) => {
-                                let _ = attached.send_automatic_input(&bytes);
-                            }
-                            Some(ProtocolSinkCmd::Resize(c, r)) => {
-                                let _ = attached.resize(c, r);
-                            }
-                            Some(ProtocolSinkCmd::Focus(f)) => {
-                                let _ = attached.focus(f);
-                            }
-                            Some(ProtocolSinkCmd::Facts(d)) => {
-                                let _ = attached.send_facts(&d);
-                            }
-                            Some(ProtocolSinkCmd::Detach) | None => {
-                                let _ = attached.detach();
-                                break;
-                            }
-                        },
-                        ev = attached.recv() => match ev {
-                            Some(item) => {
-                                let done = matches!(item, TerminalStreamEvent::Closed(_) | TerminalStreamEvent::Lost);
-                                if ev_tx.send(item).is_err() || done {
-                                    break;
-                                }
-                            }
-                            None => break,
-                        }
-                    }
-                }
-            });
-
-            Ok(AttachedStreamHandle::new(
-                AttachResult {
-                    channel,
-                    terminal,
-                    resize_notifications,
-                    automatic_input,
-                },
-                automatic_input,
-                ev_rx,
-                sink,
-            ))
+            let attached = client.terminal_attach(&params).await?;
+            Ok(AttachedStreamHandle::from_protocol(attached))
         })
-    }
-
-    fn terminal_list(
-        &self,
-        params: &TerminalListParams,
-    ) -> BoxFuture<'_, Result<ListResult, CoreError>> {
-        let client = self.client.clone();
-        let params = params.clone();
-        Box::pin(async move { Ok(client.terminal_list(&params).await?) })
-    }
-
-    fn terminal_get(&self, terminal: &str) -> BoxFuture<'_, Result<Terminal, CoreError>> {
-        let client = self.client.clone();
-        let terminal = terminal.to_owned();
-        Box::pin(async move { Ok(client.terminal_get(&terminal).await?) })
     }
 
     fn terminal_run(
@@ -758,15 +670,6 @@ impl CoreTransport for ProtocolCoreTransport {
         Box::pin(async move { Ok(client.terminal_label(&terminal, labels).await?) })
     }
 
-    fn terminal_read(
-        &self,
-        params: &TerminalReadParams,
-    ) -> BoxFuture<'_, Result<ReadResult, CoreError>> {
-        let client = self.client.clone();
-        let params = params.clone();
-        Box::pin(async move { Ok(client.terminal_read(&params).await?) })
-    }
-
     fn doc_get(
         &self,
         name: &str,
@@ -796,21 +699,6 @@ impl CoreTransport for ProtocolCoreTransport {
         Box::pin(async move { Ok(client.machine_list().await?) })
     }
 
-    fn machine_add(
-        &self,
-        params: &MachineAddParams,
-    ) -> BoxFuture<'_, Result<Machine, CoreError>> {
-        let client = self.client.clone();
-        let params = params.clone();
-        Box::pin(async move { Ok(client.machine_add(&params).await?) })
-    }
-
-    fn machine_remove(&self, machine: &str) -> BoxFuture<'_, Result<RemoveResult, CoreError>> {
-        let client = self.client.clone();
-        let machine = machine.to_owned();
-        Box::pin(async move { Ok(client.machine_rm(&machine).await?) })
-    }
-
     fn machine_exec_cancellable(
         &self,
         params: &MachineExecParams,
@@ -836,11 +724,6 @@ impl CoreTransport for ProtocolCoreTransport {
     fn server_status(&self) -> BoxFuture<'_, Result<StatusResult, CoreError>> {
         let client = self.client.clone();
         Box::pin(async move { Ok(client.server_status().await?) })
-    }
-
-    fn server_stop(&self) -> BoxFuture<'_, Result<StopResult, CoreError>> {
-        let client = self.client.clone();
-        Box::pin(async move { Ok(client.server_stop().await?) })
     }
 }
 
@@ -940,14 +823,6 @@ impl AttachedSink for FakeAttachedSink {
             term.cols = cols;
             term.rows = rows;
         }
-        Ok(())
-    }
-
-    fn focus(&self, _focused: bool) -> Result<(), CoreError> {
-        Ok(())
-    }
-
-    fn send_facts(&self, _display: &Display) -> Result<(), CoreError> {
         Ok(())
     }
 
@@ -1229,39 +1104,6 @@ impl CoreTransport for FakeCoreTransport {
         Box::pin(async move { Ok(AttachedStreamHandle::new(result, auto_reply, rx, sink)) })
     }
 
-    fn terminal_list(
-        &self,
-        params: &TerminalListParams,
-    ) -> BoxFuture<'_, Result<ListResult, CoreError>> {
-        let inner = self.inner.lock().unwrap();
-        let terminals = inner
-            .terminals
-            .values()
-            .filter(|t| params.all || t.state == "live")
-            .cloned()
-            .collect();
-        let machines = inner.machines.clone();
-        Box::pin(async move {
-            Ok(ListResult {
-                terminals,
-                hidden_finished: 0,
-                machines,
-            })
-        })
-    }
-
-    fn terminal_get(&self, terminal: &str) -> BoxFuture<'_, Result<Terminal, CoreError>> {
-        let res = self
-            .inner
-            .lock()
-            .unwrap()
-            .terminals
-            .get(terminal)
-            .cloned()
-            .ok_or_else(|| CoreError::TerminalNotFound(terminal.to_owned()));
-        Box::pin(async move { res })
-    }
-
     fn terminal_run(
         &self,
         params: &TerminalRunParams,
@@ -1486,20 +1328,6 @@ impl CoreTransport for FakeCoreTransport {
         Box::pin(async move { res })
     }
 
-    fn terminal_read(
-        &self,
-        _params: &TerminalReadParams,
-    ) -> BoxFuture<'_, Result<ReadResult, CoreError>> {
-        Box::pin(async {
-            Ok(ReadResult {
-                text: String::new(),
-                complete: true,
-                how: "screen".into(),
-                why: None,
-            })
-        })
-    }
-
     fn doc_get(
         &self,
         name: &str,
@@ -1560,34 +1388,6 @@ impl CoreTransport for FakeCoreTransport {
     fn machine_list(&self) -> BoxFuture<'_, Result<MachineListResult, CoreError>> {
         let machines = self.inner.lock().unwrap().machines.clone();
         Box::pin(async move { Ok(MachineListResult { machines }) })
-    }
-
-    fn machine_add(
-        &self,
-        params: &MachineAddParams,
-    ) -> BoxFuture<'_, Result<Machine, CoreError>> {
-        let target = params.target.clone().unwrap_or_else(|| "box".into());
-        let name = params.name.clone().unwrap_or_else(|| target.clone());
-        let machine = Machine {
-            name: name.clone(),
-            target: target.clone(),
-            id: format!("core-{name}"),
-            host: target,
-            version: "0.1.22".into(),
-            session: params.session.clone(),
-            temporary: params.temporary,
-            via: params.via.is_some(),
-            keeps_running_after_logout: Some(true),
-            logout_linger_user: None,
-        };
-        Box::pin(async move { Ok(machine) })
-    }
-
-    fn machine_remove(&self, machine: &str) -> BoxFuture<'_, Result<RemoveResult, CoreError>> {
-        let mut inner = self.inner.lock().unwrap();
-        inner.machines.retain(|m| m.name != machine);
-        let removed = machine.to_owned();
-        Box::pin(async move { Ok(RemoveResult { removed }) })
     }
 
     fn machine_exec_cancellable(
@@ -1697,11 +1497,6 @@ impl CoreTransport for FakeCoreTransport {
                 logout_linger_user: linger,
             })
         })
-    }
-
-    fn server_stop(&self) -> BoxFuture<'_, Result<StopResult, CoreError>> {
-        self.closed.store(true, Ordering::SeqCst);
-        Box::pin(async { Ok(StopResult { stopped: true }) })
     }
 }
 

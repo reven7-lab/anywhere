@@ -3,6 +3,57 @@ import 'package:flutter/widgets.dart' show Locale;
 import '../bridge/types.dart';
 import '../l10n/l10n.dart';
 
+/// Callback to open a live Terminal view for `(machineId, terminalAddr, paneId)`.
+typedef OpenTerminalCallback = void Function(
+  String machineId,
+  String terminalAddr,
+  String? paneId,
+);
+
+/// Joined view of an SSH Profile and its live runtime status for a single Machine ID.
+class JoinedMachineEntry {
+  const JoinedMachineEntry({
+    required this.id,
+    this.profile,
+    this.status,
+  });
+
+  final String id;
+  final FfiSshProfileRecord? profile;
+  final FfiMachineStatus? status;
+
+  String get displayName => profile?.name ?? status?.name ?? id;
+
+  FfiMachineConnectionState get state =>
+      status?.state ?? FfiMachineConnectionState.disconnected;
+}
+
+/// Unions persisted [profiles] and live runtime [statuses] by Machine ID.
+List<JoinedMachineEntry> joinMachinesAndProfiles({
+  required Iterable<FfiSshProfileRecord> profiles,
+  required Iterable<FfiMachineStatus> statuses,
+  bool profilesFirst = true,
+}) {
+  final profileById = <String, FfiSshProfileRecord>{
+    for (final p in profiles) p.id: p,
+  };
+  final runtimeById = <String, FfiMachineStatus>{
+    for (final m in statuses) m.machineId: m,
+  };
+  final orderedIds = profilesFirst
+      ? <String>{...profileById.keys, ...runtimeById.keys}
+      : <String>{...runtimeById.keys, ...profileById.keys};
+  return orderedIds
+      .map(
+        (id) => JoinedMachineEntry(
+          id: id,
+          profile: profileById[id],
+          status: runtimeById[id],
+        ),
+      )
+      .toList(growable: false);
+}
+
 /// Resolved navigation context for a specific Terminal or Pane inside [FfiAppSnapshot].
 class ResolvedPaneContext {
   const ResolvedPaneContext({
