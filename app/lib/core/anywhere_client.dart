@@ -7,10 +7,12 @@ import '../bridge/types.dart';
 import '../l10n/app_localizations.dart';
 import '../platform/platform_services.dart';
 import '../theme/anywhere_theme.dart';
+import 'credential_coordinator.dart';
 import 'default_preferences.dart';
 
 export '../bridge/types.dart';
 export '../platform/platform_services.dart';
+export 'credential_coordinator.dart';
 export 'default_preferences.dart';
 
 /// Convenience copy & zoom helpers for immutable [FfiUserPreferences].
@@ -510,6 +512,85 @@ abstract class AnywhereClient {
   Future<void> importConfigJson({required String jsonText});
 }
 
+class _TerminalFrameBuffer {
+  _TerminalFrameBuffer(this.latestFrame) {
+    _applyRows(latestFrame);
+  }
+
+  FfiTerminalFrame latestFrame;
+  final Map<int, FfiDirtyRow> rowsByY = <int, FfiDirtyRow>{};
+  int revision = 1;
+  FfiTerminalFrame? _mergedCache;
+
+  void update(FfiTerminalFrame next) {
+    final prev = latestFrame.delta;
+    final d = next.delta;
+    final reset = d.dirty == FfiDirtyKind.full ||
+        prev.cols != d.cols ||
+        prev.rows != d.rows;
+    latestFrame = next;
+    if (reset) {
+      rowsByY.clear();
+    }
+    _applyRows(next);
+    revision++;
+    _mergedCache = null;
+  }
+
+  void _applyRows(FfiTerminalFrame frame) {
+    final maxRows = frame.delta.rows;
+    for (final row in frame.delta.dirtyRows) {
+      if (row.y >= 0 && row.y < maxRows) {
+        rowsByY[row.y] = row;
+      }
+    }
+  }
+
+  FfiTerminalFrame materializeFullFrame() {
+    final cached = _mergedCache;
+    if (cached != null) return cached;
+    final d = latestFrame.delta;
+    final sortedKeys = rowsByY.keys.toList()..sort();
+    final built = FfiTerminalFrame(
+      machineId: latestFrame.machineId,
+      terminalAddr: latestFrame.terminalAddr,
+      isThumbnail: latestFrame.isThumbnail,
+      delta: FfiTerminalFrameDelta(
+        dirty: FfiDirtyKind.full,
+        cols: d.cols,
+        rows: d.rows,
+        defaultFg: d.defaultFg,
+        defaultBg: d.defaultBg,
+        cursorColor: d.cursorColor,
+        cursor: d.cursor,
+        dirtyRows: sortedKeys.map((y) => rowsByY[y]!).toList(growable: false),
+        hyperlinks: d.hyperlinks,
+        selectionRanges: d.selectionRanges,
+        searchMatches: d.searchMatches,
+        scrollOffset: d.scrollOffset,
+        totalLines: d.totalLines,
+        isAltScreen: d.isAltScreen,
+        imagePlacementsGeneration: d.imagePlacementsGeneration,
+        imagePlacements: d.imagePlacements,
+        kittyFrames: d.kittyFrames,
+        removedImageIds: d.removedImageIds,
+      ),
+      clipboardWrites: latestFrame.clipboardWrites,
+      notifications: latestFrame.notifications,
+      bellCount: latestFrame.bellCount,
+      streamClosed: latestFrame.streamClosed,
+    );
+    _mergedCache = built;
+    return built;
+  }
+}
+
+class _ObservableValueNotifier<T> extends ValueNotifier<T> {
+  _ObservableValueNotifier(super.value);
+
+  bool get isObserved => hasListeners;
+}
+
 class _TerminalFrameNotifier extends ValueNotifier<FfiTerminalFrame?> {
   _TerminalFrameNotifier(super.value);
 
@@ -557,6 +638,20 @@ class RemoteOpScope {
     }
   }
 
+  /// Runs [action] under a fresh op ID (cancelling any superseded op) and
+  /// guarantees [finish] runs whether [action] succeeds or throws.
+  Future<T> run<T>(
+    String prefix,
+    Future<T> Function(String opId) action,
+  ) async {
+    final opId = start(prefix);
+    try {
+      return await action(opId);
+    } finally {
+      finish(opId);
+    }
+  }
+
   /// Cancels the currently active remote operation, if any.
   Future<void> cancelActive() async {
     final opId = _activeOpId;
@@ -588,6 +683,7 @@ class AnywhereController {
 
   final AnywhereClient client;
   final PlatformServices platform;
+  late final CredentialCoordinator credentials = CredentialCoordinator(this);
 
   FfiAppSnapshot? _snapshot;
   bool _initialized = false;
@@ -604,17 +700,31 @@ class AnywhereController {
       ValueNotifier<FfiHostKeyPrompt?>(null);
   final ValueNotifier<FfiAuthPrompt?> _authPromptNotifier =
       ValueNotifier<FfiAuthPrompt?>(null);
+  final _ObservableValueNotifier<Map<String, List<FfiHostReadinessIssue>>>
+      _hostReadinessNotifier =
+      _ObservableValueNotifier<Map<String, List<FfiHostReadinessIssue>>>(
+    const <String, List<FfiHostReadinessIssue>>{},
+  );
 
-  final Map<String, FfiTerminalFrame> _activeFrames =
-      <String, FfiTerminalFrame>{};
-  final Map<String, FfiTerminalFrame> _thumbnailFrames =
-      <String, FfiTerminalFrame>{};
+  final Map<String, List<FfiHostReadinessIssue>> _readinessByMachine =
+      <String, List<FfiHostReadinessIssue>>{};
+  final Set<String> _checkedReadiness = <String>{};
+  final Set<String> _inFlightReadiness = <String>{};
+  final Map<String, int> _readinessEpoch = <String, int>{};
+  final Map<String, FfiMachineConnectionState> _lastMachineStates =
+      <String, FfiMachineConnectionState>{};
+
+  final Map<String, _TerminalFrameBuffer> _activeBuffers =
+      <String, _TerminalFrameBuffer>{};
+  final Map<String, _TerminalFrameBuffer> _thumbnailBuffers =
+      <String, _TerminalFrameBuffer>{};
   final Map<String, _TerminalFrameNotifier> _activeFrameNotifiers =
       <String, _TerminalFrameNotifier>{};
   final Map<String, _TerminalFrameNotifier> _thumbnailFrameNotifiers =
       <String, _TerminalFrameNotifier>{};
   final Map<String, Map<int, FfiKittyImageFrame>> _kittyCache =
       <String, Map<int, FfiKittyImageFrame>>{};
+  Timer? _kittyAnimTimer;
   String? _focusedTerminalKey;
 
   final List<FfiAlertEvent> _alertQueue = <FfiAlertEvent>[];
@@ -644,6 +754,15 @@ class AnywhereController {
   ValueListenable<FfiAuthPrompt?> get authPromptListenable =>
       _authPromptNotifier;
 
+  ValueListenable<Map<String, List<FfiHostReadinessIssue>>>
+      get hostReadinessListenable => _hostReadinessNotifier;
+
+  Map<String, List<FfiHostReadinessIssue>> get readinessByMachine =>
+      _hostReadinessNotifier.value;
+
+  List<FfiHostReadinessIssue> hostReadinessFor(String machineId) =>
+      _readinessByMachine[machineId] ?? const <FfiHostReadinessIssue>[];
+
   List<FfiAlertEvent> get pendingAlerts =>
       List<FfiAlertEvent>.unmodifiable(_alertQueue);
 
@@ -663,10 +782,35 @@ class AnywhereController {
       '$machineId/$terminalAddr';
 
   FfiTerminalFrame? activeFrameFor(String machineId, String terminalAddr) =>
-      _activeFrames[_termKey(machineId, terminalAddr)];
+      _activeBuffers[_termKey(machineId, terminalAddr)]?.materializeFullFrame();
 
   FfiTerminalFrame? thumbnailFrameFor(String machineId, String terminalAddr) =>
-      _thumbnailFrames[_termKey(machineId, terminalAddr)];
+      _thumbnailBuffers[_termKey(machineId, terminalAddr)]
+          ?.materializeFullFrame();
+
+  /// Returns the live accumulated row map maintained in-place for
+  /// `(machineId, terminalAddr, isThumbnail)` so canvases read directly
+  /// without copying or rebuilding a second map.
+  Map<int, FfiDirtyRow>? frameRowsFor(
+    String machineId,
+    String terminalAddr, {
+    bool isThumbnail = false,
+  }) {
+    final key = _termKey(machineId, terminalAddr);
+    final map = isThumbnail ? _thumbnailBuffers : _activeBuffers;
+    return map[key]?.rowsByY;
+  }
+
+  /// Monotonic per-terminal frame revision incremented on every frame update.
+  int frameRevisionFor(
+    String machineId,
+    String terminalAddr, {
+    bool isThumbnail = false,
+  }) {
+    final key = _termKey(machineId, terminalAddr);
+    final map = isThumbnail ? _thumbnailBuffers : _activeBuffers;
+    return map[key]?.revision ?? 0;
+  }
 
   /// Returns a lazily-allocated [ValueListenable] notified exclusively when
   /// frames arrive for `(machineId, terminalAddr, isThumbnail)`.
@@ -678,10 +822,10 @@ class AnywhereController {
     final key = _termKey(machineId, terminalAddr);
     final notifierMap =
         isThumbnail ? _thumbnailFrameNotifiers : _activeFrameNotifiers;
-    final frameMap = isThumbnail ? _thumbnailFrames : _activeFrames;
+    final bufferMap = isThumbnail ? _thumbnailBuffers : _activeBuffers;
     return notifierMap.putIfAbsent(
       key,
-      () => _TerminalFrameNotifier(frameMap[key]),
+      () => _TerminalFrameNotifier(bufferMap[key]?.latestFrame),
     );
   }
 
@@ -706,12 +850,143 @@ class AnywhereController {
   void _applySnapshot(FfiAppSnapshot snap) {
     if (_disposed) return;
     _snapshot = snap;
+    _reconcileHostReadinessWithSnapshot(snap);
     _snapshotNotifier.value = snap;
     final nextPreset = snap.preferences.themePreset;
     if (_themePresetNotifier.value != nextPreset) {
       _themePresetNotifier.value = nextPreset;
     }
     _localeNotifier.value = snap.preferences.locale;
+  }
+
+  void _reconcileHostReadinessWithSnapshot(FfiAppSnapshot snap) {
+    final currentStates = <String, FfiMachineConnectionState>{
+      for (final m in snap.machines) m.machineId: m.state,
+    };
+    var changed = false;
+    final trackedIds = <String>{
+      ..._lastMachineStates.keys,
+      ..._readinessByMachine.keys,
+      ..._checkedReadiness,
+      ...currentStates.keys,
+    };
+    for (final id in trackedIds) {
+      final prev = _lastMachineStates[id];
+      final next = currentStates[id];
+      final leftConnected = prev == FfiMachineConnectionState.connected &&
+          next != FfiMachineConnectionState.connected;
+      final removed = next == null;
+      if (leftConnected || removed) {
+        _checkedReadiness.remove(id);
+        _readinessEpoch[id] = (_readinessEpoch[id] ?? 0) + 1;
+        if (_readinessByMachine.remove(id) != null) {
+          changed = true;
+        }
+      }
+    }
+    _lastMachineStates
+      ..clear()
+      ..addAll(currentStates);
+    if (changed) {
+      _publishHostReadiness();
+    }
+    if (_hostReadinessNotifier.isObserved) {
+      for (final m in snap.machines) {
+        if (m.state == FfiMachineConnectionState.connected &&
+            !_checkedReadiness.contains(m.machineId) &&
+            !_inFlightReadiness.contains(m.machineId)) {
+          unawaited(
+            ensureHostReadiness(m.machineId).catchError(
+              (_) => const <FfiHostReadinessIssue>[],
+            ),
+          );
+        }
+      }
+    }
+  }
+
+  void _publishHostReadiness() {
+    if (_disposed) return;
+    _hostReadinessNotifier.value =
+        Map<String, List<FfiHostReadinessIssue>>.unmodifiable(
+      <String, List<FfiHostReadinessIssue>>{
+        for (final entry in _readinessByMachine.entries)
+          entry.key: List<FfiHostReadinessIssue>.unmodifiable(entry.value),
+      },
+    );
+  }
+
+  /// Checks host readiness for [machineId] if not already checked successfully.
+  /// Transient errors are NOT cached so subsequent calls retry automatically.
+  Future<List<FfiHostReadinessIssue>> ensureHostReadiness(String machineId) =>
+      _loadHostReadiness(machineId, force: false);
+
+  /// Forces a fresh host readiness check for [machineId].
+  Future<List<FfiHostReadinessIssue>> refreshHostReadiness(String machineId) =>
+      _loadHostReadiness(machineId, force: true);
+
+  /// Checks readiness for all currently connected machines not yet checked.
+  Future<void> ensureConnectedHostReadiness() async {
+    final machines = _snapshot?.machines ?? const <FfiMachineStatus>[];
+    for (final m in machines) {
+      if (m.state != FfiMachineConnectionState.connected) continue;
+      if (_checkedReadiness.contains(m.machineId) ||
+          _inFlightReadiness.contains(m.machineId)) {
+        continue;
+      }
+      try {
+        await ensureHostReadiness(m.machineId);
+      } catch (_) {
+        // Leave unchecked so the next snapshot or refresh retries cleanly.
+      }
+    }
+  }
+
+  /// Re-checks readiness for all currently connected machines.
+  Future<void> refreshConnectedHostReadiness() async {
+    final machines = _snapshot?.machines ?? const <FfiMachineStatus>[];
+    for (final m in machines) {
+      if (m.state != FfiMachineConnectionState.connected) continue;
+      try {
+        await refreshHostReadiness(m.machineId);
+      } catch (_) {
+        // Leave unchecked so a subsequent refresh retries cleanly.
+      }
+    }
+  }
+
+  Future<List<FfiHostReadinessIssue>> _loadHostReadiness(
+    String machineId, {
+    required bool force,
+  }) async {
+    if (!force && _checkedReadiness.contains(machineId)) {
+      return hostReadinessFor(machineId);
+    }
+    if (_inFlightReadiness.contains(machineId)) {
+      return hostReadinessFor(machineId);
+    }
+    final epoch = _readinessEpoch[machineId] ?? 0;
+    _inFlightReadiness.add(machineId);
+    try {
+      final issues = await client.checkHostReadiness(machineId: machineId);
+      if (_disposed || (_readinessEpoch[machineId] ?? 0) != epoch) {
+        return const <FfiHostReadinessIssue>[];
+      }
+      _checkedReadiness.add(machineId);
+      _readinessByMachine[machineId] = issues;
+      _publishHostReadiness();
+      return issues;
+    } finally {
+      _inFlightReadiness.remove(machineId);
+    }
+  }
+
+  /// Marks an unread Inbox item seen and focuses its Pane.
+  Future<void> openInboxItem(FfiInboxItem item) async {
+    if (item.unread) {
+      await client.markSeen(qualifiedTerminal: item.qualifiedTerminal);
+    }
+    await client.setActivePane(paneId: item.paneId);
   }
 
   void _bindStreams() {
@@ -812,16 +1087,73 @@ class AnywhereController {
       }
     }
 
-    final frameMap = frame.isThumbnail ? _thumbnailFrames : _activeFrames;
+    final bufferMap = frame.isThumbnail ? _thumbnailBuffers : _activeBuffers;
     final notifierMap =
         frame.isThumbnail ? _thumbnailFrameNotifiers : _activeFrameNotifiers;
-    final hadFrame = frameMap.containsKey(key);
-    if (!isEmptyNoOp || !hadFrame) {
-      frameMap[key] = _mergeFrame(frameMap[key], frame);
+    final existing = bufferMap[key];
+    if (!isEmptyNoOp || existing == null) {
+      if (existing == null) {
+        bufferMap[key] = _TerminalFrameBuffer(frame);
+      } else {
+        existing.update(frame);
+      }
     }
-    if (!isEmptyNoOp || !hadFrame || hasKittyChange) {
-      notifierMap[key]?.emit(frameMap[key]);
+    if (!frame.isThumbnail) {
+      _syncKittyAnimationTimer();
     }
+    if (!isEmptyNoOp || existing == null || hasKittyChange) {
+      notifierMap[key]?.emit(bufferMap[key]?.latestFrame);
+    }
+  }
+
+  bool get _hasActiveKittyContent {
+    for (final entry in _kittyCache.entries) {
+      if (entry.value.isNotEmpty) return true;
+    }
+    for (final buffer in _activeBuffers.values) {
+      if (buffer.latestFrame.delta.imagePlacements.isNotEmpty) return true;
+    }
+    return false;
+  }
+
+  void _syncKittyAnimationTimer() {
+    if (_disposed ||
+        !_hasActiveKittyContent ||
+        PlatformDispatcher.instance.accessibilityFeatures.disableAnimations) {
+      _kittyAnimTimer?.cancel();
+      _kittyAnimTimer = null;
+      return;
+    }
+    _scheduleKittyTick();
+  }
+
+  void _scheduleKittyTick([
+    Duration delay = const Duration(milliseconds: 120),
+  ]) {
+    if (_disposed || !_hasActiveKittyContent) return;
+    if (_kittyAnimTimer != null && _kittyAnimTimer!.isActive) return;
+    _kittyAnimTimer = Timer(delay, () async {
+      _kittyAnimTimer = null;
+      if (_disposed || !_hasActiveKittyContent) return;
+      if (PlatformDispatcher.instance.accessibilityFeatures.disableAnimations) {
+        return;
+      }
+      try {
+        final nowMs = BigInt.from(DateTime.now().millisecondsSinceEpoch);
+        final res = await client.tickKittyAnimations(nowMs: nowMs);
+        if (_disposed || !_hasActiveKittyContent) return;
+        for (final frame in res.updatedFrames) {
+          _handleTerminalFrame(frame);
+        }
+        final nextMs = res.nextDueMs;
+        if (nextMs != null) {
+          final deltaMs = (nextMs - nowMs).toInt().clamp(16, 1000);
+          _scheduleKittyTick(Duration(milliseconds: deltaMs));
+        }
+      } catch (_) {
+        // Ignore transient bridge errors during teardown.
+      }
+    });
   }
 
   /// Applies a freshly returned local frame delta (such as from scrolling) immediately
@@ -844,51 +1176,6 @@ class AnywhereController {
         bellCount: BigInt.zero,
         streamClosed: false,
       ),
-    );
-  }
-
-  /// Folds [next]'s changed rows into the screen kept so far and returns it as a full frame.
-  /// Listeners only see the latest value, so a delta they never drew must not be lost.
-  static FfiTerminalFrame _mergeFrame(FfiTerminalFrame? kept, FfiTerminalFrame next) {
-    final d = next.delta;
-    if (kept == null ||
-        d.dirty == FfiDirtyKind.full ||
-        kept.delta.cols != d.cols ||
-        kept.delta.rows != d.rows) {
-      return next;
-    }
-    final rows = <int, FfiDirtyRow>{
-      for (final r in kept.delta.dirtyRows) r.y: r,
-      for (final r in d.dirtyRows) r.y: r,
-    };
-    return FfiTerminalFrame(
-      machineId: next.machineId,
-      terminalAddr: next.terminalAddr,
-      isThumbnail: next.isThumbnail,
-      delta: FfiTerminalFrameDelta(
-        dirty: FfiDirtyKind.full,
-        cols: d.cols,
-        rows: d.rows,
-        defaultFg: d.defaultFg,
-        defaultBg: d.defaultBg,
-        cursorColor: d.cursorColor,
-        cursor: d.cursor,
-        dirtyRows: (rows.keys.toList()..sort()).map((y) => rows[y]!).toList(),
-        hyperlinks: d.hyperlinks,
-        selectionRanges: d.selectionRanges,
-        searchMatches: d.searchMatches,
-        scrollOffset: d.scrollOffset,
-        totalLines: d.totalLines,
-        isAltScreen: d.isAltScreen,
-        imagePlacementsGeneration: d.imagePlacementsGeneration,
-        imagePlacements: d.imagePlacements,
-        kittyFrames: d.kittyFrames,
-        removedImageIds: d.removedImageIds,
-      ),
-      clipboardWrites: next.clipboardWrites,
-      notifications: next.notifications,
-      bellCount: next.bellCount,
-      streamClosed: next.streamClosed,
     );
   }
 
@@ -947,67 +1234,12 @@ class AnywhereController {
 
   /// Resolves credentials dynamically from `CredentialVault` (target + optional Jump Host)
   /// and dials `machineId` without ever persisting private keys into SQLite.
-  Future<void> connectMachineWithVault(String machineId) async {
-    final profiles = await client.listSshProfiles();
-    final profile = profiles.where((p) => p.id == machineId).firstOrNull;
-    if (profile == null) {
-      await client.connectMachine(machineId: machineId);
-      return;
-    }
-
-    final targetInput = await _loadCredentialInput(
-      profile.credentialSlotId,
-      promptTitle: _l10n.appUnlockKeyFor(profile.name),
-    );
-    FfiCredentialInput? jumpInput;
-    if (profile.jumpHostId != null) {
-      final jumps = await client.listJumpHosts();
-      final jump = jumps.where((j) => j.id == profile.jumpHostId).firstOrNull;
-      if (jump != null) {
-        jumpInput = await _loadCredentialInput(
-          jump.credentialSlotId,
-          promptTitle: _l10n.appUnlockKeyFor(jump.name),
-        );
-      }
-    }
-    String? easytierNetworkSecret;
-    if (profile.easytierNetworkId != null) {
-      final networks = await client.listEasyTierNetworks();
-      final network = networks
-          .where((n) => n.id == profile.easytierNetworkId)
-          .firstOrNull;
-      final secretSlotId = network?.secretSlotId;
-      if (network != null &&
-          secretSlotId != null &&
-          secretSlotId.isNotEmpty) {
-        final payload = await platform.credentialVault.readSecret(
-          secretSlotId,
-          biometricPromptTitle: _l10n.appUnlockKeyFor(network.name),
-        );
-        final secret = payload?.password;
-        if (secret == null || secret.isEmpty) {
-          throw StateError(
-            'EasyTier network "${network.name}" secret is missing from the device vault; '
-            'open EasyTier settings and re-enter the network secret.',
-          );
-        }
-        easytierNetworkSecret = secret;
-      }
-    }
-
-    await client.connectMachine(
-      machineId: machineId,
-      credentials: FfiConnectCredentials(
-        target: targetInput,
-        jumpHost: jumpInput,
-        easytierNetworkSecret: easytierNetworkSecret,
-      ),
-    );
-  }
+  Future<void> connectMachineWithVault(String machineId) =>
+      credentials.connectMachine(machineId);
 
   /// Strings for system prompts raised without a widget, in the chosen
   /// language (or the device's when it is supported, else English).
-  AppLocalizations get _l10n {
+  AppLocalizations get systemLocalizations {
     final code = _snapshot?.preferences.locale ?? '';
     final language = code.isEmpty
         ? PlatformDispatcher.instance.locale.languageCode
@@ -1018,38 +1250,6 @@ class AnywhereController {
     return lookupAppLocalizations(Locale(supported ? language : 'en'));
   }
 
-  Future<FfiCredentialInput> _loadCredentialInput(
-    String? slotId, {
-    required String promptTitle,
-  }) async {
-    if (slotId == null || slotId.isEmpty) {
-      return const FfiCredentialInput(kind: FfiCredentialKind.interactive);
-    }
-    final payload = await platform.credentialVault.readSecret(
-      slotId,
-      biometricPromptTitle: promptTitle,
-    );
-    if (payload == null) {
-      return const FfiCredentialInput(kind: FfiCredentialKind.interactive);
-    }
-    if (payload.isPassword) {
-      return FfiCredentialInput(
-        kind: FfiCredentialKind.password,
-        password: payload.password,
-      );
-    }
-    final hasCert = payload.certificateOpenssh != null &&
-        payload.certificateOpenssh!.trim().isNotEmpty;
-    return FfiCredentialInput(
-      kind: hasCert
-          ? FfiCredentialKind.certificate
-          : FfiCredentialKind.privateKey,
-      privateKeyPem: payload.privateKeyPem,
-      passphrase: payload.passphrase,
-      certificateOpenssh: payload.certificateOpenssh,
-    );
-  }
-
   Future<FfiAppSnapshot> enableDemoMode() async {
     final snap = await client.enableDemoMode();
     _applySnapshot(snap);
@@ -1058,9 +1258,10 @@ class AnywhereController {
 
   Future<FfiAppSnapshot> disableDemoMode() async {
     final snap = await client.disableDemoMode();
-    _clearFrameMap(_activeFrames, _activeFrameNotifiers);
-    _clearFrameMap(_thumbnailFrames, _thumbnailFrameNotifiers);
+    _clearBufferMap(_activeBuffers, _activeFrameNotifiers);
+    _clearBufferMap(_thumbnailBuffers, _thumbnailFrameNotifiers);
     _kittyCache.clear();
+    _syncKittyAnimationTimer();
     _applySnapshot(snap);
     return snap;
   }
@@ -1125,8 +1326,9 @@ class AnywhereController {
     if (_focusedTerminalKey == key) {
       _focusedTerminalKey = null;
     }
-    _activeFrames.remove(key);
+    _activeBuffers.remove(key);
     _kittyCache.remove(key);
+    _syncKittyAnimationTimer();
     _resetOrPruneNotifier(_activeFrameNotifiers, key);
     return client.detachTerminal(
       machineId: machineId,
@@ -1171,7 +1373,7 @@ class AnywhereController {
 
   /// Clears live overview thumbnail subscriptions and prunes idle notifiers.
   Future<void> clearOverviewThumbnails() async {
-    _clearFrameMap(_thumbnailFrames, _thumbnailFrameNotifiers);
+    _clearBufferMap(_thumbnailBuffers, _thumbnailFrameNotifiers);
     await client.clearOverviewThumbnails();
   }
 
@@ -1189,17 +1391,19 @@ class AnywhereController {
     }
   }
 
-  void _clearFrameMap(
-    Map<String, FfiTerminalFrame> frames,
+  void _clearBufferMap(
+    Map<String, _TerminalFrameBuffer> buffers,
     Map<String, _TerminalFrameNotifier> notifiers,
   ) {
-    frames.clear();
+    buffers.clear();
     for (final key in notifiers.keys.toList(growable: false)) {
       _resetOrPruneNotifier(notifiers, key);
     }
   }
 
   Future<void> shutdown() async {
+    _kittyAnimTimer?.cancel();
+    _kittyAnimTimer = null;
     if (_initialized) {
       _initialized = false;
       await client.shutdownCore();
@@ -1219,6 +1423,8 @@ class AnywhereController {
   void dispose() {
     if (_disposed) return;
     _disposed = true;
+    _kittyAnimTimer?.cancel();
+    _kittyAnimTimer = null;
     for (final sub in _subs) {
       sub.cancel();
     }
@@ -1229,6 +1435,7 @@ class AnywhereController {
     _alertsNotifier.dispose();
     _hostKeyPromptNotifier.dispose();
     _authPromptNotifier.dispose();
+    _hostReadinessNotifier.dispose();
     for (final notifier in _activeFrameNotifiers.values) {
       notifier.dispose();
     }

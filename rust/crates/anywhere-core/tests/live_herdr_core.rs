@@ -340,7 +340,7 @@ async fn live_core_doc_cas_files_git_diff_commit_and_worktree_guards() {
     assert!(!Path::new(&created_wt.path).exists());
 
     core.delete_space(&space_id).await.unwrap();
-    uds_transport.server_stop().await.unwrap();
+    uds_transport.client().server_stop().await.unwrap();
 }
 
 #[tokio::test]
@@ -411,6 +411,7 @@ async fn live_core_known_agents_probe_and_real_pi_and_codex_lifecycle() {
         let live_addr = live_run.terminal.address.clone();
 
         let listed = transport
+            .client()
             .terminal_list(&TerminalListParams {
                 all: true,
                 ..Default::default()
@@ -435,7 +436,7 @@ async fn live_core_known_agents_probe_and_real_pi_and_codex_lifecycle() {
         assert_eq!(removed.removed, live_addr);
     }
 
-    transport.server_stop().await.unwrap();
+    transport.client().server_stop().await.unwrap();
 }
 
 #[tokio::test]
@@ -468,7 +469,7 @@ async fn live_herdr_core_events_subscribe_adopts_labeled_terminals_into_spaces()
 
     let _ = transport.terminal_kill(&addr).await;
     let _ = transport.terminal_remove(&addr).await;
-    transport.server_stop().await.unwrap();
+    transport.client().server_stop().await.unwrap();
 }
 
 #[tokio::test]
@@ -536,7 +537,11 @@ async fn live_core_opens_at_phone_size_with_scrollback_and_swipes_reach_full_scr
     let key = TerminalKey::new("live-fit", &shell);
     let opened = core.terminal_attach(&key, phone, 40, 20).await.unwrap();
     assert_eq!((opened.delta.cols, opened.delta.rows), (40, 20));
-    let frame = poll_until(&core, &key, |f| f.delta.total_lines > 200).await;
+    let frame = if opened.delta.total_lines > 200 {
+        opened
+    } else {
+        poll_until(&core, &key, |f| f.delta.total_lines > 200).await
+    };
     assert!(!frame.delta.is_alt_screen);
 
     // A full-screen program tracking the mouse: a swipe up reaches it as an SGR wheel event.
@@ -555,8 +560,10 @@ async fn live_core_opens_at_phone_size_with_scrollback_and_swipes_reach_full_scr
         .address;
     tokio::time::sleep(Duration::from_millis(300)).await;
     let tui_key = TerminalKey::new("live-fit", &tui);
-    core.terminal_attach(&tui_key, phone, 40, 20).await.unwrap();
-    poll_until(&core, &tui_key, |f| f.delta.is_alt_screen).await;
+    let opened_tui = core.terminal_attach(&tui_key, phone, 40, 20).await.unwrap();
+    if !opened_tui.delta.is_alt_screen {
+        poll_until(&core, &tui_key, |f| f.delta.is_alt_screen).await;
+    }
     core.terminal_scroll(&tui_key, ScrollViewport::Delta(-1))
         .await
         .unwrap();

@@ -189,7 +189,6 @@ void main() {
           privateKeyPem: privateKeyPem,
           certificateOpenssh: certOpenssh,
         ),
-        requireBiometric: false,
       );
       final nowMs = BigInt.from(DateTime.now().millisecondsSinceEpoch);
       await client.upsertCredentialMeta(

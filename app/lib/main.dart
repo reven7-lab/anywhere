@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:io';
 
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
@@ -12,21 +11,8 @@ import 'l10n/l10n.dart';
 import 'theme/anywhere_theme.dart';
 import 'theme/instrument_spinner.dart';
 
-const MethodChannel _appPathsChannel = MethodChannel('dev.anywhere/app_paths');
-
-Future<String> resolveAnywhereDatabasePath() async {
-  try {
-    final filesDir = await _appPathsChannel.invokeMethod<String>('getFilesDir');
-    if (filesDir != null && filesDir.isNotEmpty) {
-      return '$filesDir/anywhere.db';
-    }
-  } on MissingPluginException {
-    // Non-Android / test environment falls back to system temp directory.
-  } on PlatformException {
-    // Fall back safely when platform channel is unavailable.
-  }
-  return '${Directory.systemTemp.path}/anywhere.db';
-}
+Future<String> resolveAnywhereDatabasePath() =>
+    MethodChannelAppEnvironmentBridge().getDatabasePath();
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -85,7 +71,8 @@ class _AnywhereAppState extends State<AnywhereApp> {
     });
     try {
       final resolver =
-          widget.databasePathResolver ?? resolveAnywhereDatabasePath;
+          widget.databasePathResolver ??
+          _controller.platform.appEnvironment.getDatabasePath;
       final dbPath = await resolver();
       await _controller.initialize(dbPath: dbPath);
       if (mounted) {

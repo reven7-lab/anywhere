@@ -1,6 +1,7 @@
 //! Machine SSH dialing abstraction (`MachineDialer`), live `russh` adapter, in-memory fake
 //! adapter, per-dial host-key/auth callbacks, and session-only credential & abort management.
 
+use crate::clock::Clock;
 use crate::easytier::{EasyTierPool, EasyTierStreamDialer};
 use crate::error::CoreError;
 use crate::prompts::{
@@ -13,8 +14,8 @@ use anywhere_protocol::HandshakeConfig;
 use anywhere_ssh::{
     AuthCallbacks, AuthFuture, ConnectPolicy, DisconnectEvent, HopKind, HostKeyFailure,
     HostKeyVerifier, HostVerificationResult, JumpHostPool, KeyboardInteractiveRequest,
-    KnownHostsStore, KnownHostsVerifier, NoopAuthCallbacks, PasswordPrompt, SecretText,
-    SshConnection, SshCredential, SshError, SshProfile, decode_private_key,
+    KnownHostsStore, PasswordPrompt, SecretText, SshConnection, SshCredential, SshError,
+    SshProfile, decode_private_key,
 };
 use russh::keys::PublicKeyOrCertificate;
 use russh::keys::ssh_key::HashAlg;
@@ -23,23 +24,8 @@ use std::future::Future;
 use std::pin::Pin;
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, RwLock};
-use std::time::{SystemTime, UNIX_EPOCH};
 use tokio::sync::{oneshot, watch};
 use tokio::task::JoinHandle;
-
-fn now_unix_secs() -> u64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map(|d| d.as_secs())
-        .unwrap_or(0)
-}
-
-fn now_unix_ms() -> u64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map(|d| d.as_millis() as u64)
-        .unwrap_or(0)
-}
 
 /// Transient in-memory credential bundle passed when dialing a Machine
 /// (target + optional Jump Host + optional EasyTier network secret).
@@ -81,6 +67,11 @@ pub trait MachineDialer: Send + Sync {
     /// Gracefully disconnects all established transports and pooled Jump Hosts.
     fn disconnect_all<'a>(&'a self) -> BoxFuture<'a, ()>;
 
+    /// Gracefully disconnects a pooled Jump Host session, if active.
+    fn disconnect_jump_host<'a>(&'a self, _jump_host_id: &'a str) -> BoxFuture<'a, ()> {
+        Box::pin(async {})
+    }
+
     /// Stops a pooled EasyTier network instance, if active.
     fn stop_easytier_network<'a>(&'a self, _network_id: &'a str) -> BoxFuture<'a, ()> {
         Box::pin(async {})
@@ -94,6 +85,7 @@ pub struct DialHostKeyVerifier {
     known_hosts: Arc<RwLock<KnownHostsStore>>,
     store: Arc<LocalStore>,
     broker: Arc<PromptBroker>,
+    clock: Arc<dyn Clock>,
 }
 
 impl DialHostKeyVerifier {
@@ -103,6 +95,7 @@ impl DialHostKeyVerifier {
         known_hosts: Arc<RwLock<KnownHostsStore>>,
         store: Arc<LocalStore>,
         broker: Arc<PromptBroker>,
+        clock: Arc<dyn Clock>,
     ) -> Self {
         Self {
             machine_id: machine_id.into(),
@@ -110,6 +103,7 @@ impl DialHostKeyVerifier {
             known_hosts,
             store,
             broker,
+            clock,
         }
     }
 }
@@ -146,7 +140,7 @@ impl HostKeyVerifier for DialHostKeyVerifier {
         presented: &'a PublicKeyOrCertificate,
     ) -> Pin<Box<dyn Future<Output = Result<(), SshError>> + Send + 'a>> {
         Box::pin(async move {
-            let now = now_unix_secs();
+            let now = self.clock.now_unix_secs();
             let outcome = {
                 let guard = self.known_hosts.read().unwrap();
                 guard.verify(host, port, presented, now)
@@ -201,7 +195,9 @@ impl HostKeyVerifier for DialHostKeyVerifier {
                                 guard.add_host_key(&host, port, &presented.public_key())?;
                                 guard.clone()
                             };
-                            let _ = self.store.save_known_hosts_store(&snapshot, now_unix_ms());
+                            let _ = self
+                                .store
+                                .save_known_hosts_store(&snapshot, self.clock.now_ms());
                             Ok(())
                         }
                         HostKeyDecision::AcceptOnce => Ok(()),
@@ -241,7 +237,9 @@ impl HostKeyVerifier for DialHostKeyVerifier {
                                 guard.replace_host_key(&host, port, &presented.public_key())?;
                                 guard.clone()
                             };
-                            let _ = self.store.save_known_hosts_store(&snapshot, now_unix_ms());
+                            let _ = self
+                                .store
+                                .save_known_hosts_store(&snapshot, self.clock.now_ms());
                             Ok(())
                         }
                         HostKeyDecision::AcceptOnce | HostKeyDecision::Reject => {
@@ -455,14 +453,8 @@ impl Default for RusshDialer {
 
 impl RusshDialer {
     pub fn new(policy: ConnectPolicy) -> Self {
-        // Fallback verifier/callbacks are never used because `dial` always passes per-dial instances.
-        let pool = JumpHostPool::new(
-            policy,
-            Arc::new(KnownHostsVerifier::strict(KnownHostsStore::new())),
-            Arc::new(NoopAuthCallbacks),
-        );
         Self {
-            pool,
+            pool: JumpHostPool::new(policy),
             easytier_pool: Arc::new(EasyTierPool::new()),
             connections: Mutex::new(HashMap::new()),
         }
@@ -485,7 +477,7 @@ impl MachineDialer for RusshDialer {
             });
             let conn = Arc::new(
                 self.pool
-                    .connect_with_callbacks_and_dialer(
+                    .connect(
                         &req.profile,
                         req.verifier,
                         req.auth_callbacks,
@@ -550,6 +542,13 @@ impl MachineDialer for RusshDialer {
         })
     }
 
+    fn disconnect_jump_host<'a>(&'a self, jump_host_id: &'a str) -> BoxFuture<'a, ()> {
+        let jump_host_id = jump_host_id.to_owned();
+        Box::pin(async move {
+            self.pool.disconnect_jump_host(&jump_host_id).await;
+        })
+    }
+
     fn stop_easytier_network<'a>(&'a self, network_id: &'a str) -> BoxFuture<'a, ()> {
         let network_id = network_id.to_owned();
         Box::pin(async move {
@@ -567,6 +566,8 @@ pub struct FakeMachineDialer {
     handler: FakeDialHandler,
     dialed_profiles: Mutex<Vec<SshProfile>>,
     disconnected_machines: Mutex<Vec<String>>,
+    disconnected_jump_hosts: Mutex<Vec<String>>,
+    stopped_easytier_networks: Mutex<Vec<String>>,
     disconnect_all_count: AtomicUsize,
 }
 
@@ -580,6 +581,8 @@ impl FakeMachineDialer {
             handler: Arc::new(move |req| Box::pin(handler(req))),
             dialed_profiles: Mutex::new(Vec::new()),
             disconnected_machines: Mutex::new(Vec::new()),
+            disconnected_jump_hosts: Mutex::new(Vec::new()),
+            stopped_easytier_networks: Mutex::new(Vec::new()),
             disconnect_all_count: AtomicUsize::new(0),
         }
     }
@@ -590,6 +593,14 @@ impl FakeMachineDialer {
 
     pub fn disconnected_machines(&self) -> Vec<String> {
         self.disconnected_machines.lock().unwrap().clone()
+    }
+
+    pub fn disconnected_jump_hosts(&self) -> Vec<String> {
+        self.disconnected_jump_hosts.lock().unwrap().clone()
+    }
+
+    pub fn stopped_easytier_networks(&self) -> Vec<String> {
+        self.stopped_easytier_networks.lock().unwrap().clone()
     }
 
     pub fn disconnect_all_count(&self) -> usize {
@@ -626,6 +637,22 @@ impl MachineDialer for FakeMachineDialer {
         self.disconnect_all_count.fetch_add(1, Ordering::SeqCst);
         Box::pin(async {})
     }
+
+    fn disconnect_jump_host<'a>(&'a self, jump_host_id: &'a str) -> BoxFuture<'a, ()> {
+        self.disconnected_jump_hosts
+            .lock()
+            .unwrap()
+            .push(jump_host_id.to_owned());
+        Box::pin(async {})
+    }
+
+    fn stop_easytier_network<'a>(&'a self, network_id: &'a str) -> BoxFuture<'a, ()> {
+        self.stopped_easytier_networks
+            .lock()
+            .unwrap()
+            .push(network_id.to_owned());
+        Box::pin(async {})
+    }
 }
 
 /// RAII guard removing an active dial entry only if it still owns the slot's `dial_id`.
@@ -652,6 +679,7 @@ pub(crate) struct DialManager {
     dialer: Arc<dyn MachineDialer>,
     known_hosts: Arc<RwLock<KnownHostsStore>>,
     broker: Arc<PromptBroker>,
+    clock: Arc<dyn Clock>,
     session_creds: Mutex<HashMap<String, ConnectCredentials>>,
     next_dial_id: AtomicU64,
     active_dials: Mutex<HashMap<String, (u64, oneshot::Sender<()>)>>,
@@ -663,12 +691,14 @@ impl DialManager {
         store: &LocalStore,
         dialer: Arc<dyn MachineDialer>,
         broker: Arc<PromptBroker>,
+        clock: Arc<dyn Clock>,
     ) -> Result<Self, CoreError> {
         let initial_kh = store.load_known_hosts_store()?;
         Ok(Self {
             dialer,
             known_hosts: Arc::new(RwLock::new(initial_kh)),
             broker,
+            clock,
             session_creds: Mutex::new(HashMap::new()),
             next_dial_id: AtomicU64::new(1),
             active_dials: Mutex::new(HashMap::new()),
@@ -702,6 +732,7 @@ impl DialManager {
             Arc::clone(&self.known_hosts),
             store,
             Arc::clone(&self.broker),
+            Arc::clone(&self.clock),
         ))
     }
 

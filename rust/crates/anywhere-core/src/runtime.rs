@@ -243,8 +243,8 @@ impl AnywhereCore {
                 self.execute_lifecycle_actions(actions).await;
             }
             LifecycleInput::Suspended => {
-                self.disconnect_all_connections().await;
-                let _ = self.tick_and_execute_lifecycle().await;
+                let actions = self.on_enter_suspended();
+                self.execute_lifecycle_actions(actions).await;
             }
         }
     }

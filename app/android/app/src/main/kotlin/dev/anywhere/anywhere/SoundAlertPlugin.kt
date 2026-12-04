@@ -9,6 +9,10 @@ import android.media.AudioTrack
 import io.flutter.plugin.common.BinaryMessenger
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
+import java.util.concurrent.ExecutorService
+import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicReference
 import kotlin.math.PI
 import kotlin.math.sin
 
@@ -25,6 +29,13 @@ class SoundAlertPlugin(
     private val audioManager = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
     private val notificationManager =
         context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+    private val executor: ExecutorService = Executors.newSingleThreadExecutor { runnable ->
+        Thread(runnable, "anywhere-sound-alert").apply { isDaemon = true }
+    }
+    private val pendingBlockedTone = AtomicReference<Boolean?>(null)
+    private val workerScheduled = AtomicBoolean(false)
+    @Volatile
+    private var disposed = false
 
     init {
         channel.setMethodCallHandler(this)
@@ -56,37 +67,69 @@ class SoundAlertPlugin(
     }
 
     private fun playSynthesizedTone(isBlocked: Boolean) {
+        if (disposed) return
+        // Coalesce rapid bursts so at most one follow-up tone plays after the current tone finishes.
+        pendingBlockedTone.set(isBlocked)
+        if (!workerScheduled.compareAndSet(false, true)) return
+        runCatching {
+            executor.execute {
+                try {
+                    while (!disposed) {
+                        val nextBlocked = pendingBlockedTone.getAndSet(null) ?: break
+                        playToneSync(nextBlocked)
+                    }
+                } finally {
+                    workerScheduled.set(false)
+                    // Re-schedule if another alert arrived right before releasing the worker flag.
+                    if (!disposed && pendingBlockedTone.get() != null) {
+                        val retry = pendingBlockedTone.getAndSet(null)
+                        if (retry != null) {
+                            playSynthesizedTone(retry)
+                        }
+                    }
+                }
+            }
+        }.onFailure {
+            workerScheduled.set(false)
+        }
+    }
+
+    private fun playToneSync(isBlocked: Boolean) {
         val pcm = if (isBlocked) {
             synthesizeTwoNoteTone(520.0, 440.0, 65, 85)
         } else {
             synthesizeTwoNoteTone(660.0, 880.0, 50, 65)
         }
-        Thread {
-            runCatching {
-                val attrs = AudioAttributes.Builder()
-                    .setUsage(AudioAttributes.USAGE_NOTIFICATION_EVENT)
-                    .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-                    .build()
-                val format = AudioFormat.Builder()
-                    .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
-                    .setSampleRate(SAMPLE_RATE)
-                    .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
-                    .build()
-                val byteLen = pcm.size * 2
-                val track = AudioTrack.Builder()
-                    .setAudioAttributes(attrs)
-                    .setAudioFormat(format)
-                    .setTransferMode(AudioTrack.MODE_STATIC)
-                    .setBufferSizeInBytes(byteLen)
-                    .build()
-                track.write(pcm, 0, pcm.size)
-                track.play()
-                val durationMs = (pcm.size * 1000L / SAMPLE_RATE) + 40L
-                Thread.sleep(durationMs)
-                track.stop()
-                track.release()
-            }
-        }.start()
+        var track: AudioTrack? = null
+        try {
+            val attrs = AudioAttributes.Builder()
+                .setUsage(AudioAttributes.USAGE_NOTIFICATION_EVENT)
+                .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                .build()
+            val format = AudioFormat.Builder()
+                .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+                .setSampleRate(SAMPLE_RATE)
+                .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
+                .build()
+            val byteLen = pcm.size * 2
+            track = AudioTrack.Builder()
+                .setAudioAttributes(attrs)
+                .setAudioFormat(format)
+                .setTransferMode(AudioTrack.MODE_STATIC)
+                .setBufferSizeInBytes(byteLen)
+                .build()
+            track.write(pcm, 0, pcm.size)
+            track.play()
+            val durationMs = (pcm.size * 1000L / SAMPLE_RATE) + 40L
+            Thread.sleep(durationMs)
+            track.stop()
+        } catch (_: InterruptedException) {
+            Thread.currentThread().interrupt()
+        } catch (_: Throwable) {
+            // Audio playback is best-effort and must never crash the host.
+        } finally {
+            runCatching { track?.release() }
+        }
     }
 
     private fun synthesizeTwoNoteTone(
@@ -118,7 +161,10 @@ class SoundAlertPlugin(
     }
 
     fun dispose() {
+        disposed = true
+        pendingBlockedTone.set(null)
         channel.setMethodCallHandler(null)
+        executor.shutdownNow()
     }
 
     companion object {

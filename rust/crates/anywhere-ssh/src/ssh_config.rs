@@ -1,6 +1,8 @@
 use std::collections::{HashMap, HashSet};
 use std::fs;
+use std::future::Future;
 use std::path::{Path, PathBuf};
+use std::pin::Pin;
 
 use serde::{Deserialize, Serialize};
 
@@ -104,6 +106,24 @@ pub fn parse_ssh_config_file(
     Ok(finalize_blocks(&blocks))
 }
 
+/// Recursively parses `~/.ssh/config` content using a caller-supplied async `Include` loader,
+/// enforcing the same OpenSSH `Host`/`Match` scoping and depth-16 rules as [`parse_ssh_config_file`].
+///
+/// Each `Include` resets any active `Host`/`Match` block before loading matching files, so an outer
+/// `Host` never leaks into an included file and an included `Host` never leaks back into the caller.
+pub async fn parse_ssh_config_with_loader<F, Fut>(
+    text: &str,
+    mut load_includes: F,
+) -> Result<SshConfigImportResult, SshError>
+where
+    F: FnMut(Vec<String>) -> Fut + Send,
+    Fut: Future<Output = Vec<String>> + Send,
+{
+    let mut blocks = Vec::new();
+    parse_lines_async(text, 0, &mut blocks, &mut load_includes).await;
+    Ok(finalize_blocks(&blocks))
+}
+
 #[derive(Debug, Clone)]
 struct RawBlock {
     patterns: Vec<String>,
@@ -132,60 +152,64 @@ impl RawBlock {
     }
 }
 
-fn parse_lines(text: &str, home_dir: Option<&Path>, depth: usize, blocks: &mut Vec<RawBlock>) {
-    let mut current: Option<RawBlock> = None;
-    let mut in_ignored_match = false;
+struct BlockParser {
+    current: Option<RawBlock>,
+    in_ignored_match: bool,
+}
 
-    for raw_line in text.lines() {
+impl BlockParser {
+    fn new() -> Self {
+        Self {
+            current: None,
+            in_ignored_match: false,
+        }
+    }
+
+    /// Feeds one line into the block state machine. When an `Include` directive is seen, closes any
+    /// active `Host`/`Match` scope and returns the tokenized include path/glob arguments.
+    fn feed_line(&mut self, raw_line: &str, blocks: &mut Vec<RawBlock>) -> Option<Vec<String>> {
         let line = strip_comment(raw_line).trim();
         if line.is_empty() {
-            continue;
+            return None;
         }
-        let Some((key_raw, val_raw)) = split_directive(line) else {
-            continue;
-        };
+        let (key_raw, val_raw) = split_directive(line)?;
         let key = key_raw.to_ascii_lowercase();
         let value = val_raw.trim();
 
         match key.as_str() {
             "host" => {
-                if let Some(block) = current.take() {
+                if let Some(block) = self.current.take() {
                     blocks.push(block);
                 }
-                in_ignored_match = false;
+                self.in_ignored_match = false;
                 let patterns: Vec<String> = value
                     .split_whitespace()
                     .map(|s| s.trim_matches('"').to_owned())
                     .filter(|s| !s.is_empty())
                     .collect();
                 if !patterns.is_empty() {
-                    current = Some(RawBlock::new(patterns));
+                    self.current = Some(RawBlock::new(patterns));
                 }
+                None
             }
             "match" => {
-                if let Some(block) = current.take() {
+                if let Some(block) = self.current.take() {
                     blocks.push(block);
                 }
-                in_ignored_match = true;
+                self.in_ignored_match = true;
+                None
             }
             "include" => {
-                if let (Some(home), true) = (home_dir, depth < MAX_INCLUDE_DEPTH) {
-                    if let Some(block) = current.take() {
-                        blocks.push(block);
-                    }
-                    in_ignored_match = false;
-                    for path in resolve_include_paths(value, home) {
-                        if let Ok(included) = fs::read_to_string(&path) {
-                            parse_lines(&included, Some(home), depth + 1, blocks);
-                        }
-                    }
+                if let Some(block) = self.current.take() {
+                    blocks.push(block);
                 }
+                self.in_ignored_match = false;
+                let args = tokenize_include_args(value);
+                (!args.is_empty()).then_some(args)
             }
-            _ if in_ignored_match => {}
+            _ if self.in_ignored_match => None,
             _ => {
-                let Some(block) = current.as_mut() else {
-                    continue;
-                };
+                let block = self.current.as_mut()?;
                 let unquoted = value.trim_matches('"');
                 match key.as_str() {
                     "hostname" if block.hostname.is_none() && !unquoted.is_empty() => {
@@ -210,13 +234,59 @@ fn parse_lines(text: &str, home_dir: Option<&Path>, depth: usize, blocks: &mut V
                     }
                     _ => {}
                 }
+                None
             }
         }
     }
 
-    if let Some(block) = current {
-        blocks.push(block);
+    fn finish(mut self, blocks: &mut Vec<RawBlock>) {
+        if let Some(block) = self.current.take() {
+            blocks.push(block);
+        }
     }
+}
+
+fn parse_lines(text: &str, home_dir: Option<&Path>, depth: usize, blocks: &mut Vec<RawBlock>) {
+    let mut parser = BlockParser::new();
+    for raw_line in text.lines() {
+        if let Some(patterns) = parser.feed_line(raw_line, blocks)
+            && let Some(home) = home_dir
+            && depth < MAX_INCLUDE_DEPTH
+        {
+            for path in resolve_include_paths(&patterns, home) {
+                if let Ok(included) = fs::read_to_string(&path) {
+                    parse_lines(&included, Some(home), depth + 1, blocks);
+                }
+            }
+        }
+    }
+    parser.finish(blocks);
+}
+
+fn parse_lines_async<'a, F, Fut>(
+    text: &'a str,
+    depth: usize,
+    blocks: &'a mut Vec<RawBlock>,
+    load_includes: &'a mut F,
+) -> Pin<Box<dyn Future<Output = ()> + Send + 'a>>
+where
+    F: FnMut(Vec<String>) -> Fut + Send,
+    Fut: Future<Output = Vec<String>> + Send,
+{
+    Box::pin(async move {
+        let mut parser = BlockParser::new();
+        for raw_line in text.lines() {
+            if let Some(patterns) = parser.feed_line(raw_line, blocks)
+                && depth < MAX_INCLUDE_DEPTH
+            {
+                let children = load_includes(patterns).await;
+                for included in children {
+                    parse_lines_async(&included, depth + 1, blocks, load_includes).await;
+                }
+            }
+        }
+        parser.finish(blocks);
+    })
 }
 
 fn finalize_blocks(blocks: &[RawBlock]) -> SshConfigImportResult {
@@ -443,15 +513,15 @@ fn parse_jump_spec(spec: &str) -> Result<ProxyJumpEndpoint, SshError> {
     Ok(ProxyJumpEndpoint { user, host, port })
 }
 
-fn resolve_include_paths(value: &str, home_dir: &Path) -> Vec<PathBuf> {
+fn resolve_include_paths(tokens: &[String], home_dir: &Path) -> Vec<PathBuf> {
     let mut out = Vec::new();
-    for token in tokenize_include_args(value) {
+    for token in tokens {
         let expanded = if let Some(rest) = token.strip_prefix("~/") {
             home_dir.join(rest)
-        } else if token.starts_with('/') || is_windows_abs(&token) {
-            PathBuf::from(&token)
+        } else if token.starts_with('/') || is_windows_abs(token) {
+            PathBuf::from(token)
         } else {
-            home_dir.join(".ssh").join(&token)
+            home_dir.join(".ssh").join(token)
         };
 
         let expanded_str = expanded.to_string_lossy();

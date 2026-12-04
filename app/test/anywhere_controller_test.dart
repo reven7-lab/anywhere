@@ -677,8 +677,10 @@ void main() {
       // 1. Vault readSecret preserves requireBiometric flag.
       await platform.credentialVault.writeSecret(
         'slot-bio',
-        const CredentialSecretPayload(privateKeyPem: 'KEY-PEM'),
-        requireBiometric: true,
+        const CredentialSecretPayload(
+          privateKeyPem: 'KEY-PEM',
+          requireBiometric: true,
+        ),
       );
       final readBack = await platform.credentialVault.readSecret('slot-bio');
       expect(readBack?.requireBiometric, isTrue);
@@ -797,5 +799,272 @@ void main() {
       await platform.dispose();
       await client.dispose();
     });
+
+    test('host readiness retries after transient errors and invalidates cached issues on disconnect and reconnect',
+        () async {
+      final client = _ReadinessSpyClient();
+      final platform = PlatformServices.fake();
+      final controller = AnywhereController(client: client, platform: platform);
+      await controller.initialize(dbPath: ':memory:');
+
+      const machineId = FakeAnywhereClient.demoMachineId;
+      client.setMachineState(machineId, FfiMachineConnectionState.connected);
+      await Future<void>.delayed(Duration.zero);
+
+      // 1. Transient error must NOT permanently mark the machine as checked.
+      client.failNextReadiness = true;
+      await expectLater(
+        () => controller.ensureHostReadiness(machineId),
+        throwsA(isA<StateError>()),
+      );
+      expect(client.readinessCalls, 1);
+      expect(controller.hostReadinessFor(machineId), isEmpty);
+
+      // Next call retries and caches the returned issues.
+      client.nextIssues = const <FfiHostReadinessIssue>[
+        FfiHostReadinessIssue(
+          kind: FfiHostReadinessKind.linuxLingerDisabled,
+          user: 'dev',
+        ),
+      ];
+      final issues = await controller.ensureHostReadiness(machineId);
+      expect(client.readinessCalls, 2);
+      expect(issues, hasLength(1));
+      expect(controller.hostReadinessFor(machineId), hasLength(1));
+
+      // Subsequent ensureHostReadiness uses cache without re-querying.
+      await controller.ensureHostReadiness(machineId);
+      expect(client.readinessCalls, 2);
+
+      // Explicit refreshHostReadiness forces a fresh query.
+      await controller.refreshHostReadiness(machineId);
+      expect(client.readinessCalls, 3);
+
+      // 2. Disconnecting invalidates cached issues and allows re-checking on reconnect.
+      client.setMachineState(machineId, FfiMachineConnectionState.disconnected);
+      await Future<void>.delayed(Duration.zero);
+      expect(controller.hostReadinessFor(machineId), isEmpty);
+
+      client.nextIssues = const <FfiHostReadinessIssue>[];
+      client.setMachineState(machineId, FfiMachineConnectionState.connected);
+      await Future<void>.delayed(Duration.zero);
+      await controller.ensureHostReadiness(machineId);
+      expect(client.readinessCalls, 4);
+      expect(controller.hostReadinessFor(machineId), isEmpty);
+
+      controller.dispose();
+      await platform.dispose();
+      await client.dispose();
+    });
+
+    test('RemoteOpScope.run cleans up activeOpId on success and error and cancels superseded ops',
+        () async {
+      final client = FakeAnywhereClient(startWithDemoData: true);
+      final platform = PlatformServices.fake();
+      final controller = AnywhereController(client: client, platform: platform);
+      await controller.initialize(dbPath: ':memory:');
+
+      final scope = RemoteOpScope(controller);
+
+      final value = await scope.run('wt-list', (String opId) async {
+        expect(scope.isBusy, isTrue);
+        expect(scope.activeOpId, opId);
+        return 42;
+      });
+      expect(value, 42);
+      expect(scope.isBusy, isFalse);
+
+      await expectLater(
+        () => scope.run('wt-remove', (String opId) async {
+          expect(scope.activeOpId, opId);
+          throw StateError('boom');
+        }),
+        throwsA(isA<StateError>()),
+      );
+      expect(scope.isBusy, isFalse);
+
+      scope.dispose();
+      controller.dispose();
+      await platform.dispose();
+      await client.dispose();
+    });
+
+    test('openInboxItem marks unread items seen and focuses their pane', () async {
+      final client = FakeAnywhereClient(startWithDemoData: true);
+      final platform = PlatformServices.fake();
+      final controller = AnywhereController(client: client, platform: platform);
+      await controller.initialize(dbPath: ':memory:');
+      await Future<void>.delayed(Duration.zero);
+
+      final unreadItem = controller.snapshot!.inboxPriority.sections
+          .expand((s) => s.items)
+          .firstWhere((item) => item.unread);
+
+      await controller.openInboxItem(unreadItem);
+      await Future<void>.delayed(Duration.zero);
+
+      final updated = controller.snapshot!.inboxPriority.sections
+          .expand((s) => s.items)
+          .firstWhere((i) => i.qualifiedTerminal == unreadItem.qualifiedTerminal);
+      expect(updated.unread, isFalse);
+      expect(controller.snapshot!.focusedPaneId, unreadItem.paneId);
+
+      controller.dispose();
+      await platform.dispose();
+      await client.dispose();
+    });
+
+    test('accumulates partial terminal rows in-place and exposes live row map and revision',
+        () async {
+      final client = FakeAnywhereClient(startWithDemoData: false);
+      final platform = PlatformServices.fake();
+      final controller = AnywhereController(client: client, platform: platform);
+      await controller.initialize(dbPath: ':memory:');
+
+      client.emitTerminalFrame(
+        client.frameWithLines(
+          'm1',
+          't1',
+          dirty: FfiDirtyKind.full,
+          lines: const <int, String>{0: 'line0', 1: 'line1'},
+        ),
+      );
+      await Future<void>.delayed(Duration.zero);
+      final rev1 = controller.frameRevisionFor('m1', 't1');
+      final rows = controller.frameRowsFor('m1', 't1');
+      expect(rows, isNotNull);
+      expect(rows!.length, 2);
+
+      client.emitTerminalFrame(
+        client.frameWithLines(
+          'm1',
+          't1',
+          dirty: FfiDirtyKind.partial,
+          lines: const <int, String>{1: 'line1-updated', 2: 'line2'},
+        ),
+      );
+      await Future<void>.delayed(Duration.zero);
+      expect(controller.frameRevisionFor('m1', 't1'), greaterThan(rev1));
+      expect(controller.frameRowsFor('m1', 't1')!.length, 3);
+      expect(
+        controller.frameRowsFor('m1', 't1')![1]!.runs.map((r) => r.text).join(),
+        'line1-updated',
+      );
+      // Full merged snapshot remains available on demand.
+      expect(controller.activeFrameFor('m1', 't1')!.delta.dirtyRows, hasLength(3));
+
+      controller.dispose();
+      await platform.dispose();
+      await client.dispose();
+    });
+
+    test('drives a single central Kitty animation timer across terminals and stops on eviction and dispose',
+        () async {
+      final client = _KittyTickSpyClient();
+      final platform = PlatformServices.fake();
+      final controller = AnywhereController(client: client, platform: platform);
+      await controller.initialize(dbPath: ':memory:');
+
+      FfiTerminalFrame mkKittyFrame(String addr, int imageId) => FfiTerminalFrame(
+            machineId: 'm1',
+            terminalAddr: addr,
+            isThumbnail: false,
+            delta: FfiTerminalFrameDelta(
+              dirty: FfiDirtyKind.partial,
+              cols: 80,
+              rows: 24,
+              defaultFg: const FfiRgb(r: 230, g: 230, b: 230),
+              defaultBg: const FfiRgb(r: 16, g: 16, b: 20),
+              cursor: const FfiCursorState(
+                visible: true,
+                blinking: false,
+                passwordInput: false,
+                style: FfiCursorStyle.block,
+                wideTail: false,
+              ),
+              dirtyRows: const <FfiDirtyRow>[],
+              hyperlinks: const <String>[],
+              selectionRanges: const <FfiSelectionRange>[],
+              searchMatches: const <FfiSearchHighlight>[],
+              scrollOffset: BigInt.zero,
+              totalLines: BigInt.from(24),
+              isAltScreen: false,
+              imagePlacementsGeneration: BigInt.one,
+              imagePlacements: const <FfiImagePlacement>[],
+              kittyFrames: <FfiKittyImageFrame>[
+                FfiKittyImageFrame(
+                  imageId: imageId,
+                  generation: BigInt.one,
+                  width: 1,
+                  height: 1,
+                  rgba: Uint8List.fromList(<int>[255, 0, 0, 255]),
+                ),
+              ],
+              removedImageIds: Uint32List(0),
+            ),
+            clipboardWrites: const <FfiClipboardWriteEvent>[],
+            notifications: const <FfiDesktopNotification>[],
+            bellCount: BigInt.zero,
+            streamClosed: false,
+          );
+
+      // Emit Kitty images on two terminals -> must still schedule only one central timer.
+      client.nextDelayMs = 40;
+      client.emitTerminalFrame(mkKittyFrame('t1', 1));
+      client.emitTerminalFrame(mkKittyFrame('t2', 2));
+      await Future<void>.delayed(const Duration(milliseconds: 190));
+
+      expect(client.kittyTicks, greaterThanOrEqualTo(1));
+      // Must not fire duplicate competing ticks per terminal.
+      expect(client.kittyTicks, lessThanOrEqualTo(3));
+
+      // Disposing stops all further ticks cleanly.
+      controller.dispose();
+      final countAtDispose = client.kittyTicks;
+      await Future<void>.delayed(const Duration(milliseconds: 120));
+      expect(client.kittyTicks, countAtDispose);
+
+      await platform.dispose();
+      await client.dispose();
+    });
   });
+}
+
+class _KittyTickSpyClient extends FakeAnywhereClient {
+  _KittyTickSpyClient() : super(startWithDemoData: false);
+
+  int kittyTicks = 0;
+  int? nextDelayMs;
+
+  @override
+  Future<FfiKittyTickResult> tickKittyAnimations({
+    required BigInt nowMs,
+  }) async {
+    kittyTicks++;
+    final delay = nextDelayMs;
+    return FfiKittyTickResult(
+      updatedFrames: const <FfiTerminalFrame>[],
+      nextDueMs: delay == null ? null : nowMs + BigInt.from(delay),
+    );
+  }
+}
+
+class _ReadinessSpyClient extends FakeAnywhereClient {
+  _ReadinessSpyClient() : super(startWithDemoData: true);
+
+  int readinessCalls = 0;
+  bool failNextReadiness = false;
+  List<FfiHostReadinessIssue> nextIssues = const <FfiHostReadinessIssue>[];
+
+  @override
+  Future<List<FfiHostReadinessIssue>> checkHostReadiness({
+    required String machineId,
+  }) async {
+    readinessCalls++;
+    if (failNextReadiness) {
+      failNextReadiness = false;
+      throw StateError('transient ssh timeout');
+    }
+    return nextIssues;
+  }
 }

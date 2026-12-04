@@ -171,8 +171,6 @@ pub struct DisconnectEvent {
 /// Reusable single-hop Jump Host pool multiplexing `direct-tcpip` channels across target Machines.
 pub struct JumpHostPool {
     policy: ConnectPolicy,
-    verifier: Arc<dyn HostKeyVerifier>,
-    auth_callbacks: Arc<dyn AuthCallbacks>,
     slots: Arc<Mutex<HashMap<String, Arc<JumpSlot>>>>,
     jump_dial_count: Arc<AtomicUsize>,
 }
@@ -195,15 +193,9 @@ impl JumpSession {
 }
 
 impl JumpHostPool {
-    pub fn new(
-        policy: ConnectPolicy,
-        verifier: Arc<dyn HostKeyVerifier>,
-        auth_callbacks: Arc<dyn AuthCallbacks>,
-    ) -> Self {
+    pub fn new(policy: ConnectPolicy) -> Self {
         Self {
             policy,
-            verifier,
-            auth_callbacks,
             slots: Arc::new(Mutex::new(HashMap::new())),
             jump_dial_count: Arc::new(AtomicUsize::new(0)),
         }
@@ -229,29 +221,9 @@ impl JumpHostPool {
         self.jump_dial_count.load(Ordering::SeqCst)
     }
 
-    /// Connects to a target Machine directly (0-hop) or via a pooled single-hop Jump Host (1-hop).
-    pub async fn connect(&self, profile: &SshProfile) -> Result<SshConnection, SshError> {
-        self.connect_with_callbacks(
-            profile,
-            Arc::clone(&self.verifier),
-            Arc::clone(&self.auth_callbacks),
-        )
-        .await
-    }
-
-    /// Connects using per-dial host-key verification and interactive authentication callbacks.
-    pub async fn connect_with_callbacks(
-        &self,
-        profile: &SshProfile,
-        verifier: Arc<dyn HostKeyVerifier>,
-        auth_callbacks: Arc<dyn AuthCallbacks>,
-    ) -> Result<SshConnection, SshError> {
-        self.connect_with_callbacks_and_dialer(profile, verifier, auth_callbacks, None)
-            .await
-    }
-
-    /// Connects using per-dial callbacks and an optional custom [`StreamDialer`].
-    pub async fn connect_with_callbacks_and_dialer(
+    /// Connects to a target Machine directly (0-hop) or via a pooled single-hop Jump Host (1-hop)
+    /// using per-dial host-key verification, interactive auth callbacks, and an optional custom [`StreamDialer`].
+    pub async fn connect(
         &self,
         profile: &SshProfile,
         verifier: Arc<dyn HostKeyVerifier>,
@@ -658,6 +630,7 @@ impl SshConnection {
         let (mut stdout_tx, stdout_rx) = tokio::io::duplex(256 * 1024);
         let stderr_buf = Arc::new(Mutex::new(Vec::<u8>::new()));
         let exit_code = Arc::new(AtomicI64::new(-1));
+        let (closed_tx, closed_rx) = watch::channel(false);
 
         // Wait for Exec confirmation while preserving any early stdout/stderr/exit messages.
         // Cap early stdout to avoid unbounded buffering and flush inside `pump_task` so writing
@@ -665,6 +638,7 @@ impl SshConnection {
         const MAX_EARLY_STDOUT_BYTES: usize = 256 * 1024;
         let mut early_stdout = Vec::new();
         let mut early_eof = false;
+        let mut early_closed = false;
         loop {
             match read_half.wait().await {
                 Some(ChannelMsg::Success) => break,
@@ -685,8 +659,12 @@ impl SshConnection {
                 Some(ChannelMsg::ExitStatus { exit_status }) => {
                     exit_code.store(i64::from(exit_status), Ordering::SeqCst);
                 }
-                Some(ChannelMsg::Eof | ChannelMsg::Close) | None => {
+                Some(ChannelMsg::Eof) => {
                     early_eof = true;
+                }
+                Some(ChannelMsg::Close) | None => {
+                    early_eof = true;
+                    early_closed = true;
                     break;
                 }
                 _ => {}
@@ -696,16 +674,20 @@ impl SshConnection {
         let stderr_for_task = Arc::clone(&stderr_buf);
         let exit_for_task = Arc::clone(&exit_code);
         let pump_task = tokio::spawn(async move {
-            let mut write_ok = true;
+            let mut stdout_closed = false;
             if !early_stdout.is_empty() && stdout_tx.write_all(&early_stdout).await.is_err() {
-                write_ok = false;
+                stdout_closed = true;
             }
-            if write_ok && !early_eof {
+            if early_eof && !stdout_closed {
+                let _ = stdout_tx.shutdown().await;
+                stdout_closed = true;
+            }
+            if !early_closed {
                 while let Some(msg) = read_half.wait().await {
                     match msg {
                         ChannelMsg::Data { data } => {
-                            if stdout_tx.write_all(&data).await.is_err() {
-                                break;
+                            if !stdout_closed && stdout_tx.write_all(&data).await.is_err() {
+                                stdout_closed = true;
                             }
                         }
                         ChannelMsg::ExtendedData { data, ext: 1 } => {
@@ -714,20 +696,32 @@ impl SshConnection {
                         ChannelMsg::ExitStatus { exit_status } => {
                             exit_for_task.store(i64::from(exit_status), Ordering::SeqCst);
                         }
-                        ChannelMsg::Eof | ChannelMsg::Close => break,
+                        ChannelMsg::Eof => {
+                            if !stdout_closed {
+                                let _ = stdout_tx.shutdown().await;
+                                stdout_closed = true;
+                            }
+                        }
+                        ChannelMsg::Close => break,
                         _ => {}
                     }
                 }
             }
-            let _ = stdout_tx.shutdown().await;
+            if !stdout_closed {
+                let _ = stdout_tx.shutdown().await;
+            }
+            let _ = closed_tx.send(true);
         });
 
         let writer: Box<dyn AsyncWrite + Unpin + Send> = Box::new(write_half.make_writer());
         Ok(ExecBridge {
             reader: stdout_rx,
             writer,
-            stderr_buf,
-            exit_code,
+            diagnostics: ExecDiagnostics {
+                stderr_buf,
+                exit_code,
+                closed_rx,
+            },
             pump_task,
         })
     }
@@ -762,22 +756,15 @@ pub struct ExecOutput {
     pub exit_status: Option<u32>,
 }
 
-/// Bidirectional no-PTY SSH `exec` byte stream with side-channel stderr and exit-status capture.
-pub struct ExecBridge {
-    reader: DuplexStream,
-    writer: Box<dyn AsyncWrite + Unpin + Send>,
+/// Cloneable diagnostic handle for inspecting stderr and exit status after splitting an [`ExecBridge`].
+#[derive(Clone)]
+pub struct ExecDiagnostics {
     stderr_buf: Arc<Mutex<Vec<u8>>>,
     exit_code: Arc<AtomicI64>,
-    pump_task: JoinHandle<()>,
+    closed_rx: watch::Receiver<bool>,
 }
 
-impl Drop for ExecBridge {
-    fn drop(&mut self) {
-        self.pump_task.abort();
-    }
-}
-
-impl ExecBridge {
+impl ExecDiagnostics {
     /// Returns captured stderr text (capped to prevent unbounded memory growth).
     pub fn stderr_snapshot(&self) -> String {
         let guard = self.stderr_buf.lock().expect("stderr lock poisoned");
@@ -788,6 +775,75 @@ impl ExecBridge {
     pub fn exit_status(&self) -> Option<u32> {
         let code = self.exit_code.load(Ordering::SeqCst);
         u32::try_from(code).ok()
+    }
+
+    /// Returns true once the SSH exec channel pump has observed channel close or EOF.
+    pub fn is_closed(&self) -> bool {
+        *self.closed_rx.borrow()
+    }
+
+    /// Waits up to `timeout` for the SSH exec channel to finish draining stderr and exit status.
+    pub async fn wait_closed(&self, timeout: Duration) -> bool {
+        if *self.closed_rx.borrow() {
+            return true;
+        }
+        let mut rx = self.closed_rx.clone();
+        let _ = tokio::time::timeout(timeout, async {
+            while !*rx.borrow() {
+                if rx.changed().await.is_err() {
+                    break;
+                }
+            }
+        })
+        .await;
+        *self.closed_rx.borrow()
+    }
+
+    /// Classifies an exec failure when exit status, stderr, or channel closure has been observed.
+    pub fn diagnose_close(&self) -> Option<SshError> {
+        let exit = self.exit_status();
+        let stderr = self.stderr_snapshot();
+        if exit.is_none() && stderr.trim().is_empty() && !self.is_closed() {
+            return None;
+        }
+        Some(classify_exec_failure(exit, &stderr))
+    }
+
+    /// Waits briefly for remote exit status/stderr to settle, then classifies the close if observed.
+    pub async fn wait_and_diagnose(&self, timeout: Duration) -> Option<SshError> {
+        let _ = self.wait_closed(timeout).await;
+        self.diagnose_close()
+    }
+}
+
+/// Bidirectional no-PTY SSH `exec` byte stream with side-channel stderr and exit-status capture.
+pub struct ExecBridge {
+    reader: DuplexStream,
+    writer: Box<dyn AsyncWrite + Unpin + Send>,
+    diagnostics: ExecDiagnostics,
+    pump_task: JoinHandle<()>,
+}
+
+impl Drop for ExecBridge {
+    fn drop(&mut self) {
+        self.pump_task.abort();
+    }
+}
+
+impl ExecBridge {
+    /// Returns a cloneable handle to inspect stderr and exit status after splitting the stream.
+    pub fn diagnostics(&self) -> ExecDiagnostics {
+        self.diagnostics.clone()
+    }
+
+    /// Returns captured stderr text (capped to prevent unbounded memory growth).
+    pub fn stderr_snapshot(&self) -> String {
+        self.diagnostics.stderr_snapshot()
+    }
+
+    /// Returns the remote process exit code once received.
+    pub fn exit_status(&self) -> Option<u32> {
+        self.diagnostics.exit_status()
     }
 
     /// Waits for the background channel reader task to observe channel close/EOF.

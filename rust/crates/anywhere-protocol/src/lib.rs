@@ -13,7 +13,8 @@ pub use client::{
 };
 pub use doc::{
     CasDecision, DocCasConfig, Document, HERDR_APP_DOC, LayoutContent, LayoutFloat, LayoutKind,
-    LayoutNode, SharedSpace, SharedTab, local, qualify, update_doc_cas, update_herdr_app_doc,
+    LayoutNode, SharedSpace, SharedTab, local, qualify, run_doc_cas, update_doc_cas,
+    update_herdr_app_doc,
 };
 pub use events::{
     CoreEvent, EventApplyDelta, EventKind, EventLineDecoder, EventNotification, EventState,

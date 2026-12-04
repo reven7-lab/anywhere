@@ -222,7 +222,7 @@ fn builds_unix_and_windows_herdr_core_connect_commands_and_classifies_missing() 
 
     let win_default = build_connect_command(&BootstrapOptions::windows()).unwrap();
     assert!(win_default.starts_with("cmd /d /c "));
-    assert!(win_default.contains("herdr-core.exe connect"));
+    assert!(win_default.contains("herdr-core.exe\" connect"));
     assert!(win_default.contains("exit /b 127"));
 
     let win_custom = build_connect_command(

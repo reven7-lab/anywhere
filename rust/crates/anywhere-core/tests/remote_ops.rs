@@ -663,3 +663,59 @@ async fn discover_machines_expands_remote_ssh_config_includes_with_cycle_and_dep
         "depth > 16 include must be capped: {names:?}"
     );
 }
+
+#[tokio::test]
+async fn remote_ssh_config_include_does_not_leak_host_scope() {
+    let sched = RemoteOpScheduler::default();
+    let fake = FakeCoreTransport::new("c-scope", "devbox");
+
+    fake.set_file_read_handler(Arc::new(|params| {
+        if params.path == "/home/dev/.ssh/extra.conf" {
+            // Top-level User before any Host must NOT leak into the parent's `Host outer`.
+            // And `Host inner` inside the include must NOT absorb trailing lines in the parent.
+            let text = "User leaked-into-outer\nHost inner\n  HostName 10.20.0.2\n".to_owned();
+            Ok(FileReadResult {
+                lines: text.lines().count(),
+                first: 1,
+                last: text.lines().count(),
+                text,
+            })
+        } else {
+            Err(CoreError::RemoteCommand(format!("not found: {}", params.path)))
+        }
+    }));
+
+    fake.set_exec_handler(Arc::new(|params| {
+        let joined = params.argv.join(" ");
+        if joined.contains("printf %s \"$HOME\"") {
+            return Ok(ok_exec("/home/dev"));
+        }
+        if joined.contains("cat \"$HOME/.ssh/config\"") {
+            return Ok(ok_exec(
+                "Host outer\n  HostName 10.20.0.1\n  Include extra.conf\n  User leaked-into-inner\n",
+            ));
+        }
+        Ok(ok_exec(""))
+    }));
+
+    let discovered = discover_machines(&sched, &fake).await.unwrap();
+    let outer = discovered
+        .iter()
+        .find(|d| d.name == "outer")
+        .expect("outer host should be discovered");
+    let inner = discovered
+        .iter()
+        .find(|d| d.name == "inner")
+        .expect("inner host should be discovered");
+
+    assert_eq!(outer.host, "10.20.0.1");
+    assert_eq!(
+        outer.username, None,
+        "included top-level directives must not leak into preceding outer Host block"
+    );
+    assert_eq!(inner.host, "10.20.0.2");
+    assert_eq!(
+        inner.username, None,
+        "parent trailing directives after Include must not leak into included Host block"
+    );
+}

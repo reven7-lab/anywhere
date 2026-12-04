@@ -64,13 +64,14 @@ void main() {
         privateKeyPem: '-----BEGIN OPENSSH PRIVATE KEY-----\nabc\n-----END OPENSSH PRIVATE KEY-----',
         passphrase: 'secret',
         certificateOpenssh: 'ssh-ed25519-cert-v01@openssh.com AAAA...',
+        requireBiometric: true,
       );
 
       // toString must never expose raw key or passphrase.
       expect(payload.toString(), isNot(contains('secret')));
       expect(payload.toString(), isNot(contains('OPENSSH PRIVATE KEY')));
 
-      await vault.writeSecret('slot-a', payload, requireBiometric: true);
+      await vault.writeSecret('slot-a', payload);
       expect(await vault.hasSecret('slot-a'), isTrue);
       expect(await vault.listSlotIds(), <String>['slot-a']);
 
@@ -120,8 +121,10 @@ void main() {
       final vault = MethodChannelCredentialVault(channel: channel);
       await vault.writeSecret(
         'slot-1',
-        const CredentialSecretPayload(privateKeyPem: 'PEM_DATA'),
-        requireBiometric: true,
+        const CredentialSecretPayload(
+          privateKeyPem: 'PEM_DATA',
+          requireBiometric: true,
+        ),
       );
       final loaded = await vault.readSecret('slot-1', biometricPromptTitle: 'Unlock');
       expect(loaded?.privateKeyPem, 'PEM_DATA');
@@ -499,6 +502,89 @@ void main() {
 
       await bridge.dispose();
       await net.dispose();
+    });
+
+    test('MethodChannelSpeechDictationBridge shares Wi-Fi/offline guard and skips native call when blocked',
+        () async {
+      const channel = MethodChannel(MethodChannelSpeechDictationBridge.methodChannelName);
+      var nativeCalls = 0;
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(channel, (call) async {
+        nativeCalls++;
+        return 'downloading';
+      });
+      addTearDown(() {
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+            .setMockMethodCallHandler(channel, null);
+      });
+
+      final bridge = MethodChannelSpeechDictationBridge(methodChannel: channel);
+      final net = FakeNetworkMonitor(initial: NetworkStatus.offline);
+      expect(
+        await bridge.prepareOfflineModel(wifiOnly: false, networkMonitor: net),
+        OfflineModelStatus.blockedNeedsWifi,
+      );
+      expect(nativeCalls, 0);
+
+      net.emit(NetworkStatus.cellular);
+      expect(
+        await bridge.prepareOfflineModel(wifiOnly: true, networkMonitor: net),
+        OfflineModelStatus.blockedNeedsWifi,
+      );
+      expect(nativeCalls, 0);
+
+      expect(
+        await bridge.prepareOfflineModel(wifiOnly: false, networkMonitor: net),
+        OfflineModelStatus.downloading,
+      );
+      expect(nativeCalls, 1);
+
+      await bridge.dispose();
+      await net.dispose();
+    });
+  });
+
+  group('AppEnvironmentBridge', () {
+    test('MethodChannelAppEnvironmentBridge resolves files dir and app version with safe fallback',
+        () async {
+      const channel = MethodChannel(MethodChannelAppEnvironmentBridge.channelName);
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(channel, (call) async {
+        switch (call.method) {
+          case 'getFilesDir':
+            return '/data/user/0/dev.anywhere/files';
+          case 'getAppVersion':
+            return '9.8.7';
+          default:
+            return null;
+        }
+      });
+      addTearDown(() {
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+            .setMockMethodCallHandler(channel, null);
+      });
+
+      final bridge = MethodChannelAppEnvironmentBridge(channel: channel);
+      expect(
+        await bridge.getDatabasePath(),
+        '/data/user/0/dev.anywhere/files/anywhere.db',
+      );
+      expect(await bridge.getAppVersion(), '9.8.7');
+
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(channel, null);
+      final fallbackBridge = MethodChannelAppEnvironmentBridge(channel: channel);
+      expect(await fallbackBridge.getAppVersion(), kFallbackAppVersion);
+      expect(await fallbackBridge.getDatabasePath(), endsWith('/anywhere.db'));
+    });
+
+    test('FakeAppEnvironmentBridge returns configured version and database path', () async {
+      final env = FakeAppEnvironmentBridge(
+        databasePath: ':memory:',
+        appVersion: '2.3.4',
+      );
+      expect(await env.getDatabasePath(), ':memory:');
+      expect(await env.getAppVersion(), '2.3.4');
     });
   });
 }

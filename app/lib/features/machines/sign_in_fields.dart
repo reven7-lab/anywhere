@@ -6,18 +6,13 @@ import '../../l10n/l10n.dart';
 import '../../theme/anywhere_theme.dart';
 import '../../ui/anywhere_ui.dart';
 
-/// `algorithm` stored in the metadata of an SSH Credential that holds a
-/// saved login password instead of a key.
-const String kPasswordCredentialAlgorithm = 'password';
-
-bool isPasswordCredential(FfiSshCredentialMetaRecord meta) =>
-    meta.algorithm == kPasswordCredentialAlgorithm;
-
-/// `user@host`, plus `:port` when it is not 22.
-String passwordCredentialLabel(String user, String host, int port) =>
-    port == 22 ? '$user@$host' : '$user@$host:$port';
-
-enum SignInMethod { password, key, ask }
+export '../../core/credential_coordinator.dart'
+    show
+        SignInMethod,
+        SignInSpec,
+        isPasswordCredential,
+        kPasswordCredentialAlgorithm,
+        passwordCredentialLabel;
 
 /// How a Machine or Jump Host signs in, as edited in its form.
 class SignInChoice {
@@ -51,51 +46,14 @@ class SignInChoice {
     password.dispose();
   }
 
-  /// Stores a newly typed password and returns the credential slot to bind.
-  /// Call [cleanupSupersededPassword] AFTER the owning profile/jump-host record
-  /// has been persisted so a failed save never destroys the previous password.
-  Future<String?> save(
-    AnywhereController controller, {
-    required String label,
-  }) async {
-    switch (method) {
-      case SignInMethod.ask:
-        return null;
-      case SignInMethod.key:
-        return keySlotId;
-      case SignInMethod.password:
-        if (password.text.isEmpty) return savedPasswordSlot;
-        final nowMs = DateTime.now().millisecondsSinceEpoch;
-        final slot = savedPasswordSlot ?? 'cred-$nowMs';
-        await controller.platform.credentialVault.writeSecret(
-          slot,
-          CredentialSecretPayload.password(password.text),
-        );
-        await controller.client.upsertCredentialMeta(
-          record: FfiSshCredentialMetaRecord(
-            slotId: slot,
-            label: label,
-            algorithm: kPasswordCredentialAlgorithm,
-            fingerprintSha256: '',
-            publicKeyOpenssh: '',
-            certPrincipals: const <String>[],
-            createdMs: BigInt.from(nowMs),
-          ),
-        );
-        return slot;
-    }
-  }
-
-  /// Removes a previously bound password slot once the owning profile/jump-host
-  /// has been saved with a non-password sign-in method.
-  Future<void> cleanupSupersededPassword(AnywhereController controller) async {
-    final previous = savedPasswordSlot;
-    if (method != SignInMethod.password && previous != null) {
-      await controller.platform.credentialVault.deleteSecret(previous);
-      await controller.client.deleteCredentialMeta(slotId: previous);
-      savedPasswordSlot = null;
-    }
-  }
+  /// Snapshots the current form choice into a headless [SignInSpec] for
+  /// `CredentialCoordinator`.
+  SignInSpec toSpec() => SignInSpec(
+        method: method,
+        keySlotId: keySlotId,
+        password: password.text.isEmpty ? null : password.text,
+        savedPasswordSlot: savedPasswordSlot,
+      );
 }
 
 /// The `Sign in with  Password | Key | Ask each time` control and the field

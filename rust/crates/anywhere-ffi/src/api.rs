@@ -110,6 +110,39 @@ pub async fn tick_lifecycle() -> Result<(), FfiError> {
 
 // ---- Streams (`StreamSink`) ----
 
+async fn forward_broadcast_stream<T: Clone>(
+    initial: Vec<T>,
+    mut rx: tokio::sync::broadcast::Receiver<T>,
+    mut stop: tokio::sync::watch::Receiver<bool>,
+    mut emit: impl FnMut(T) -> bool,
+) -> Result<(), FfiError> {
+    for item in initial {
+        if !emit(item) {
+            return Ok(());
+        }
+    }
+    loop {
+        tokio::select! {
+            biased;
+            _ = stop.changed() => {
+                if *stop.borrow() {
+                    break;
+                }
+            }
+            item = rx.recv() => match item {
+                Ok(val) => {
+                    if !emit(val) {
+                        break;
+                    }
+                }
+                Err(RecvError::Lagged(_)) => {}
+                Err(RecvError::Closed) => break,
+            }
+        }
+    }
+    Ok(())
+}
+
 pub async fn subscribe_app_snapshots(sink: StreamSink<FfiAppSnapshot>) -> Result<(), FfiError> {
     let core = get_global_core()?;
     let mut rx = core.subscribe_snapshots();
@@ -145,129 +178,48 @@ pub async fn subscribe_terminal_frames(
     sink: StreamSink<FfiTerminalFrame>,
 ) -> Result<(), FfiError> {
     let core = get_global_core()?;
-    let mut rx = core.subscribe_terminal_frames();
-    let mut stop = core.subscribe_shutdown();
-
-    loop {
-        tokio::select! {
-            biased;
-            _ = stop.changed() => {
-                if *stop.borrow() {
-                    break;
-                }
-            }
-            item = rx.recv() => match item {
-                Ok(frame) => {
-                    if sink.add(frame.into()).is_err() {
-                        break;
-                    }
-                }
-                Err(RecvError::Lagged(_)) => {}
-                Err(RecvError::Closed) => break,
-            }
-        }
-    }
-    Ok(())
+    forward_broadcast_stream(
+        Vec::new(),
+        core.subscribe_terminal_frames(),
+        core.subscribe_shutdown(),
+        |frame| sink.add(frame.into()).is_ok(),
+    )
+    .await
 }
 
 pub async fn subscribe_alerts(sink: StreamSink<FfiAlertEvent>) -> Result<(), FfiError> {
     let core = get_global_core()?;
-    let mut rx = core.subscribe_alerts();
-    let mut stop = core.subscribe_shutdown();
-
-    loop {
-        tokio::select! {
-            biased;
-            _ = stop.changed() => {
-                if *stop.borrow() {
-                    break;
-                }
-            }
-            item = rx.recv() => match item {
-                Ok(alert) => {
-                    let (space_id, tab_id) = core
-                        .resolve_terminal_location(&alert.qualified_terminal);
-                    if sink
-                        .add(FfiAlertEvent::from_alert(alert, space_id, tab_id))
-                        .is_err()
-                    {
-                        break;
-                    }
-                }
-                Err(RecvError::Lagged(_)) => {}
-                Err(RecvError::Closed) => break,
-            }
-        }
-    }
-    Ok(())
+    forward_broadcast_stream(
+        Vec::new(),
+        core.subscribe_alerts(),
+        core.subscribe_shutdown(),
+        |alert| {
+            let (space_id, tab_id) = core.resolve_terminal_location(&alert.qualified_terminal);
+            sink.add(FfiAlertEvent::from_alert(alert, space_id, tab_id))
+                .is_ok()
+        },
+    )
+    .await
 }
 
 pub async fn subscribe_host_key_prompts(
     sink: StreamSink<FfiHostKeyPrompt>,
 ) -> Result<(), FfiError> {
     let core = get_global_core()?;
-    let (pending, mut rx) = core.subscribe_host_key_prompts();
-    let mut stop = core.subscribe_shutdown();
-
-    for prompt in pending {
-        if sink.add(prompt.into()).is_err() {
-            return Ok(());
-        }
-    }
-
-    loop {
-        tokio::select! {
-            biased;
-            _ = stop.changed() => {
-                if *stop.borrow() {
-                    break;
-                }
-            }
-            item = rx.recv() => match item {
-                Ok(prompt) => {
-                    if sink.add(prompt.into()).is_err() {
-                        break;
-                    }
-                }
-                Err(RecvError::Lagged(_)) => {}
-                Err(RecvError::Closed) => break,
-            }
-        }
-    }
-    Ok(())
+    let (pending, rx) = core.subscribe_host_key_prompts();
+    forward_broadcast_stream(pending, rx, core.subscribe_shutdown(), |prompt| {
+        sink.add(prompt.into()).is_ok()
+    })
+    .await
 }
 
 pub async fn subscribe_auth_prompts(sink: StreamSink<FfiAuthPrompt>) -> Result<(), FfiError> {
     let core = get_global_core()?;
-    let (pending, mut rx) = core.subscribe_auth_prompts();
-    let mut stop = core.subscribe_shutdown();
-
-    for prompt in pending {
-        if sink.add(prompt.into()).is_err() {
-            return Ok(());
-        }
-    }
-
-    loop {
-        tokio::select! {
-            biased;
-            _ = stop.changed() => {
-                if *stop.borrow() {
-                    break;
-                }
-            }
-            item = rx.recv() => match item {
-                Ok(prompt) => {
-                    if sink.add(prompt.into()).is_err() {
-                        break;
-                    }
-                }
-                Err(RecvError::Lagged(_)) => {}
-                Err(RecvError::Closed) => break,
-            }
-        }
-    }
-    Ok(())
+    let (pending, rx) = core.subscribe_auth_prompts();
+    forward_broadcast_stream(pending, rx, core.subscribe_shutdown(), |prompt| {
+        sink.add(prompt.into()).is_ok()
+    })
+    .await
 }
 
 // ---- Machines, Jump Hosts, Credentials, SSH ----
@@ -279,13 +231,13 @@ pub async fn list_jump_hosts() -> Result<Vec<FfiJumpHostRecord>, FfiError> {
 
 pub async fn upsert_jump_host(record: FfiJumpHostRecord) -> Result<(), FfiError> {
     let core = get_global_core()?;
-    core.upsert_jump_host(&record.into())?;
+    core.upsert_jump_host(&record.into()).await?;
     Ok(())
 }
 
 pub async fn delete_jump_host(id: String) -> Result<bool, FfiError> {
     let core = get_global_core()?;
-    Ok(core.delete_jump_host(&id)?)
+    Ok(core.delete_jump_host(&id).await?)
 }
 
 pub async fn list_easytier_networks() -> Result<Vec<FfiEasyTierNetworkRecord>, FfiError> {
@@ -999,6 +951,21 @@ pub async fn get_kitty_image_frame(
 
 // ---- Remote Ops (Files, Changes, Commit, Worktree, New Menu) ----
 
+async fn run_cancellable_op<T, Out, F, Fut, Map>(
+    op_id: Option<String>,
+    op: F,
+    map: Map,
+) -> Result<Out, FfiError>
+where
+    F: FnOnce(Arc<AnywhereCore>) -> Fut,
+    Fut: std::future::Future<Output = Result<T, anywhere_core::CoreError>>,
+    Map: FnOnce(T) -> Out,
+{
+    let core = get_global_core()?;
+    let res = core.run_cancellable(op_id, op(Arc::clone(&core))).await?;
+    Ok(map(res))
+}
+
 pub async fn list_remote_directory(
     op_id: Option<String>,
     machine_id: String,
@@ -1006,15 +973,15 @@ pub async fn list_remote_directory(
     rel_path: String,
     total_so_far: u32,
 ) -> Result<FfiDirectoryListing, FfiError> {
-    let core = get_global_core()?;
-    let listing = core
-        .run_cancellable(
-            op_id,
-            core
-                .list_directory(&machine_id, &root, &rel_path, total_so_far as usize),
-        )
-        .await?;
-    Ok(listing.into())
+    run_cancellable_op(
+        op_id,
+        |core| async move {
+            core.list_directory(&machine_id, &root, &rel_path, total_so_far as usize)
+                .await
+        },
+        Into::into,
+    )
+    .await
 }
 
 pub async fn preview_remote_file(
@@ -1022,11 +989,12 @@ pub async fn preview_remote_file(
     machine_id: String,
     path: String,
 ) -> Result<FfiFilePreview, FfiError> {
-    let core = get_global_core()?;
-    let preview = core
-        .run_cancellable(op_id, core.preview_file(&machine_id, &path))
-        .await?;
-    Ok(preview.into())
+    run_cancellable_op(
+        op_id,
+        |core| async move { core.preview_file(&machine_id, &path).await },
+        Into::into,
+    )
+    .await
 }
 
 pub async fn get_repo_status(
@@ -1034,11 +1002,12 @@ pub async fn get_repo_status(
     machine_id: String,
     cwd: String,
 ) -> Result<FfiRepoStatus, FfiError> {
-    let core = get_global_core()?;
-    let status = core
-        .run_cancellable(op_id, core.repo_status(&machine_id, &cwd))
-        .await?;
-    Ok(status.into())
+    run_cancellable_op(
+        op_id,
+        |core| async move { core.repo_status(&machine_id, &cwd).await },
+        Into::into,
+    )
+    .await
 }
 
 pub async fn get_file_diff(
@@ -1049,15 +1018,15 @@ pub async fn get_file_diff(
     is_untracked: bool,
     has_head: bool,
 ) -> Result<FfiFileDiff, FfiError> {
-    let core = get_global_core()?;
-    let diff = core
-        .run_cancellable(
-            op_id,
-            core
-                .file_diff(&machine_id, &root, &path, is_untracked, has_head),
-        )
-        .await?;
-    Ok(diff.into())
+    run_cancellable_op(
+        op_id,
+        |core| async move {
+            core.file_diff(&machine_id, &root, &path, is_untracked, has_head)
+                .await
+        },
+        Into::into,
+    )
+    .await
 }
 
 pub async fn git_commit_all(
@@ -1066,11 +1035,12 @@ pub async fn git_commit_all(
     root: String,
     message: String,
 ) -> Result<FfiCommitResult, FfiError> {
-    let core = get_global_core()?;
-    let commit = core
-        .run_cancellable(op_id, core.git_commit(&machine_id, &root, &message))
-        .await?;
-    Ok(commit.into())
+    run_cancellable_op(
+        op_id,
+        |core| async move { core.git_commit(&machine_id, &root, &message).await },
+        Into::into,
+    )
+    .await
 }
 
 pub async fn list_worktrees(
@@ -1078,11 +1048,12 @@ pub async fn list_worktrees(
     machine_id: String,
     folder: String,
 ) -> Result<Vec<FfiWorktreeInfo>, FfiError> {
-    let core = get_global_core()?;
-    let items = core
-        .run_cancellable(op_id, core.worktree_list(&machine_id, &folder))
-        .await?;
-    Ok(items.into_iter().map(Into::into).collect())
+    run_cancellable_op(
+        op_id,
+        |core| async move { core.worktree_list(&machine_id, &folder).await },
+        |items| items.into_iter().map(Into::into).collect(),
+    )
+    .await
 }
 
 pub async fn create_worktree(
@@ -1093,20 +1064,21 @@ pub async fn create_worktree(
     base_ref: Option<String>,
     worktree_root_override: Option<String>,
 ) -> Result<FfiWorktreeInfo, FfiError> {
-    let core = get_global_core()?;
-    let created = core
-        .run_cancellable(
-            op_id,
+    run_cancellable_op(
+        op_id,
+        |core| async move {
             core.worktree_new(
                 &machine_id,
                 &repo_folder,
                 &branch,
                 base_ref.as_deref(),
                 worktree_root_override.as_deref(),
-            ),
-        )
-        .await?;
-    Ok(created.into())
+            )
+            .await
+        },
+        Into::into,
+    )
+    .await
 }
 
 pub async fn open_worktree(
@@ -1125,15 +1097,15 @@ pub async fn inspect_worktree_removal(
     machine_id: String,
     worktree_path: String,
 ) -> Result<FfiWorktreeRemovalCheck, FfiError> {
-    let core = get_global_core()?;
-    let check = core
-        .run_cancellable(
-            op_id,
-            core
-                .worktree_inspect_removal(&machine_id, &worktree_path),
-        )
-        .await?;
-    Ok(check.into())
+    run_cancellable_op(
+        op_id,
+        |core| async move {
+            core.worktree_inspect_removal(&machine_id, &worktree_path)
+                .await
+        },
+        Into::into,
+    )
+    .await
 }
 
 pub async fn remove_worktree(
@@ -1142,13 +1114,12 @@ pub async fn remove_worktree(
     worktree_path: String,
     force: bool,
 ) -> Result<(), FfiError> {
-    let core = get_global_core()?;
-    core.run_cancellable(
+    run_cancellable_op(
         op_id,
-        core.worktree_remove(&machine_id, &worktree_path, force),
+        |core| async move { core.worktree_remove(&machine_id, &worktree_path, force).await },
+        |()| (),
     )
-    .await?;
-    Ok(())
+    .await
 }
 
 pub async fn get_known_agents_and_templates(
@@ -1156,14 +1127,12 @@ pub async fn get_known_agents_and_templates(
     machine_id: String,
     force_refresh: bool,
 ) -> Result<FfiKnownAgentsBundle, FfiError> {
-    let core = get_global_core()?;
-    let bundle = core
-        .run_cancellable(
-            op_id,
-            core.probe_known_agents(&machine_id, force_refresh),
-        )
-        .await?;
-    Ok(bundle.into())
+    run_cancellable_op(
+        op_id,
+        |core| async move { core.probe_known_agents(&machine_id, force_refresh).await },
+        Into::into,
+    )
+    .await
 }
 
 pub async fn run_new_terminal_or_agent(
@@ -1219,7 +1188,6 @@ pub async fn export_config_json() -> Result<String, FfiError> {
 
 pub async fn import_config_json(json_text: String) -> Result<(), FfiError> {
     let core = get_global_core()?;
-    core.import_config_json(&json_text)?;
-    core.stop_easytier_networks_for_import().await;
+    core.import_config_json(&json_text).await?;
     Ok(())
 }

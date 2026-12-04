@@ -1,6 +1,8 @@
 package dev.anywhere.anywhere
 
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
 import io.flutter.embedding.android.FlutterFragmentActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
@@ -21,6 +23,7 @@ class MainActivity : FlutterFragmentActivity() {
             setMethodCallHandler { call, result ->
                 when (call.method) {
                     "getFilesDir" -> result.success(applicationContext.filesDir.absolutePath)
+                    "getAppVersion" -> result.success(readAppVersionName())
                     else -> result.notImplemented()
                 }
             }
@@ -57,6 +60,19 @@ class MainActivity : FlutterFragmentActivity() {
         }
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
     }
+
+    private fun readAppVersionName(): String? = runCatching {
+        val info = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            packageManager.getPackageInfo(
+                packageName,
+                PackageManager.PackageInfoFlags.of(0),
+            )
+        } else {
+            @Suppress("DEPRECATION")
+            packageManager.getPackageInfo(packageName, 0)
+        }
+        info.versionName
+    }.getOrNull()
 
     override fun onDestroy() {
         appPathsChannel?.setMethodCallHandler(null)

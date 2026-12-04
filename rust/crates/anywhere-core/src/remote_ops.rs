@@ -15,7 +15,7 @@ use crate::transport::CoreTransport;
 use anywhere_protocol::{
     FileReadParams, FileReadResult, MachineExecParams, TemplateInfo,
 };
-use anywhere_ssh::{MAX_INCLUDE_DEPTH, parse_ssh_config_text};
+use anywhere_ssh::parse_ssh_config_with_loader;
 use base64::Engine;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -1719,10 +1719,8 @@ pub async fn discover_machines<T: CoreTransport + ?Sized>(
         }
     }
 
-    // Source 2: Remote `~/.ssh/config` (with recursive `Include` expansion up to depth 16)
-    if let Some(ssh_cfg_text) = read_expanded_remote_ssh_config(scheduler, transport).await
-        && let Ok(parsed) = parse_ssh_config_text(&ssh_cfg_text)
-    {
+    // Source 2: Remote `~/.ssh/config` (with recursive `Include` expansion via shared parser)
+    if let Some(parsed) = parse_remote_ssh_config(scheduler, transport).await {
         for profile in parsed.profiles {
             merge_discovered(
                 &mut results,
@@ -1814,28 +1812,6 @@ pub async fn discover_machines<T: CoreTransport + ?Sized>(
     Ok(results)
 }
 
-fn extract_include_patterns(raw_line: &str) -> Option<Vec<String>> {
-    let without_comment = raw_line.split('#').next().unwrap_or(raw_line).trim();
-    if without_comment.is_empty() {
-        return None;
-    }
-    let split_idx = without_comment
-        .find(|c: char| c.is_whitespace() || c == '=')
-        .unwrap_or(without_comment.len());
-    let key = &without_comment[..split_idx];
-    if !key.eq_ignore_ascii_case("include") {
-        return None;
-    }
-    let rest = without_comment[split_idx..]
-        .trim_start_matches(|c: char| c.is_whitespace() || c == '=');
-    let patterns: Vec<String> = rest
-        .split_whitespace()
-        .map(|s| s.trim_matches('"').to_owned())
-        .filter(|s| !s.is_empty() && !s.contains('\0') && !s.contains('\n') && !s.contains('\r'))
-        .collect();
-    (!patterns.is_empty()).then_some(patterns)
-}
-
 async fn read_remote_text_file<T: CoreTransport + ?Sized>(
     scheduler: &RemoteOpScheduler,
     transport: &T,
@@ -1881,6 +1857,9 @@ async fn resolve_remote_include_pattern<T: CoreTransport + ?Sized>(
     home: &str,
     pattern: &str,
 ) -> Vec<String> {
+    if pattern.is_empty() || pattern.contains(['\0', '\n', '\r']) {
+        return Vec::new();
+    }
     let abs_pattern = if pattern == "~" {
         home.to_owned()
     } else if let Some(rest) = pattern.strip_prefix("~/") {
@@ -1928,59 +1907,10 @@ async fn resolve_remote_include_pattern<T: CoreTransport + ?Sized>(
     matched
 }
 
-fn expand_ssh_config_recursive<'a, T: CoreTransport + ?Sized>(
-    scheduler: &'a RemoteOpScheduler,
-    transport: &'a T,
-    home: &'a str,
-    text: &'a str,
-    depth: usize,
-    visited: &'a mut HashSet<String>,
-) -> std::pin::Pin<Box<dyn std::future::Future<Output = String> + Send + 'a>> {
-    Box::pin(async move {
-        let mut out = String::with_capacity(text.len());
-        for line in text.lines() {
-            if let Some(patterns) = extract_include_patterns(line) {
-                if depth < MAX_INCLUDE_DEPTH {
-                    for pat in patterns {
-                        let paths =
-                            resolve_remote_include_pattern(scheduler, transport, home, &pat).await;
-                        for path in paths {
-                            if !visited.insert(path.clone()) {
-                                continue;
-                            }
-                            if let Some(child_text) =
-                                read_remote_text_file(scheduler, transport, &path).await
-                            {
-                                let expanded = expand_ssh_config_recursive(
-                                    scheduler,
-                                    transport,
-                                    home,
-                                    &child_text,
-                                    depth + 1,
-                                    visited,
-                                )
-                                .await;
-                                out.push_str(&expanded);
-                                if !expanded.ends_with('\n') {
-                                    out.push('\n');
-                                }
-                            }
-                        }
-                    }
-                }
-            } else {
-                out.push_str(line);
-                out.push('\n');
-            }
-        }
-        out
-    })
-}
-
-async fn read_expanded_remote_ssh_config<T: CoreTransport + ?Sized>(
+async fn parse_remote_ssh_config<T: CoreTransport + ?Sized>(
     scheduler: &RemoteOpScheduler,
     transport: &T,
-) -> Option<String> {
+) -> Option<anywhere_ssh::SshConfigImportResult> {
     let exec = scheduler
         .exec_decoded(
             transport,
@@ -1998,21 +1928,41 @@ async fn read_expanded_remote_ssh_config<T: CoreTransport + ?Sized>(
     if exec.code != 0 || exec.stdout.trim().is_empty() {
         return None;
     }
-    let has_include = exec
-        .stdout
-        .lines()
-        .any(|line| extract_include_patterns(line).is_some());
-    if !has_include {
-        return Some(exec.stdout);
-    }
-    let home = expand_remote_tilde(scheduler, transport, "~")
-        .await
-        .ok()?
-        .trim_end_matches('/')
-        .to_owned();
-    let mut visited = HashSet::new();
-    visited.insert(format!("{home}/.ssh/config"));
-    Some(expand_ssh_config_recursive(scheduler, transport, &home, &exec.stdout, 0, &mut visited).await)
+
+    let home_slot = tokio::sync::Mutex::new(None::<String>);
+    let visited = tokio::sync::Mutex::new(HashSet::<String>::new());
+    parse_ssh_config_with_loader(&exec.stdout, |patterns| async {
+        let home = {
+            let mut guard = home_slot.lock().await;
+            if let Some(cached) = guard.as_ref() {
+                cached.clone()
+            } else {
+                let Ok(resolved) = expand_remote_tilde(scheduler, transport, "~").await else {
+                    return Vec::new();
+                };
+                let trimmed = resolved.trim_end_matches('/').to_owned();
+                visited.lock().await.insert(format!("{trimmed}/.ssh/config"));
+                *guard = Some(trimmed.clone());
+                trimmed
+            }
+        };
+
+        let mut loaded = Vec::new();
+        for pat in patterns {
+            let paths = resolve_remote_include_pattern(scheduler, transport, &home, &pat).await;
+            for path in paths {
+                if !visited.lock().await.insert(path.clone()) {
+                    continue;
+                }
+                if let Some(child_text) = read_remote_text_file(scheduler, transport, &path).await {
+                    loaded.push(child_text);
+                }
+            }
+        }
+        loaded
+    })
+    .await
+    .ok()
 }
 
 fn split_user_host(target: &str, fallback_host: &str) -> (Option<String>, String) {

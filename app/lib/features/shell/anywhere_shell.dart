@@ -22,7 +22,7 @@ enum _CompactTab { inbox, spaces }
 /// Root responsive shell. Compact (<720dp): a typographic `Inbox  Spaces`
 /// switcher over two pages, a floating Jump pill, and full-bleed
 /// Overview / Terminal. Expanded (>=720dp): toggleable sidebar beside the
-/// Terminal or Overview. Also hosts the alert banner and Host Key / Auth modals.
+/// Terminal or Overview. Also hosts the floating alert banner.
 class AnywhereShell extends StatefulWidget {
   const AnywhereShell({super.key, required this.controller});
 
@@ -619,12 +619,7 @@ class _AnywhereShellState extends State<AnywhereShell> {
               }
             },
             onSelectInboxItem: (item) async {
-              if (item.unread) {
-                await widget.controller.client.markSeen(
-                  qualifiedTerminal: item.qualifiedTerminal,
-                );
-              }
-              await widget.controller.client.setActivePane(paneId: item.paneId);
+              await widget.controller.openInboxItem(item);
               _openTerminal(item.machineId, item.terminalAddr, item.paneId);
             },
             onOpenSettings: () => unawaited(_router.openSettings(context)),

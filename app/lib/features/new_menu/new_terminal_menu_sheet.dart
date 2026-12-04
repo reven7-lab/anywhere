@@ -35,6 +35,7 @@ class NewTerminalMenuSheet extends StatefulWidget {
 }
 
 class _NewTerminalMenuSheetState extends State<NewTerminalMenuSheet> {
+  late final RemoteOpScope _opScope = RemoteOpScope(widget.controller);
   final GlobalKey<FormState> _customFormKey = GlobalKey<FormState>();
   late final TextEditingController _commandController;
   late final TextEditingController _cwdController;
@@ -86,6 +87,7 @@ class _NewTerminalMenuSheetState extends State<NewTerminalMenuSheet> {
 
   @override
   void dispose() {
+    _opScope.dispose();
     _commandController.dispose();
     _cwdController.dispose();
     super.dispose();
@@ -110,9 +112,13 @@ class _NewTerminalMenuSheetState extends State<NewTerminalMenuSheet> {
       _error = null;
     });
     try {
-      final result = await widget.controller.client.getKnownAgentsAndTemplates(
-        machineId: machineId,
-        forceRefresh: forceRefresh,
+      final result = await _opScope.run(
+        'known-agents',
+        (String opId) => widget.controller.client.getKnownAgentsAndTemplates(
+          opId: opId,
+          machineId: machineId,
+          forceRefresh: forceRefresh,
+        ),
       );
       if (!mounted) return;
       setState(() {

@@ -275,37 +275,66 @@ pub enum CasDecision {
     Abort,
 }
 
+/// Generic optimistic compare-and-swap read-modify-write loop over caller-provided `get`/`set`
+/// callbacks, shared by `ProtocolClient` and transport adapters.
+pub async fn run_doc_cas<T, E, GetFn, GetFut, SetFn, SetFut, IsConflict, Mutator>(
+    config: DocCasConfig,
+    mut get: GetFn,
+    mut set: SetFn,
+    is_conflict: IsConflict,
+    mut mutator: Mutator,
+) -> Result<(T, u64), E>
+where
+    T: Default + Serialize + serde::de::DeserializeOwned,
+    E: From<ProtocolError>,
+    GetFn: FnMut() -> GetFut,
+    GetFut: std::future::Future<Output = Result<crate::types::DocGetResult, E>>,
+    SetFn: FnMut(Value, u64) -> SetFut,
+    SetFut: std::future::Future<Output = Result<crate::types::DocSetResult, E>>,
+    IsConflict: Fn(&E) -> bool,
+    Mutator: FnMut(&mut T) -> CasDecision,
+{
+    let attempts = config.max_attempts.max(1);
+    for _ in 0..attempts {
+        let current = get().await?;
+        let mut doc: T = if current.value.is_null() {
+            T::default()
+        } else {
+            serde_json::from_value(current.value).map_err(ProtocolError::from)?
+        };
+        if mutator(&mut doc) == CasDecision::Abort {
+            return Ok((doc, current.version));
+        }
+        let encoded = serde_json::to_value(&doc).map_err(ProtocolError::from)?;
+        match set(encoded, current.version).await {
+            Ok(saved) => return Ok((doc, saved.version)),
+            Err(ref err) if is_conflict(err) => continue,
+            Err(err) => return Err(err),
+        }
+    }
+    Err(ProtocolError::ConflictExhausted { attempts }.into())
+}
+
 /// Runs an optimistic compare-and-swap read-modify-write loop on a typed document.
 pub async fn update_doc_cas<T, F>(
     client: &crate::client::ProtocolClient,
     name: &str,
     on: Option<&str>,
     config: DocCasConfig,
-    mut mutator: F,
+    mutator: F,
 ) -> Result<(T, u64), ProtocolError>
 where
     T: Default + Serialize + serde::de::DeserializeOwned,
     F: FnMut(&mut T) -> CasDecision,
 {
-    let attempts = config.max_attempts.max(1);
-    for _ in 0..attempts {
-        let current = client.doc_get(name, on).await?;
-        let mut doc: T = if current.value.is_null() {
-            T::default()
-        } else {
-            serde_json::from_value(current.value)?
-        };
-        if mutator(&mut doc) == CasDecision::Abort {
-            return Ok((doc, current.version));
-        }
-        let encoded = serde_json::to_value(&doc)?;
-        match client.doc_set(name, encoded, current.version, on).await {
-            Ok(saved) => return Ok((doc, saved.version)),
-            Err(ProtocolError::Rpc(err)) if err.is_conflict() => continue,
-            Err(err) => return Err(err),
-        }
-    }
-    Err(ProtocolError::ConflictExhausted { attempts })
+    run_doc_cas(
+        config,
+        || client.doc_get(name, on),
+        |value, version| client.doc_set(name, value, version, on),
+        |err| matches!(err, ProtocolError::Rpc(rpc) if rpc.is_conflict()),
+        mutator,
+    )
+    .await
 }
 
 /// Runs an optimistic compare-and-swap read-modify-write loop on `doc("herdr-app")`.

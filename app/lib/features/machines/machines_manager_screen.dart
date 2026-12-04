@@ -4,12 +4,14 @@ import 'package:lucide_icons_flutter/lucide_icons_300.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/anywhere_client.dart';
+import '../../core/snapshot_queries.dart';
 import '../../l10n/l10n.dart';
 import '../../theme/anywhere_theme.dart';
 import '../../ui/anywhere_ui.dart';
 import 'credentials_manager_section.dart';
 import 'sign_in_fields.dart';
 import 'ssh_import_discover_section.dart';
+import 'ssh_validators.dart';
 
 enum _MachinesTab { machines, jumpHosts, credentials, discover }
 
@@ -36,16 +38,12 @@ class _MachinesManagerScreenState extends State<MachinesManagerScreen> {
       const <FfiEasyTierNetworkRecord>[];
   List<FfiSshCredentialMetaRecord> _credentials =
       const <FfiSshCredentialMetaRecord>[];
-  final Map<String, List<FfiHostReadinessIssue>> _readinessByMachine =
-      <String, List<FfiHostReadinessIssue>>{};
-  final Set<String> _checkedReadiness = <String>{};
   String? _feedback;
   String? _error;
 
   @override
   void initState() {
     super.initState();
-    widget.controller.snapshotListenable.addListener(_onControllerUpdated);
     _reloadAll();
   }
 
@@ -53,22 +51,8 @@ class _MachinesManagerScreenState extends State<MachinesManagerScreen> {
   void didUpdateWidget(covariant MachinesManagerScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.controller != widget.controller) {
-      oldWidget.controller.snapshotListenable
-          .removeListener(_onControllerUpdated);
-      widget.controller.snapshotListenable.addListener(_onControllerUpdated);
-      _checkedReadiness.clear();
       _reloadAll();
     }
-  }
-
-  @override
-  void dispose() {
-    widget.controller.snapshotListenable.removeListener(_onControllerUpdated);
-    super.dispose();
-  }
-
-  void _onControllerUpdated() {
-    _checkReadinessForConnectedMachines();
   }
 
   Future<void> _reloadAll() async {
@@ -86,26 +70,9 @@ class _MachinesManagerScreenState extends State<MachinesManagerScreen> {
         _easyTierNetworks = results[2] as List<FfiEasyTierNetworkRecord>;
         _credentials = results[3] as List<FfiSshCredentialMetaRecord>;
       });
-      await _checkReadinessForConnectedMachines(force: true);
+      await widget.controller.refreshConnectedHostReadiness();
     } catch (err) {
       if (mounted) setState(() => _error = '$err');
-    }
-  }
-
-  Future<void> _checkReadinessForConnectedMachines({bool force = false}) async {
-    final machines =
-        widget.controller.snapshot?.machines ?? const <FfiMachineStatus>[];
-    for (final m in machines) {
-      if (m.state != FfiMachineConnectionState.connected) continue;
-      if (!force && _checkedReadiness.contains(m.machineId)) continue;
-      _checkedReadiness.add(m.machineId);
-      try {
-        final issues = await widget.controller.client.checkHostReadiness(
-          machineId: m.machineId,
-        );
-        if (!mounted) return;
-        setState(() => _readinessByMachine[m.machineId] = issues);
-      } catch (_) {}
     }
   }
 
@@ -166,9 +133,13 @@ class _MachinesManagerScreenState extends State<MachinesManagerScreen> {
     final tokens = AnywhereTokens.of(context);
     final gutter = instrumentGutter(context);
 
-    return ValueListenableBuilder<FfiAppSnapshot?>(
-      valueListenable: widget.controller.snapshotListenable,
-      builder: (BuildContext context, FfiAppSnapshot? snapshot, _) {
+    return ListenableBuilder(
+      listenable: Listenable.merge(<Listenable>[
+        widget.controller.snapshotListenable,
+        widget.controller.hostReadinessListenable,
+      ]),
+      builder: (BuildContext context, _) {
+        final snapshot = widget.controller.snapshot;
         return Scaffold(
           backgroundColor: tokens.bgCanvas,
           appBar: AppBar(
@@ -267,17 +238,11 @@ class _MachinesManagerScreenState extends State<MachinesManagerScreen> {
     AnywhereTokens tokens,
     double gutter,
   ) {
-    final runtimeById = <String, FfiMachineStatus>{
-      for (final m in snapshot?.machines ?? const <FfiMachineStatus>[])
-        m.machineId: m,
-    };
-    final profileById = <String, FfiSshProfileRecord>{
-      for (final p in _profiles) p.id: p,
-    };
-    final allIds = <String>{
-      ...profileById.keys,
-      ...runtimeById.keys,
-    }.toList(growable: false);
+    final entries = joinMachinesAndProfiles(
+      profiles: _profiles,
+      statuses: snapshot?.machines ?? const <FfiMachineStatus>[],
+      profilesFirst: true,
+    );
 
     return ListView(
       padding: EdgeInsets.fromLTRB(gutter, 8, gutter, 32),
@@ -297,11 +262,11 @@ class _MachinesManagerScreenState extends State<MachinesManagerScreen> {
         InstrumentSectionHeader(
           context.l10n.machinesTabMachines,
           trailing: Text(
-            '${allIds.length}',
+            '${entries.length}',
             style: AnywhereTypography.microMeta(tokens),
           ),
         ),
-        if (allIds.isEmpty)
+        if (entries.isEmpty)
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
             child: Text(
@@ -310,13 +275,13 @@ class _MachinesManagerScreenState extends State<MachinesManagerScreen> {
             ),
           )
         else
-          for (final id in allIds)
+          for (final entry in entries)
             Padding(
               padding: const EdgeInsets.only(bottom: 10),
               child: _buildMachineCard(
-                id: id,
-                profile: profileById[id],
-                status: runtimeById[id],
+                id: entry.id,
+                profile: entry.profile,
+                status: entry.status,
                 tokens: tokens,
               ),
             ),
@@ -352,7 +317,7 @@ class _MachinesManagerScreenState extends State<MachinesManagerScreen> {
     required FfiMachineStatus? status,
     required AnywhereTokens tokens,
   }) {
-    final issues = _readinessByMachine[id] ?? const <FfiHostReadinessIssue>[];
+    final issues = widget.controller.hostReadinessFor(id);
     final state = status?.state ?? FfiMachineConnectionState.disconnected;
     final stateColor = tokens.colorForMachineState(state);
     final jump = profile?.jumpHostId != null
@@ -487,8 +452,8 @@ class _MachinesManagerScreenState extends State<MachinesManagerScreen> {
                   iconSize: 18,
                   iconColor: tokens.fgMuted,
                   onPressed: () async {
-                    await widget.controller.client
-                        .deleteSshProfile(id: profile.id);
+                    await widget.controller.credentials
+                        .deleteProfile(profile.id);
                     await _reloadAll();
                   },
                 ),
@@ -613,8 +578,8 @@ class _MachinesManagerScreenState extends State<MachinesManagerScreen> {
                         iconSize: 18,
                         iconColor: tokens.fgMuted,
                         onPressed: () async {
-                          await widget.controller.client
-                              .deleteJumpHost(id: jh.id);
+                          await widget.controller.credentials
+                              .deleteJumpHost(jh.id);
                           await _reloadAll();
                         },
                       ),
@@ -703,15 +668,8 @@ class _MachinesManagerScreenState extends State<MachinesManagerScreen> {
                         iconColor: tokens.fgMuted,
                         onPressed: () async {
                           try {
-                            final deleted = await widget.controller.client
-                                .deleteEasyTierNetwork(id: net.id);
-                            final slotId = net.secretSlotId;
-                            if (deleted &&
-                                slotId != null &&
-                                slotId.isNotEmpty) {
-                              await widget.controller.platform.credentialVault
-                                  .deleteSecret(slotId);
-                            }
+                            await widget.controller.credentials
+                                .deleteEasyTierNetwork(net.id);
                             await _reloadAll();
                           } catch (err) {
                             if (mounted) setState(() => _error = '$err');
@@ -1018,16 +976,8 @@ class _SshProfileEditorPageState extends State<_SshProfileEditorPage> {
       final id = widget.existing?.id ?? 'm-$nowMs';
       final session = _hcSessionCtrl.text.trim();
       final bin = _herdrBinCtrl.text.trim();
-      final credentialSlotId = await _signIn.save(
-        widget.controller,
-        label: passwordCredentialLabel(
-          _userCtrl.text.trim(),
-          _hostCtrl.text.trim(),
-          int.parse(_portCtrl.text.trim()),
-        ),
-      );
-      await widget.controller.client.upsertSshProfile(
-        record: FfiSshProfileRecord(
+      await widget.controller.credentials.saveProfileWithSignIn(
+        profile: FfiSshProfileRecord(
           id: id,
           name: _nameCtrl.text.trim(),
           host: _hostCtrl.text.trim(),
@@ -1035,7 +985,7 @@ class _SshProfileEditorPageState extends State<_SshProfileEditorPage> {
           username: _userCtrl.text.trim(),
           jumpHostId: _jumpHostId,
           easytierNetworkId: _easyTierNetworkId,
-          credentialSlotId: credentialSlotId,
+          credentialSlotId: widget.existing?.credentialSlotId,
           hcSession: session.isEmpty ? null : session,
           herdrCoreBin: bin.isEmpty ? null : bin,
           remoteOs: _remoteOs,
@@ -1044,8 +994,8 @@ class _SshProfileEditorPageState extends State<_SshProfileEditorPage> {
           createdMs: widget.existing?.createdMs ?? nowMs,
           updatedMs: nowMs,
         ),
+        signIn: _signIn.toSpec(),
       );
-      await _signIn.cleanupSupersededPassword(widget.controller);
       if (mounted) Navigator.of(context).pop(true);
     } catch (err) {
       if (mounted) {
@@ -1310,27 +1260,19 @@ class _JumpHostEditorPageState extends State<_JumpHostEditorPage> {
     setState(() => _saving = true);
     try {
       final nowMs = BigInt.from(DateTime.now().millisecondsSinceEpoch);
-      final credentialSlotId = await _signIn.save(
-        widget.controller,
-        label: passwordCredentialLabel(
-          _userCtrl.text.trim(),
-          _hostCtrl.text.trim(),
-          int.parse(_portCtrl.text.trim()),
-        ),
-      );
-      await widget.controller.client.upsertJumpHost(
-        record: FfiJumpHostRecord(
+      await widget.controller.credentials.saveJumpHostWithSignIn(
+        jumpHost: FfiJumpHostRecord(
           id: widget.existing?.id ?? 'jh-$nowMs',
           name: _nameCtrl.text.trim(),
           host: _hostCtrl.text.trim(),
           port: int.parse(_portCtrl.text.trim()),
           username: _userCtrl.text.trim(),
-          credentialSlotId: credentialSlotId,
+          credentialSlotId: widget.existing?.credentialSlotId,
           createdMs: widget.existing?.createdMs ?? nowMs,
           updatedMs: nowMs,
         ),
+        signIn: _signIn.toSpec(),
       );
-      await _signIn.cleanupSupersededPassword(widget.controller);
       if (mounted) Navigator.of(context).pop(true);
     } catch (err) {
       if (mounted) {
@@ -1405,85 +1347,6 @@ class _JumpHostEditorPageState extends State<_JumpHostEditorPage> {
   }
 }
 
-const List<String> _kEasyTierAllowedAlgorithms = <String>[
-  'aes-gcm',
-  'aes-256-gcm',
-  'chacha20',
-];
-
-const Set<String> _kEasyTierAllowedSchemes = <String>{
-  'tcp',
-  'udp',
-  'ws',
-  'wss',
-};
-
-List<String> _parsePeerUrls(String raw) => raw
-    .split(RegExp(r'[\r\n,]+'))
-    .map((s) => s.trim())
-    .where((s) => s.isNotEmpty)
-    .toList(growable: false);
-
-bool _isValidEasyTierPeerUrl(String raw) {
-  final uri = Uri.tryParse(raw);
-  if (uri == null || !_kEasyTierAllowedSchemes.contains(uri.scheme)) {
-    return false;
-  }
-  if (uri.host.isEmpty) return false;
-  if (uri.scheme == 'tcp' || uri.scheme == 'udp') {
-    return uri.hasPort && uri.port > 0 && uri.port <= 65535;
-  }
-  return !uri.hasPort || (uri.port > 0 && uri.port <= 65535);
-}
-
-bool _isValidIpv4Cidr(String raw) {
-  final parts = raw.split('/');
-  if (parts.length != 2) return false;
-  final prefix = int.tryParse(parts[1]);
-  if (prefix == null || prefix < 0 || prefix > 32) return false;
-  final octets = parts[0].split('.');
-  if (octets.length != 4) return false;
-  for (final o in octets) {
-    final n = int.tryParse(o);
-    if (n == null || n < 0 || n > 255) return false;
-  }
-  return true;
-}
-
-bool _isValidStunServer(String raw) {
-  final trimmed = raw.trim();
-  if (trimmed.isEmpty) return false;
-  if (RegExp(r'[\s\x00-\x1f\x7f]').hasMatch(trimmed)) return false;
-  if (trimmed.contains('://') ||
-      trimmed.contains('/') ||
-      trimmed.toLowerCase().startsWith('txt:')) {
-    return false;
-  }
-  if (trimmed.startsWith('[')) {
-    final endBracket = trimmed.indexOf(']');
-    if (endBracket <= 1) return false;
-    final rest = trimmed.substring(endBracket + 1);
-    if (rest.isEmpty) return true;
-    if (!rest.startsWith(':')) return false;
-    final port = int.tryParse(rest.substring(1));
-    return port != null && port >= 1 && port <= 65535;
-  }
-  final firstColon = trimmed.indexOf(':');
-  final lastColon = trimmed.lastIndexOf(':');
-  if (firstColon != -1) {
-    if (firstColon != lastColon) {
-      // Bare IPv6 literal without port: allow hex + colons only.
-      return RegExp(r'^[0-9a-fA-F:]+$').hasMatch(trimmed);
-    }
-    final host = trimmed.substring(0, lastColon);
-    final port = int.tryParse(trimmed.substring(lastColon + 1));
-    if (host.isEmpty || port == null || port < 1 || port > 65535) {
-      return false;
-    }
-  }
-  return true;
-}
-
 class _EasyTierNetworkEditorPage extends StatefulWidget {
   const _EasyTierNetworkEditorPage({
     required this.controller,
@@ -1526,7 +1389,7 @@ class _EasyTierNetworkEditorPageState
     _ipv4Ctrl = TextEditingController(text: e?.ipv4 ?? '');
     _stunCtrl = TextEditingController(text: e?.stunServers.join('\n') ?? '');
     _encryptionAlgorithm =
-        _kEasyTierAllowedAlgorithms.contains(e?.encryptionAlgorithm)
+        kEasyTierAllowedAlgorithms.contains(e?.encryptionAlgorithm)
             ? e!.encryptionAlgorithm
             : 'aes-gcm';
     _disableP2p = e?.disableP2P ?? false;
@@ -1552,37 +1415,26 @@ class _EasyTierNetworkEditorPageState
     });
     try {
       final nowMs = BigInt.from(DateTime.now().millisecondsSinceEpoch);
-      final id = _networkId;
-      final secret = _secretCtrl.text;
-      final existingSlotId = widget.existing?.secretSlotId;
-      final secretSlotId =
-          secret.isNotEmpty ? (existingSlotId ?? 'et-secret-$id') : existingSlotId;
       final ipv4Text = _ipv4Ctrl.text.trim();
-      // Persist validated record in Rust BEFORE mutating CredentialVault so a
-      // rejected config never orphans or overwrites an existing Vault secret.
-      await widget.controller.client.upsertEasyTierNetwork(
+      await widget.controller.credentials.saveEasyTierNetwork(
         record: FfiEasyTierNetworkRecord(
-          id: id,
+          id: _networkId,
           name: _nameCtrl.text.trim(),
           networkName: _networkNameCtrl.text.trim(),
-          secretSlotId: secretSlotId,
-          peers: _parsePeerUrls(_peersCtrl.text),
+          secretSlotId: widget.existing?.secretSlotId,
+          peers: parsePeerUrls(_peersCtrl.text),
           ipv4: ipv4Text.isEmpty ? null : ipv4Text,
           encryptionAlgorithm: _encryptionAlgorithm,
           disableP2P: _disableP2p,
           stunServers: _disableP2p
               ? const <String>[]
-              : _parsePeerUrls(_stunCtrl.text),
+              : parsePeerUrls(_stunCtrl.text),
           createdMs: widget.existing?.createdMs ?? nowMs,
           updatedMs: nowMs,
         ),
+        secret: _secretCtrl.text,
+        previous: widget.existing,
       );
-      if (secret.isNotEmpty && secretSlotId != null) {
-        await widget.controller.platform.credentialVault.writeSecret(
-          secretSlotId,
-          CredentialSecretPayload.password(secret),
-        );
-      }
       if (mounted) Navigator.of(context).pop(true);
     } catch (err) {
       if (mounted) {
@@ -1696,8 +1548,8 @@ class _EasyTierNetworkEditorPageState
             helperText: l10n.easyTierPeersHelper,
           ),
           validator: (String? v) {
-            final peers = _parsePeerUrls(v ?? '');
-            if (peers.isEmpty || peers.any((p) => !_isValidEasyTierPeerUrl(p))) {
+            final peers = parsePeerUrls(v ?? '');
+            if (peers.isEmpty || peers.any((p) => !isValidEasyTierPeerUrl(p))) {
               return l10n.easyTierPeersRequired;
             }
             return null;
@@ -1722,7 +1574,7 @@ class _EasyTierNetworkEditorPageState
             labelText: l10n.easyTierEncryption,
           ),
           items: <DropdownMenuItem<String>>[
-            for (final alg in _kEasyTierAllowedAlgorithms)
+            for (final alg in kEasyTierAllowedAlgorithms)
               DropdownMenuItem<String>(
                 value: alg,
                 child: Text(
@@ -1748,7 +1600,7 @@ class _EasyTierNetworkEditorPageState
           validator: (String? v) {
             final trimmed = v?.trim() ?? '';
             if (trimmed.isEmpty) return null;
-            return _isValidIpv4Cidr(trimmed) ? null : l10n.easyTierIpv4Invalid;
+            return isValidIpv4Cidr(trimmed) ? null : l10n.easyTierIpv4Invalid;
           },
         ),
         const SizedBox(height: 4),
@@ -1779,8 +1631,8 @@ class _EasyTierNetworkEditorPageState
           ),
           validator: (String? v) {
             if (_disableP2p) return null;
-            final stuns = _parsePeerUrls(v ?? '');
-            if (stuns.any((s) => !_isValidStunServer(s))) {
+            final stuns = parsePeerUrls(v ?? '');
+            if (stuns.any((s) => !isValidStunServer(s))) {
               return l10n.easyTierStunServersInvalid;
             }
             return null;

@@ -144,18 +144,17 @@ async fn paste_image_chunks_over_32kib_compose_keys_osc52_scroll_and_link_hit_te
     let key = TerminalKey::new("m1", "t1");
     mgr.show_terminal(&fake, &key, 80, 24).await.unwrap();
 
-    // Small image (<= 32 KiB) uses single-shot terminal.put + pastes path.
+    // Small image (<= 32 KiB) uses single-shot terminal.put; paste_text writes path over stream.
     let small = vec![0x89u8; 1024];
-    let put_small = mgr
-        .paste_image(&fake, &key, "small.png", &small, true)
+    let put_small = TerminalManager::upload_image(&fake, "t1", "small.png", &small)
         .await
         .unwrap();
     assert_eq!(put_small.bytes, 1024);
+    mgr.paste_text(&key, &put_small.path).unwrap();
 
     // Large image (> 32 KiB) uses put_begin / put_chunk / put_finish!
     let large = vec![0x42u8; PUT_CHUNK_THRESHOLD_BYTES + 4096];
-    let put_large = mgr
-        .paste_image(&fake, &key, "large.png", &large, false)
+    let put_large = TerminalManager::upload_image(&fake, "t1", "large.png", &large)
         .await
         .unwrap();
     assert_eq!(put_large.bytes, large.len());
@@ -165,12 +164,6 @@ async fn paste_image_chunks_over_32kib_compose_keys_osc52_scroll_and_link_hit_te
     assert!(!puts[0].chunked);
     assert!(puts[1].chunked);
     assert_eq!(puts[1].data.len(), large.len());
-
-    // Compose send & key bar keys invoke RPC without resizing desktop PTY.
-    mgr.compose_send(&fake, "t1", "please run tests").await.unwrap();
-    mgr.send_keys(&fake, "t1", vec!["ctrl+c".into()]).await.unwrap();
-    assert_eq!(fake.recorded_sends().len(), 1);
-    assert_eq!(fake.recorded_keys().len(), 1);
     assert!(fake.recorded_resizes().is_empty());
 
     // OSC 52 clipboard event + URL link hit-testing + scrollback delta.
@@ -200,7 +193,7 @@ async fn paste_image_chunks_over_32kib_compose_keys_osc52_scroll_and_link_hit_te
 async fn attach_thumbnail_preview_returns_populated_rows_from_initial_history_and_demo_timestamps_are_recent() {
     use anywhere_core::demo::{DEMO_MACHINE_ID, DemoTransport};
     use anywhere_core::transport::CoreTransport;
-    use anywhere_protocol::TerminalListParams;
+    use anywhere_protocol::EventsSubscribeParams;
     use std::time::{SystemTime, UNIX_EPOCH};
 
     let demo = DemoTransport::new();
@@ -210,15 +203,13 @@ async fn attach_thumbnail_preview_returns_populated_rows_from_initial_history_an
         .duration_since(UNIX_EPOCH)
         .unwrap()
         .as_millis() as u64;
-    let listed = demo
-        .terminal_list(&TerminalListParams {
-            all: true,
-            ..Default::default()
-        })
+    let mut events = demo
+        .open_events(EventsSubscribeParams::default())
         .await
         .unwrap();
-    assert!(!listed.terminals.is_empty());
-    for term in &listed.terminals {
+    let terminals = events.take_snapshot().unwrap().terminals;
+    assert!(!terminals.is_empty());
+    for term in &terminals {
         let ts = term.status_ms.expect("demo terminal must have status_ms");
         let age_ms = now_ms.saturating_sub(ts);
         assert!(
@@ -353,4 +344,27 @@ async fn swiping_while_observing_never_types_into_the_program() {
 
     mgr.scroll_terminal(&key, ScrollViewport::Delta(-3)).unwrap();
     assert!(fake.recorded_inputs().is_empty());
+}
+
+#[tokio::test]
+async fn attach_terminal_enforces_max_active_lru_eviction() {
+    let fake = FakeCoreTransport::new("c1", "box1");
+    for addr in ["t1", "t2", "t3"] {
+        fake.insert_terminal(make_test_terminal(addr, "/work", vec!["sh"]));
+    }
+
+    let mut mgr = TerminalManager::new(2);
+    let k1 = TerminalKey::new("m1", "t1");
+    let k2 = TerminalKey::new("m1", "t2");
+    let k3 = TerminalKey::new("m1", "t3");
+
+    let mode = AttachMode::FitPhone { cols: 40, rows: 20 };
+    mgr.attach_terminal(&fake, &k1, mode, 40, 20).await.unwrap();
+    mgr.attach_terminal(&fake, &k2, mode, 40, 20).await.unwrap();
+    mgr.attach_terminal(&fake, &k3, mode, 40, 20).await.unwrap();
+
+    assert_eq!(mgr.active_count(), 2);
+    assert!(!mgr.has_active(&k1), "oldest attached terminal must be evicted");
+    assert!(mgr.has_active(&k2));
+    assert!(mgr.has_active(&k3));
 }

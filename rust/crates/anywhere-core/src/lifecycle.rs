@@ -431,6 +431,29 @@ impl MachineConnectionManager {
         vec![LifecycleAction::DetachAllPtyStreams]
     }
 
+    /// App suspended immediately: transition active/connecting machines to `Suspended` and emit
+    /// both PTY stream detach and SSH teardown actions.
+    pub fn on_enter_suspended(&mut self) -> Vec<LifecycleAction> {
+        self.suspend_all_machines();
+        vec![
+            LifecycleAction::DetachAllPtyStreams,
+            LifecycleAction::CloseAllConnections,
+        ]
+    }
+
+    fn suspend_all_machines(&mut self) {
+        self.lifecycle = AppLifecycleState::Suspended;
+        for slot in self.machines.values_mut() {
+            if !matches!(
+                slot.state,
+                MachineConnectionState::AuthPaused | MachineConnectionState::Disconnected
+            ) {
+                slot.state = MachineConnectionState::Suspended;
+            }
+            slot.next_retry_at_ms = None;
+        }
+    }
+
     /// App returned to foreground: cancel grace timer and reconnect all eligible enabled Machines in parallel.
     pub fn on_enter_foreground(&mut self) -> Vec<LifecycleAction> {
         self.lifecycle = AppLifecycleState::ForegroundActive;
@@ -483,16 +506,7 @@ impl MachineConnectionManager {
         // 1. Background 15s grace timer expiration -> transition to Suspended and close SSH cleanly.
         if let AppLifecycleState::BackgroundGrace { expires_ms, .. } = self.lifecycle {
             if now >= expires_ms {
-                self.lifecycle = AppLifecycleState::Suspended;
-                for slot in self.machines.values_mut() {
-                    if !matches!(
-                        slot.state,
-                        MachineConnectionState::AuthPaused | MachineConnectionState::Disconnected
-                    ) {
-                        slot.state = MachineConnectionState::Suspended;
-                    }
-                    slot.next_retry_at_ms = None;
-                }
+                self.suspend_all_machines();
                 actions.push(LifecycleAction::CloseAllConnections);
             }
             return actions;

@@ -1,7 +1,7 @@
 import 'package:flutter/services.dart';
 
 import '../../core/anywhere_client.dart';
-import '../new_menu/remote_directory_picker_sheet.dart';
+import '../../core/remote_path.dart';
 
 /// Where a `/` or `$` command suggestion came from.
 enum ComposeCommandSource {

@@ -2161,32 +2161,20 @@ pub async fn sync_machine_doc_cas<T, F>(
     transport: &T,
     on: Option<&str>,
     max_attempts: usize,
-    mut mutator: F,
+    mutator: F,
 ) -> Result<(Document, u64), CoreError>
 where
     T: CoreTransport + ?Sized,
     F: FnMut(&mut Document) -> CasDecision,
 {
-    let attempts = max_attempts.max(1);
-    for _ in 0..attempts {
-        let current = transport.doc_get(HERDR_APP_DOC, on).await?;
-        let mut doc = Document::parse_value(&current.value)?;
-        if mutator(&mut doc) == CasDecision::Abort {
-            return Ok((doc, current.version));
-        }
-        let encoded = serde_json::to_value(&doc)?;
-        match transport
-            .doc_set(HERDR_APP_DOC, encoded, current.version, on)
-            .await
-        {
-            Ok(saved) => return Ok((doc, saved.version)),
-            Err(CoreError::Protocol(ProtocolError::Rpc(err))) if err.is_conflict() => continue,
-            Err(err) => return Err(err),
-        }
-    }
-    Err(CoreError::Protocol(ProtocolError::ConflictExhausted {
-        attempts,
-    }))
+    anywhere_protocol::run_doc_cas(
+        anywhere_protocol::DocCasConfig { max_attempts },
+        || transport.doc_get(HERDR_APP_DOC, on),
+        |value, version| transport.doc_set(HERDR_APP_DOC, value, version, on),
+        |err| matches!(err, CoreError::Protocol(ProtocolError::Rpc(rpc)) if rpc.is_conflict()),
+        mutator,
+    )
+    .await
 }
 
 // ---- Pure Helper Functions & Layout Tree Operations ----

@@ -37,15 +37,13 @@ fn hop_chain_allows_zero_or_one_jump_and_rejects_multi_hop() {
 
 #[tokio::test]
 async fn unresolvable_host_reports_dns_stage_and_refused_port_reports_tcp_stage() {
-    let verifier = Arc::new(KnownHostsVerifier::strict(KnownHostsStore::new()));
-    let pool = JumpHostPool::new(
-        ConnectPolicy {
-            connect_timeout: Duration::from_secs(3),
-            ..ConnectPolicy::default()
-        },
-        verifier,
-        Arc::new(NoopAuthCallbacks),
-    );
+    let verifier: Arc<dyn anywhere_ssh::HostKeyVerifier> =
+        Arc::new(KnownHostsVerifier::strict(KnownHostsStore::new()));
+    let auth: Arc<dyn AuthCallbacks> = Arc::new(NoopAuthCallbacks);
+    let pool = JumpHostPool::new(ConnectPolicy {
+        connect_timeout: Duration::from_secs(3),
+        ..ConnectPolicy::default()
+    });
 
     // .invalid is reserved by RFC 2606 and must fail DNS resolution.
     let dns_profile = SshProfile {
@@ -57,7 +55,10 @@ async fn unresolvable_host_reports_dns_stage_and_refused_port_reports_tcp_stage(
         jump_host: None,
         bootstrap: BootstrapOptions::unix(),
     };
-    let dns_err = match pool.connect(&dns_profile).await {
+    let dns_err = match pool
+        .connect(&dns_profile, Arc::clone(&verifier), Arc::clone(&auth), None)
+        .await
+    {
         Ok(_) => panic!("DNS should fail for .invalid domain"),
         Err(err) => err,
     };
@@ -78,7 +79,7 @@ async fn unresolvable_host_reports_dns_stage_and_refused_port_reports_tcp_stage(
         jump_host: None,
         bootstrap: BootstrapOptions::unix(),
     };
-    let tcp_err = match pool.connect(&tcp_profile).await {
+    let tcp_err = match pool.connect(&tcp_profile, verifier, auth, None).await {
         Ok(_) => panic!("TCP connection should fail on closed port"),
         Err(err) => err,
     };
@@ -104,12 +105,9 @@ async fn expired_user_certificate_is_rejected_locally_before_network_dial() {
     let cert = builder.sign(&ca).unwrap().to_openssh().unwrap();
     let pem = user.to_openssh(ssh_key::LineEnding::LF).unwrap();
 
-    let verifier = Arc::new(KnownHostsVerifier::strict(KnownHostsStore::new()));
-    let pool = JumpHostPool::new(
-        ConnectPolicy::default(),
-        verifier,
-        Arc::new(NoopAuthCallbacks),
-    );
+    let verifier: Arc<dyn anywhere_ssh::HostKeyVerifier> =
+        Arc::new(KnownHostsVerifier::strict(KnownHostsStore::new()));
+    let pool = JumpHostPool::new(ConnectPolicy::default());
 
     // Even with a closed port, expired certificate fails locally at Auth stage before dialing.
     let profile = SshProfile {
@@ -125,7 +123,10 @@ async fn expired_user_certificate_is_rejected_locally_before_network_dial() {
         jump_host: None,
         bootstrap: BootstrapOptions::unix(),
     };
-    let err = match pool.connect(&profile).await {
+    let err = match pool
+        .connect(&profile, verifier, Arc::new(NoopAuthCallbacks), None)
+        .await
+    {
         Ok(_) => panic!("expired certificate must be blocked locally"),
         Err(err) => err,
     };
@@ -349,21 +350,22 @@ async fn interactive_auth_chain_supports_keyboard_interactive_password_and_pubke
         kb_calls: AtomicUsize::new(0),
         pw_calls: AtomicUsize::new(0),
     });
-    let pool = JumpHostPool::new(
-        ConnectPolicy::default(),
-        Arc::new(KnownHostsVerifier::strict(store)),
-        Arc::clone(&cbs) as Arc<dyn AuthCallbacks>,
-    );
+    let pool = JumpHostPool::new(ConnectPolicy::default());
     let conn = pool
-        .connect(&SshProfile {
-            id: "kb-only".into(),
-            host: "127.0.0.1".into(),
-            port: port_kb,
-            username: "alice".into(),
-            credential: SshCredential::Interactive,
-            jump_host: None,
-            bootstrap: BootstrapOptions::unix(),
-        })
+        .connect(
+            &SshProfile {
+                id: "kb-only".into(),
+                host: "127.0.0.1".into(),
+                port: port_kb,
+                username: "alice".into(),
+                credential: SshCredential::Interactive,
+                jump_host: None,
+                bootstrap: BootstrapOptions::unix(),
+            },
+            Arc::new(KnownHostsVerifier::strict(store)),
+            Arc::clone(&cbs) as Arc<dyn AuthCallbacks>,
+            None,
+        )
         .await
         .expect("keyboard-interactive auth should succeed");
     let out = conn.exec_once("ping").await.unwrap();
@@ -383,21 +385,22 @@ async fn interactive_auth_chain_supports_keyboard_interactive_password_and_pubke
         kb_calls: AtomicUsize::new(0),
         pw_calls: AtomicUsize::new(0),
     });
-    let pool = JumpHostPool::new(
-        ConnectPolicy::default(),
-        Arc::new(KnownHostsVerifier::strict(store)),
-        Arc::clone(&cbs) as Arc<dyn AuthCallbacks>,
-    );
+    let pool = JumpHostPool::new(ConnectPolicy::default());
     let conn = pool
-        .connect(&SshProfile {
-            id: "pw-fallback".into(),
-            host: "127.0.0.1".into(),
-            port: port_pw,
-            username: "alice".into(),
-            credential: SshCredential::Interactive,
-            jump_host: None,
-            bootstrap: BootstrapOptions::unix(),
-        })
+        .connect(
+            &SshProfile {
+                id: "pw-fallback".into(),
+                host: "127.0.0.1".into(),
+                port: port_pw,
+                username: "alice".into(),
+                credential: SshCredential::Interactive,
+                jump_host: None,
+                bootstrap: BootstrapOptions::unix(),
+            },
+            Arc::new(KnownHostsVerifier::strict(store)),
+            Arc::clone(&cbs) as Arc<dyn AuthCallbacks>,
+            None,
+        )
         .await
         .expect("password fallback auth should succeed");
     assert_eq!(cbs.pw_calls.load(Ordering::SeqCst), 1);
@@ -423,24 +426,25 @@ async fn interactive_auth_chain_supports_keyboard_interactive_password_and_pubke
         kb_calls: AtomicUsize::new(0),
         pw_calls: AtomicUsize::new(0),
     });
-    let pool = JumpHostPool::new(
-        ConnectPolicy::default(),
-        Arc::new(KnownHostsVerifier::strict(store)),
-        Arc::clone(&cbs) as Arc<dyn AuthCallbacks>,
-    );
+    let pool = JumpHostPool::new(ConnectPolicy::default());
     let conn = pool
-        .connect(&SshProfile {
-            id: "pubkey-plus-otp".into(),
-            host: "127.0.0.1".into(),
-            port: port_mfa,
-            username: "alice".into(),
-            credential: SshCredential::PrivateKey {
-                private_key_pem: SecretText::new(pem.as_str()),
-                passphrase: None,
+        .connect(
+            &SshProfile {
+                id: "pubkey-plus-otp".into(),
+                host: "127.0.0.1".into(),
+                port: port_mfa,
+                username: "alice".into(),
+                credential: SshCredential::PrivateKey {
+                    private_key_pem: SecretText::new(pem.as_str()),
+                    passphrase: None,
+                },
+                jump_host: None,
+                bootstrap: BootstrapOptions::unix(),
             },
-            jump_host: None,
-            bootstrap: BootstrapOptions::unix(),
-        })
+            Arc::new(KnownHostsVerifier::strict(store)),
+            Arc::clone(&cbs) as Arc<dyn AuthCallbacks>,
+            None,
+        )
         .await
         .expect("pubkey partial_success + OTP should succeed");
     assert_eq!(cbs.kb_calls.load(Ordering::SeqCst), 1);
@@ -467,24 +471,25 @@ async fn rejected_pubkey_and_certificate_fall_back_to_keyboard_interactive_and_p
         kb_calls: AtomicUsize::new(0),
         pw_calls: AtomicUsize::new(0),
     });
-    let pool_kb = JumpHostPool::new(
-        ConnectPolicy::default(),
-        Arc::new(KnownHostsVerifier::strict(store_kb)),
-        Arc::clone(&cbs_kb) as Arc<dyn AuthCallbacks>,
-    );
+    let pool_kb = JumpHostPool::new(ConnectPolicy::default());
     let conn_kb = pool_kb
-        .connect(&SshProfile {
-            id: "pubkey-reject-to-otp".into(),
-            host: "127.0.0.1".into(),
-            port: port_kb,
-            username: "alice".into(),
-            credential: SshCredential::PrivateKey {
-                private_key_pem: SecretText::new(wrong_pem.as_str()),
-                passphrase: None,
+        .connect(
+            &SshProfile {
+                id: "pubkey-reject-to-otp".into(),
+                host: "127.0.0.1".into(),
+                port: port_kb,
+                username: "alice".into(),
+                credential: SshCredential::PrivateKey {
+                    private_key_pem: SecretText::new(wrong_pem.as_str()),
+                    passphrase: None,
+                },
+                jump_host: None,
+                bootstrap: BootstrapOptions::unix(),
             },
-            jump_host: None,
-            bootstrap: BootstrapOptions::unix(),
-        })
+            Arc::new(KnownHostsVerifier::strict(store_kb)),
+            Arc::clone(&cbs_kb) as Arc<dyn AuthCallbacks>,
+            None,
+        )
         .await
         .expect("rejected pubkey should fall back to keyboard-interactive");
     assert_eq!(cbs_kb.kb_calls.load(Ordering::SeqCst), 1);
@@ -504,24 +509,25 @@ async fn rejected_pubkey_and_certificate_fall_back_to_keyboard_interactive_and_p
         kb_calls: AtomicUsize::new(0),
         pw_calls: AtomicUsize::new(0),
     });
-    let pool_pw = JumpHostPool::new(
-        ConnectPolicy::default(),
-        Arc::new(KnownHostsVerifier::strict(store_pw)),
-        Arc::clone(&cbs_pw) as Arc<dyn AuthCallbacks>,
-    );
+    let pool_pw = JumpHostPool::new(ConnectPolicy::default());
     let conn_pw = pool_pw
-        .connect(&SshProfile {
-            id: "pubkey-reject-to-pw".into(),
-            host: "127.0.0.1".into(),
-            port: port_pw,
-            username: "alice".into(),
-            credential: SshCredential::PrivateKey {
-                private_key_pem: SecretText::new(wrong_pem.as_str()),
-                passphrase: None,
+        .connect(
+            &SshProfile {
+                id: "pubkey-reject-to-pw".into(),
+                host: "127.0.0.1".into(),
+                port: port_pw,
+                username: "alice".into(),
+                credential: SshCredential::PrivateKey {
+                    private_key_pem: SecretText::new(wrong_pem.as_str()),
+                    passphrase: None,
+                },
+                jump_host: None,
+                bootstrap: BootstrapOptions::unix(),
             },
-            jump_host: None,
-            bootstrap: BootstrapOptions::unix(),
-        })
+            Arc::new(KnownHostsVerifier::strict(store_pw)),
+            Arc::clone(&cbs_pw) as Arc<dyn AuthCallbacks>,
+            None,
+        )
         .await
         .expect("rejected pubkey should fall back to password");
     assert_eq!(cbs_pw.pw_calls.load(Ordering::SeqCst), 1);
@@ -559,25 +565,26 @@ async fn rejected_pubkey_and_certificate_fall_back_to_keyboard_interactive_and_p
         kb_calls: AtomicUsize::new(0),
         pw_calls: AtomicUsize::new(0),
     });
-    let pool_cert = JumpHostPool::new(
-        ConnectPolicy::default(),
-        Arc::new(KnownHostsVerifier::strict(store_cert)),
-        Arc::clone(&cbs_cert) as Arc<dyn AuthCallbacks>,
-    );
+    let pool_cert = JumpHostPool::new(ConnectPolicy::default());
     let conn_cert = pool_cert
-        .connect(&SshProfile {
-            id: "cert-reject-to-pw".into(),
-            host: "127.0.0.1".into(),
-            port: port_cert,
-            username: "alice".into(),
-            credential: SshCredential::Certificate {
-                private_key_pem: SecretText::new(wrong_pem.as_str()),
-                passphrase: None,
-                certificate_openssh: cert_openssh,
+        .connect(
+            &SshProfile {
+                id: "cert-reject-to-pw".into(),
+                host: "127.0.0.1".into(),
+                port: port_cert,
+                username: "alice".into(),
+                credential: SshCredential::Certificate {
+                    private_key_pem: SecretText::new(wrong_pem.as_str()),
+                    passphrase: None,
+                    certificate_openssh: cert_openssh,
+                },
+                jump_host: None,
+                bootstrap: BootstrapOptions::unix(),
             },
-            jump_host: None,
-            bootstrap: BootstrapOptions::unix(),
-        })
+            Arc::new(KnownHostsVerifier::strict(store_cert)),
+            Arc::clone(&cbs_cert) as Arc<dyn AuthCallbacks>,
+            None,
+        )
         .await
         .expect("rejected certificate should fall back to password");
     assert_eq!(cbs_cert.pw_calls.load(Ordering::SeqCst), 1);
@@ -622,11 +629,7 @@ async fn connect_with_callbacks_isolates_per_dial_verifier_and_auth_on_shared_ta
     let mut store = KnownHostsStore::new();
     store.add_host_key("127.0.0.1", port, &host_pub).unwrap();
 
-    let pool = JumpHostPool::new(
-        ConnectPolicy::default(),
-        Arc::new(KnownHostsVerifier::strict(KnownHostsStore::new())),
-        Arc::new(NoopAuthCallbacks),
-    );
+    let pool = JumpHostPool::new(ConnectPolicy::default());
 
     let v1 = Arc::new(RecordingVerifier {
         inner: KnownHostsVerifier::strict(store.clone()),
@@ -664,8 +667,8 @@ async fn connect_with_callbacks_isolates_per_dial_verifier_and_auth_on_shared_ta
     };
 
     let (r1, r2) = tokio::join!(
-        pool.connect_with_callbacks(&p1, Arc::clone(&v1) as Arc<dyn HostKeyVerifier>, Arc::clone(&cb1) as Arc<dyn AuthCallbacks>),
-        pool.connect_with_callbacks(&p2, Arc::clone(&v2) as Arc<dyn HostKeyVerifier>, Arc::clone(&cb2) as Arc<dyn AuthCallbacks>),
+        pool.connect(&p1, Arc::clone(&v1) as Arc<dyn HostKeyVerifier>, Arc::clone(&cb1) as Arc<dyn AuthCallbacks>, None),
+        pool.connect(&p2, Arc::clone(&v2) as Arc<dyn HostKeyVerifier>, Arc::clone(&cb2) as Arc<dyn AuthCallbacks>, None),
     );
     let c1 = r1.expect("first dial succeeds");
     let c2 = r2.expect("second dial succeeds");
@@ -703,21 +706,22 @@ async fn connect_with_answers(
         kb_calls: AtomicUsize::new(0),
         pw_calls: AtomicUsize::new(0),
     });
-    let pool = JumpHostPool::new(
-        ConnectPolicy::default(),
-        Arc::new(KnownHostsVerifier::strict(store)),
-        Arc::clone(&cbs) as Arc<dyn AuthCallbacks>,
-    );
+    let pool = JumpHostPool::new(ConnectPolicy::default());
     let result = pool
-        .connect(&SshProfile {
-            id: "saved-password".into(),
-            host: "127.0.0.1".into(),
-            port,
-            username: "alice".into(),
-            credential,
-            jump_host: None,
-            bootstrap: BootstrapOptions::unix(),
-        })
+        .connect(
+            &SshProfile {
+                id: "saved-password".into(),
+                host: "127.0.0.1".into(),
+                port,
+                username: "alice".into(),
+                credential,
+                jump_host: None,
+                bootstrap: BootstrapOptions::unix(),
+            },
+            Arc::new(KnownHostsVerifier::strict(store)),
+            Arc::clone(&cbs) as Arc<dyn AuthCallbacks>,
+            None,
+        )
         .await;
     let outcome = match result {
         Ok(conn) => {
@@ -799,26 +803,27 @@ async fn time_spent_checking_an_unknown_host_key_does_not_count_against_the_hand
         tokio::time::sleep(Duration::from_millis(900)).await;
         anywhere_ssh::HostKeyDecision::AcceptOnce
     });
-    let pool = JumpHostPool::new(
-        ConnectPolicy {
-            connect_timeout: Duration::from_millis(300),
-            ..ConnectPolicy::default()
-        },
-        Arc::new(verifier),
-        Arc::new(NoopAuthCallbacks),
-    );
+    let pool = JumpHostPool::new(ConnectPolicy {
+        connect_timeout: Duration::from_millis(300),
+        ..ConnectPolicy::default()
+    });
     let conn = pool
-        .connect(&SshProfile {
-            id: "slow-reader".into(),
-            host: "127.0.0.1".into(),
-            port,
-            username: "alice".into(),
-            credential: SshCredential::Password {
-                password: SecretText::new("hunter2"),
+        .connect(
+            &SshProfile {
+                id: "slow-reader".into(),
+                host: "127.0.0.1".into(),
+                port,
+                username: "alice".into(),
+                credential: SshCredential::Password {
+                    password: SecretText::new("hunter2"),
+                },
+                jump_host: None,
+                bootstrap: BootstrapOptions::unix(),
             },
-            jump_host: None,
-            bootstrap: BootstrapOptions::unix(),
-        })
+            Arc::new(verifier),
+            Arc::new(NoopAuthCallbacks),
+            None,
+        )
         .await
         .expect("waiting on the user is not a network timeout");
     conn.disconnect().await;
