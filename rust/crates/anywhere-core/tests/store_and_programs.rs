@@ -127,6 +127,7 @@ fn sqlite_wal_store_migrations_crud_drafts_cache_and_non_secret_export_import() 
         port: 22,
         username: "dev".into(),
         jump_host_id: Some("jump-prod".into()),
+        easytier_network_id: None,
         credential_slot_id: Some("cred-1".into()),
         hc_session: Some("work".into()),
         herdr_core_bin: None,
@@ -257,4 +258,103 @@ fn retired_dark_presets_load_as_graphite_and_missing_locale_follows_system() {
         serde_json::from_str(r#"{"theme_preset":"paper","locale":"zh"}"#).unwrap();
     assert_eq!(prefs.theme_preset, ThemePreset::Paper);
     assert_eq!(prefs.locale, "zh");
+}
+
+#[test]
+fn easytier_networks_crud_fk_migration_and_export_integrity() {
+    use anywhere_core::EasyTierNetworkRecord;
+    use rusqlite::Connection;
+
+    // 1. Verify v1 -> v2 schema migration preserves existing profiles with easytier_network_id = None.
+    let dir = std::env::temp_dir().join(format!(
+        "anywhere-store-v1-mig-{}",
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos()
+    ));
+    std::fs::create_dir_all(&dir).unwrap();
+    let db_path = dir.join("v1.sqlite");
+    {
+        let conn = Connection::open(&db_path).unwrap();
+        conn.execute_batch(
+            "CREATE TABLE schema_meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+             INSERT INTO schema_meta (key, value) VALUES ('schema_version', '1');
+             CREATE TABLE jump_hosts (
+                 id TEXT PRIMARY KEY, name TEXT NOT NULL, host TEXT NOT NULL,
+                 port INTEGER NOT NULL, username TEXT NOT NULL, credential_slot_id TEXT,
+                 created_ms INTEGER NOT NULL, updated_ms INTEGER NOT NULL
+             );
+             CREATE TABLE ssh_profiles (
+                 id TEXT PRIMARY KEY, name TEXT NOT NULL, host TEXT NOT NULL,
+                 port INTEGER NOT NULL, username TEXT NOT NULL,
+                 jump_host_id TEXT REFERENCES jump_hosts(id) ON DELETE SET NULL,
+                 credential_slot_id TEXT, hc_session TEXT, herdr_core_bin TEXT,
+                 remote_os TEXT NOT NULL, enabled INTEGER NOT NULL DEFAULT 1,
+                 last_core_id TEXT, created_ms INTEGER NOT NULL, updated_ms INTEGER NOT NULL
+             );
+             INSERT INTO ssh_profiles
+             (id, name, host, port, username, remote_os, enabled, created_ms, updated_ms)
+             VALUES ('p-old', 'Legacy', '10.0.0.5', 22, 'dev', 'unix', 1, 10, 10);",
+        )
+        .unwrap();
+    }
+    let store = LocalStore::open(&db_path).unwrap();
+    let profiles = store.list_ssh_profiles().unwrap();
+    assert_eq!(profiles.len(), 1);
+    assert_eq!(profiles[0].id, "p-old");
+    assert_eq!(profiles[0].easytier_network_id, None);
+
+    // 2. CRUD + binding to ssh_profiles + export/import referential integrity.
+    let net = EasyTierNetworkRecord {
+        id: "et-home".into(),
+        name: "Home Mesh".into(),
+        network_name: "home-lab".into(),
+        secret_slot_id: Some("slot-et-1".into()),
+        peers: vec!["tcp://198.51.100.10:11010".into()],
+        ipv4: Some("10.144.144.2/24".into()),
+        encryption_algorithm: "aes-gcm".into(),
+        disable_p2p: false,
+        created_ms: 100,
+        updated_ms: 100,
+    };
+    store.upsert_easytier_network(&net).unwrap();
+    assert_eq!(store.get_easytier_network("et-home").unwrap(), Some(net.clone()));
+    assert_eq!(store.list_easytier_networks().unwrap(), vec![net.clone()]);
+
+    let mut bound_profile = profiles[0].clone();
+    bound_profile.easytier_network_id = Some("et-home".into());
+    store.upsert_ssh_profile(&bound_profile).unwrap();
+    assert_eq!(
+        store.list_ssh_profiles().unwrap()[0].easytier_network_id.as_deref(),
+        Some("et-home")
+    );
+
+    let exported = store.export_config_json().unwrap();
+    assert!(exported.contains("home-lab"));
+    assert!(exported.contains("slot-et-1"));
+
+    let store2 = LocalStore::open_in_memory().unwrap();
+    store2.import_config_json(&exported, 500).unwrap();
+    let mut expected_imported = net.clone();
+    expected_imported.updated_ms = 500;
+    assert_eq!(store2.list_easytier_networks().unwrap(), vec![expected_imported]);
+    assert_eq!(
+        store2.list_ssh_profiles().unwrap()[0].easytier_network_id.as_deref(),
+        Some("et-home")
+    );
+
+    // Dangling easytier_network_id must be rejected by import_config_json.
+    let mut val: serde_json::Value = serde_json::from_str(&exported).unwrap();
+    val["easytier_networks"] = serde_json::json!([]);
+    let store3 = LocalStore::open_in_memory().unwrap();
+    assert!(store3.import_config_json(&val.to_string(), 600).is_err());
+
+    // Deleting the EasyTier network clears ssh_profiles.easytier_network_id (ON DELETE SET NULL).
+    assert!(store.delete_easytier_network("et-home").unwrap());
+    assert!(store.list_easytier_networks().unwrap().is_empty());
+    assert!(store.list_ssh_profiles().unwrap()[0].easytier_network_id.is_none());
+
+    drop(store);
+    let _ = std::fs::remove_dir_all(&dir);
 }

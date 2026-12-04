@@ -334,6 +334,38 @@ async fn ffi_api_end_to_end_demo_commands_terminal_remote_ops_and_persistence() 
     })
     .await
     .unwrap();
+    api::upsert_easytier_network(FfiEasyTierNetworkRecord {
+        id: "et-1".into(),
+        name: "Home Mesh".into(),
+        network_name: "home-mesh".into(),
+        secret_slot_id: Some("slot-et-1".into()),
+        peers: vec!["tcp://198.51.100.10:11010".into()],
+        ipv4: None,
+        encryption_algorithm: "aes-gcm".into(),
+        disable_p2p: false,
+        created_ms: 100,
+        updated_ms: 100,
+    })
+    .await
+    .unwrap();
+    assert_eq!(api::list_easytier_networks().await.unwrap().len(), 1);
+    assert!(
+        api::upsert_easytier_network(FfiEasyTierNetworkRecord {
+            id: "et-bad".into(),
+            name: "Bad".into(),
+            network_name: "bad".into(),
+            secret_slot_id: None,
+            peers: vec!["wg://1.2.3.4:11010".into()],
+            ipv4: None,
+            encryption_algorithm: "aes-gcm".into(),
+            disable_p2p: false,
+            created_ms: 100,
+            updated_ms: 100,
+        })
+        .await
+        .is_err()
+    );
+
     api::upsert_ssh_profile(FfiSshProfileRecord {
         id: "box-1".into(),
         name: "Workstation".into(),
@@ -341,6 +373,7 @@ async fn ffi_api_end_to_end_demo_commands_terminal_remote_ops_and_persistence() 
         port: 22,
         username: "dev".into(),
         jump_host_id: Some("jh-1".into()),
+        easytier_network_id: Some("et-1".into()),
         credential_slot_id: Some("slot-1".into()),
         hc_session: None,
         herdr_core_bin: None,

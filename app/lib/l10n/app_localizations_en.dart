@@ -1514,6 +1514,41 @@ class AppLocalizationsEn extends AppLocalizations {
   String get machinesDeleteJumpHost => 'Delete Jump Host';
 
   @override
+  String get machinesAddEasyTier => 'Add EasyTier network';
+
+  @override
+  String get machinesEasyTierHeader => 'EasyTier · in-app only';
+
+  @override
+  String get machinesEasyTierEmpty =>
+      'No EasyTier networks yet. Traffic stays strictly inside Anywhere with no system VPN.';
+
+  @override
+  String get machinesEasyTierSaved => 'EasyTier network saved.';
+
+  @override
+  String get machinesEditEasyTier => 'Edit EasyTier network';
+
+  @override
+  String get machinesDeleteEasyTier => 'Delete EasyTier network';
+
+  @override
+  String machinesViaEasyTier(String name) {
+    return 'via EasyTier $name';
+  }
+
+  @override
+  String machinesEasyTierPeersCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count peers',
+      one: '1 peer',
+    );
+    return '$_temp0';
+  }
+
+  @override
   String get machinesStateConnected => 'connected';
 
   @override
@@ -1664,6 +1699,84 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get jumpHostNameHint => 'e.g. corp-jump';
+
+  @override
+  String get profileEasyTierNetwork => 'EasyTier network';
+
+  @override
+  String get profileEasyTierHelper =>
+      'Optional in-app overlay; never affects other apps.';
+
+  @override
+  String get profileEasyTierNone => 'None (Direct network)';
+
+  @override
+  String get easyTierNewTitle => 'New EasyTier network';
+
+  @override
+  String get easyTierEditTitle => 'Edit EasyTier network';
+
+  @override
+  String get easyTierSectionNetwork => 'Network';
+
+  @override
+  String get easyTierNameHint => 'e.g. home-mesh';
+
+  @override
+  String get easyTierNetworkName => 'Network name';
+
+  @override
+  String get easyTierNetworkNameHint => 'e.g. my-lab-mesh';
+
+  @override
+  String get easyTierNetworkNameRequired => 'Network name required';
+
+  @override
+  String get easyTierNetworkSecret => 'Network secret';
+
+  @override
+  String get easyTierNetworkSecretSaved =>
+      'Saved in vault. Leave blank to keep it.';
+
+  @override
+  String get easyTierNetworkSecretHelper =>
+      'Stored in device vault. Use a strong passphrase.';
+
+  @override
+  String get easyTierPeers => 'Peer URLs';
+
+  @override
+  String get easyTierPeersHint => 'tcp://peer.example.com:11010';
+
+  @override
+  String get easyTierPeersHelper =>
+      'One per line. Allowed: tcp://, udp://, ws://, wss://';
+
+  @override
+  String get easyTierPeersRequired =>
+      'Enter at least one valid peer URL (tcp/udp/ws/wss)';
+
+  @override
+  String get easyTierSectionSecurity => 'Security & Routing';
+
+  @override
+  String get easyTierEncryption => 'Encryption';
+
+  @override
+  String get easyTierIpv4 => 'Static IPv4 (CIDR)';
+
+  @override
+  String get easyTierIpv4Hint => 'Leave blank for DHCP (e.g. 10.144.144.2/24)';
+
+  @override
+  String get easyTierIpv4Invalid => 'Use CIDR format like 10.144.144.2/24';
+
+  @override
+  String get easyTierDisableP2p => 'Relay only (disable P2P)';
+
+  @override
+  String get easyTierInAppNotice =>
+      'Runs strictly inside Anywhere (no TUN, no VpnService, no local ports).';
 
   @override
   String get authFieldPassphrase => 'Key Passphrase';

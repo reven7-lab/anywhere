@@ -112,6 +112,28 @@ pub struct PasswordPrompt {
 /// Boxed future type returned by [`AuthCallbacks`] methods.
 pub type AuthFuture<'a, T> = Pin<Box<dyn Future<Output = Result<T, SshError>> + Send + 'a>>;
 
+/// Type-erased async byte stream used as the underlying transport for an SSH session.
+pub trait AsyncStream: AsyncRead + AsyncWrite + Unpin + Send + 'static {}
+
+impl<T: AsyncRead + AsyncWrite + Unpin + Send + 'static> AsyncStream for T {}
+
+/// Owned boxed [`AsyncStream`] returned by custom [`StreamDialer`] implementations.
+pub type BoxAsyncStream = Box<dyn AsyncStream>;
+
+/// Custom transport dialer (for example, an in-process virtual network data plane)
+/// used in place of OS `TcpStream::connect`.
+pub trait StreamDialer: Send + Sync {
+    /// Stable cache key distinguishing this transport (used to isolate pooled Jump Hosts).
+    fn cache_key(&self) -> String;
+
+    fn dial<'a>(
+        &'a self,
+        host: &'a str,
+        port: u16,
+        timeout: Duration,
+    ) -> Pin<Box<dyn Future<Output = Result<BoxAsyncStream, SshError>> + Send + 'a>>;
+}
+
 /// Transient, in-memory interactive authentication callbacks (never persisted to disk).
 pub trait AuthCallbacks: Send + Sync {
     fn keyboard_interactive<'a>(
@@ -161,7 +183,7 @@ struct JumpSlot {
 }
 
 struct JumpSession {
-    spec_key: (String, u16, String),
+    spec_key: (String, u16, String, Option<String>),
     handle: Arc<Handle<AnywhereClientHandler>>,
     disconnect_rx: watch::Receiver<Option<DisconnectEvent>>,
 }
@@ -224,6 +246,18 @@ impl JumpHostPool {
         verifier: Arc<dyn HostKeyVerifier>,
         auth_callbacks: Arc<dyn AuthCallbacks>,
     ) -> Result<SshConnection, SshError> {
+        self.connect_with_callbacks_and_dialer(profile, verifier, auth_callbacks, None)
+            .await
+    }
+
+    /// Connects using per-dial callbacks and an optional custom [`StreamDialer`].
+    pub async fn connect_with_callbacks_and_dialer(
+        &self,
+        profile: &SshProfile,
+        verifier: Arc<dyn HostKeyVerifier>,
+        auth_callbacks: Arc<dyn AuthCallbacks>,
+        stream_dialer: Option<Arc<dyn StreamDialer>>,
+    ) -> Result<SshConnection, SshError> {
         // Validate credentials locally before touching the network so expired certs fail fast.
         let now = current_unix_secs();
         let target_cred = prepare_credential(&profile.credential, now)?;
@@ -234,10 +268,16 @@ impl JumpHostPool {
 
         let (target_handle, target_disc_rx, jump_session) = match (&profile.jump_host, jump_cred) {
             (None, _) => {
-                let tcp = dial_tcp(&profile.host, profile.port, self.policy.connect_timeout).await?;
+                let stream = dial_stream(
+                    stream_dialer.as_deref(),
+                    &profile.host,
+                    profile.port,
+                    self.policy.connect_timeout,
+                )
+                .await?;
                 let (handle, disc_rx) = self
                     .handshake_and_authenticate(
-                        tcp,
+                        stream,
                         HopKind::Target,
                         &profile.host,
                         profile.port,
@@ -257,6 +297,7 @@ impl JumpHostPool {
                         prepared_jump_cred,
                         Arc::clone(&verifier),
                         Arc::clone(&auth_callbacks),
+                        stream_dialer.as_deref(),
                     )
                     .await?;
                 let direct_channel = tokio::time::timeout(
@@ -324,16 +365,21 @@ impl JumpHostPool {
 
     /// Gracefully disconnects a cached Jump Host, cascading disconnect notifications to dependents.
     pub async fn disconnect_jump_host(&self, jump_id: &str) {
-        let session = {
+        let prefix = format!("{jump_id}::");
+        let sessions: Vec<Arc<JumpSession>> = {
             let slots = self.slots.lock().expect("jump pool lock poisoned");
-            slots.get(jump_id).and_then(|slot| {
-                slot.active
-                    .lock()
-                    .expect("jump slot lock poisoned")
-                    .take()
-            })
+            slots
+                .iter()
+                .filter(|(k, _)| k.as_str() == jump_id || k.starts_with(&prefix))
+                .filter_map(|(_, slot)| {
+                    slot.active
+                        .lock()
+                        .expect("jump slot lock poisoned")
+                        .take()
+                })
+                .collect()
         };
-        if let Some(session) = session {
+        for session in sessions {
             let _ = session
                 .handle
                 .disconnect(Disconnect::ByApplication, "Jump Host closed by client", "en")
@@ -358,10 +404,16 @@ impl JumpHostPool {
         cred: PreparedCredential,
         verifier: Arc<dyn HostKeyVerifier>,
         auth_callbacks: Arc<dyn AuthCallbacks>,
+        stream_dialer: Option<&dyn StreamDialer>,
     ) -> Result<Arc<JumpSession>, SshError> {
+        let dialer_key = stream_dialer.map(|d| d.cache_key());
+        let slot_key = match &dialer_key {
+            Some(dk) => format!("{}::{}", spec.id, dk),
+            None => spec.id.clone(),
+        };
         let slot = {
             let mut slots = self.slots.lock().expect("jump pool lock poisoned");
-            Arc::clone(slots.entry(spec.id.clone()).or_insert_with(|| {
+            Arc::clone(slots.entry(slot_key).or_insert_with(|| {
                 Arc::new(JumpSlot {
                     dial_lock: AsyncMutex::new(()),
                     active: Mutex::new(None),
@@ -369,7 +421,12 @@ impl JumpHostPool {
             }))
         };
 
-        let spec_key = (spec.host.clone(), spec.port, spec.username.clone());
+        let spec_key = (
+            spec.host.clone(),
+            spec.port,
+            spec.username.clone(),
+            dialer_key,
+        );
 
         // Fast path: reuse healthy existing Jump Host handle without taking dial_lock.
         if let Some(existing) = slot
@@ -396,7 +453,13 @@ impl JumpHostPool {
             return Ok(existing);
         }
 
-        let tcp = dial_tcp(&spec.host, spec.port, self.policy.connect_timeout).await?;
+        let stream = dial_stream(
+            stream_dialer,
+            &spec.host,
+            spec.port,
+            self.policy.connect_timeout,
+        )
+        .await?;
         let slot_for_evict = Arc::clone(&slot);
         let session_holder: Arc<Mutex<Option<std::sync::Weak<JumpSession>>>> =
             Arc::new(Mutex::new(None));
@@ -418,7 +481,7 @@ impl JumpHostPool {
 
         let (handle, disconnect_rx) = self
             .handshake_and_authenticate(
-                tcp,
+                stream,
                 HopKind::JumpHost,
                 &spec.host,
                 spec.port,
@@ -831,6 +894,18 @@ fn prepare_credential(
                 cert: Box::new(cert),
             })
         }
+    }
+}
+
+async fn dial_stream(
+    dialer: Option<&dyn StreamDialer>,
+    host: &str,
+    port: u16,
+    timeout: Duration,
+) -> Result<BoxAsyncStream, SshError> {
+    match dialer {
+        Some(custom) => custom.dial(host, port, timeout).await,
+        None => Ok(Box::new(dial_tcp(host, port, timeout).await?)),
     }
 }
 

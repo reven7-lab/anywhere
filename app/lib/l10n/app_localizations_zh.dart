@@ -1452,6 +1452,34 @@ class AppLocalizationsZh extends AppLocalizations {
   String get machinesDeleteJumpHost => '删除跳板机';
 
   @override
+  String get machinesAddEasyTier => '添加 EasyTier 网络';
+
+  @override
+  String get machinesEasyTierHeader => 'EasyTier · 仅应用内生效';
+
+  @override
+  String get machinesEasyTierEmpty => '还没有 EasyTier 网络。流量仅在应用内生效，无需系统 VPN 权限。';
+
+  @override
+  String get machinesEasyTierSaved => 'EasyTier 网络已保存。';
+
+  @override
+  String get machinesEditEasyTier => '编辑 EasyTier 网络';
+
+  @override
+  String get machinesDeleteEasyTier => '删除 EasyTier 网络';
+
+  @override
+  String machinesViaEasyTier(String name) {
+    return '经 EasyTier $name';
+  }
+
+  @override
+  String machinesEasyTierPeersCount(int count) {
+    return '$count 个节点';
+  }
+
+  @override
   String get machinesStateConnected => '已连接';
 
   @override
@@ -1600,6 +1628,79 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get jumpHostNameHint => '例如 corp-jump';
+
+  @override
+  String get profileEasyTierNetwork => 'EasyTier 网络';
+
+  @override
+  String get profileEasyTierHelper => '可选应用内加密组网，不影响系统和其他应用。';
+
+  @override
+  String get profileEasyTierNone => '无（直接网络）';
+
+  @override
+  String get easyTierNewTitle => '新建 EasyTier 网络';
+
+  @override
+  String get easyTierEditTitle => '编辑 EasyTier 网络';
+
+  @override
+  String get easyTierSectionNetwork => '网络';
+
+  @override
+  String get easyTierNameHint => '例如 home-mesh';
+
+  @override
+  String get easyTierNetworkName => '网络名称';
+
+  @override
+  String get easyTierNetworkNameHint => '例如 my-lab-mesh';
+
+  @override
+  String get easyTierNetworkNameRequired => '请填写网络名称';
+
+  @override
+  String get easyTierNetworkSecret => '网络密钥';
+
+  @override
+  String get easyTierNetworkSecretSaved => '已存入安全库，留空保持不变';
+
+  @override
+  String get easyTierNetworkSecretHelper => '保存在设备安全存储中，请使用高强度密钥。';
+
+  @override
+  String get easyTierPeers => '节点地址（Peer URLs）';
+
+  @override
+  String get easyTierPeersHint => 'tcp://peer.example.com:11010';
+
+  @override
+  String get easyTierPeersHelper => '每行一个地址，仅允许 tcp://、udp://、ws://、wss://';
+
+  @override
+  String get easyTierPeersRequired => '请至少填写一个有效节点地址（tcp/udp/ws/wss）';
+
+  @override
+  String get easyTierSectionSecurity => '安全与路由';
+
+  @override
+  String get easyTierEncryption => '加密算法';
+
+  @override
+  String get easyTierIpv4 => '静态 IPv4（CIDR）';
+
+  @override
+  String get easyTierIpv4Hint => '留空自动 DHCP（例如 10.144.144.2/24）';
+
+  @override
+  String get easyTierIpv4Invalid => '请使用 CIDR 格式，例如 10.144.144.2/24';
+
+  @override
+  String get easyTierDisableP2p => '仅中继（禁用 P2P）';
+
+  @override
+  String get easyTierInAppNotice =>
+      '仅在 Anywhere 应用进程内运行（无 TUN、无系统 VPN、无本地监听端口）。';
 
   @override
   String get authFieldPassphrase => '密钥密码短语';

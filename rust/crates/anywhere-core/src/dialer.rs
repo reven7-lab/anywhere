@@ -1,12 +1,13 @@
 //! Machine SSH dialing abstraction (`MachineDialer`), live `russh` adapter, in-memory fake
 //! adapter, per-dial host-key/auth callbacks, and session-only credential & abort management.
 
+use crate::easytier::{EasyTierPool, EasyTierStreamDialer};
 use crate::error::CoreError;
 use crate::prompts::{
     AuthPrompt, AuthPromptField, AuthPromptKind, HostKeyCertDetails, HostKeyDecision,
     HostKeyFailureReason, HostKeyPrompt, PromptBroker,
 };
-use crate::store::LocalStore;
+use crate::store::{EasyTierNetworkRecord, LocalStore};
 use crate::transport::{BoxFuture, CoreTransport, ProtocolCoreTransport};
 use anywhere_protocol::HandshakeConfig;
 use anywhere_ssh::{
@@ -40,17 +41,20 @@ fn now_unix_ms() -> u64 {
         .unwrap_or(0)
 }
 
-/// Transient in-memory credential bundle passed when dialing a Machine (target + optional Jump Host).
+/// Transient in-memory credential bundle passed when dialing a Machine
+/// (target + optional Jump Host + optional EasyTier network secret).
 #[derive(Debug, Clone)]
 pub struct ConnectCredentials {
     pub target: SshCredential,
     pub jump_host: Option<SshCredential>,
+    pub easytier_network_secret: Option<SecretText>,
 }
 
 /// Per-dial request carrying profile details and isolated host-key/auth callback instances.
 pub struct DialRequest {
     pub machine_id: String,
     pub profile: SshProfile,
+    pub easytier_network: Option<(EasyTierNetworkRecord, Option<SecretText>)>,
     pub verifier: Arc<dyn HostKeyVerifier>,
     pub auth_callbacks: Arc<dyn AuthCallbacks>,
 }
@@ -76,6 +80,11 @@ pub trait MachineDialer: Send + Sync {
 
     /// Gracefully disconnects all established transports and pooled Jump Hosts.
     fn disconnect_all<'a>(&'a self) -> BoxFuture<'a, ()>;
+
+    /// Stops a pooled EasyTier network instance, if active.
+    fn stop_easytier_network<'a>(&'a self, _network_id: &'a str) -> BoxFuture<'a, ()> {
+        Box::pin(async {})
+    }
 }
 
 /// Per-dial host key verifier bound directly to one `machine_id` (no global host lookup maps).
@@ -431,9 +440,10 @@ async fn unlock_private_key(
     Ok(Some(supplied))
 }
 
-/// Live `MachineDialer` backed by `anywhere_ssh::JumpHostPool` and `ProtocolCoreTransport`.
+/// Live `MachineDialer` backed by `anywhere_ssh::JumpHostPool`, `EasyTierPool`, and `ProtocolCoreTransport`.
 pub struct RusshDialer {
     pool: JumpHostPool,
+    easytier_pool: Arc<EasyTierPool>,
     connections: Mutex<HashMap<String, Arc<SshConnection>>>,
 }
 
@@ -453,6 +463,7 @@ impl RusshDialer {
         );
         Self {
             pool,
+            easytier_pool: Arc::new(EasyTierPool::new()),
             connections: Mutex::new(HashMap::new()),
         }
     }
@@ -465,9 +476,21 @@ impl MachineDialer for RusshDialer {
         on_handshaking: Box<dyn FnOnce() + Send + 'a>,
     ) -> BoxFuture<'a, Result<DialedMachine, CoreError>> {
         Box::pin(async move {
+            let stream_dialer = req.easytier_network.map(|(record, secret)| {
+                Arc::new(EasyTierStreamDialer::new(
+                    Arc::clone(&self.easytier_pool),
+                    record,
+                    secret,
+                )) as Arc<dyn anywhere_ssh::StreamDialer>
+            });
             let conn = Arc::new(
                 self.pool
-                    .connect_with_callbacks(&req.profile, req.verifier, req.auth_callbacks)
+                    .connect_with_callbacks_and_dialer(
+                        &req.profile,
+                        req.verifier,
+                        req.auth_callbacks,
+                        stream_dialer,
+                    )
                     .await?,
             );
             on_handshaking();
@@ -523,6 +546,14 @@ impl MachineDialer for RusshDialer {
                 conn.disconnect().await;
             }
             self.pool.disconnect_all().await;
+            self.easytier_pool.stop_all().await;
+        })
+    }
+
+    fn stop_easytier_network<'a>(&'a self, network_id: &'a str) -> BoxFuture<'a, ()> {
+        let network_id = network_id.to_owned();
+        Box::pin(async move {
+            self.easytier_pool.stop_network(&network_id).await;
         })
     }
 }
@@ -724,21 +755,29 @@ impl DialManager {
         &self,
         machine_id: &str,
         supplied: Option<ConnectCredentials>,
-    ) -> (SshCredential, Option<SshCredential>) {
+    ) -> (SshCredential, Option<SshCredential>, Option<SecretText>) {
         match supplied {
             Some(creds) => {
-                let pair = (creds.target.clone(), creds.jump_host.clone());
+                let triple = (
+                    creds.target.clone(),
+                    creds.jump_host.clone(),
+                    creds.easytier_network_secret.clone(),
+                );
                 self.session_creds
                     .lock()
                     .unwrap()
                     .insert(machine_id.to_owned(), creds);
-                pair
+                triple
             }
             None => {
                 let guard = self.session_creds.lock().unwrap();
                 match guard.get(machine_id) {
-                    Some(existing) => (existing.target.clone(), existing.jump_host.clone()),
-                    None => (SshCredential::Interactive, None),
+                    Some(existing) => (
+                        existing.target.clone(),
+                        existing.jump_host.clone(),
+                        existing.easytier_network_secret.clone(),
+                    ),
+                    None => (SshCredential::Interactive, None, None),
                 }
             }
         }

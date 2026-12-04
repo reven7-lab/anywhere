@@ -89,6 +89,20 @@ class FrbAnywhereClient implements AnywhereClient {
       frb.deleteJumpHost(id: id);
 
   @override
+  Future<List<FfiEasyTierNetworkRecord>> listEasyTierNetworks() =>
+      frb.listEasytierNetworks();
+
+  @override
+  Future<void> upsertEasyTierNetwork({
+    required FfiEasyTierNetworkRecord record,
+  }) =>
+      frb.upsertEasytierNetwork(record: record);
+
+  @override
+  Future<bool> deleteEasyTierNetwork({required String id}) =>
+      frb.deleteEasytierNetwork(id: id);
+
+  @override
   Future<List<FfiSshProfileRecord>> listSshProfiles() => frb.listSshProfiles();
 
   @override

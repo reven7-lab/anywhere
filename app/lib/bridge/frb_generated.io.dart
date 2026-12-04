@@ -75,6 +75,11 @@ abstract class AnywhereBridgeApiImplPlatform
   FfiCredentialInput dco_decode_box_autoadd_ffi_credential_input(dynamic raw);
 
   @protected
+  FfiEasyTierNetworkRecord dco_decode_box_autoadd_ffi_easy_tier_network_record(
+    dynamic raw,
+  );
+
+  @protected
   FfiHostKeyCertDetails dco_decode_box_autoadd_ffi_host_key_cert_details(
     dynamic raw,
   );
@@ -237,6 +242,9 @@ abstract class AnywhereBridgeApiImplPlatform
 
   @protected
   FfiDiscoverySource dco_decode_ffi_discovery_source(dynamic raw);
+
+  @protected
+  FfiEasyTierNetworkRecord dco_decode_ffi_easy_tier_network_record(dynamic raw);
 
   @protected
   FfiError dco_decode_ffi_error(dynamic raw);
@@ -528,6 +536,11 @@ abstract class AnywhereBridgeApiImplPlatform
   List<FfiDiscoverySource> dco_decode_list_ffi_discovery_source(dynamic raw);
 
   @protected
+  List<FfiEasyTierNetworkRecord> dco_decode_list_ffi_easy_tier_network_record(
+    dynamic raw,
+  );
+
+  @protected
   List<FfiFileEntry> dco_decode_list_ffi_file_entry(dynamic raw);
 
   @protected
@@ -758,6 +771,11 @@ abstract class AnywhereBridgeApiImplPlatform
   );
 
   @protected
+  FfiEasyTierNetworkRecord sse_decode_box_autoadd_ffi_easy_tier_network_record(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   FfiHostKeyCertDetails sse_decode_box_autoadd_ffi_host_key_cert_details(
     SseDeserializer deserializer,
   );
@@ -976,6 +994,11 @@ abstract class AnywhereBridgeApiImplPlatform
 
   @protected
   FfiDiscoverySource sse_decode_ffi_discovery_source(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  FfiEasyTierNetworkRecord sse_decode_ffi_easy_tier_network_record(
     SseDeserializer deserializer,
   );
 
@@ -1337,6 +1360,11 @@ abstract class AnywhereBridgeApiImplPlatform
   );
 
   @protected
+  List<FfiEasyTierNetworkRecord> sse_decode_list_ffi_easy_tier_network_record(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   List<FfiFileEntry> sse_decode_list_ffi_file_entry(
     SseDeserializer deserializer,
   );
@@ -1631,6 +1659,12 @@ abstract class AnywhereBridgeApiImplPlatform
   );
 
   @protected
+  void sse_encode_box_autoadd_ffi_easy_tier_network_record(
+    FfiEasyTierNetworkRecord self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_box_autoadd_ffi_host_key_cert_details(
     FfiHostKeyCertDetails self,
     SseSerializer serializer,
@@ -1900,6 +1934,12 @@ abstract class AnywhereBridgeApiImplPlatform
   @protected
   void sse_encode_ffi_discovery_source(
     FfiDiscoverySource self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_ffi_easy_tier_network_record(
+    FfiEasyTierNetworkRecord self,
     SseSerializer serializer,
   );
 
@@ -2386,6 +2426,12 @@ abstract class AnywhereBridgeApiImplPlatform
   @protected
   void sse_encode_list_ffi_discovery_source(
     List<FfiDiscoverySource> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_ffi_easy_tier_network_record(
+    List<FfiEasyTierNetworkRecord> self,
     SseSerializer serializer,
   );
 

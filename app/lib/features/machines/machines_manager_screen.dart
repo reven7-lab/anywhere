@@ -32,6 +32,8 @@ class _MachinesManagerScreenState extends State<MachinesManagerScreen> {
   _MachinesTab _tab = _MachinesTab.machines;
   List<FfiSshProfileRecord> _profiles = const <FfiSshProfileRecord>[];
   List<FfiJumpHostRecord> _jumpHosts = const <FfiJumpHostRecord>[];
+  List<FfiEasyTierNetworkRecord> _easyTierNetworks =
+      const <FfiEasyTierNetworkRecord>[];
   List<FfiSshCredentialMetaRecord> _credentials =
       const <FfiSshCredentialMetaRecord>[];
   final Map<String, List<FfiHostReadinessIssue>> _readinessByMachine =
@@ -74,13 +76,15 @@ class _MachinesManagerScreenState extends State<MachinesManagerScreen> {
       final results = await Future.wait<dynamic>(<Future<dynamic>>[
         widget.controller.client.listSshProfiles(),
         widget.controller.client.listJumpHosts(),
+        widget.controller.client.listEasyTierNetworks(),
         widget.controller.client.listCredentialMeta(),
       ]);
       if (!mounted) return;
       setState(() {
         _profiles = results[0] as List<FfiSshProfileRecord>;
         _jumpHosts = results[1] as List<FfiJumpHostRecord>;
-        _credentials = results[2] as List<FfiSshCredentialMetaRecord>;
+        _easyTierNetworks = results[2] as List<FfiEasyTierNetworkRecord>;
+        _credentials = results[3] as List<FfiSshCredentialMetaRecord>;
       });
       await _checkReadinessForConnectedMachines(force: true);
     } catch (err) {
@@ -112,6 +116,7 @@ class _MachinesManagerScreenState extends State<MachinesManagerScreen> {
         builder: (BuildContext pageContext) => _SshProfileEditorPage(
           controller: widget.controller,
           jumpHosts: _jumpHosts,
+          easyTierNetworks: _easyTierNetworks,
           credentials: _credentials,
           existing: existing,
         ),
@@ -136,6 +141,22 @@ class _MachinesManagerScreenState extends State<MachinesManagerScreen> {
     );
     if (saved == true && mounted) {
       setState(() => _feedback = context.l10n.machinesJumpHostSaved);
+      await _reloadAll();
+    }
+  }
+
+  Future<void> _openEasyTierEditor({FfiEasyTierNetworkRecord? existing}) async {
+    final saved = await Navigator.of(context).push<bool>(
+      MaterialPageRoute<bool>(
+        fullscreenDialog: true,
+        builder: (BuildContext pageContext) => _EasyTierNetworkEditorPage(
+          controller: widget.controller,
+          existing: existing,
+        ),
+      ),
+    );
+    if (saved == true && mounted) {
+      setState(() => _feedback = context.l10n.machinesEasyTierSaved);
       await _reloadAll();
     }
   }
@@ -337,6 +358,11 @@ class _MachinesManagerScreenState extends State<MachinesManagerScreen> {
     final jump = profile?.jumpHostId != null
         ? _jumpHosts.where((j) => j.id == profile!.jumpHostId).firstOrNull
         : null;
+    final easyTier = profile?.easytierNetworkId != null
+        ? _easyTierNetworks
+            .where((n) => n.id == profile!.easytierNetworkId)
+            .firstOrNull
+        : null;
     final isRebuilt = status?.hintKind == FfiDisconnectHintKind.rebuiltConnect;
     final hint = status?.hintLabel;
     final showHint = isRebuilt || (hint != null && hint.isNotEmpty);
@@ -348,7 +374,8 @@ class _MachinesManagerScreenState extends State<MachinesManagerScreen> {
     final route = profile == null
         ? null
         : '${profile.username}@${profile.host}:${profile.port}'
-            '${jump != null ? ' · ${context.l10n.machinesVia(jump.name)}' : ''}';
+            '${jump != null ? ' · ${context.l10n.machinesVia(jump.name)}' : ''}'
+            '${easyTier != null ? ' · ${context.l10n.machinesViaEasyTier(easyTier.name)}' : ''}';
 
     return HerdrGroupCard(
       padding: const EdgeInsets.fromLTRB(16, 14, 8, 10),
@@ -592,6 +619,100 @@ class _MachinesManagerScreenState extends State<MachinesManagerScreen> {
                 ),
             ],
           ),
+        const SizedBox(height: 24),
+        InstrumentSectionHeader(
+          context.l10n.machinesEasyTierHeader,
+          trailing: Text(
+            '${_easyTierNetworks.length}',
+            style: AnywhereTypography.microMeta(tokens),
+          ),
+        ),
+        SizedBox(
+          width: double.infinity,
+          height: 48,
+          child: OutlinedButton.icon(
+            key: const ValueKey<String>('add-easytier-btn'),
+            style: OutlinedButton.styleFrom(
+              foregroundColor: tokens.fgPrimary,
+              side: BorderSide(color: tokens.borderHairline),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(12),
+              ),
+            ),
+            onPressed: () => _openEasyTierEditor(),
+            icon: const Icon(LucideIcons300.plus, size: 18),
+            label: Text(context.l10n.machinesAddEasyTier),
+          ),
+        ),
+        const SizedBox(height: 10),
+        if (_easyTierNetworks.isEmpty)
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
+            child: Text(
+              context.l10n.machinesEasyTierEmpty,
+              style: AnywhereTypography.cardSecondary(tokens),
+            ),
+          )
+        else
+          HerdrGroupCard.list(
+            children: <Widget>[
+              for (final net in _easyTierNetworks)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 6, 4, 6),
+                  child: Row(
+                    children: <Widget>[
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: <Widget>[
+                            Text(
+                              net.name,
+                              style: AnywhereTypography.cardPrimary(tokens),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              '${net.networkName} · '
+                              '${context.l10n.machinesEasyTierPeersCount(net.peers.length)} · '
+                              '${net.encryptionAlgorithm}',
+                              style: AnywhereTypography.microMeta(tokens),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ],
+                        ),
+                      ),
+                      InstrumentIconButton(
+                        key: ValueKey<String>('easytier-edit-${net.id}'),
+                        icon: LucideIcons300.pencil,
+                        tooltip: context.l10n.machinesEditEasyTier,
+                        iconSize: 18,
+                        iconColor: tokens.fgSecondary,
+                        onPressed: () => _openEasyTierEditor(existing: net),
+                      ),
+                      InstrumentIconButton(
+                        key: ValueKey<String>('easytier-delete-${net.id}'),
+                        icon: LucideIcons300.trash2,
+                        tooltip: context.l10n.machinesDeleteEasyTier,
+                        iconSize: 18,
+                        iconColor: tokens.fgMuted,
+                        onPressed: () async {
+                          await widget.controller.client
+                              .deleteEasyTierNetwork(id: net.id);
+                          final slotId = net.secretSlotId;
+                          if (slotId != null && slotId.isNotEmpty) {
+                            await widget.controller.platform.credentialVault
+                                .deleteSecret(slotId);
+                          }
+                          await _reloadAll();
+                        },
+                      ),
+                    ],
+                  ),
+                ),
+            ],
+          ),
       ],
     );
   }
@@ -815,12 +936,14 @@ class _SshProfileEditorPage extends StatefulWidget {
   const _SshProfileEditorPage({
     required this.controller,
     required this.jumpHosts,
+    required this.easyTierNetworks,
     required this.credentials,
     this.existing,
   });
 
   final AnywhereController controller;
   final List<FfiJumpHostRecord> jumpHosts;
+  final List<FfiEasyTierNetworkRecord> easyTierNetworks;
   final List<FfiSshCredentialMetaRecord> credentials;
   final FfiSshProfileRecord? existing;
 
@@ -837,6 +960,7 @@ class _SshProfileEditorPageState extends State<_SshProfileEditorPage> {
   late final TextEditingController _hcSessionCtrl;
   late final TextEditingController _herdrBinCtrl;
   String? _jumpHostId;
+  String? _easyTierNetworkId;
   late final SignInChoice _signIn;
   FfiRemoteOs _remoteOs = FfiRemoteOs.unix;
   bool _enabled = true;
@@ -854,6 +978,7 @@ class _SshProfileEditorPageState extends State<_SshProfileEditorPage> {
     _hcSessionCtrl = TextEditingController(text: e?.hcSession ?? '');
     _herdrBinCtrl = TextEditingController(text: e?.herdrCoreBin ?? '');
     _jumpHostId = e?.jumpHostId;
+    _easyTierNetworkId = e?.easytierNetworkId;
     _signIn = SignInChoice(
       boundSlotId: e?.credentialSlotId,
       credentials: widget.credentials,
@@ -898,6 +1023,7 @@ class _SshProfileEditorPageState extends State<_SshProfileEditorPage> {
         port: int.parse(_portCtrl.text.trim()),
         username: _userCtrl.text.trim(),
         jumpHostId: _jumpHostId,
+        easytierNetworkId: _easyTierNetworkId,
         credentialSlotId: credentialSlotId,
         hcSession: session.isEmpty ? null : session,
         herdrCoreBin: bin.isEmpty ? null : bin,
@@ -916,6 +1042,10 @@ class _SshProfileEditorPageState extends State<_SshProfileEditorPage> {
     final tokens = AnywhereTokens.of(context);
     final validJumpId =
         widget.jumpHosts.any((j) => j.id == _jumpHostId) ? _jumpHostId : null;
+    final validEasyTierId =
+        widget.easyTierNetworks.any((n) => n.id == _easyTierNetworkId)
+            ? _easyTierNetworkId
+            : null;
 
     return _EditorPage(
       title: widget.existing == null
@@ -1000,6 +1130,43 @@ class _SshProfileEditorPageState extends State<_SshProfileEditorPage> {
               ),
           ],
           onChanged: (String? v) => setState(() => _jumpHostId = v),
+        ),
+        const SizedBox(height: 12),
+        DropdownButtonFormField<String?>(
+          isExpanded: true,
+          icon: Icon(
+            LucideIcons300.chevronDown,
+            size: 18,
+            color: tokens.fgMuted,
+          ),
+          key: const ValueKey<String>('profile-easytier-picker'),
+          initialValue: validEasyTierId,
+          dropdownColor: tokens.bgSurfaceRaised,
+          decoration: instrumentInputDecoration(
+            tokens,
+            labelText: context.l10n.profileEasyTierNetwork,
+            helperText: context.l10n.profileEasyTierHelper,
+          ),
+          items: <DropdownMenuItem<String?>>[
+            DropdownMenuItem<String?>(
+              value: null,
+              child: Text(
+                context.l10n.profileEasyTierNone,
+                style: AnywhereTypography.cardPrimary(tokens),
+              ),
+            ),
+            for (final net in widget.easyTierNetworks)
+              DropdownMenuItem<String?>(
+                value: net.id,
+                child: Text(
+                  '${net.name} (${net.networkName})',
+                  style: AnywhereTypography.cardPrimary(tokens),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+          ],
+          onChanged: (String? v) => setState(() => _easyTierNetworkId = v),
         ),
         InstrumentSectionHeader(
           context.l10n.profileSectionAuth,
@@ -1202,6 +1369,318 @@ class _JumpHostEditorPageState extends State<_JumpHostEditorPage> {
           credentials: widget.credentials,
           keyPickerKey: const ValueKey<String>('jump-credential-picker'),
           onChanged: () => setState(() {}),
+        ),
+      ],
+    );
+  }
+}
+
+const List<String> _kEasyTierAllowedAlgorithms = <String>[
+  'aes-gcm',
+  'aes-256-gcm',
+  'chacha20',
+];
+
+const Set<String> _kEasyTierAllowedSchemes = <String>{
+  'tcp',
+  'udp',
+  'ws',
+  'wss',
+};
+
+List<String> _parsePeerUrls(String raw) => raw
+    .split(RegExp(r'[\r\n,]+'))
+    .map((s) => s.trim())
+    .where((s) => s.isNotEmpty)
+    .toList(growable: false);
+
+bool _isValidEasyTierPeerUrl(String raw) {
+  final uri = Uri.tryParse(raw);
+  if (uri == null || !_kEasyTierAllowedSchemes.contains(uri.scheme)) {
+    return false;
+  }
+  return uri.host.isNotEmpty;
+}
+
+bool _isValidIpv4Cidr(String raw) {
+  final parts = raw.split('/');
+  if (parts.length != 2) return false;
+  final prefix = int.tryParse(parts[1]);
+  if (prefix == null || prefix < 0 || prefix > 32) return false;
+  final octets = parts[0].split('.');
+  if (octets.length != 4) return false;
+  for (final o in octets) {
+    final n = int.tryParse(o);
+    if (n == null || n < 0 || n > 255) return false;
+  }
+  return true;
+}
+
+class _EasyTierNetworkEditorPage extends StatefulWidget {
+  const _EasyTierNetworkEditorPage({
+    required this.controller,
+    this.existing,
+  });
+
+  final AnywhereController controller;
+  final FfiEasyTierNetworkRecord? existing;
+
+  @override
+  State<_EasyTierNetworkEditorPage> createState() =>
+      _EasyTierNetworkEditorPageState();
+}
+
+class _EasyTierNetworkEditorPageState
+    extends State<_EasyTierNetworkEditorPage> {
+  final GlobalKey<FormState> _formKey = GlobalKey<FormState>();
+  late final TextEditingController _nameCtrl;
+  late final TextEditingController _networkNameCtrl;
+  late final TextEditingController _secretCtrl;
+  late final TextEditingController _peersCtrl;
+  late final TextEditingController _ipv4Ctrl;
+  late String _encryptionAlgorithm;
+  late bool _disableP2p;
+  bool _obscureSecret = true;
+  bool _saving = false;
+  String? _saveError;
+
+  @override
+  void initState() {
+    super.initState();
+    final e = widget.existing;
+    _nameCtrl = TextEditingController(text: e?.name ?? '');
+    _networkNameCtrl = TextEditingController(text: e?.networkName ?? '');
+    _secretCtrl = TextEditingController();
+    _peersCtrl = TextEditingController(text: e?.peers.join('\n') ?? '');
+    _ipv4Ctrl = TextEditingController(text: e?.ipv4 ?? '');
+    _encryptionAlgorithm =
+        _kEasyTierAllowedAlgorithms.contains(e?.encryptionAlgorithm)
+            ? e!.encryptionAlgorithm
+            : 'aes-gcm';
+    _disableP2p = e?.disableP2P ?? false;
+  }
+
+  @override
+  void dispose() {
+    _nameCtrl.dispose();
+    _networkNameCtrl.dispose();
+    _secretCtrl.dispose();
+    _peersCtrl.dispose();
+    _ipv4Ctrl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _save() async {
+    if (_formKey.currentState?.validate() != true) return;
+    setState(() {
+      _saving = true;
+      _saveError = null;
+    });
+    try {
+      final nowMs = BigInt.from(DateTime.now().millisecondsSinceEpoch);
+      final id = widget.existing?.id ?? 'et-$nowMs';
+      final secret = _secretCtrl.text;
+      String? secretSlotId = widget.existing?.secretSlotId;
+      if (secret.isNotEmpty) {
+        secretSlotId = secretSlotId ?? 'et-secret-$id';
+        await widget.controller.platform.credentialVault.writeSecret(
+          secretSlotId,
+          CredentialSecretPayload.password(secret),
+        );
+      }
+      final ipv4Text = _ipv4Ctrl.text.trim();
+      await widget.controller.client.upsertEasyTierNetwork(
+        record: FfiEasyTierNetworkRecord(
+          id: id,
+          name: _nameCtrl.text.trim(),
+          networkName: _networkNameCtrl.text.trim(),
+          secretSlotId: secretSlotId,
+          peers: _parsePeerUrls(_peersCtrl.text),
+          ipv4: ipv4Text.isEmpty ? null : ipv4Text,
+          encryptionAlgorithm: _encryptionAlgorithm,
+          disableP2P: _disableP2p,
+          createdMs: widget.existing?.createdMs ?? nowMs,
+          updatedMs: nowMs,
+        ),
+      );
+      if (mounted) Navigator.of(context).pop(true);
+    } catch (err) {
+      if (mounted) {
+        setState(() {
+          _saving = false;
+          _saveError = '$err';
+        });
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = AnywhereTokens.of(context);
+    final l10n = context.l10n;
+    final hasSavedSecret = widget.existing?.secretSlotId != null &&
+        widget.existing!.secretSlotId!.isNotEmpty;
+
+    return _EditorPage(
+      title: widget.existing == null
+          ? l10n.easyTierNewTitle
+          : l10n.easyTierEditTitle,
+      formKey: _formKey,
+      saveKey: const ValueKey<String>('easytier-save-btn'),
+      saving: _saving,
+      onSave: () => _save(),
+      children: <Widget>[
+        const SizedBox(height: 8),
+        InstrumentCallout(
+          icon: LucideIcons300.shieldCheck,
+          title: l10n.machinesEasyTierHeader,
+          body: l10n.easyTierInAppNotice,
+          accentColor: tokens.fgSecondary,
+        ),
+        if (_saveError != null) ...<Widget>[
+          const SizedBox(height: 12),
+          InstrumentCallout(
+            icon: LucideIcons300.triangleAlert,
+            title: l10n.machinesError,
+            body: _saveError,
+            accentColor: tokens.signalDanger,
+          ),
+        ],
+        InstrumentSectionHeader(
+          l10n.easyTierSectionNetwork,
+          padding: const EdgeInsets.fromLTRB(4, 16, 4, 10),
+        ),
+        TextFormField(
+          key: const ValueKey<String>('easytier-name-field'),
+          controller: _nameCtrl,
+          decoration: instrumentInputDecoration(
+            tokens,
+            labelText: l10n.profileName,
+            hintText: l10n.easyTierNameHint,
+          ),
+          validator: (String? v) =>
+              _requiredField(v, l10n.profileNameRequired),
+        ),
+        const SizedBox(height: 12),
+        TextFormField(
+          key: const ValueKey<String>('easytier-network-name-field'),
+          controller: _networkNameCtrl,
+          autocorrect: false,
+          decoration: instrumentInputDecoration(
+            tokens,
+            labelText: l10n.easyTierNetworkName,
+            hintText: l10n.easyTierNetworkNameHint,
+          ),
+          validator: (String? v) =>
+              _requiredField(v, l10n.easyTierNetworkNameRequired),
+        ),
+        const SizedBox(height: 12),
+        TextFormField(
+          key: const ValueKey<String>('easytier-secret-field'),
+          controller: _secretCtrl,
+          obscureText: _obscureSecret,
+          autocorrect: false,
+          enableSuggestions: false,
+          decoration: instrumentInputDecoration(
+            tokens,
+            labelText: l10n.easyTierNetworkSecret,
+            hintText: hasSavedSecret ? l10n.easyTierNetworkSecretSaved : null,
+            helperText: l10n.easyTierNetworkSecretHelper,
+          ).copyWith(
+            suffixIcon: IconButton(
+              icon: Icon(
+                _obscureSecret ? LucideIcons300.eye : LucideIcons300.eyeOff,
+                size: 18,
+                color: tokens.fgMuted,
+              ),
+              tooltip: _obscureSecret
+                  ? l10n.signInShowPassword
+                  : l10n.signInHidePassword,
+              onPressed: () =>
+                  setState(() => _obscureSecret = !_obscureSecret),
+            ),
+          ),
+        ),
+        const SizedBox(height: 12),
+        TextFormField(
+          key: const ValueKey<String>('easytier-peers-field'),
+          controller: _peersCtrl,
+          keyboardType: TextInputType.multiline,
+          minLines: 2,
+          maxLines: 4,
+          autocorrect: false,
+          decoration: instrumentInputDecoration(
+            tokens,
+            labelText: l10n.easyTierPeers,
+            hintText: l10n.easyTierPeersHint,
+            helperText: l10n.easyTierPeersHelper,
+          ),
+          validator: (String? v) {
+            final peers = _parsePeerUrls(v ?? '');
+            if (peers.isEmpty || peers.any((p) => !_isValidEasyTierPeerUrl(p))) {
+              return l10n.easyTierPeersRequired;
+            }
+            return null;
+          },
+        ),
+        InstrumentSectionHeader(
+          l10n.easyTierSectionSecurity,
+          padding: const EdgeInsets.fromLTRB(4, 24, 4, 10),
+        ),
+        DropdownButtonFormField<String>(
+          isExpanded: true,
+          icon: Icon(
+            LucideIcons300.chevronDown,
+            size: 18,
+            color: tokens.fgMuted,
+          ),
+          key: const ValueKey<String>('easytier-encryption-picker'),
+          initialValue: _encryptionAlgorithm,
+          dropdownColor: tokens.bgSurfaceRaised,
+          decoration: instrumentInputDecoration(
+            tokens,
+            labelText: l10n.easyTierEncryption,
+          ),
+          items: <DropdownMenuItem<String>>[
+            for (final alg in _kEasyTierAllowedAlgorithms)
+              DropdownMenuItem<String>(
+                value: alg,
+                child: Text(
+                  alg,
+                  style: AnywhereTypography.cardPrimary(tokens),
+                ),
+              ),
+          ],
+          onChanged: (String? v) {
+            if (v != null) setState(() => _encryptionAlgorithm = v);
+          },
+        ),
+        const SizedBox(height: 12),
+        TextFormField(
+          key: const ValueKey<String>('easytier-ipv4-field'),
+          controller: _ipv4Ctrl,
+          autocorrect: false,
+          decoration: instrumentInputDecoration(
+            tokens,
+            labelText: l10n.easyTierIpv4,
+            hintText: l10n.easyTierIpv4Hint,
+          ),
+          validator: (String? v) {
+            final trimmed = v?.trim() ?? '';
+            if (trimmed.isEmpty) return null;
+            return _isValidIpv4Cidr(trimmed) ? null : l10n.easyTierIpv4Invalid;
+          },
+        ),
+        const SizedBox(height: 4),
+        SwitchListTile(
+          key: const ValueKey<String>('easytier-disable-p2p-switch'),
+          value: _disableP2p,
+          onChanged: (bool v) => setState(() => _disableP2p = v),
+          contentPadding: const EdgeInsets.symmetric(horizontal: 4),
+          title: Text(
+            l10n.easyTierDisableP2p,
+            style: AnywhereTypography.title(tokens),
+          ),
         ),
       ],
     );
