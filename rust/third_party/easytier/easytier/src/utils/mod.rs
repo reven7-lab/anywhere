@@ -10,7 +10,7 @@ pub fn init_crypto_provider() {
         // Cargo features are additive: another dependency can enable aws-lc
         // alongside ring, making rustls's automatic selection panic (#2607).
         // Keep an existing provider chosen by an embedding application.
-        let _ = rustls::crypto::ring::default_provider().install_default();
+        let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
     }
 }
 

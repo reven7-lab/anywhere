@@ -1,4 +1,3 @@
-pub mod provider;
 pub(crate) mod service;
 
 pub(crate) use service::PublicIpv6Service;

@@ -1,4 +1,5 @@
-use chacha20poly1305::{AeadInPlace, ChaCha20Poly1305, Key, KeyInit};
+use chacha20poly1305::aead::AeadInPlace;
+use chacha20poly1305::{ChaCha20Poly1305, Key, KeyInit};
 use rand::{RngCore, rngs::OsRng};
 use zerocopy::{AsBytes, FromBytes};
 

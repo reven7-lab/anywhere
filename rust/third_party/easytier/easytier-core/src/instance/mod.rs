@@ -12,12 +12,6 @@ mod management_state;
 pub mod manager;
 pub(crate) mod packet_io;
 mod packet_plane;
-#[cfg(feature = "proxy-packet")]
-mod packet_proxy_extension;
-#[cfg(feature = "public-ipv6-provider")]
-mod public_ipv6_extension;
-#[cfg(feature = "vpn-portal")]
-mod vpn_portal_extension;
 
 use std::sync::{
     Arc,
@@ -85,33 +79,14 @@ use crate::{
 };
 
 use crate::gateway::proxy::cidr_table::{ProxyCidrSnapshot, ProxyCidrTable};
-#[cfg(feature = "proxy-packet")]
-use crate::gateway::proxy::icmp_host::IcmpProxyHost;
-#[cfg(feature = "wrapped-transport")]
-use crate::gateway::proxy::wrapped_transport::WrappedTransportEngines;
-#[cfg(feature = "vpn-portal")]
-use crate::gateway::vpn_portal::PortalHost;
 use crate::gateway::vpn_portal::PortalRuntimeConfig;
-
-#[cfg(feature = "public-ipv6-provider")]
-use crate::peers::public_ipv6::provider::PublicIpv6ProviderPlatform;
 
 #[cfg(any(feature = "dhcp-ipv4", feature = "dhcp-ipv6"))]
 use crate::gateway::dhcp::DhcpRuntime;
 #[cfg(feature = "proxy-cidr-monitor")]
 use crate::gateway::proxy::cidr_monitor::ProxyCidrMonitorRuntime;
-#[cfg(feature = "proxy-packet")]
-use crate::gateway::proxy::service::CoreProxyModule;
-#[cfg(feature = "wrapped-transport")]
-use crate::gateway::proxy::wrapped_transport::WrappedTransportProxyModule;
-#[cfg(feature = "vpn-portal")]
-use crate::gateway::vpn_portal::PortalModule;
 #[cfg(feature = "proxy-smoltcp-stack")]
-use crate::gateway::{
-    DataPlaneRuntime, DataPlaneSession, PortForwardAdapter, Socks5GatewayAdapter,
-};
-#[cfg(feature = "public-ipv6-provider")]
-use crate::peers::public_ipv6::provider::PublicIpv6ProviderRuntime;
+use crate::gateway::{DataPlaneRuntime, DataPlaneSession};
 pub use config::CoreInstanceHostConfig;
 use management_state::ManagementState;
 pub use packet_io::PacketEgressHost;
@@ -305,8 +280,6 @@ where
     pub instance_runtime: Arc<dyn InstanceRuntimeHost>,
     pub events: Arc<dyn CoreEventSink>,
     pub credential_storage: Option<Arc<dyn CredentialStorage>>,
-    #[cfg(feature = "wrapped-transport")]
-    pub wrapped_transports: WrappedTransportEngines,
     pub protocol: Option<Arc<dyn ClientProtocolUpgrader<<H as VirtualTcpSocketFactory>::Socket>>>,
     pub external_listener_factory:
         Option<Arc<dyn ExternalListenerFactory<AcceptedTransport<HostAcceptedTcpSocket<H>>>>>,
@@ -315,16 +288,8 @@ where
     /// Optional OS port-mapping adapter. STUN-only hole punching remains
     /// available when the host does not provide one.
     pub udp_hole_punch_platform: Option<Arc<dyn UdpPortMappingPlatform>>,
-    #[cfg(feature = "proxy-packet")]
-    pub icmp_proxy_host: Option<Arc<dyn IcmpProxyHost>>,
     #[cfg(feature = "proxy-cidr-monitor")]
     pub proxy_cidr_monitor_enabled: bool,
-    #[cfg(feature = "public-ipv6-provider")]
-    pub public_ipv6_host: Option<Arc<dyn PublicIpv6Host>>,
-    #[cfg(feature = "public-ipv6-provider")]
-    pub public_ipv6_provider: Option<Arc<dyn PublicIpv6ProviderPlatform>>,
-    #[cfg(feature = "vpn-portal")]
-    pub vpn_portal: Option<Arc<dyn PortalHost>>,
 }
 
 impl<H> CoreHostAdapters<H>
@@ -366,23 +331,13 @@ where
             instance_runtime: Arc::new(()),
             events: Arc::new(()),
             credential_storage: None,
-            #[cfg(feature = "wrapped-transport")]
-            wrapped_transports: WrappedTransportEngines::default(),
             protocol: None,
             external_listener_factory: None,
             host_listener_registrations: Vec::new(),
             server_protocol: None,
             udp_hole_punch_platform: None,
-            #[cfg(feature = "proxy-packet")]
-            icmp_proxy_host: None,
             #[cfg(feature = "proxy-cidr-monitor")]
             proxy_cidr_monitor_enabled: false,
-            #[cfg(feature = "public-ipv6-provider")]
-            public_ipv6_host: None,
-            #[cfg(feature = "public-ipv6-provider")]
-            public_ipv6_provider: None,
-            #[cfg(feature = "vpn-portal")]
-            vpn_portal: None,
         }
     }
 }
@@ -420,19 +375,11 @@ where
     pub(super) listener: Option<Arc<CoreListenerRuntime<H>>>,
     running_listeners: Arc<RunningListenerRegistry>,
     pub(super) udp_hole_punch: Option<CoreUdpHolePunchService<H, PeerManagerCore>>,
-    #[cfg(feature = "wrapped-transport")]
-    wrapped_transport: Option<Arc<WrappedTransportProxyModule>>,
     #[cfg(feature = "proxy-smoltcp-stack")]
     data_plane_runtime: Arc<DataPlaneRuntime<H>>,
     #[cfg(feature = "proxy-smoltcp-stack")]
     data_plane_session: Arc<DataPlaneSession<H>>,
-    #[cfg(feature = "proxy-smoltcp-stack")]
-    socks5_adapter: Arc<Socks5GatewayAdapter<H>>,
-    #[cfg(feature = "proxy-smoltcp-stack")]
-    port_forward_adapter: Arc<PortForwardAdapter<H>>,
     proxy_cidr_table: Arc<ProxyCidrTable>,
-    #[cfg(feature = "proxy-packet")]
-    packet_proxy: Arc<CoreProxyModule<H>>,
     #[cfg(feature = "proxy-cidr-monitor")]
     proxy_cidr_monitor: ProxyCidrMonitorRuntime,
     #[cfg(any(feature = "dhcp-ipv4", feature = "dhcp-ipv6"))]
@@ -440,12 +387,6 @@ where
     pub(super) packet_egress: Arc<dyn PacketEgressHost>,
     pub(super) packet_receiver: Mutex<Option<HostPacketReceiver>>,
     pub(super) peer_center: Arc<PeerCenterInstance>,
-    #[cfg(feature = "public-ipv6-provider")]
-    public_ipv6_provider: PublicIpv6ProviderRuntime,
-    #[cfg(feature = "vpn-portal")]
-    vpn_portal: Arc<PortalModule>,
-    #[cfg(feature = "proxy-packet")]
-    pub(super) startup_plan: CoreInstanceStartupPlan,
     pub(super) runtime_config: CoreRuntimeConfigStore,
     #[cfg(feature = "test-utils")]
     acl_reload_count: AtomicUsize,
@@ -580,23 +521,13 @@ where
             instance_runtime,
             events,
             credential_storage: _,
-            #[cfg(feature = "wrapped-transport")]
-            wrapped_transports,
             protocol,
             external_listener_factory,
             host_listener_registrations,
             server_protocol,
             udp_hole_punch_platform,
-            #[cfg(feature = "proxy-packet")]
-            icmp_proxy_host,
             #[cfg(feature = "proxy-cidr-monitor")]
             proxy_cidr_monitor_enabled,
-            #[cfg(feature = "public-ipv6-provider")]
-                public_ipv6_host: _,
-            #[cfg(feature = "public-ipv6-provider")]
-            public_ipv6_provider,
-            #[cfg(feature = "vpn-portal")]
-            vpn_portal,
         } = adapters;
         let host_listener_registrations = if connectivity_mode == CoreConnectivityMode::OutboundOnly
         {
@@ -612,14 +543,12 @@ where
             initial_peers,
             listeners: _,
             runtime: _,
-            startup_plan,
+            startup_plan: _,
             stun: _,
             endpoint_discovery,
             manual: manual_options,
             direct: direct_options,
         } = config;
-        #[cfg(not(feature = "proxy-packet"))]
-        let _ = startup_plan;
         if connectivity_mode == CoreConnectivityMode::InboundOnly && !initial_peers.is_empty() {
             anyhow::bail!("inbound-only connectivity does not support outbound peers");
         }
@@ -734,64 +663,16 @@ where
         let proxy_cidr_table = Arc::new(ProxyCidrTable::from_snapshot(proxy_cidr_snapshot(
             runtime_config.snapshot().as_ref(),
         )));
-        #[cfg(feature = "wrapped-transport")]
-        let tcp_proxy_socket_context = direct_options.tcp_bind.context.clone();
-        #[cfg(feature = "proxy-packet")]
-        let packet_proxy = CoreProxyModule::new(
-            peer_manager.clone(),
-            host.clone(),
-            protected_tcp_ports.clone(),
-            running_listeners.clone(),
-            runtime_config.clone(),
-            proxy_cidr_table.clone(),
-            tcp_proxy_socket_context.clone(),
-            direct_options.udp_bind.context.clone(),
-            // Raw ICMP shares the datagram/network-layer routing context.
-            direct_options.udp_bind.context.clone(),
-            icmp_proxy_host,
-        );
-        #[cfg(feature = "wrapped-transport")]
-        let wrapped_transport = {
-            let WrappedTransportEngines { kcp, quic } = wrapped_transports;
-            WrappedTransportProxyModule::new(
-                peer_manager.clone(),
-                runtime_config.clone(),
-                kcp,
-                quic,
-                host.clone(),
-                protected_tcp_ports.clone(),
-                running_listeners.clone(),
-                proxy_cidr_table.clone(),
-                tcp_proxy_socket_context,
-            )
-        };
         #[cfg(feature = "proxy-smoltcp-stack")]
         let data_plane_runtime = DataPlaneRuntime::new(
             runtime_config.clone(),
             peer_manager.clone(),
-            wrapped_transport.as_ref(),
+            None,
             host.clone(),
             direct_options.tcp_bind.context.clone(),
         );
         #[cfg(feature = "proxy-smoltcp-stack")]
         let data_plane_session = DataPlaneSession::new(&data_plane_runtime);
-        #[cfg(feature = "proxy-smoltcp-stack")]
-        let socks5_adapter = Socks5GatewayAdapter::new(
-            runtime_config.clone(),
-            data_plane_runtime.clone(),
-            host.clone(),
-            dns.clone(),
-            direct_options.tcp_bind.context.clone(),
-        );
-        #[cfg(feature = "proxy-smoltcp-stack")]
-        let port_forward_adapter = PortForwardAdapter::new(
-            runtime_config.clone(),
-            data_plane_runtime.clone(),
-            host.clone(),
-            direct_options.tcp_bind.context.clone(),
-            events.clone(),
-            instance_runtime.runtime_handle(),
-        );
         #[cfg(feature = "tcp-hole-punch")]
         let tcp_hole_punch = stun
             .as_ref()
@@ -826,20 +707,6 @@ where
             _ => None,
         };
         let peer_center = Arc::new(PeerCenterInstance::new(peer_manager.clone()));
-        #[cfg(feature = "public-ipv6-provider")]
-        let public_ipv6_provider = PublicIpv6ProviderRuntime::new(
-            public_ipv6_provider,
-            runtime_config.clone(),
-            public_ipv6_runtime,
-        );
-        #[cfg(feature = "vpn-portal")]
-        let vpn_portal = PortalModule::new(
-            peer_manager.clone(),
-            runtime_config.clone(),
-            vpn_portal_config,
-            vpn_portal,
-            events.clone(),
-        )?;
         #[cfg(feature = "proxy-cidr-monitor")]
         let proxy_cidr_monitor =
             ProxyCidrMonitorRuntime::new(proxy_cidr_monitor_enabled, events.clone());
@@ -870,19 +737,11 @@ where
             listener,
             running_listeners,
             udp_hole_punch,
-            #[cfg(feature = "wrapped-transport")]
-            wrapped_transport,
             #[cfg(feature = "proxy-smoltcp-stack")]
             data_plane_runtime,
             #[cfg(feature = "proxy-smoltcp-stack")]
             data_plane_session,
-            #[cfg(feature = "proxy-smoltcp-stack")]
-            socks5_adapter,
-            #[cfg(feature = "proxy-smoltcp-stack")]
-            port_forward_adapter,
             proxy_cidr_table,
-            #[cfg(feature = "proxy-packet")]
-            packet_proxy,
             #[cfg(feature = "proxy-cidr-monitor")]
             proxy_cidr_monitor,
             #[cfg(any(feature = "dhcp-ipv4", feature = "dhcp-ipv6"))]
@@ -890,12 +749,6 @@ where
             packet_egress,
             packet_receiver: Mutex::new(Some(packet_rx)),
             peer_center,
-            #[cfg(feature = "public-ipv6-provider")]
-            public_ipv6_provider,
-            #[cfg(feature = "vpn-portal")]
-            vpn_portal,
-            #[cfg(feature = "proxy-packet")]
-            startup_plan,
             runtime_config,
             #[cfg(feature = "test-utils")]
             acl_reload_count: AtomicUsize::new(0),
@@ -937,46 +790,21 @@ where
             anyhow::bail!("runtime config cannot update while instance is stopping or stopped");
         }
         self.validate_runtime_config_capabilities(&config)?;
-        #[cfg(feature = "proxy-smoltcp-stack")]
-        let prepared = self.prepare_port_forwards(&config).await?;
-        self.commit_runtime_config_under_operation(
-            config,
-            #[cfg(feature = "proxy-smoltcp-stack")]
-            prepared,
-            || (),
-        )
-        .await
-    }
-
-    #[cfg(feature = "proxy-smoltcp-stack")]
-    pub(crate) async fn prepare_port_forwards(
-        &self,
-        config: &CoreInstanceRuntimeConfig,
-    ) -> anyhow::Result<Option<crate::gateway::PreparedPortForwards<H>>> {
-        self.port_forward_adapter
-            .prepare(&config.services.gateway.port_forwards)
+        self.commit_runtime_config_under_operation(config, || ())
             .await
     }
 
     pub(crate) async fn commit_runtime_config_under_operation(
         &self,
         config: CoreInstanceRuntimeConfig,
-        #[cfg(feature = "proxy-smoltcp-stack")] prepared: Option<
-            crate::gateway::PreparedPortForwards<H>,
-        >,
         commit_config: impl FnOnce(),
     ) -> anyhow::Result<()> {
         #[cfg(feature = "test-utils")]
         let reload_acl = self.runtime_config.snapshot().services.acl != config.services.acl;
-        let (published, cleanup) = self
+        let (published, ()) = self
             .peer_manager
             .update_runtime_config_with(config, || {
-                #[cfg(feature = "proxy-smoltcp-stack")]
-                let cleanup = prepared.map(|prepared| prepared.commit());
-                #[cfg(not(feature = "proxy-smoltcp-stack"))]
-                let cleanup: Option<tokio::task::JoinHandle<()>> = None;
                 commit_config();
-                cleanup
             })
             .await?;
         #[cfg(feature = "test-utils")]
@@ -985,15 +813,6 @@ where
         }
         self.proxy_cidr_table
             .update_snapshot(proxy_cidr_snapshot(&published));
-        if let Some(cleanup) = cleanup {
-            let _ = cleanup.await;
-        }
-        #[cfg(feature = "proxy-packet")]
-        if self.state() == CoreInstanceState::Running && self.startup_plan.packet_proxy {
-            // A running instance may gain its first proxy network here. Start
-            // from the published configuration, just as during initial startup.
-            self.start_packet_proxy().await?;
-        }
         Ok(())
     }
 
@@ -1002,8 +821,6 @@ where
         config: &CoreInstanceRuntimeConfig,
     ) -> anyhow::Result<()> {
         build_capabilities::validate_runtime(config)?;
-        #[cfg(feature = "vpn-portal")]
-        self.vpn_portal.validate_runtime_config(config)?;
         Ok(())
     }
 
