@@ -345,6 +345,7 @@ async fn machines_carry_their_profile_name_before_they_ever_connect() {
         port: 2222,
         username: "dev".into(),
         jump_host_id: None,
+        easytier_network_id: None,
         credential_slot_id: None,
         hc_session: None,
         herdr_core_bin: None,

@@ -14,7 +14,7 @@ use std::sync::Mutex;
 pub const KNOWN_AGENTS_TTL_MS: u64 = 60_000;
 
 /// Current schema migration version.
-const CURRENT_SCHEMA_VERSION: u32 = 1;
+const CURRENT_SCHEMA_VERSION: u32 = 2;
 
 /// Inbox display ordering preference.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -147,7 +147,28 @@ pub struct JumpHostRecord {
     pub updated_ms: u64,
 }
 
-/// Target Machine SSH access profile (0-hop direct or 1-hop via a single Jump Host).
+/// App-scoped EasyTier virtual network configuration (secret lives in CredentialVault, never SQLite).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct EasyTierNetworkRecord {
+    pub id: String,
+    pub name: String,
+    pub network_name: String,
+    pub secret_slot_id: Option<String>,
+    pub peers: Vec<String>,
+    pub ipv4: Option<String>,
+    #[serde(default = "default_easytier_encryption")]
+    pub encryption_algorithm: String,
+    #[serde(default)]
+    pub disable_p2p: bool,
+    pub created_ms: u64,
+    pub updated_ms: u64,
+}
+
+fn default_easytier_encryption() -> String {
+    "aes-gcm".to_owned()
+}
+
+/// Target Machine SSH access profile (0-hop direct or 1-hop via a single Jump Host, optionally over EasyTier).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SshProfileRecord {
     pub id: String,
@@ -156,6 +177,8 @@ pub struct SshProfileRecord {
     pub port: u16,
     pub username: String,
     pub jump_host_id: Option<String>,
+    #[serde(default)]
+    pub easytier_network_id: Option<String>,
     pub credential_slot_id: Option<String>,
     pub hc_session: Option<String>,
     pub herdr_core_bin: Option<String>,
@@ -210,6 +233,8 @@ pub struct CachedKnownAgentsRecord {
 pub struct ExportedConfig {
     pub format_version: u32,
     pub jump_hosts: Vec<JumpHostRecord>,
+    #[serde(default)]
+    pub easytier_networks: Vec<EasyTierNetworkRecord>,
     pub ssh_profiles: Vec<SshProfileRecord>,
     pub credential_meta: Vec<SshCredentialMetaRecord>,
     pub known_hosts: Vec<String>,
@@ -322,6 +347,103 @@ impl LocalStore {
         rows.collect::<Result<Vec<_>, _>>().map_err(CoreError::from)
     }
 
+    // ---- EasyTier Networks (app-scoped no-tun overlays; secrets stay in CredentialVault) ----
+
+    pub fn upsert_easytier_network(&self, record: &EasyTierNetworkRecord) -> Result<(), CoreError> {
+        let conn = self.conn.lock().unwrap();
+        let peers_json = serde_json::to_string(&record.peers)?;
+        conn.execute(
+            "INSERT INTO easytier_networks (
+               id, name, network_name, secret_slot_id, peers_json, ipv4,
+               encryption_algorithm, disable_p2p, created_ms, updated_ms
+             ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)
+             ON CONFLICT(id) DO UPDATE SET
+               name = excluded.name,
+               network_name = excluded.network_name,
+               secret_slot_id = excluded.secret_slot_id,
+               peers_json = excluded.peers_json,
+               ipv4 = excluded.ipv4,
+               encryption_algorithm = excluded.encryption_algorithm,
+               disable_p2p = excluded.disable_p2p,
+               updated_ms = excluded.updated_ms;",
+            params![
+                record.id,
+                record.name,
+                record.network_name,
+                record.secret_slot_id,
+                peers_json,
+                record.ipv4,
+                record.encryption_algorithm,
+                i64::from(record.disable_p2p),
+                record.created_ms as i64,
+                record.updated_ms as i64,
+            ],
+        )?;
+        Ok(())
+    }
+
+    pub fn delete_easytier_network(&self, id: &str) -> Result<bool, CoreError> {
+        let conn = self.conn.lock().unwrap();
+        let rows = conn.execute("DELETE FROM easytier_networks WHERE id = ?1;", params![id])?;
+        Ok(rows > 0)
+    }
+
+    pub fn get_easytier_network(
+        &self,
+        id: &str,
+    ) -> Result<Option<EasyTierNetworkRecord>, CoreError> {
+        let conn = self.conn.lock().unwrap();
+        let mut stmt = conn.prepare(
+            "SELECT id, name, network_name, secret_slot_id, peers_json, ipv4,
+                    encryption_algorithm, disable_p2p, created_ms, updated_ms
+             FROM easytier_networks WHERE id = ?1;",
+        )?;
+        stmt.query_row(params![id], |row| {
+            let peers_json: String = row.get(4)?;
+            let peers: Vec<String> = serde_json::from_str(&peers_json).unwrap_or_default();
+            Ok(EasyTierNetworkRecord {
+                id: row.get(0)?,
+                name: row.get(1)?,
+                network_name: row.get(2)?,
+                secret_slot_id: row.get(3)?,
+                peers,
+                ipv4: row.get(5)?,
+                encryption_algorithm: row.get(6)?,
+                disable_p2p: row.get::<_, i64>(7)? != 0,
+                created_ms: row.get::<_, i64>(8)? as u64,
+                updated_ms: row.get::<_, i64>(9)? as u64,
+            })
+        })
+        .optional()
+        .map_err(CoreError::from)
+    }
+
+    pub fn list_easytier_networks(&self) -> Result<Vec<EasyTierNetworkRecord>, CoreError> {
+        let conn = self.conn.lock().unwrap();
+        let mut stmt = conn.prepare(
+            "SELECT id, name, network_name, secret_slot_id, peers_json, ipv4,
+                    encryption_algorithm, disable_p2p, created_ms, updated_ms
+             FROM easytier_networks ORDER BY name ASC, id ASC;",
+        )?;
+        let rows = stmt.query_map([], |row| {
+            let peers_json: String = row.get(4)?;
+            let peers: Vec<String> = serde_json::from_str(&peers_json).unwrap_or_default();
+            Ok(EasyTierNetworkRecord {
+                id: row.get(0)?,
+                name: row.get(1)?,
+                network_name: row.get(2)?,
+                secret_slot_id: row.get(3)?,
+                peers,
+                ipv4: row.get(5)?,
+                encryption_algorithm: row.get(6)?,
+                disable_p2p: row.get::<_, i64>(7)? != 0,
+                created_ms: row.get::<_, i64>(8)? as u64,
+                updated_ms: row.get::<_, i64>(9)? as u64,
+            })
+        })?;
+        rows.collect::<Result<Vec<_>, _>>().map_err(CoreError::from)
+    }
+
     // ---- SSH Profiles ----
 
     pub fn upsert_ssh_profile(&self, record: &SshProfileRecord) -> Result<(), CoreError> {
@@ -332,15 +454,16 @@ impl LocalStore {
         };
         conn.execute(
             "INSERT INTO ssh_profiles (
-               id, name, host, port, username, jump_host_id, credential_slot_id,
+               id, name, host, port, username, jump_host_id, easytier_network_id, credential_slot_id,
                hc_session, herdr_core_bin, remote_os, enabled, last_core_id, created_ms, updated_ms
-             ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14)
+             ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15)
              ON CONFLICT(id) DO UPDATE SET
                name = excluded.name,
                host = excluded.host,
                port = excluded.port,
                username = excluded.username,
                jump_host_id = excluded.jump_host_id,
+               easytier_network_id = excluded.easytier_network_id,
                credential_slot_id = excluded.credential_slot_id,
                hc_session = excluded.hc_session,
                herdr_core_bin = excluded.herdr_core_bin,
@@ -355,6 +478,7 @@ impl LocalStore {
                 i64::from(record.port),
                 record.username,
                 record.jump_host_id,
+                record.easytier_network_id,
                 record.credential_slot_id,
                 record.hc_session,
                 record.herdr_core_bin,
@@ -377,12 +501,12 @@ impl LocalStore {
     pub fn list_ssh_profiles(&self) -> Result<Vec<SshProfileRecord>, CoreError> {
         let conn = self.conn.lock().unwrap();
         let mut stmt = conn.prepare(
-            "SELECT id, name, host, port, username, jump_host_id, credential_slot_id,
+            "SELECT id, name, host, port, username, jump_host_id, easytier_network_id, credential_slot_id,
                     hc_session, herdr_core_bin, remote_os, enabled, last_core_id, created_ms, updated_ms
              FROM ssh_profiles ORDER BY name ASC, id ASC;",
         )?;
         let rows = stmt.query_map([], |row| {
-            let os_raw: String = row.get(9)?;
+            let os_raw: String = row.get(10)?;
             let remote_os = if os_raw == "windows" {
                 RemoteOs::Windows
             } else {
@@ -395,14 +519,15 @@ impl LocalStore {
                 port: row.get::<_, i64>(3)? as u16,
                 username: row.get(4)?,
                 jump_host_id: row.get(5)?,
-                credential_slot_id: row.get(6)?,
-                hc_session: row.get(7)?,
-                herdr_core_bin: row.get(8)?,
+                easytier_network_id: row.get(6)?,
+                credential_slot_id: row.get(7)?,
+                hc_session: row.get(8)?,
+                herdr_core_bin: row.get(9)?,
                 remote_os,
-                enabled: row.get::<_, i64>(10)? != 0,
-                last_core_id: row.get(11)?,
-                created_ms: row.get::<_, i64>(12)? as u64,
-                updated_ms: row.get::<_, i64>(13)? as u64,
+                enabled: row.get::<_, i64>(11)? != 0,
+                last_core_id: row.get(12)?,
+                created_ms: row.get::<_, i64>(13)? as u64,
+                updated_ms: row.get::<_, i64>(14)? as u64,
             })
         })?;
         rows.collect::<Result<Vec<_>, _>>().map_err(CoreError::from)
@@ -750,6 +875,7 @@ impl LocalStore {
         let payload = ExportedConfig {
             format_version: 1,
             jump_hosts: self.list_jump_hosts()?,
+            easytier_networks: self.list_easytier_networks()?,
             ssh_profiles: self.list_ssh_profiles()?,
             credential_meta: self.list_credential_meta()?,
             known_hosts: self.list_known_host_lines()?,
@@ -770,12 +896,25 @@ impl LocalStore {
         }
 
         let jump_ids: HashSet<&str> = cfg.jump_hosts.iter().map(|j| j.id.as_str()).collect();
+        let easytier_ids: HashSet<&str> = cfg
+            .easytier_networks
+            .iter()
+            .map(|n| n.id.as_str())
+            .collect();
         for profile in &cfg.ssh_profiles {
             if let Some(jump_id) = profile.jump_host_id.as_deref()
                 && !jump_ids.contains(jump_id)
             {
                 return Err(CoreError::InvalidConfig(format!(
                     "ssh profile '{}' references missing jump host '{jump_id}'",
+                    profile.id
+                )));
+            }
+            if let Some(net_id) = profile.easytier_network_id.as_deref()
+                && !easytier_ids.contains(net_id)
+            {
+                return Err(CoreError::InvalidConfig(format!(
+                    "ssh profile '{}' references missing EasyTier network '{net_id}'",
                     profile.id
                 )));
             }
@@ -842,6 +981,37 @@ impl LocalStore {
             )?;
         }
 
+        for net in &cfg.easytier_networks {
+            let peers_json = serde_json::to_string(&net.peers)?;
+            tx.execute(
+                "INSERT INTO easytier_networks (
+                   id, name, network_name, secret_slot_id, peers_json, ipv4,
+                   encryption_algorithm, disable_p2p, created_ms, updated_ms
+                 ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)
+                 ON CONFLICT(id) DO UPDATE SET
+                   name = excluded.name,
+                   network_name = excluded.network_name,
+                   secret_slot_id = excluded.secret_slot_id,
+                   peers_json = excluded.peers_json,
+                   ipv4 = excluded.ipv4,
+                   encryption_algorithm = excluded.encryption_algorithm,
+                   disable_p2p = excluded.disable_p2p,
+                   updated_ms = excluded.updated_ms;",
+                params![
+                    net.id,
+                    net.name,
+                    net.network_name,
+                    net.secret_slot_id,
+                    peers_json,
+                    net.ipv4,
+                    net.encryption_algorithm,
+                    i64::from(net.disable_p2p),
+                    net.created_ms as i64,
+                    now_ms as i64,
+                ],
+            )?;
+        }
+
         for profile in &cfg.ssh_profiles {
             let remote_os = match profile.remote_os {
                 RemoteOs::Unix => "unix",
@@ -849,15 +1019,16 @@ impl LocalStore {
             };
             tx.execute(
                 "INSERT INTO ssh_profiles (
-                   id, name, host, port, username, jump_host_id, credential_slot_id,
+                   id, name, host, port, username, jump_host_id, easytier_network_id, credential_slot_id,
                    hc_session, herdr_core_bin, remote_os, enabled, last_core_id, created_ms, updated_ms
-                 ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14)
+                 ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15)
                  ON CONFLICT(id) DO UPDATE SET
                    name = excluded.name,
                    host = excluded.host,
                    port = excluded.port,
                    username = excluded.username,
                    jump_host_id = excluded.jump_host_id,
+                   easytier_network_id = excluded.easytier_network_id,
                    credential_slot_id = excluded.credential_slot_id,
                    hc_session = excluded.hc_session,
                    herdr_core_bin = excluded.herdr_core_bin,
@@ -872,6 +1043,7 @@ impl LocalStore {
                     i64::from(profile.port),
                     profile.username,
                     profile.jump_host_id,
+                    profile.easytier_network_id,
                     profile.credential_slot_id,
                     profile.hc_session,
                     profile.herdr_core_bin,
@@ -1012,6 +1184,30 @@ fn apply_migrations(conn: &Connection) -> Result<(), CoreError> {
         )?;
     }
 
-    debug_assert_eq!(CURRENT_SCHEMA_VERSION, 1);
+    if current < 2 {
+        conn.execute_batch(
+            "BEGIN;
+             CREATE TABLE IF NOT EXISTS easytier_networks (
+               id TEXT PRIMARY KEY,
+               name TEXT NOT NULL,
+               network_name TEXT NOT NULL,
+               secret_slot_id TEXT,
+               peers_json TEXT NOT NULL DEFAULT '[]',
+               ipv4 TEXT,
+               encryption_algorithm TEXT NOT NULL DEFAULT 'aes-gcm',
+               disable_p2p INTEGER NOT NULL DEFAULT 0,
+               created_ms INTEGER NOT NULL,
+               updated_ms INTEGER NOT NULL
+             );
+
+             ALTER TABLE ssh_profiles
+               ADD COLUMN easytier_network_id TEXT REFERENCES easytier_networks(id) ON DELETE SET NULL;
+
+             INSERT INTO schema_migrations (version, applied_at) VALUES (2, strftime('%s','now') * 1000);
+             COMMIT;",
+        )?;
+    }
+
+    debug_assert_eq!(CURRENT_SCHEMA_VERSION, 2);
     Ok(())
 }

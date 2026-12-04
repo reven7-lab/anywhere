@@ -394,6 +394,55 @@ void main() {
       await client.dispose();
     });
 
+    test('connectMachineWithVault forwards EasyTier network secret from CredentialVault',
+        () async {
+      final client = FakeAnywhereClient();
+      final platform = PlatformServices.fake();
+      final controller = AnywhereController(client: client, platform: platform);
+      await controller.initialize(dbPath: ':memory:');
+
+      await platform.credentialVault.writeSecret(
+        'et-secret-home',
+        const CredentialSecretPayload.password('mesh-top-secret'),
+      );
+      await client.upsertEasyTierNetwork(
+        record: FfiEasyTierNetworkRecord(
+          id: 'et-home',
+          name: 'Home Mesh',
+          networkName: 'home-lab',
+          secretSlotId: 'et-secret-home',
+          peers: const <String>['tcp://198.51.100.10:11010'],
+          encryptionAlgorithm: 'aes-gcm',
+          disableP2P: false,
+          createdMs: BigInt.from(1),
+          updatedMs: BigInt.from(1),
+        ),
+      );
+      await client.upsertSshProfile(
+        record: FfiSshProfileRecord(
+          id: 'box-mesh',
+          name: 'Mesh Box',
+          host: '10.144.144.1',
+          port: 22,
+          username: 'dev',
+          easytierNetworkId: 'et-home',
+          remoteOs: FfiRemoteOs.unix,
+          enabled: true,
+          createdMs: BigInt.from(1),
+          updatedMs: BigInt.from(1),
+        ),
+      );
+
+      await controller.connectMachineWithVault('box-mesh');
+
+      final supplied = client.recordedConnectCredentials['box-mesh']!;
+      expect(supplied.easytierNetworkSecret, 'mesh-top-secret');
+
+      controller.dispose();
+      await platform.dispose();
+      await client.dispose();
+    });
+
     test('forwards AppLifecycleBridge and NetworkMonitor events into AnywhereClient',
         () async {
       final client = FakeAnywhereClient();

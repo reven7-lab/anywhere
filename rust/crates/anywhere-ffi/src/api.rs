@@ -288,6 +288,26 @@ pub async fn delete_jump_host(id: String) -> Result<bool, FfiError> {
     Ok(core.delete_jump_host(&id)?)
 }
 
+pub async fn list_easytier_networks() -> Result<Vec<FfiEasyTierNetworkRecord>, FfiError> {
+    let core = get_global_core()?;
+    Ok(core
+        .list_easytier_networks()?
+        .into_iter()
+        .map(Into::into)
+        .collect())
+}
+
+pub async fn upsert_easytier_network(record: FfiEasyTierNetworkRecord) -> Result<(), FfiError> {
+    let core = get_global_core()?;
+    core.upsert_easytier_network(&record.into()).await?;
+    Ok(())
+}
+
+pub async fn delete_easytier_network(id: String) -> Result<bool, FfiError> {
+    let core = get_global_core()?;
+    Ok(core.delete_easytier_network(&id).await?)
+}
+
 pub async fn list_ssh_profiles() -> Result<Vec<FfiSshProfileRecord>, FfiError> {
     let core = get_global_core()?;
     Ok(core

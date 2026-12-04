@@ -97,6 +97,14 @@ abstract class AnywhereClient {
 
   Future<bool> deleteJumpHost({required String id});
 
+  Future<List<FfiEasyTierNetworkRecord>> listEasyTierNetworks();
+
+  Future<void> upsertEasyTierNetwork({
+    required FfiEasyTierNetworkRecord record,
+  });
+
+  Future<bool> deleteEasyTierNetwork({required String id});
+
   Future<List<FfiSshProfileRecord>> listSshProfiles();
 
   Future<void> upsertSshProfile({required FfiSshProfileRecord record});
@@ -956,12 +964,30 @@ class AnywhereController {
         );
       }
     }
+    String? easytierNetworkSecret;
+    if (profile.easytierNetworkId != null) {
+      final networks = await client.listEasyTierNetworks();
+      final network = networks
+          .where((n) => n.id == profile.easytierNetworkId)
+          .firstOrNull;
+      final secretSlotId = network?.secretSlotId;
+      if (network != null &&
+          secretSlotId != null &&
+          secretSlotId.isNotEmpty) {
+        final payload = await platform.credentialVault.readSecret(
+          secretSlotId,
+          biometricPromptTitle: _l10n.appUnlockKeyFor(network.name),
+        );
+        easytierNetworkSecret = payload?.password;
+      }
+    }
 
     await client.connectMachine(
       machineId: machineId,
       credentials: FfiConnectCredentials(
         target: targetInput,
         jumpHost: jumpInput,
+        easytierNetworkSecret: easytierNetworkSecret,
       ),
     );
   }

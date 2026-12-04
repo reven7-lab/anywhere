@@ -475,15 +475,21 @@ class FfiCommitResult {
           summary == other.summary;
 }
 
-/// Credential bundle passed in memory when dialing a Machine (target + optional Jump Host).
+/// Credential bundle passed in memory when dialing a Machine (target + optional Jump Host + EasyTier secret).
 class FfiConnectCredentials {
   final FfiCredentialInput target;
   final FfiCredentialInput? jumpHost;
+  final String? easytierNetworkSecret;
 
-  const FfiConnectCredentials({required this.target, this.jumpHost});
+  const FfiConnectCredentials({
+    required this.target,
+    this.jumpHost,
+    this.easytierNetworkSecret,
+  });
 
   @override
-  int get hashCode => target.hashCode ^ jumpHost.hashCode;
+  int get hashCode =>
+      target.hashCode ^ jumpHost.hashCode ^ easytierNetworkSecret.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -491,7 +497,8 @@ class FfiConnectCredentials {
       other is FfiConnectCredentials &&
           runtimeType == other.runtimeType &&
           target == other.target &&
-          jumpHost == other.jumpHost;
+          jumpHost == other.jumpHost &&
+          easytierNetworkSecret == other.easytierNetworkSecret;
 }
 
 /// Transient in-memory credential material supplied dynamically from platform `CredentialVault`.
@@ -751,6 +758,61 @@ class FfiDiscoveredMachine {
 }
 
 enum FfiDiscoverySource { hcMachine, sshConfig, tailscale }
+
+class FfiEasyTierNetworkRecord {
+  final String id;
+  final String name;
+  final String networkName;
+  final String? secretSlotId;
+  final List<String> peers;
+  final String? ipv4;
+  final String encryptionAlgorithm;
+  final bool disableP2P;
+  final BigInt createdMs;
+  final BigInt updatedMs;
+
+  const FfiEasyTierNetworkRecord({
+    required this.id,
+    required this.name,
+    required this.networkName,
+    this.secretSlotId,
+    required this.peers,
+    this.ipv4,
+    required this.encryptionAlgorithm,
+    required this.disableP2P,
+    required this.createdMs,
+    required this.updatedMs,
+  });
+
+  @override
+  int get hashCode =>
+      id.hashCode ^
+      name.hashCode ^
+      networkName.hashCode ^
+      secretSlotId.hashCode ^
+      peers.hashCode ^
+      ipv4.hashCode ^
+      encryptionAlgorithm.hashCode ^
+      disableP2P.hashCode ^
+      createdMs.hashCode ^
+      updatedMs.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is FfiEasyTierNetworkRecord &&
+          runtimeType == other.runtimeType &&
+          id == other.id &&
+          name == other.name &&
+          networkName == other.networkName &&
+          secretSlotId == other.secretSlotId &&
+          peers == other.peers &&
+          ipv4 == other.ipv4 &&
+          encryptionAlgorithm == other.encryptionAlgorithm &&
+          disableP2P == other.disableP2P &&
+          createdMs == other.createdMs &&
+          updatedMs == other.updatedMs;
+}
 
 /// Structured FFI error returned to Dart callers.
 class FfiError implements FrbException {
@@ -2588,6 +2650,7 @@ class FfiSshProfileRecord {
   final int port;
   final String username;
   final String? jumpHostId;
+  final String? easytierNetworkId;
   final String? credentialSlotId;
   final String? hcSession;
   final String? herdrCoreBin;
@@ -2604,6 +2667,7 @@ class FfiSshProfileRecord {
     required this.port,
     required this.username,
     this.jumpHostId,
+    this.easytierNetworkId,
     this.credentialSlotId,
     this.hcSession,
     this.herdrCoreBin,
@@ -2622,6 +2686,7 @@ class FfiSshProfileRecord {
       port.hashCode ^
       username.hashCode ^
       jumpHostId.hashCode ^
+      easytierNetworkId.hashCode ^
       credentialSlotId.hashCode ^
       hcSession.hashCode ^
       herdrCoreBin.hashCode ^
@@ -2642,6 +2707,7 @@ class FfiSshProfileRecord {
           port == other.port &&
           username == other.username &&
           jumpHostId == other.jumpHostId &&
+          easytierNetworkId == other.easytierNetworkId &&
           credentialSlotId == other.credentialSlotId &&
           hcSession == other.hcSession &&
           herdrCoreBin == other.herdrCoreBin &&

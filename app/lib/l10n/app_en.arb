@@ -749,6 +749,28 @@
   "machinesJumpHostsEmpty": "No jump hosts yet. Add one to reach machines behind a bastion.",
   "machinesEditJumpHost": "Edit Jump Host",
   "machinesDeleteJumpHost": "Delete Jump Host",
+  "machinesAddEasyTier": "Add EasyTier network",
+  "machinesEasyTierHeader": "EasyTier · in-app only",
+  "machinesEasyTierEmpty": "No EasyTier networks yet. Traffic stays strictly inside Anywhere with no system VPN.",
+  "machinesEasyTierSaved": "EasyTier network saved.",
+  "machinesEditEasyTier": "Edit EasyTier network",
+  "machinesDeleteEasyTier": "Delete EasyTier network",
+  "machinesViaEasyTier": "via EasyTier {name}",
+  "@machinesViaEasyTier": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "machinesEasyTierPeersCount": "{count, plural, =1{1 peer} other{{count} peers}}",
+  "@machinesEasyTierPeersCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "machinesStateConnected": "connected",
   "machinesStateDegraded": "degraded",
   "machinesStateAuthPaused": "auth paused",
@@ -799,6 +821,30 @@
   "jumpHostEditTitle": "Edit jump host",
   "jumpHostSection": "Jump host",
   "jumpHostNameHint": "e.g. corp-jump",
+  "profileEasyTierNetwork": "EasyTier network",
+  "profileEasyTierHelper": "Optional in-app overlay; never affects other apps.",
+  "profileEasyTierNone": "None (Direct network)",
+  "easyTierNewTitle": "New EasyTier network",
+  "easyTierEditTitle": "Edit EasyTier network",
+  "easyTierSectionNetwork": "Network",
+  "easyTierNameHint": "e.g. home-mesh",
+  "easyTierNetworkName": "Network name",
+  "easyTierNetworkNameHint": "e.g. my-lab-mesh",
+  "easyTierNetworkNameRequired": "Network name required",
+  "easyTierNetworkSecret": "Network secret",
+  "easyTierNetworkSecretSaved": "Saved in vault. Leave blank to keep it.",
+  "easyTierNetworkSecretHelper": "Stored in device vault. Use a strong passphrase.",
+  "easyTierPeers": "Peer URLs",
+  "easyTierPeersHint": "tcp://peer.example.com:11010",
+  "easyTierPeersHelper": "One per line. Allowed: tcp://, udp://, ws://, wss://",
+  "easyTierPeersRequired": "Enter at least one valid peer URL (tcp/udp/ws/wss)",
+  "easyTierSectionSecurity": "Security & Routing",
+  "easyTierEncryption": "Encryption",
+  "easyTierIpv4": "Static IPv4 (CIDR)",
+  "easyTierIpv4Hint": "Leave blank for DHCP (e.g. 10.144.144.2/24)",
+  "easyTierIpv4Invalid": "Use CIDR format like 10.144.144.2/24",
+  "easyTierDisableP2p": "Relay only (disable P2P)",
+  "easyTierInAppNotice": "Runs strictly inside Anywhere (no TUN, no VpnService, no local ports).",
   "authFieldPassphrase": "Key Passphrase",
   "authFieldPassword": "SSH Password",
   "authFieldCode": "Verification Code",

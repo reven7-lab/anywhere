@@ -75,7 +75,7 @@ class AnywhereBridge
   String get codegenVersion => '2.13.0';
 
   @override
-  int get rustContentHash => 1153410387;
+  int get rustContentHash => 1332905257;
 
   static const kDefaultExternalLibraryLoaderConfig =
       ExternalLibraryLoaderConfig(
@@ -133,6 +133,8 @@ abstract class AnywhereBridgeApi extends BaseApi {
   });
 
   Future<bool> crateApiDeleteCredentialMeta({required String slotId});
+
+  Future<bool> crateApiDeleteEasytierNetwork({required String id});
 
   Future<bool> crateApiDeleteJumpHost({required String id});
 
@@ -236,6 +238,8 @@ abstract class AnywhereBridgeApi extends BaseApi {
   });
 
   Future<List<FfiSshCredentialMetaRecord>> crateApiListCredentialMeta();
+
+  Future<List<FfiEasyTierNetworkRecord>> crateApiListEasytierNetworks();
 
   Future<List<FfiJumpHostRecord>> crateApiListJumpHosts();
 
@@ -522,6 +526,10 @@ abstract class AnywhereBridgeApi extends BaseApi {
 
   Future<void> crateApiUpsertCredentialMeta({
     required FfiSshCredentialMetaRecord record,
+  });
+
+  Future<void> crateApiUpsertEasytierNetwork({
+    required FfiEasyTierNetworkRecord record,
   });
 
   Future<void> crateApiUpsertJumpHost({required FfiJumpHostRecord record});
@@ -951,7 +959,7 @@ class AnywhereBridgeApiImpl extends AnywhereBridgeApiImplPlatform
       );
 
   @override
-  Future<bool> crateApiDeleteJumpHost({required String id}) {
+  Future<bool> crateApiDeleteEasytierNetwork({required String id}) {
     return handler.executeNormal(
       NormalTask(
         callFfi: (port_) {
@@ -961,6 +969,37 @@ class AnywhereBridgeApiImpl extends AnywhereBridgeApiImplPlatform
             generalizedFrbRustBinding,
             serializer,
             funcId: 13,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_bool,
+          decodeErrorData: sse_decode_ffi_error,
+        ),
+        constMeta: kCrateApiDeleteEasytierNetworkConstMeta,
+        argValues: [id],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiDeleteEasytierNetworkConstMeta =>
+      const TaskConstMeta(
+        debugName: "delete_easytier_network",
+        argNames: ["id"],
+      );
+
+  @override
+  Future<bool> crateApiDeleteJumpHost({required String id}) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(id, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 14,
             port: port_,
           );
         },
@@ -988,7 +1027,7 @@ class AnywhereBridgeApiImpl extends AnywhereBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 14,
+            funcId: 15,
             port: port_,
           );
         },
@@ -1016,7 +1055,7 @@ class AnywhereBridgeApiImpl extends AnywhereBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 15,
+            funcId: 16,
             port: port_,
           );
         },
@@ -1048,7 +1087,7 @@ class AnywhereBridgeApiImpl extends AnywhereBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 16,
+            funcId: 17,
             port: port_,
           );
         },
@@ -1077,7 +1116,7 @@ class AnywhereBridgeApiImpl extends AnywhereBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 17,
+            funcId: 18,
             port: port_,
           );
         },
@@ -1109,7 +1148,7 @@ class AnywhereBridgeApiImpl extends AnywhereBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 18,
+            funcId: 19,
             port: port_,
           );
         },
@@ -1141,7 +1180,7 @@ class AnywhereBridgeApiImpl extends AnywhereBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 19,
+            funcId: 20,
             port: port_,
           );
         },
@@ -1170,7 +1209,7 @@ class AnywhereBridgeApiImpl extends AnywhereBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 20,
+            funcId: 21,
             port: port_,
           );
         },
@@ -1197,7 +1236,7 @@ class AnywhereBridgeApiImpl extends AnywhereBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 21,
+            funcId: 22,
             port: port_,
           );
         },
@@ -1231,7 +1270,7 @@ class AnywhereBridgeApiImpl extends AnywhereBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 22,
+            funcId: 23,
             port: port_,
           );
         },
@@ -1265,7 +1304,7 @@ class AnywhereBridgeApiImpl extends AnywhereBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 23,
+            funcId: 24,
             port: port_,
           );
         },
@@ -1307,7 +1346,7 @@ class AnywhereBridgeApiImpl extends AnywhereBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 24,
+            funcId: 25,
             port: port_,
           );
         },
@@ -1343,7 +1382,7 @@ class AnywhereBridgeApiImpl extends AnywhereBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 25,
+            funcId: 26,
             port: port_,
           );
         },
@@ -1379,7 +1418,7 @@ class AnywhereBridgeApiImpl extends AnywhereBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 26,
+            funcId: 27,
             port: port_,
           );
         },
@@ -1416,7 +1455,7 @@ class AnywhereBridgeApiImpl extends AnywhereBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 27,
+            funcId: 28,
             port: port_,
           );
         },
@@ -1445,7 +1484,7 @@ class AnywhereBridgeApiImpl extends AnywhereBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 28,
+            funcId: 29,
             port: port_,
           );
         },
@@ -1481,7 +1520,7 @@ class AnywhereBridgeApiImpl extends AnywhereBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 29,
+            funcId: 30,
             port: port_,
           );
         },
@@ -1519,7 +1558,7 @@ class AnywhereBridgeApiImpl extends AnywhereBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 30,
+            funcId: 31,
             port: port_,
           );
         },
@@ -1550,7 +1589,7 @@ class AnywhereBridgeApiImpl extends AnywhereBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 31,
+            funcId: 32,
             port: port_,
           );
         },
@@ -1580,7 +1619,7 @@ class AnywhereBridgeApiImpl extends AnywhereBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 32,
+            funcId: 33,
             port: port_,
           );
         },
@@ -1612,7 +1651,7 @@ class AnywhereBridgeApiImpl extends AnywhereBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 33,
+            funcId: 34,
             port: port_,
           );
         },
@@ -1649,7 +1688,7 @@ class AnywhereBridgeApiImpl extends AnywhereBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 34,
+            funcId: 35,
             port: port_,
           );
         },
@@ -1686,7 +1725,7 @@ class AnywhereBridgeApiImpl extends AnywhereBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 35,
+            funcId: 36,
             port: port_,
           );
         },
@@ -1715,7 +1754,7 @@ class AnywhereBridgeApiImpl extends AnywhereBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 36,
+            funcId: 37,
             port: port_,
           );
         },
@@ -1734,6 +1773,33 @@ class AnywhereBridgeApiImpl extends AnywhereBridgeApiImplPlatform
       const TaskConstMeta(debugName: "list_credential_meta", argNames: []);
 
   @override
+  Future<List<FfiEasyTierNetworkRecord>> crateApiListEasytierNetworks() {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 38,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_list_ffi_easy_tier_network_record,
+          decodeErrorData: sse_decode_ffi_error,
+        ),
+        constMeta: kCrateApiListEasytierNetworksConstMeta,
+        argValues: [],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiListEasytierNetworksConstMeta =>
+      const TaskConstMeta(debugName: "list_easytier_networks", argNames: []);
+
+  @override
   Future<List<FfiJumpHostRecord>> crateApiListJumpHosts() {
     return handler.executeNormal(
       NormalTask(
@@ -1742,7 +1808,7 @@ class AnywhereBridgeApiImpl extends AnywhereBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 37,
+            funcId: 39,
             port: port_,
           );
         },
@@ -1769,7 +1835,7 @@ class AnywhereBridgeApiImpl extends AnywhereBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 38,
+            funcId: 40,
             port: port_,
           );
         },
@@ -1807,7 +1873,7 @@ class AnywhereBridgeApiImpl extends AnywhereBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 39,
+            funcId: 41,
             port: port_,
           );
         },
@@ -1837,7 +1903,7 @@ class AnywhereBridgeApiImpl extends AnywhereBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 40,
+            funcId: 42,
             port: port_,
           );
         },
@@ -1871,7 +1937,7 @@ class AnywhereBridgeApiImpl extends AnywhereBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 41,
+            funcId: 43,
             port: port_,
           );
         },
@@ -1901,7 +1967,7 @@ class AnywhereBridgeApiImpl extends AnywhereBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 42,
+            funcId: 44,
             port: port_,
           );
         },
@@ -1931,7 +1997,7 @@ class AnywhereBridgeApiImpl extends AnywhereBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 43,
+            funcId: 45,
             port: port_,
           );
         },
@@ -1961,7 +2027,7 @@ class AnywhereBridgeApiImpl extends AnywhereBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 44,
+            funcId: 46,
             port: port_,
           );
         },
@@ -1998,7 +2064,7 @@ class AnywhereBridgeApiImpl extends AnywhereBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 45,
+            funcId: 47,
             port: port_,
           );
         },
@@ -2028,7 +2094,7 @@ class AnywhereBridgeApiImpl extends AnywhereBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 46,
+            funcId: 48,
             port: port_,
           );
         },
@@ -2062,7 +2128,7 @@ class AnywhereBridgeApiImpl extends AnywhereBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 47,
+            funcId: 49,
             port: port_,
           );
         },
@@ -2096,7 +2162,7 @@ class AnywhereBridgeApiImpl extends AnywhereBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 48,
+            funcId: 50,
             port: port_,
           );
         },
@@ -2132,7 +2198,7 @@ class AnywhereBridgeApiImpl extends AnywhereBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 49,
+            funcId: 51,
             port: port_,
           );
         },
@@ -2166,7 +2232,7 @@ class AnywhereBridgeApiImpl extends AnywhereBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 50,
+            funcId: 52,
             port: port_,
           );
         },
@@ -2196,7 +2262,7 @@ class AnywhereBridgeApiImpl extends AnywhereBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 51,
+            funcId: 53,
             port: port_,
           );
         },
@@ -2236,7 +2302,7 @@ class AnywhereBridgeApiImpl extends AnywhereBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 52,
+            funcId: 54,
             port: port_,
           );
         },
@@ -2272,7 +2338,7 @@ class AnywhereBridgeApiImpl extends AnywhereBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 53,
+            funcId: 55,
             port: port_,
           );
         },
@@ -2308,7 +2374,7 @@ class AnywhereBridgeApiImpl extends AnywhereBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 54,
+            funcId: 56,
             port: port_,
           );
         },
@@ -2337,7 +2403,7 @@ class AnywhereBridgeApiImpl extends AnywhereBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 55,
+            funcId: 57,
             port: port_,
           );
         },
@@ -2373,7 +2439,7 @@ class AnywhereBridgeApiImpl extends AnywhereBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 56,
+            funcId: 58,
             port: port_,
           );
         },
@@ -2402,7 +2468,7 @@ class AnywhereBridgeApiImpl extends AnywhereBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 57,
+            funcId: 59,
             port: port_,
           );
         },
@@ -2442,7 +2508,7 @@ class AnywhereBridgeApiImpl extends AnywhereBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 58,
+            funcId: 60,
             port: port_,
           );
         },
@@ -2490,7 +2556,7 @@ class AnywhereBridgeApiImpl extends AnywhereBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 59,
+            funcId: 61,
             port: port_,
           );
         },
@@ -2524,7 +2590,7 @@ class AnywhereBridgeApiImpl extends AnywhereBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 60,
+            funcId: 62,
             port: port_,
           );
         },
@@ -2567,7 +2633,7 @@ class AnywhereBridgeApiImpl extends AnywhereBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 61,
+            funcId: 63,
             port: port_,
           );
         },
@@ -2604,7 +2670,7 @@ class AnywhereBridgeApiImpl extends AnywhereBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 62,
+            funcId: 64,
             port: port_,
           );
         },
@@ -2640,7 +2706,7 @@ class AnywhereBridgeApiImpl extends AnywhereBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 63,
+            funcId: 65,
             port: port_,
           );
         },
@@ -2674,7 +2740,7 @@ class AnywhereBridgeApiImpl extends AnywhereBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 64,
+            funcId: 66,
             port: port_,
           );
         },
@@ -2708,7 +2774,7 @@ class AnywhereBridgeApiImpl extends AnywhereBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 65,
+            funcId: 67,
             port: port_,
           );
         },
@@ -2744,7 +2810,7 @@ class AnywhereBridgeApiImpl extends AnywhereBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 66,
+            funcId: 68,
             port: port_,
           );
         },
@@ -2780,7 +2846,7 @@ class AnywhereBridgeApiImpl extends AnywhereBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 67,
+            funcId: 69,
             port: port_,
           );
         },
@@ -2816,7 +2882,7 @@ class AnywhereBridgeApiImpl extends AnywhereBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 68,
+            funcId: 70,
             port: port_,
           );
         },
@@ -2852,7 +2918,7 @@ class AnywhereBridgeApiImpl extends AnywhereBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 69,
+            funcId: 71,
             port: port_,
           );
         },
@@ -2889,7 +2955,7 @@ class AnywhereBridgeApiImpl extends AnywhereBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 70,
+            funcId: 72,
             port: port_,
           );
         },
@@ -2925,7 +2991,7 @@ class AnywhereBridgeApiImpl extends AnywhereBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 71,
+            funcId: 73,
             port: port_,
           );
         },
@@ -2955,7 +3021,7 @@ class AnywhereBridgeApiImpl extends AnywhereBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 72,
+            funcId: 74,
             port: port_,
           );
         },
@@ -2983,7 +3049,7 @@ class AnywhereBridgeApiImpl extends AnywhereBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 73,
+            funcId: 75,
             port: port_,
           );
         },
@@ -3013,7 +3079,7 @@ class AnywhereBridgeApiImpl extends AnywhereBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 74,
+            funcId: 76,
             port: port_,
           );
         },
@@ -3051,7 +3117,7 @@ class AnywhereBridgeApiImpl extends AnywhereBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 75,
+            funcId: 77,
             port: port_,
           );
         },
@@ -3081,7 +3147,7 @@ class AnywhereBridgeApiImpl extends AnywhereBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 76,
+            funcId: 78,
             port: port_,
           );
         },
@@ -3108,7 +3174,7 @@ class AnywhereBridgeApiImpl extends AnywhereBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 77,
+            funcId: 79,
             port: port_,
           );
         },
@@ -3150,7 +3216,7 @@ class AnywhereBridgeApiImpl extends AnywhereBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 78,
+            funcId: 80,
             port: port_,
           );
         },
@@ -3196,7 +3262,7 @@ class AnywhereBridgeApiImpl extends AnywhereBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 79,
+            funcId: 81,
             port: port_,
           );
         },
@@ -3230,7 +3296,7 @@ class AnywhereBridgeApiImpl extends AnywhereBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 80,
+            funcId: 82,
             port: port_,
           );
         },
@@ -3264,7 +3330,7 @@ class AnywhereBridgeApiImpl extends AnywhereBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 81,
+            funcId: 83,
             port: port_,
           );
         },
@@ -3298,7 +3364,7 @@ class AnywhereBridgeApiImpl extends AnywhereBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 82,
+            funcId: 84,
             port: port_,
           );
         },
@@ -3327,7 +3393,7 @@ class AnywhereBridgeApiImpl extends AnywhereBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 83,
+            funcId: 85,
             port: port_,
           );
         },
@@ -3359,7 +3425,7 @@ class AnywhereBridgeApiImpl extends AnywhereBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 84,
+            funcId: 86,
             port: port_,
           );
         },
@@ -3389,7 +3455,7 @@ class AnywhereBridgeApiImpl extends AnywhereBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 85,
+            funcId: 87,
             port: port_,
           );
         },
@@ -3419,7 +3485,7 @@ class AnywhereBridgeApiImpl extends AnywhereBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 86,
+            funcId: 88,
             port: port_,
           );
         },
@@ -3451,7 +3517,7 @@ class AnywhereBridgeApiImpl extends AnywhereBridgeApiImplPlatform
             pdeCallFfi(
               generalizedFrbRustBinding,
               serializer,
-              funcId: 87,
+              funcId: 89,
               port: port_,
             );
           },
@@ -3483,7 +3549,7 @@ class AnywhereBridgeApiImpl extends AnywhereBridgeApiImplPlatform
             pdeCallFfi(
               generalizedFrbRustBinding,
               serializer,
-              funcId: 88,
+              funcId: 90,
               port: port_,
             );
           },
@@ -3518,7 +3584,7 @@ class AnywhereBridgeApiImpl extends AnywhereBridgeApiImplPlatform
             pdeCallFfi(
               generalizedFrbRustBinding,
               serializer,
-              funcId: 89,
+              funcId: 91,
               port: port_,
             );
           },
@@ -3553,7 +3619,7 @@ class AnywhereBridgeApiImpl extends AnywhereBridgeApiImplPlatform
             pdeCallFfi(
               generalizedFrbRustBinding,
               serializer,
-              funcId: 90,
+              funcId: 92,
               port: port_,
             );
           },
@@ -3588,7 +3654,7 @@ class AnywhereBridgeApiImpl extends AnywhereBridgeApiImplPlatform
             pdeCallFfi(
               generalizedFrbRustBinding,
               serializer,
-              funcId: 91,
+              funcId: 93,
               port: port_,
             );
           },
@@ -3621,7 +3687,7 @@ class AnywhereBridgeApiImpl extends AnywhereBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 92,
+            funcId: 94,
             port: port_,
           );
         },
@@ -3655,7 +3721,7 @@ class AnywhereBridgeApiImpl extends AnywhereBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 93,
+            funcId: 95,
             port: port_,
           );
         },
@@ -3689,7 +3755,7 @@ class AnywhereBridgeApiImpl extends AnywhereBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 94,
+            funcId: 96,
             port: port_,
           );
         },
@@ -3723,7 +3789,7 @@ class AnywhereBridgeApiImpl extends AnywhereBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 95,
+            funcId: 97,
             port: port_,
           );
         },
@@ -3753,7 +3819,7 @@ class AnywhereBridgeApiImpl extends AnywhereBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 96,
+            funcId: 98,
             port: port_,
           );
         },
@@ -3789,7 +3855,7 @@ class AnywhereBridgeApiImpl extends AnywhereBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 97,
+            funcId: 99,
             port: port_,
           );
         },
@@ -3821,7 +3887,7 @@ class AnywhereBridgeApiImpl extends AnywhereBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 98,
+            funcId: 100,
             port: port_,
           );
         },
@@ -3851,7 +3917,7 @@ class AnywhereBridgeApiImpl extends AnywhereBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 99,
+            funcId: 101,
             port: port_,
           );
         },
@@ -3883,7 +3949,7 @@ class AnywhereBridgeApiImpl extends AnywhereBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 100,
+            funcId: 102,
             port: port_,
           );
         },
@@ -3913,7 +3979,7 @@ class AnywhereBridgeApiImpl extends AnywhereBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 101,
+            funcId: 103,
             port: port_,
           );
         },
@@ -3941,7 +4007,7 @@ class AnywhereBridgeApiImpl extends AnywhereBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 102,
+            funcId: 104,
             port: port_,
           );
         },
@@ -3974,7 +4040,7 @@ class AnywhereBridgeApiImpl extends AnywhereBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 103,
+            funcId: 105,
             port: port_,
           );
         },
@@ -3996,6 +4062,42 @@ class AnywhereBridgeApiImpl extends AnywhereBridgeApiImplPlatform
       );
 
   @override
+  Future<void> crateApiUpsertEasytierNetwork({
+    required FfiEasyTierNetworkRecord record,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_box_autoadd_ffi_easy_tier_network_record(
+            record,
+            serializer,
+          );
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 106,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: sse_decode_ffi_error,
+        ),
+        constMeta: kCrateApiUpsertEasytierNetworkConstMeta,
+        argValues: [record],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiUpsertEasytierNetworkConstMeta =>
+      const TaskConstMeta(
+        debugName: "upsert_easytier_network",
+        argNames: ["record"],
+      );
+
+  @override
   Future<void> crateApiUpsertJumpHost({required FfiJumpHostRecord record}) {
     return handler.executeNormal(
       NormalTask(
@@ -4005,7 +4107,7 @@ class AnywhereBridgeApiImpl extends AnywhereBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 104,
+            funcId: 107,
             port: port_,
           );
         },
@@ -4033,7 +4135,7 @@ class AnywhereBridgeApiImpl extends AnywhereBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 105,
+            funcId: 108,
             port: port_,
           );
         },
@@ -4071,7 +4173,7 @@ class AnywhereBridgeApiImpl extends AnywhereBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 106,
+            funcId: 109,
             port: port_,
           );
         },
@@ -4101,7 +4203,7 @@ class AnywhereBridgeApiImpl extends AnywhereBridgeApiImplPlatform
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 107,
+            funcId: 110,
           )!;
         },
         codec: SseCodec(
@@ -4205,6 +4307,14 @@ class AnywhereBridgeApiImpl extends AnywhereBridgeApiImplPlatform
   FfiCredentialInput dco_decode_box_autoadd_ffi_credential_input(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return dco_decode_ffi_credential_input(raw);
+  }
+
+  @protected
+  FfiEasyTierNetworkRecord dco_decode_box_autoadd_ffi_easy_tier_network_record(
+    dynamic raw,
+  ) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return dco_decode_ffi_easy_tier_network_record(raw);
   }
 
   @protected
@@ -4574,11 +4684,12 @@ class AnywhereBridgeApiImpl extends AnywhereBridgeApiImplPlatform
   FfiConnectCredentials dco_decode_ffi_connect_credentials(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 2)
-      throw Exception('unexpected arr length: expect 2 but see ${arr.length}');
+    if (arr.length != 3)
+      throw Exception('unexpected arr length: expect 3 but see ${arr.length}');
     return FfiConnectCredentials(
       target: dco_decode_ffi_credential_input(arr[0]),
       jumpHost: dco_decode_opt_box_autoadd_ffi_credential_input(arr[1]),
+      easytierNetworkSecret: dco_decode_opt_String(arr[2]),
     );
   }
 
@@ -4725,6 +4836,28 @@ class AnywhereBridgeApiImpl extends AnywhereBridgeApiImplPlatform
   FfiDiscoverySource dco_decode_ffi_discovery_source(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return FfiDiscoverySource.values[raw as int];
+  }
+
+  @protected
+  FfiEasyTierNetworkRecord dco_decode_ffi_easy_tier_network_record(
+    dynamic raw,
+  ) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 10)
+      throw Exception('unexpected arr length: expect 10 but see ${arr.length}');
+    return FfiEasyTierNetworkRecord(
+      id: dco_decode_String(arr[0]),
+      name: dco_decode_String(arr[1]),
+      networkName: dco_decode_String(arr[2]),
+      secretSlotId: dco_decode_opt_String(arr[3]),
+      peers: dco_decode_list_String(arr[4]),
+      ipv4: dco_decode_opt_String(arr[5]),
+      encryptionAlgorithm: dco_decode_String(arr[6]),
+      disableP2P: dco_decode_bool(arr[7]),
+      createdMs: dco_decode_u_64(arr[8]),
+      updatedMs: dco_decode_u_64(arr[9]),
+    );
   }
 
   @protected
@@ -5627,8 +5760,8 @@ class AnywhereBridgeApiImpl extends AnywhereBridgeApiImplPlatform
   FfiSshProfileRecord dco_decode_ffi_ssh_profile_record(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 14)
-      throw Exception('unexpected arr length: expect 14 but see ${arr.length}');
+    if (arr.length != 15)
+      throw Exception('unexpected arr length: expect 15 but see ${arr.length}');
     return FfiSshProfileRecord(
       id: dco_decode_String(arr[0]),
       name: dco_decode_String(arr[1]),
@@ -5636,14 +5769,15 @@ class AnywhereBridgeApiImpl extends AnywhereBridgeApiImplPlatform
       port: dco_decode_u_16(arr[3]),
       username: dco_decode_String(arr[4]),
       jumpHostId: dco_decode_opt_String(arr[5]),
-      credentialSlotId: dco_decode_opt_String(arr[6]),
-      hcSession: dco_decode_opt_String(arr[7]),
-      herdrCoreBin: dco_decode_opt_String(arr[8]),
-      remoteOs: dco_decode_ffi_remote_os(arr[9]),
-      enabled: dco_decode_bool(arr[10]),
-      lastCoreId: dco_decode_opt_String(arr[11]),
-      createdMs: dco_decode_u_64(arr[12]),
-      updatedMs: dco_decode_u_64(arr[13]),
+      easytierNetworkId: dco_decode_opt_String(arr[6]),
+      credentialSlotId: dco_decode_opt_String(arr[7]),
+      hcSession: dco_decode_opt_String(arr[8]),
+      herdrCoreBin: dco_decode_opt_String(arr[9]),
+      remoteOs: dco_decode_ffi_remote_os(arr[10]),
+      enabled: dco_decode_bool(arr[11]),
+      lastCoreId: dco_decode_opt_String(arr[12]),
+      createdMs: dco_decode_u_64(arr[13]),
+      updatedMs: dco_decode_u_64(arr[14]),
     );
   }
 
@@ -5905,6 +6039,16 @@ class AnywhereBridgeApiImpl extends AnywhereBridgeApiImplPlatform
   List<FfiDiscoverySource> dco_decode_list_ffi_discovery_source(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return (raw as List<dynamic>).map(dco_decode_ffi_discovery_source).toList();
+  }
+
+  @protected
+  List<FfiEasyTierNetworkRecord> dco_decode_list_ffi_easy_tier_network_record(
+    dynamic raw,
+  ) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return (raw as List<dynamic>)
+        .map(dco_decode_ffi_easy_tier_network_record)
+        .toList();
   }
 
   @protected
@@ -6368,6 +6512,14 @@ class AnywhereBridgeApiImpl extends AnywhereBridgeApiImplPlatform
   }
 
   @protected
+  FfiEasyTierNetworkRecord sse_decode_box_autoadd_ffi_easy_tier_network_record(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return (sse_decode_ffi_easy_tier_network_record(deserializer));
+  }
+
+  @protected
   FfiHostKeyCertDetails sse_decode_box_autoadd_ffi_host_key_cert_details(
     SseDeserializer deserializer,
   ) {
@@ -6819,7 +6971,12 @@ class AnywhereBridgeApiImpl extends AnywhereBridgeApiImplPlatform
     var var_jumpHost = sse_decode_opt_box_autoadd_ffi_credential_input(
       deserializer,
     );
-    return FfiConnectCredentials(target: var_target, jumpHost: var_jumpHost);
+    var var_easytierNetworkSecret = sse_decode_opt_String(deserializer);
+    return FfiConnectCredentials(
+      target: var_target,
+      jumpHost: var_jumpHost,
+      easytierNetworkSecret: var_easytierNetworkSecret,
+    );
   }
 
   @protected
@@ -6996,6 +7153,35 @@ class AnywhereBridgeApiImpl extends AnywhereBridgeApiImplPlatform
     // Codec=Sse (Serialization based), see doc to use other codecs
     var inner = sse_decode_i_32(deserializer);
     return FfiDiscoverySource.values[inner];
+  }
+
+  @protected
+  FfiEasyTierNetworkRecord sse_decode_ffi_easy_tier_network_record(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_id = sse_decode_String(deserializer);
+    var var_name = sse_decode_String(deserializer);
+    var var_networkName = sse_decode_String(deserializer);
+    var var_secretSlotId = sse_decode_opt_String(deserializer);
+    var var_peers = sse_decode_list_String(deserializer);
+    var var_ipv4 = sse_decode_opt_String(deserializer);
+    var var_encryptionAlgorithm = sse_decode_String(deserializer);
+    var var_disableP2P = sse_decode_bool(deserializer);
+    var var_createdMs = sse_decode_u_64(deserializer);
+    var var_updatedMs = sse_decode_u_64(deserializer);
+    return FfiEasyTierNetworkRecord(
+      id: var_id,
+      name: var_name,
+      networkName: var_networkName,
+      secretSlotId: var_secretSlotId,
+      peers: var_peers,
+      ipv4: var_ipv4,
+      encryptionAlgorithm: var_encryptionAlgorithm,
+      disableP2P: var_disableP2P,
+      createdMs: var_createdMs,
+      updatedMs: var_updatedMs,
+    );
   }
 
   @protected
@@ -8108,6 +8294,7 @@ class AnywhereBridgeApiImpl extends AnywhereBridgeApiImplPlatform
     var var_port = sse_decode_u_16(deserializer);
     var var_username = sse_decode_String(deserializer);
     var var_jumpHostId = sse_decode_opt_String(deserializer);
+    var var_easytierNetworkId = sse_decode_opt_String(deserializer);
     var var_credentialSlotId = sse_decode_opt_String(deserializer);
     var var_hcSession = sse_decode_opt_String(deserializer);
     var var_herdrCoreBin = sse_decode_opt_String(deserializer);
@@ -8123,6 +8310,7 @@ class AnywhereBridgeApiImpl extends AnywhereBridgeApiImplPlatform
       port: var_port,
       username: var_username,
       jumpHostId: var_jumpHostId,
+      easytierNetworkId: var_easytierNetworkId,
       credentialSlotId: var_credentialSlotId,
       hcSession: var_hcSession,
       herdrCoreBin: var_herdrCoreBin,
@@ -8512,6 +8700,20 @@ class AnywhereBridgeApiImpl extends AnywhereBridgeApiImplPlatform
     var ans_ = <FfiDiscoverySource>[];
     for (var idx_ = 0; idx_ < len_; ++idx_) {
       ans_.add(sse_decode_ffi_discovery_source(deserializer));
+    }
+    return ans_;
+  }
+
+  @protected
+  List<FfiEasyTierNetworkRecord> sse_decode_list_ffi_easy_tier_network_record(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var len_ = sse_decode_i_32(deserializer);
+    var ans_ = <FfiEasyTierNetworkRecord>[];
+    for (var idx_ = 0; idx_ < len_; ++idx_) {
+      ans_.add(sse_decode_ffi_easy_tier_network_record(deserializer));
     }
     return ans_;
   }
@@ -9304,6 +9506,15 @@ class AnywhereBridgeApiImpl extends AnywhereBridgeApiImplPlatform
   }
 
   @protected
+  void sse_encode_box_autoadd_ffi_easy_tier_network_record(
+    FfiEasyTierNetworkRecord self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_ffi_easy_tier_network_record(self, serializer);
+  }
+
+  @protected
   void sse_encode_box_autoadd_ffi_host_key_cert_details(
     FfiHostKeyCertDetails self,
     SseSerializer serializer,
@@ -9702,6 +9913,7 @@ class AnywhereBridgeApiImpl extends AnywhereBridgeApiImplPlatform
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_ffi_credential_input(self.target, serializer);
     sse_encode_opt_box_autoadd_ffi_credential_input(self.jumpHost, serializer);
+    sse_encode_opt_String(self.easytierNetworkSecret, serializer);
   }
 
   @protected
@@ -9837,6 +10049,24 @@ class AnywhereBridgeApiImpl extends AnywhereBridgeApiImplPlatform
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_i_32(self.index, serializer);
+  }
+
+  @protected
+  void sse_encode_ffi_easy_tier_network_record(
+    FfiEasyTierNetworkRecord self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(self.id, serializer);
+    sse_encode_String(self.name, serializer);
+    sse_encode_String(self.networkName, serializer);
+    sse_encode_opt_String(self.secretSlotId, serializer);
+    sse_encode_list_String(self.peers, serializer);
+    sse_encode_opt_String(self.ipv4, serializer);
+    sse_encode_String(self.encryptionAlgorithm, serializer);
+    sse_encode_bool(self.disableP2P, serializer);
+    sse_encode_u_64(self.createdMs, serializer);
+    sse_encode_u_64(self.updatedMs, serializer);
   }
 
   @protected
@@ -10686,6 +10916,7 @@ class AnywhereBridgeApiImpl extends AnywhereBridgeApiImplPlatform
     sse_encode_u_16(self.port, serializer);
     sse_encode_String(self.username, serializer);
     sse_encode_opt_String(self.jumpHostId, serializer);
+    sse_encode_opt_String(self.easytierNetworkId, serializer);
     sse_encode_opt_String(self.credentialSlotId, serializer);
     sse_encode_opt_String(self.hcSession, serializer);
     sse_encode_opt_String(self.herdrCoreBin, serializer);
@@ -10978,6 +11209,18 @@ class AnywhereBridgeApiImpl extends AnywhereBridgeApiImplPlatform
     sse_encode_i_32(self.length, serializer);
     for (final item in self) {
       sse_encode_ffi_discovery_source(item, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_list_ffi_easy_tier_network_record(
+    List<FfiEasyTierNetworkRecord> self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    for (final item in self) {
+      sse_encode_ffi_easy_tier_network_record(item, serializer);
     }
   }
 

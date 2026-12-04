@@ -28,8 +28,8 @@ use crate::remote_ops::{
 };
 use crate::runtime::RuntimeControl;
 use crate::store::{
-    ClientViewRecord, InboxSortMode, JumpHostRecord, LocalStore, SshCredentialMetaRecord,
-    SshProfileRecord, UserPreferences,
+    ClientViewRecord, EasyTierNetworkRecord, InboxSortMode, JumpHostRecord, LocalStore,
+    SshCredentialMetaRecord, SshProfileRecord, UserPreferences,
 };
 use crate::terminal::{AttachMode, TerminalFrameOutput, TerminalKey, TerminalManager};
 use crate::transport::{CoreTransport, fresh_random_id};
@@ -480,7 +480,7 @@ impl AnywhereCore {
             .ok_or_else(|| CoreError::MachineNotFound(machine_id.to_owned()))?;
 
         let (_dial_guard, mut cancel_rx) = self.dial.begin_dial(machine_id);
-        let (raw_target_cred, raw_jump_cred) =
+        let (raw_target_cred, raw_jump_cred, raw_easytier_secret) =
             self.dial.resolve_or_store_credentials(machine_id, credentials);
 
         let dial_fut = async {
@@ -510,15 +510,57 @@ impl AnywhereCore {
                 || jump_spec
                     .as_ref()
                     .is_some_and(|j| !matches!(j.credential, SshCredential::Interactive))
+                || raw_easytier_secret.is_some()
             {
                 self.dial.save_session_credentials(
                     machine_id,
                     ConnectCredentials {
                         target: target_cred.clone(),
                         jump_host: jump_spec.as_ref().map(|j| j.credential.clone()),
+                        easytier_network_secret: raw_easytier_secret.clone(),
                     },
                 );
             }
+
+            let easytier_network = match profile.easytier_network_id.as_deref() {
+                Some(net_id) => {
+                    let record = match self.store.get_easytier_network(net_id) {
+                        Ok(Some(rec)) => rec,
+                        Ok(None) => {
+                            let err = CoreError::InvalidConfig(format!(
+                                "easytier network `{net_id}` not found"
+                            ));
+                            self.record_error_and_prune_creds(
+                                machine_id,
+                                &SshError::Channel {
+                                    message: err.to_string(),
+                                },
+                            );
+                            return Err(err);
+                        }
+                        Err(err) => {
+                            self.record_error_and_prune_creds(
+                                machine_id,
+                                &SshError::Channel {
+                                    message: err.to_string(),
+                                },
+                            );
+                            return Err(err);
+                        }
+                    };
+                    if let Err(err) = crate::easytier::validate_easytier_network(&record) {
+                        self.record_error_and_prune_creds(
+                            machine_id,
+                            &SshError::Channel {
+                                message: err.to_string(),
+                            },
+                        );
+                        return Err(err);
+                    }
+                    Some((record, raw_easytier_secret.clone()))
+                }
+                None => None,
+            };
 
             if jump_spec.is_some() {
                 self.transition_machine(machine_id, MachineConnectionState::ConnectingJump);
@@ -565,6 +607,7 @@ impl AnywhereCore {
                         profile: ssh_profile,
                         verifier,
                         auth_callbacks,
+                        easytier_network,
                     },
                     Box::new(move || {
                         core_for_hs
@@ -2353,6 +2396,25 @@ impl AnywhereCore {
 
     pub fn delete_jump_host(&self, id: &str) -> Result<bool, CoreError> {
         self.store.delete_jump_host(id)
+    }
+
+    pub async fn upsert_easytier_network(
+        &self,
+        record: &EasyTierNetworkRecord,
+    ) -> Result<(), CoreError> {
+        crate::easytier::validate_easytier_network(record)?;
+        self.store.upsert_easytier_network(record)?;
+        self.dial.dialer().stop_easytier_network(&record.id).await;
+        Ok(())
+    }
+
+    pub fn list_easytier_networks(&self) -> Result<Vec<EasyTierNetworkRecord>, CoreError> {
+        self.store.list_easytier_networks()
+    }
+
+    pub async fn delete_easytier_network(&self, id: &str) -> Result<bool, CoreError> {
+        self.dial.dialer().stop_easytier_network(id).await;
+        self.store.delete_easytier_network(id)
     }
 
     pub fn upsert_ssh_profile(&self, record: &SshProfileRecord) -> Result<(), CoreError> {

@@ -64,6 +64,16 @@ Future<void> upsertJumpHost({required FfiJumpHostRecord record}) =>
 Future<bool> deleteJumpHost({required String id}) =>
     AnywhereBridge.instance.api.crateApiDeleteJumpHost(id: id);
 
+Future<List<FfiEasyTierNetworkRecord>> listEasytierNetworks() =>
+    AnywhereBridge.instance.api.crateApiListEasytierNetworks();
+
+Future<void> upsertEasytierNetwork({
+  required FfiEasyTierNetworkRecord record,
+}) => AnywhereBridge.instance.api.crateApiUpsertEasytierNetwork(record: record);
+
+Future<bool> deleteEasytierNetwork({required String id}) =>
+    AnywhereBridge.instance.api.crateApiDeleteEasytierNetwork(id: id);
+
 Future<List<FfiSshProfileRecord>> listSshProfiles() =>
     AnywhereBridge.instance.api.crateApiListSshProfiles();
 

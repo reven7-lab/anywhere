@@ -2816,6 +2816,54 @@ abstract class AppLocalizations {
   /// **'Delete Jump Host'**
   String get machinesDeleteJumpHost;
 
+  /// No description provided for @machinesAddEasyTier.
+  ///
+  /// In en, this message translates to:
+  /// **'Add EasyTier network'**
+  String get machinesAddEasyTier;
+
+  /// No description provided for @machinesEasyTierHeader.
+  ///
+  /// In en, this message translates to:
+  /// **'EasyTier · in-app only'**
+  String get machinesEasyTierHeader;
+
+  /// No description provided for @machinesEasyTierEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'No EasyTier networks yet. Traffic stays strictly inside Anywhere with no system VPN.'**
+  String get machinesEasyTierEmpty;
+
+  /// No description provided for @machinesEasyTierSaved.
+  ///
+  /// In en, this message translates to:
+  /// **'EasyTier network saved.'**
+  String get machinesEasyTierSaved;
+
+  /// No description provided for @machinesEditEasyTier.
+  ///
+  /// In en, this message translates to:
+  /// **'Edit EasyTier network'**
+  String get machinesEditEasyTier;
+
+  /// No description provided for @machinesDeleteEasyTier.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete EasyTier network'**
+  String get machinesDeleteEasyTier;
+
+  /// No description provided for @machinesViaEasyTier.
+  ///
+  /// In en, this message translates to:
+  /// **'via EasyTier {name}'**
+  String machinesViaEasyTier(String name);
+
+  /// No description provided for @machinesEasyTierPeersCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 peer} other{{count} peers}}'**
+  String machinesEasyTierPeersCount(int count);
+
   /// No description provided for @machinesStateConnected.
   ///
   /// In en, this message translates to:
@@ -3115,6 +3163,150 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'e.g. corp-jump'**
   String get jumpHostNameHint;
+
+  /// No description provided for @profileEasyTierNetwork.
+  ///
+  /// In en, this message translates to:
+  /// **'EasyTier network'**
+  String get profileEasyTierNetwork;
+
+  /// No description provided for @profileEasyTierHelper.
+  ///
+  /// In en, this message translates to:
+  /// **'Optional in-app overlay; never affects other apps.'**
+  String get profileEasyTierHelper;
+
+  /// No description provided for @profileEasyTierNone.
+  ///
+  /// In en, this message translates to:
+  /// **'None (Direct network)'**
+  String get profileEasyTierNone;
+
+  /// No description provided for @easyTierNewTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'New EasyTier network'**
+  String get easyTierNewTitle;
+
+  /// No description provided for @easyTierEditTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Edit EasyTier network'**
+  String get easyTierEditTitle;
+
+  /// No description provided for @easyTierSectionNetwork.
+  ///
+  /// In en, this message translates to:
+  /// **'Network'**
+  String get easyTierSectionNetwork;
+
+  /// No description provided for @easyTierNameHint.
+  ///
+  /// In en, this message translates to:
+  /// **'e.g. home-mesh'**
+  String get easyTierNameHint;
+
+  /// No description provided for @easyTierNetworkName.
+  ///
+  /// In en, this message translates to:
+  /// **'Network name'**
+  String get easyTierNetworkName;
+
+  /// No description provided for @easyTierNetworkNameHint.
+  ///
+  /// In en, this message translates to:
+  /// **'e.g. my-lab-mesh'**
+  String get easyTierNetworkNameHint;
+
+  /// No description provided for @easyTierNetworkNameRequired.
+  ///
+  /// In en, this message translates to:
+  /// **'Network name required'**
+  String get easyTierNetworkNameRequired;
+
+  /// No description provided for @easyTierNetworkSecret.
+  ///
+  /// In en, this message translates to:
+  /// **'Network secret'**
+  String get easyTierNetworkSecret;
+
+  /// No description provided for @easyTierNetworkSecretSaved.
+  ///
+  /// In en, this message translates to:
+  /// **'Saved in vault. Leave blank to keep it.'**
+  String get easyTierNetworkSecretSaved;
+
+  /// No description provided for @easyTierNetworkSecretHelper.
+  ///
+  /// In en, this message translates to:
+  /// **'Stored in device vault. Use a strong passphrase.'**
+  String get easyTierNetworkSecretHelper;
+
+  /// No description provided for @easyTierPeers.
+  ///
+  /// In en, this message translates to:
+  /// **'Peer URLs'**
+  String get easyTierPeers;
+
+  /// No description provided for @easyTierPeersHint.
+  ///
+  /// In en, this message translates to:
+  /// **'tcp://peer.example.com:11010'**
+  String get easyTierPeersHint;
+
+  /// No description provided for @easyTierPeersHelper.
+  ///
+  /// In en, this message translates to:
+  /// **'One per line. Allowed: tcp://, udp://, ws://, wss://'**
+  String get easyTierPeersHelper;
+
+  /// No description provided for @easyTierPeersRequired.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter at least one valid peer URL (tcp/udp/ws/wss)'**
+  String get easyTierPeersRequired;
+
+  /// No description provided for @easyTierSectionSecurity.
+  ///
+  /// In en, this message translates to:
+  /// **'Security & Routing'**
+  String get easyTierSectionSecurity;
+
+  /// No description provided for @easyTierEncryption.
+  ///
+  /// In en, this message translates to:
+  /// **'Encryption'**
+  String get easyTierEncryption;
+
+  /// No description provided for @easyTierIpv4.
+  ///
+  /// In en, this message translates to:
+  /// **'Static IPv4 (CIDR)'**
+  String get easyTierIpv4;
+
+  /// No description provided for @easyTierIpv4Hint.
+  ///
+  /// In en, this message translates to:
+  /// **'Leave blank for DHCP (e.g. 10.144.144.2/24)'**
+  String get easyTierIpv4Hint;
+
+  /// No description provided for @easyTierIpv4Invalid.
+  ///
+  /// In en, this message translates to:
+  /// **'Use CIDR format like 10.144.144.2/24'**
+  String get easyTierIpv4Invalid;
+
+  /// No description provided for @easyTierDisableP2p.
+  ///
+  /// In en, this message translates to:
+  /// **'Relay only (disable P2P)'**
+  String get easyTierDisableP2p;
+
+  /// No description provided for @easyTierInAppNotice.
+  ///
+  /// In en, this message translates to:
+  /// **'Runs strictly inside Anywhere (no TUN, no VpnService, no local ports).'**
+  String get easyTierInAppNotice;
 
   /// No description provided for @authFieldPassphrase.
   ///

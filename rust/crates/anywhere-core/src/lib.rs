@@ -4,6 +4,7 @@ pub mod clock;
 pub mod core;
 pub mod demo;
 pub mod dialer;
+pub mod easytier;
 pub mod error;
 pub mod lifecycle;
 pub mod model;
@@ -21,6 +22,10 @@ pub use demo::{DEMO_CORE_ID, DEMO_MACHINE_ID, DemoTransport};
 pub use dialer::{
     ConnectCredentials, DialAuthCallbacks, DialHostKeyVerifier, DialRequest, DialedMachine,
     FakeDialHandler, FakeMachineDialer, MachineDialer, RusshDialer, ensure_key_unlocked,
+};
+pub use easytier::{
+    ALLOWED_ENCRYPTION_ALGORITHMS, ALLOWED_PEER_SCHEMES, EasyTierPool, EasyTierStreamDialer,
+    build_hardened_toml_config, validate_easytier_network,
 };
 pub use error::CoreError;
 pub use lifecycle::{
@@ -50,9 +55,9 @@ pub use remote_ops::{
 };
 pub use runtime::{CancellableOpRegistry, LifecycleInput};
 pub use store::{
-    CachedKnownAgentsRecord, ClientViewRecord, ExportedConfig, InboxSortMode, JumpHostRecord,
-    KNOWN_AGENTS_TTL_MS, KeyBarMacro, LocalStore, SshCredentialMetaRecord, SshProfileRecord,
-    ThemePreset, UserPreferences, VoiceEngine,
+    CachedKnownAgentsRecord, ClientViewRecord, EasyTierNetworkRecord, ExportedConfig,
+    InboxSortMode, JumpHostRecord, KNOWN_AGENTS_TTL_MS, KeyBarMacro, LocalStore,
+    SshCredentialMetaRecord, SshProfileRecord, ThemePreset, UserPreferences, VoiceEngine,
 };
 pub use terminal::{
     AttachMode, DEFAULT_MAX_ACTIVE_TERMINALS, DEFAULT_MAX_THUMBNAIL_PREVIEWS,

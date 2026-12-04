@@ -36,6 +36,8 @@ class FakeAnywhereClient implements AnywhereClient {
   FfiUserPreferences _preferences = defaultUserPreferences();
 
   final List<FfiJumpHostRecord> _jumpHosts = <FfiJumpHostRecord>[];
+  final List<FfiEasyTierNetworkRecord> _easyTierNetworks =
+      <FfiEasyTierNetworkRecord>[];
   final List<FfiSshProfileRecord> _sshProfiles = <FfiSshProfileRecord>[];
   final List<FfiSshCredentialMetaRecord> _credentialMeta =
       <FfiSshCredentialMetaRecord>[];
@@ -751,6 +753,47 @@ class FakeAnywhereClient implements AnywhereClient {
     final before = _jumpHosts.length;
     _jumpHosts.removeWhere((j) => j.id == id);
     return _jumpHosts.length < before;
+  }
+
+  @override
+  Future<List<FfiEasyTierNetworkRecord>> listEasyTierNetworks() async =>
+      List<FfiEasyTierNetworkRecord>.unmodifiable(_easyTierNetworks);
+
+  @override
+  Future<void> upsertEasyTierNetwork({
+    required FfiEasyTierNetworkRecord record,
+  }) async {
+    _easyTierNetworks.removeWhere((n) => n.id == record.id);
+    _easyTierNetworks.add(record);
+  }
+
+  @override
+  Future<bool> deleteEasyTierNetwork({required String id}) async {
+    final before = _easyTierNetworks.length;
+    _easyTierNetworks.removeWhere((n) => n.id == id);
+    for (var i = 0; i < _sshProfiles.length; i++) {
+      final p = _sshProfiles[i];
+      if (p.easytierNetworkId == id) {
+        _sshProfiles[i] = FfiSshProfileRecord(
+          id: p.id,
+          name: p.name,
+          host: p.host,
+          port: p.port,
+          username: p.username,
+          jumpHostId: p.jumpHostId,
+          easytierNetworkId: null,
+          credentialSlotId: p.credentialSlotId,
+          hcSession: p.hcSession,
+          herdrCoreBin: p.herdrCoreBin,
+          remoteOs: p.remoteOs,
+          enabled: p.enabled,
+          lastCoreId: p.lastCoreId,
+          createdMs: p.createdMs,
+          updatedMs: p.updatedMs,
+        );
+      }
+    }
+    return _easyTierNetworks.length < before;
   }
 
   @override

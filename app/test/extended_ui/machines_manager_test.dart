@@ -1,5 +1,7 @@
 import 'package:anywhere/core/anywhere_client.dart';
 import 'package:anywhere/features/machines/machines_manager_screen.dart';
+import 'package:anywhere/l10n/l10n.dart';
+import 'package:anywhere/theme/anywhere_theme.dart';
 import 'package:anywhere/ui/anywhere_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -532,6 +534,164 @@ void main() {
           expect(rect.right, lessThanOrEqualTo(360));
         }
       }
+    },
+  );
+
+  testWidgets(
+    'creates EasyTier network in vault, binds it to an SSH profile, displays via EasyTier, and deletes secret on removal',
+    (WidgetTester tester) async {
+      await initController(tester);
+
+      await tester.pumpWidget(
+        buildTestHost(
+          controller: controller,
+          mediaSize: const Size(360, 800),
+          child: MachinesManagerScreen(controller: controller),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Switch to Jump hosts / EasyTier tab
+      await tester.tap(find.byKey(const ValueKey<String>('machines-tab-jumps')));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const ValueKey<String>('add-easytier-btn')));
+      await tester.pumpAndSettle();
+
+      await tester.enterText(
+        find.byKey(const ValueKey<String>('easytier-name-field')),
+        'Home Mesh',
+      );
+      await tester.enterText(
+        find.byKey(const ValueKey<String>('easytier-network-name-field')),
+        'lab-net',
+      );
+      await tester.enterText(
+        find.byKey(const ValueKey<String>('easytier-secret-field')),
+        'super-strong-passphrase',
+      );
+      await tester.enterText(
+        find.byKey(const ValueKey<String>('easytier-peers-field')),
+        'tcp://198.51.100.10:11010',
+      );
+      await tester.tap(find.byKey(const ValueKey<String>('easytier-save-btn')));
+      await tester.pumpAndSettle();
+
+      final networks = await client.listEasyTierNetworks();
+      expect(networks, hasLength(1));
+      expect(networks.first.name, 'Home Mesh');
+      expect(networks.first.networkName, 'lab-net');
+      expect(networks.first.peers, const <String>['tcp://198.51.100.10:11010']);
+      expect(networks.first.encryptionAlgorithm, 'aes-gcm');
+      final slotId = networks.first.secretSlotId!;
+      expect(
+        (await platform.credentialVault.readSecret(slotId))?.password,
+        'super-strong-passphrase',
+      );
+
+      // Bind SSH profile to the created EasyTier network
+      await tester.tap(find.byKey(const ValueKey<String>('machines-tab-list')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey<String>('add-profile-btn')));
+      await tester.pumpAndSettle();
+
+      await tester.enterText(
+        find.byKey(const ValueKey<String>('profile-name-field')),
+        'Lab Box',
+      );
+      await tester.enterText(
+        find.byKey(const ValueKey<String>('profile-host-field')),
+        '10.144.144.1',
+      );
+      await tester.enterText(
+        find.byKey(const ValueKey<String>('profile-user-field')),
+        'dev',
+      );
+      final picker = find.byKey(const ValueKey<String>('profile-easytier-picker'));
+      await tester.ensureVisible(picker);
+      await tester.pumpAndSettle();
+      await tester.tap(picker);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Home Mesh (lab-net)').last);
+      await tester.pumpAndSettle();
+
+      final askBtn = find.byKey(const ValueKey<String>('auth-method-ask'));
+      await tester.ensureVisible(askBtn);
+      await tester.pumpAndSettle();
+      await tester.tap(askBtn);
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const ValueKey<String>('profile-save-btn')));
+      await tester.pumpAndSettle();
+
+      final profiles = await client.listSshProfiles();
+      expect(profiles.single.easytierNetworkId, networks.first.id);
+      expect(find.textContaining('via EasyTier Home Mesh'), findsOneWidget);
+
+      // Delete EasyTier network removes both record and Vault secret
+      await tester.tap(find.byKey(const ValueKey<String>('machines-tab-jumps')));
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.byKey(ValueKey<String>('easytier-delete-${networks.first.id}')),
+      );
+      await tester.pumpAndSettle();
+
+      expect(await client.listEasyTierNetworks(), isEmpty);
+      expect(await platform.credentialVault.hasSecret(slotId), isFalse);
+    },
+  );
+
+  testWidgets(
+    'EasyTier section and editor render cleanly in Simplified Chinese on 360dp phone at 1.3x text scale',
+    (WidgetTester tester) async {
+      tester.view.physicalSize = const Size(360, 800);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
+      await initController(tester);
+      await client.updatePreferences(
+        prefs: controller.snapshot!.preferences.copyWith(locale: 'zh'),
+      );
+      await client.upsertEasyTierNetwork(
+        record: FfiEasyTierNetworkRecord(
+          id: 'et-zh',
+          name: '家庭组网',
+          networkName: 'home-lab-mesh',
+          secretSlotId: 'et-secret-zh',
+          peers: const <String>['tcp://198.51.100.10:11010'],
+          encryptionAlgorithm: 'aes-gcm',
+          disableP2P: false,
+          createdMs: BigInt.from(1),
+          updatedMs: BigInt.from(1),
+        ),
+      );
+
+      await tester.pumpWidget(
+        MediaQuery(
+          data: const MediaQueryData(
+            size: Size(360, 800),
+            textScaler: TextScaler.linear(1.3),
+          ),
+          child: MaterialApp(
+            locale: const Locale('zh'),
+            localizationsDelegates: anywhereLocalizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            theme: buildAnywhereTheme(AnywhereThemePreset.paper),
+            darkTheme: buildAnywhereTheme(AnywhereThemePreset.graphite),
+            home: MachinesManagerScreen(controller: controller),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const ValueKey<String>('machines-tab-jumps')));
+      await tester.pumpAndSettle();
+      expect(find.text('家庭组网'), findsOneWidget);
+
+      await tester.tap(find.byKey(const ValueKey<String>('add-easytier-btn')));
+      await tester.pumpAndSettle();
+      expect(find.text('新建 EasyTier 网络'), findsOneWidget);
+      expect(tester.takeException(), isNull);
     },
   );
 }

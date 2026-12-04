@@ -4,10 +4,10 @@ use anywhere_core::{
     AlertEvent, AlertKind, AppLifecycleState, AppSnapshot, AttachMode, AuthPrompt,
     AuthPromptField, AuthPromptKind, AuthResponse, ChangedFile, CommitResult, ConnectCredentials,
     CoreError, DiffLine, DirectoryListing, DisconnectHint, DiscoveredMachine, DiscoverySource,
-    FileDiff, FileEntry, FilePreview, HostKeyCertDetails, HostKeyDecision, HostKeyFailureReason,
-    HostKeyPrompt, HostReadinessIssue, InboxBucket, InboxItem, InboxProjection, InboxSection,
-    InboxSortMode, InboxSubAgent, JumpHostRecord, KeepPlacement, KeyBarMacro, KnownAgent,
-    KnownAgentsBundle, LayoutAxis, LifecycleInput, MachineConnectionState,
+    EasyTierNetworkRecord, FileDiff, FileEntry, FilePreview, HostKeyCertDetails, HostKeyDecision,
+    HostKeyFailureReason, HostKeyPrompt, HostReadinessIssue, InboxBucket, InboxItem,
+    InboxProjection, InboxSection, InboxSortMode, InboxSubAgent, JumpHostRecord, KeepPlacement,
+    KeyBarMacro, KnownAgent, KnownAgentsBundle, LayoutAxis, LifecycleInput, MachineConnectionState,
     MachineConnectionStatus, PaneEdge, PaneSnapshot, ProgramInfo, RecentEntry, ReopenedTab,
     RepoStatus, SpaceColor, SpaceSnapshot, SshCredentialMetaRecord, SshProfileRecord, TabSnapshot,
     TerminalFrameOutput, ThemePreset, UserPreferences, VoiceEngine, WorktreeInfo,
@@ -1098,6 +1098,54 @@ impl From<FfiJumpHostRecord> for JumpHostRecord {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FfiEasyTierNetworkRecord {
+    pub id: String,
+    pub name: String,
+    pub network_name: String,
+    pub secret_slot_id: Option<String>,
+    pub peers: Vec<String>,
+    pub ipv4: Option<String>,
+    pub encryption_algorithm: String,
+    pub disable_p2p: bool,
+    pub created_ms: u64,
+    pub updated_ms: u64,
+}
+
+impl From<EasyTierNetworkRecord> for FfiEasyTierNetworkRecord {
+    fn from(v: EasyTierNetworkRecord) -> Self {
+        Self {
+            id: v.id,
+            name: v.name,
+            network_name: v.network_name,
+            secret_slot_id: v.secret_slot_id,
+            peers: v.peers,
+            ipv4: v.ipv4,
+            encryption_algorithm: v.encryption_algorithm,
+            disable_p2p: v.disable_p2p,
+            created_ms: v.created_ms,
+            updated_ms: v.updated_ms,
+        }
+    }
+}
+
+impl From<FfiEasyTierNetworkRecord> for EasyTierNetworkRecord {
+    fn from(v: FfiEasyTierNetworkRecord) -> Self {
+        Self {
+            id: v.id,
+            name: v.name,
+            network_name: v.network_name,
+            secret_slot_id: v.secret_slot_id,
+            peers: v.peers,
+            ipv4: v.ipv4,
+            encryption_algorithm: v.encryption_algorithm,
+            disable_p2p: v.disable_p2p,
+            created_ms: v.created_ms,
+            updated_ms: v.updated_ms,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FfiSshProfileRecord {
     pub id: String,
     pub name: String,
@@ -1105,6 +1153,7 @@ pub struct FfiSshProfileRecord {
     pub port: u16,
     pub username: String,
     pub jump_host_id: Option<String>,
+    pub easytier_network_id: Option<String>,
     pub credential_slot_id: Option<String>,
     pub hc_session: Option<String>,
     pub herdr_core_bin: Option<String>,
@@ -1124,6 +1173,7 @@ impl From<SshProfileRecord> for FfiSshProfileRecord {
             port: v.port,
             username: v.username,
             jump_host_id: v.jump_host_id,
+            easytier_network_id: v.easytier_network_id,
             credential_slot_id: v.credential_slot_id,
             hc_session: v.hc_session,
             herdr_core_bin: v.herdr_core_bin,
@@ -1145,6 +1195,7 @@ impl From<FfiSshProfileRecord> for SshProfileRecord {
             port: v.port,
             username: v.username,
             jump_host_id: v.jump_host_id,
+            easytier_network_id: v.easytier_network_id,
             credential_slot_id: v.credential_slot_id,
             hc_session: v.hc_session,
             herdr_core_bin: v.herdr_core_bin,
@@ -1261,11 +1312,12 @@ impl From<FfiCredentialInput> for SshCredential {
     }
 }
 
-/// Credential bundle passed in memory when dialing a Machine (target + optional Jump Host).
+/// Credential bundle passed in memory when dialing a Machine (target + optional Jump Host + EasyTier secret).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FfiConnectCredentials {
     pub target: FfiCredentialInput,
     pub jump_host: Option<FfiCredentialInput>,
+    pub easytier_network_secret: Option<String>,
 }
 
 impl From<FfiConnectCredentials> for ConnectCredentials {
@@ -1273,6 +1325,7 @@ impl From<FfiConnectCredentials> for ConnectCredentials {
         Self {
             target: v.target.into(),
             jump_host: v.jump_host.map(Into::into),
+            easytier_network_secret: v.easytier_network_secret.map(SecretText::new),
         }
     }
 }

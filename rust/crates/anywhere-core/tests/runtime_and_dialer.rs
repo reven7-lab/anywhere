@@ -375,6 +375,7 @@ async fn dial_auth_callbacks_and_passphrase_unlock_route_exact_machine_id() {
         port: 22,
         username: "dev".into(),
         jump_host_id: None,
+        easytier_network_id: None,
         credential_slot_id: None,
         hc_session: None,
         herdr_core_bin: None,
@@ -403,6 +404,7 @@ async fn dial_auth_callbacks_and_passphrase_unlock_route_exact_machine_id() {
                     passphrase: None,
                 },
                 jump_host: None,
+                easytier_network_secret: None,
             }),
         )
         .await;
@@ -669,6 +671,7 @@ async fn concurrent_dials_on_shared_host_and_jump_host_route_prompts_to_exact_ma
             port: 22,
             username: "dev".into(),
             jump_host_id: Some("jh-shared".into()),
+            easytier_network_id: None,
             credential_slot_id: None,
             hc_session: None,
             herdr_core_bin: None,
@@ -815,6 +818,7 @@ async fn atomic_invariants_delete_profile_known_hosts_sync_and_cancel_remote_op(
         port: 22,
         username: "dev".into(),
         jump_host_id: None,
+        easytier_network_id: None,
         credential_slot_id: None,
         hc_session: None,
         herdr_core_bin: None,
@@ -837,6 +841,7 @@ async fn atomic_invariants_delete_profile_known_hosts_sync_and_cancel_remote_op(
                 passphrase: None,
             },
             jump_host: None,
+            easytier_network_secret: None,
         }),
     )
     .await
@@ -867,6 +872,7 @@ async fn atomic_invariants_delete_profile_known_hosts_sync_and_cancel_remote_op(
                 passphrase: None,
             },
             jump_host: None,
+            easytier_network_secret: None,
         }),
     )
     .await
@@ -1068,6 +1074,7 @@ async fn russh_dialer_session_credentials_lifecycle_survives_transient_disconnec
         port,
         username: "dev".into(),
         jump_host_id: None,
+        easytier_network_id: None,
         credential_slot_id: None,
         hc_session: None,
         herdr_core_bin: None,
@@ -1085,6 +1092,7 @@ async fn russh_dialer_session_credentials_lifecycle_survives_transient_disconnec
             passphrase: None,
         },
         jump_host: None,
+        easytier_network_secret: None,
     };
 
     // 1. Initial connect authenticates with private key.
@@ -1171,6 +1179,7 @@ async fn a_profile_that_reaches_an_already_shown_core_closes_its_extra_session()
             port,
             username: "dev".into(),
             jump_host_id: None,
+            easytier_network_id: None,
             credential_slot_id: None,
             hc_session: None,
             herdr_core_bin: None,
@@ -1194,4 +1203,103 @@ async fn a_profile_that_reaches_an_already_shown_core_closes_its_extra_session()
         .find(|m| m.machine_id == "docker-pam")
         .unwrap();
     assert_eq!(pam.deduplicated_by.as_deref(), Some("docker-pw"));
+}
+
+#[tokio::test]
+async fn easytier_network_secret_is_forwarded_to_dialer_and_cached_for_reconnect() {
+    use anywhere_core::{
+        AnywhereCore, ConnectCredentials, DialedMachine, EasyTierNetworkRecord, FakeMachineDialer,
+        SshProfileRecord, clock::FakeClock, store::LocalStore, transport::FakeCoreTransport,
+    };
+    use anywhere_ssh::{SecretText, SshCredential};
+    use std::sync::Mutex;
+    use tokio::sync::watch;
+
+    type SeenEasyTierDials = Arc<Mutex<Vec<Option<(String, String)>>>>;
+    let seen: SeenEasyTierDials = Arc::new(Mutex::new(Vec::new()));
+    let seen_cb = Arc::clone(&seen);
+    let dialer = Arc::new(FakeMachineDialer::new(move |req| {
+        let seen_inner = Arc::clone(&seen_cb);
+        async move {
+            seen_inner.lock().unwrap().push(
+                req.easytier_network.map(|(rec, sec)| {
+                    (
+                        rec.network_name,
+                        sec.map(|s| s.expose().to_owned()).unwrap_or_default(),
+                    )
+                }),
+            );
+            let (_tx, disconnect_rx) = watch::channel(None);
+            Ok(DialedMachine {
+                transport: Arc::new(FakeCoreTransport::new("core-et", "mesh-box")),
+                disconnect_rx,
+            })
+        }
+    }));
+
+    let core = Arc::new(
+        AnywhereCore::with_clock_and_dialer(
+            LocalStore::open_in_memory().unwrap(),
+            Arc::new(FakeClock::new(1_000)),
+            Arc::clone(&dialer) as Arc<dyn anywhere_core::MachineDialer>,
+        )
+        .unwrap(),
+    );
+
+    let net = EasyTierNetworkRecord {
+        id: "et-1".into(),
+        name: "Lab Mesh".into(),
+        network_name: "lab-net".into(),
+        secret_slot_id: Some("slot-et".into()),
+        peers: vec!["tcp://198.51.100.1:11010".into()],
+        ipv4: None,
+        encryption_algorithm: "aes-gcm".into(),
+        disable_p2p: false,
+        created_ms: 1,
+        updated_ms: 1,
+    };
+    core.upsert_easytier_network(&net).await.unwrap();
+    core.upsert_ssh_profile(&SshProfileRecord {
+        id: "m-et".into(),
+        name: "Mesh Host".into(),
+        host: "10.144.144.1".into(),
+        port: 22,
+        username: "dev".into(),
+        jump_host_id: None,
+        easytier_network_id: Some("et-1".into()),
+        credential_slot_id: None,
+        hc_session: None,
+        herdr_core_bin: None,
+        remote_os: anywhere_ssh::RemoteOs::Unix,
+        enabled: true,
+        last_core_id: None,
+        created_ms: 1,
+        updated_ms: 1,
+    })
+    .unwrap();
+
+    core.connect_machine_with_secrets(
+        "m-et",
+        Some(ConnectCredentials {
+            target: SshCredential::Password {
+                password: SecretText::new("pw"),
+            },
+            jump_host: None,
+            easytier_network_secret: Some(SecretText::new("strong-mesh-secret")),
+        }),
+    )
+    .await
+    .unwrap();
+
+    // Disconnect and reconnect with `None` credentials: cached EasyTier secret is reused.
+    core.disconnect_machine("m-et", false).await;
+    core.connect_machine_with_secrets("m-et", None).await.unwrap();
+
+    assert_eq!(
+        *seen.lock().unwrap(),
+        vec![
+            Some(("lab-net".to_owned(), "strong-mesh-secret".to_owned())),
+            Some(("lab-net".to_owned(), "strong-mesh-secret".to_owned())),
+        ]
+    );
 }

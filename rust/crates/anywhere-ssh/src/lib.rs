@@ -24,7 +24,8 @@ pub use ssh_config::{
     parse_ssh_config_file, parse_ssh_config_text,
 };
 pub use transport::{
-    AuthCallbacks, AuthFuture, ConnectPolicy, DisconnectEvent, ExecBridge, ExecOutput,
-    JumpHostPool, JumpHostSpec, KeyboardInteractivePrompt, KeyboardInteractiveRequest,
-    NoopAuthCallbacks, PasswordPrompt, SshConnection, SshProfile, validate_hop_chain,
+    AsyncStream, AuthCallbacks, AuthFuture, BoxAsyncStream, ConnectPolicy, DisconnectEvent,
+    ExecBridge, ExecOutput, JumpHostPool, JumpHostSpec, KeyboardInteractivePrompt,
+    KeyboardInteractiveRequest, NoopAuthCallbacks, PasswordPrompt, SshConnection, SshProfile,
+    StreamDialer, validate_hop_chain,
 };
