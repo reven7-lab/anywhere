@@ -19,7 +19,6 @@ async-trait = { workspace = true, optional = true }
 auto_impl = { workspace = true, optional = true }
 base64 = { workspace = true, optional = true }
 bytes = { workspace = true, optional = true }
-chrono = { workspace = true, features = ["serde"], optional = true }
 cidr = { workspace = true, features = ["serde"], optional = true }
 delegate = { workspace = true, optional = true }
 derive_more = { workspace = true, optional = true }
@@ -84,7 +83,6 @@ core = [
     "dep:auto_impl",
     "dep:base64",
     "dep:bytes",
-    "dep:chrono",
     "dep:cidr",
     "dep:delegate",
     "dep:derive_more",

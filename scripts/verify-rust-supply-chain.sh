@@ -125,6 +125,26 @@ for p in sorted(third_party_dir.rglob("*")):
     if p.is_file() and p.suffix.lower() in binary_exts:
         errors.append(f"DISALLOWED binary blob in rust/third_party: {p}")
 
+# 5. Prevent duplicate AEAD crypto stacks (single version of aes-gcm / chacha20poly1305)
+#    and forbid chrono / ring in vendored EasyTier manifests.
+for single_ver_crate in ("aes-gcm", "chacha20poly1305"):
+    versions = sorted({p["version"] for p in lock_raw.get("package", []) if p["name"] == single_ver_crate})
+    if len(versions) > 1:
+        errors.append(f"DUPLICATE crypto crate versions in Cargo.lock: {single_ver_crate} -> {versions}")
+
+for et_manifest in sorted((third_party_dir / "easytier").glob("**/Cargo.toml")):
+    data = tomllib.loads(et_manifest.read_text(encoding="utf-8"))
+    for section in ("dependencies", "workspace"):
+        tbl = data.get(section, {})
+        if section == "workspace":
+            tbl = tbl.get("dependencies", {}) if isinstance(tbl, dict) else {}
+        if isinstance(tbl, dict):
+            for forbidden_et_dep in ("chrono", "ring"):
+                if forbidden_et_dep in tbl:
+                    errors.append(
+                        f"DISALLOWED vendored EasyTier dependency in {et_manifest}: {forbidden_et_dep}"
+                    )
+
 if errors:
     for e in errors:
         print(f"ERROR: {e}", file=sys.stderr)
@@ -133,7 +153,7 @@ if errors:
 print(
     f"OK: 0 Git dependencies in Cargo.lock ({len(all_names)} crates total: "
     f"{len(local_crates)} local/vendored path crates, rest strictly crates.io); "
-    f"0 banned crates; 0 binary blobs in rust/third_party."
+    f"0 banned crates; 0 binary blobs in rust/third_party; single unified crypto stack."
 )
 PY
 

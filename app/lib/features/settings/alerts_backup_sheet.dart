@@ -303,7 +303,7 @@ Future<void> showAboutAnywhereDialog(BuildContext context) {
             ),
             const SizedBox(height: 12),
             Text(
-              '${dialogContext.l10n.settingsAboutVersion('1.2.2')}\n'
+              '${dialogContext.l10n.settingsAboutVersion('1.2.3')}\n'
               '${dialogContext.l10n.settingsAboutEngine('libghostty-vt')}',
               style: AnywhereTypography.terminalMono(
                 color: tokens.fgSecondary,
@@ -319,7 +319,7 @@ Future<void> showAboutAnywhereDialog(BuildContext context) {
               showLicensePage(
                 context: context,
                 applicationName: 'Anywhere',
-                applicationVersion: '1.2.2',
+                applicationVersion: '1.2.3',
               );
             },
             style: TextButton.styleFrom(minimumSize: const Size(48, 48)),

@@ -44,6 +44,9 @@ if [[ -f "${ANYWHERE_GHOSTTY_CACHE}/SHA256SUMS" ]]; then
 fi
 
 mkdir -p "${OUT_DIR}"
+# Remove stale shared libraries from previous builds (e.g. removed cdylib targets)
+# so only freshly built artifacts are packaged into APKs.
+rm -rf "${OUT_DIR}/arm64-v8a" "${OUT_DIR}/x86_64"
 
 "${SCRIPT_DIR}/verify-rust-supply-chain.sh"
 

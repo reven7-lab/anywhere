@@ -1,9 +1,19 @@
-//! Protocol-neutral portal runtime and host adapter seam.
+//! Minimal config schema stub for VPN portal (runtime disabled in trimmed build).
 
-mod runtime;
+use cidr::Ipv4Inet;
+use serde::{Deserialize, Serialize};
 
-pub use runtime::{
-    MAX_VPN_PORTAL_CLIENTS, PortalClientConfig, PortalClientConfigPlan, PortalClientInfoSnapshot,
-    PortalClientState, PortalHost, PortalInfoSnapshot, PortalListener, PortalModule,
-    PortalRuntimeConfig, PortalSession, validate_clients,
-};
+pub const MAX_VPN_PORTAL_CLIENTS: usize = 64;
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PortalClientConfig {
+    pub name: String,
+    pub virtual_ip: Ipv4Inet,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub groups: Vec<String>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PortalRuntimeConfig {
+    pub clients: Vec<PortalClientConfig>,
+}

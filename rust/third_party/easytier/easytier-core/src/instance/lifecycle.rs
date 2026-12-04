@@ -81,31 +81,7 @@ where
         Ok(())
     }
 
-    #[cfg(feature = "proxy-packet")]
-    pub(super) async fn start_packet_proxy(&self) -> anyhow::Result<()> {
-        let config = self.runtime_config.snapshot();
-        let has_proxy_networks = !config.peer.runtime.core.routes.proxy_networks.is_empty();
-        if config.services.proxy.should_start(has_proxy_networks) {
-            if let Some(runtime) = self.runtime_handle() {
-                let proxy = self.packet_proxy.clone();
-                tokio_util::task::AbortOnDropHandle::new(
-                    runtime.spawn(async move { proxy.start().await }),
-                )
-                .await
-                .map_err(|error| anyhow::anyhow!("packet proxy start task failed: {error}"))??;
-            } else {
-                self.packet_proxy
-                    .start()
-                    .await
-                    .map_err(anyhow::Error::new)?;
-            }
-        }
-        Ok(())
-    }
-
     async fn start_components(&self) -> anyhow::Result<()> {
-        #[cfg(feature = "public-ipv6-provider")]
-        self.public_ipv6_provider.validate_before_start().await?;
         self.peer_manager
             .get_route()
             .set_route_cost_fn(self.peer_center.get_cost_calculator())
@@ -130,22 +106,12 @@ where
         if let Some(manual) = &self.manual {
             manual.start();
         }
-        #[cfg(feature = "public-ipv6-provider")]
-        self.public_ipv6_provider.start().await;
 
         let dhcp_host = self.instance_runtime.prepare(self.packet_plane()).await?;
         #[cfg(any(feature = "dhcp-ipv4", feature = "dhcp-ipv6"))]
         self.start_dhcp(dhcp_host).await?;
         #[cfg(not(any(feature = "dhcp-ipv4", feature = "dhcp-ipv6")))]
         let _ = dhcp_host;
-        #[cfg(feature = "wrapped-transport")]
-        if let Some(wrapped_transport) = &self.wrapped_transport {
-            wrapped_transport.start().await?;
-        }
-        #[cfg(feature = "proxy-packet")]
-        if self.startup_plan.packet_proxy {
-            self.start_packet_proxy().await?;
-        }
         if let Some(udp_hole_punch) = &self.udp_hole_punch {
             udp_hole_punch.start().await?;
         }
@@ -154,19 +120,12 @@ where
         self.proxy_cidr_monitor
             .start(&self.peer_manager, self.runtime_config.clone())
             .await;
-        #[cfg(feature = "vpn-portal")]
-        self.vpn_portal.start().await?;
         #[cfg(feature = "proxy-smoltcp-stack")]
         self.data_plane_runtime.start_runtime().await?;
         #[cfg(feature = "proxy-smoltcp-stack")]
         self.data_plane_session
             .start()
             .map_err(anyhow::Error::new)?;
-        #[cfg(feature = "proxy-smoltcp-stack")]
-        if self.startup_plan.gateway {
-            self.socks5_adapter.start().await?;
-            self.port_forward_adapter.start().await?;
-        }
         Ok(())
     }
 
@@ -178,10 +137,6 @@ where
             );
         }
 
-        #[cfg(feature = "vpn-portal")]
-        self.vpn_portal.stop().await;
-        #[cfg(feature = "public-ipv6-provider")]
-        self.public_ipv6_provider.stop().await;
         #[cfg(any(feature = "dhcp-ipv4", feature = "dhcp-ipv6"))]
         self.dhcp.stop().await;
         #[cfg(feature = "proxy-cidr-monitor")]
@@ -193,19 +148,9 @@ where
             udp_hole_punch.stop().await;
         }
         #[cfg(feature = "proxy-smoltcp-stack")]
-        self.port_forward_adapter.stop().await;
-        #[cfg(feature = "proxy-smoltcp-stack")]
-        self.socks5_adapter.stop().await;
-        #[cfg(feature = "proxy-smoltcp-stack")]
         self.data_plane_session.stop();
         #[cfg(feature = "proxy-smoltcp-stack")]
         self.data_plane_runtime.stop_runtime().await;
-        #[cfg(feature = "wrapped-transport")]
-        if let Some(wrapped_transport) = &self.wrapped_transport {
-            wrapped_transport.stop().await;
-        }
-        #[cfg(feature = "proxy-packet")]
-        self.packet_proxy.stop().await;
         if let Some(manual) = &self.manual {
             manual.stop().await;
         }

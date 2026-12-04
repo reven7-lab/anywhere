@@ -1,11 +1,7 @@
 use std::{collections::hash_map::DefaultHasher, hash::Hasher, net::SocketAddr};
 
-#[cfg(any(feature = "faketcp", feature = "websocket", feature = "wireguard"))]
-use crate::common::dns::socket_addrs;
 use crate::common::error::Error;
 use derive_more::{From, TryInto};
-#[cfg(any(feature = "faketcp", feature = "websocket", feature = "wireguard"))]
-use easytier_core::tunnel::{IpVersion, TunnelError};
 use strum::{Display, EnumString, IntoStaticStr, VariantArray};
 
 pub mod common;
@@ -24,51 +20,6 @@ pub fn build_url_from_socket_addr(addr: &String, scheme: &str) -> url::Url {
         ret_url
     } else {
         url::Url::parse(format!("{}://{}", scheme, addr).as_str()).unwrap()
-    }
-}
-
-#[async_trait::async_trait]
-#[cfg(any(feature = "faketcp", feature = "websocket", feature = "wireguard"))]
-pub(crate) trait FromUrl {
-    async fn from_url(url: url::Url, ip_version: IpVersion) -> Result<Self, TunnelError>
-    where
-        Self: Sized;
-}
-
-#[async_trait::async_trait]
-#[cfg(any(feature = "faketcp", feature = "websocket", feature = "wireguard"))]
-impl FromUrl for SocketAddr {
-    async fn from_url(url: url::Url, ip_version: IpVersion) -> Result<Self, TunnelError> {
-        let addrs = socket_addrs(&url, || {
-            (&url)
-                .try_into()
-                .ok()
-                .and_then(|s: TunnelScheme| s.try_into().ok())
-                .map(IpScheme::default_port)
-        })
-        .await
-        .map_err(|e| {
-            TunnelError::InvalidAddr(format!(
-                "failed to resolve socket addr, url: {}, error: {}",
-                url, e
-            ))
-        })?;
-        tracing::debug!(?addrs, ?ip_version, ?url, "convert url to socket addrs");
-        let addrs = addrs
-            .into_iter()
-            .filter(|addr| match ip_version {
-                IpVersion::V4 => addr.is_ipv4(),
-                IpVersion::V6 => addr.is_ipv6(),
-                IpVersion::Both => true,
-            })
-            .collect::<Vec<_>>();
-
-        use rand::seq::SliceRandom;
-        // randomly select one address
-        addrs
-            .choose(&mut rand::thread_rng())
-            .copied()
-            .ok_or(TunnelError::NoDnsRecordFound(ip_version))
     }
 }
 
