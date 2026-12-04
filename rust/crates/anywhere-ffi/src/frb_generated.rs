@@ -4970,6 +4970,7 @@ impl SseDecode for crate::types::FfiEasyTierNetworkRecord {
         let mut var_ipv4 = <Option<String>>::sse_decode(deserializer);
         let mut var_encryptionAlgorithm = <String>::sse_decode(deserializer);
         let mut var_disableP2P = <bool>::sse_decode(deserializer);
+        let mut var_stunServers = <Vec<String>>::sse_decode(deserializer);
         let mut var_createdMs = <u64>::sse_decode(deserializer);
         let mut var_updatedMs = <u64>::sse_decode(deserializer);
         return crate::types::FfiEasyTierNetworkRecord {
@@ -4981,6 +4982,7 @@ impl SseDecode for crate::types::FfiEasyTierNetworkRecord {
             ipv4: var_ipv4,
             encryption_algorithm: var_encryptionAlgorithm,
             disable_p2p: var_disableP2P,
+            stun_servers: var_stunServers,
             created_ms: var_createdMs,
             updated_ms: var_updatedMs,
         };
@@ -8151,6 +8153,7 @@ impl flutter_rust_bridge::IntoDart for crate::types::FfiEasyTierNetworkRecord {
             self.ipv4.into_into_dart().into_dart(),
             self.encryption_algorithm.into_into_dart().into_dart(),
             self.disable_p2p.into_into_dart().into_dart(),
+            self.stun_servers.into_into_dart().into_dart(),
             self.created_ms.into_into_dart().into_dart(),
             self.updated_ms.into_into_dart().into_dart(),
         ]
@@ -10606,6 +10609,7 @@ impl SseEncode for crate::types::FfiEasyTierNetworkRecord {
         <Option<String>>::sse_encode(self.ipv4, serializer);
         <String>::sse_encode(self.encryption_algorithm, serializer);
         <bool>::sse_encode(self.disable_p2p, serializer);
+        <Vec<String>>::sse_encode(self.stun_servers, serializer);
         <u64>::sse_encode(self.created_ms, serializer);
         <u64>::sse_encode(self.updated_ms, serializer);
     }

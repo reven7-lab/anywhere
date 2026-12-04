@@ -768,6 +768,7 @@ class FfiEasyTierNetworkRecord {
   final String? ipv4;
   final String encryptionAlgorithm;
   final bool disableP2P;
+  final List<String> stunServers;
   final BigInt createdMs;
   final BigInt updatedMs;
 
@@ -780,6 +781,7 @@ class FfiEasyTierNetworkRecord {
     this.ipv4,
     required this.encryptionAlgorithm,
     required this.disableP2P,
+    required this.stunServers,
     required this.createdMs,
     required this.updatedMs,
   });
@@ -794,6 +796,7 @@ class FfiEasyTierNetworkRecord {
       ipv4.hashCode ^
       encryptionAlgorithm.hashCode ^
       disableP2P.hashCode ^
+      stunServers.hashCode ^
       createdMs.hashCode ^
       updatedMs.hashCode;
 
@@ -810,6 +813,7 @@ class FfiEasyTierNetworkRecord {
           ipv4 == other.ipv4 &&
           encryptionAlgorithm == other.encryptionAlgorithm &&
           disableP2P == other.disableP2P &&
+          stunServers == other.stunServers &&
           createdMs == other.createdMs &&
           updatedMs == other.updatedMs;
 }

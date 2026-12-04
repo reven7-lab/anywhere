@@ -69,18 +69,25 @@ class CredentialVaultPlugin(
 
             val cipher = Cipher.getInstance(AES_GCM_TRANSFORMATION)
             cipher.init(Cipher.ENCRYPT_MODE, getOrCreateMasterKey())
+            cipher.updateAAD("$slotId|$requireBiometric".toByteArray(Charsets.UTF_8))
             val iv = cipher.iv
             val ciphertext = cipher.doFinal(plaintext)
             plaintext.fill(0)
 
             val envelope = JSONObject().apply {
-                put("v", 1)
+                put("v", 2)
                 put("slotId", slotId)
                 put("requireBiometric", requireBiometric)
                 put("iv", android.util.Base64.encodeToString(iv, android.util.Base64.NO_WRAP))
                 put("ct", android.util.Base64.encodeToString(ciphertext, android.util.Base64.NO_WRAP))
             }
-            slotFile(slotId).writeText(envelope.toString(), Charsets.UTF_8)
+            val target = slotFile(slotId)
+            val tmp = File(target.parentFile, "${target.name}.tmp")
+            tmp.writeText(envelope.toString(), Charsets.UTF_8)
+            if (!tmp.renameTo(target)) {
+                tmp.copyTo(target, overwrite = true)
+                tmp.delete()
+            }
             result.success(null)
         } catch (e: Exception) {
             result.error("vault_write_failed", e.message ?: "failed to encrypt credential", null)
@@ -102,29 +109,50 @@ class CredentialVaultPlugin(
         try {
             val envelope = JSONObject(file.readText(Charsets.UTF_8))
             val requireBiometric = envelope.optBoolean("requireBiometric", false)
-            if (requireBiometric && canUseBiometric()) {
+            if (requireBiometric) {
+                if (!canUseBiometric()) {
+                    result.error(
+                        "biometric_unavailable",
+                        "Biometric or device credential authentication is required for this slot",
+                        null,
+                    )
+                    return
+                }
                 authenticateBiometric(promptTitle, onSuccess = {
-                    decryptAndReply(envelope, result)
+                    decryptAndReply(slotId, envelope, result)
                 }, onFailure = { code, msg ->
                     result.error(code, msg, null)
                 })
             } else {
-                decryptAndReply(envelope, result)
+                decryptAndReply(slotId, envelope, result)
             }
         } catch (e: Exception) {
             result.error("vault_read_failed", e.message ?: "failed to read credential", null)
         }
     }
 
-    private fun decryptAndReply(envelope: JSONObject, result: MethodChannel.Result) {
+    private fun decryptAndReply(
+        expectedSlotId: String,
+        envelope: JSONObject,
+        result: MethodChannel.Result,
+    ) {
         try {
+            val version = envelope.optInt("v", 1)
+            val requireBiometric = envelope.optBoolean("requireBiometric", false)
             val iv = android.util.Base64.decode(envelope.getString("iv"), android.util.Base64.NO_WRAP)
             val ct = android.util.Base64.decode(envelope.getString("ct"), android.util.Base64.NO_WRAP)
             val cipher = Cipher.getInstance(AES_GCM_TRANSFORMATION)
             cipher.init(Cipher.DECRYPT_MODE, getOrCreateMasterKey(), GCMParameterSpec(128, iv))
+            if (version >= 2) {
+                cipher.updateAAD("$expectedSlotId|$requireBiometric".toByteArray(Charsets.UTF_8))
+            }
             val plaintext = cipher.doFinal(ct)
             val json = JSONObject(String(plaintext, Charsets.UTF_8))
             plaintext.fill(0)
+            if (json.optString("slotId", "") != expectedSlotId) {
+                result.error("vault_slot_mismatch", "decrypted credential slot mismatch", null)
+                return
+            }
 
             val out = hashMapOf<String, Any?>(
                 "privateKeyPem" to json.optString("privateKeyPem", ""),

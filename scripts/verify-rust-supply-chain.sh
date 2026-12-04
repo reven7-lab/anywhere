@@ -1,0 +1,105 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Verifies Rust supply-chain invariants:
+# 1. Zero Git dependencies in any Cargo.toml under rust/ (all non-crates.io code is vendored
+#    in-tree under rust/third_party/ and referenced by path).
+# 2. Zero git+ sources in rust/Cargo.lock (only crates.io registry packages and local path crates).
+# 3. Trimmed/banned crates (zip, thunk-rs, windivert, windivert-sys, service-manager,
+#    tun-easytier, kcp-sys) are completely absent from rust/Cargo.lock.
+# 4. Cargo.lock is strictly in sync with Cargo.toml (cargo metadata --locked).
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+REPO_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
+RUST_DIR="${REPO_ROOT}/rust"
+LOCK_FILE="${RUST_DIR}/Cargo.lock"
+
+python3 - "${RUST_DIR}" "${LOCK_FILE}" <<'PY'
+import pathlib
+import sys
+import tomllib
+
+rust_dir = pathlib.Path(sys.argv[1])
+lock_path = pathlib.Path(sys.argv[2])
+
+errors = []
+
+# 1. Forbid any git dependency declarations in any Cargo.toml under rust/
+#    (including [target.*.dependencies] and [patch.*]).
+def scan_dep_table(manifest_path, table_label, table):
+    if not isinstance(table, dict):
+        return
+    for dep_name, spec in table.items():
+        if isinstance(spec, dict) and "git" in spec:
+            errors.append(
+                f"DISALLOWED git dependency in {manifest_path} [{table_label}]: "
+                f"{dep_name} -> {spec['git']}"
+            )
+
+for manifest_path in sorted(rust_dir.glob("**/Cargo.toml")):
+    data = tomllib.loads(manifest_path.read_text(encoding="utf-8"))
+    for section in ("dependencies", "dev-dependencies", "build-dependencies"):
+        scan_dep_table(manifest_path, section, data.get(section))
+    scan_dep_table(
+        manifest_path,
+        "workspace.dependencies",
+        data.get("workspace", {}).get("dependencies"),
+    )
+    targets = data.get("target", {})
+    if isinstance(targets, dict):
+        for cfg_expr, cfg_tbl in targets.items():
+            if not isinstance(cfg_tbl, dict):
+                continue
+            for section in ("dependencies", "dev-dependencies", "build-dependencies"):
+                scan_dep_table(manifest_path, f"target.{cfg_expr}.{section}", cfg_tbl.get(section))
+    patches = data.get("patch", {})
+    if isinstance(patches, dict):
+        for source_name, patch_tbl in patches.items():
+            scan_dep_table(manifest_path, f"patch.{source_name}", patch_tbl)
+
+# 2. Forbid any non-crates.io external source (git+, custom registries) in Cargo.lock.
+lock_raw = tomllib.loads(lock_path.read_text(encoding="utf-8"))
+allowed_registry = "registry+https://github.com/rust-lang/crates.io-index"
+all_names = set()
+local_crates = []
+
+for pkg in lock_raw.get("package", []):
+    name = pkg["name"]
+    all_names.add(name)
+    src = pkg.get("source")
+    if src is None:
+        local_crates.append(f"{name} {pkg['version']}")
+    elif src != allowed_registry:
+        errors.append(
+            f"DISALLOWED external source in Cargo.lock: {name} {pkg['version']} ({src})"
+        )
+
+# 3. Verify trimmed/banned crates are completely absent from Cargo.lock.
+banned = {
+    "zip",
+    "thunk-rs",
+    "windivert",
+    "windivert-sys",
+    "service-manager",
+    "tun-easytier",
+    "kcp-sys",
+}
+present_banned = sorted(all_names & banned)
+if present_banned:
+    errors.append(f"BANNED trimmed crates found in Cargo.lock: {', '.join(present_banned)}")
+
+if errors:
+    for e in errors:
+        print(f"ERROR: {e}", file=sys.stderr)
+    sys.exit(1)
+
+print(
+    f"OK: 0 Git dependencies in Cargo.lock ({len(all_names)} crates total: "
+    f"{len(local_crates)} local/vendored path crates, rest strictly crates.io); "
+    f"0 banned crates present."
+)
+PY
+
+echo "Checking Cargo.lock consistency (--locked)..."
+(cd "${RUST_DIR}" && cargo metadata --locked --format-version 1 >/dev/null)
+echo "OK: cargo metadata --locked succeeded."

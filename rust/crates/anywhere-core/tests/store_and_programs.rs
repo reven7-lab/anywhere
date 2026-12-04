@@ -315,6 +315,7 @@ fn easytier_networks_crud_fk_migration_and_export_integrity() {
         ipv4: Some("10.144.144.2/24".into()),
         encryption_algorithm: "aes-gcm".into(),
         disable_p2p: false,
+        stun_servers: vec!["stun.example.com:3478".into()],
         created_ms: 100,
         updated_ms: 100,
     };

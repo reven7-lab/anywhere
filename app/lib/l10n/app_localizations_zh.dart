@@ -1699,6 +1699,20 @@ class AppLocalizationsZh extends AppLocalizations {
   String get easyTierDisableP2p => '仅中继（禁用 P2P）';
 
   @override
+  String get easyTierStunServers => '自定义 STUN 服务器（可选）';
+
+  @override
+  String get easyTierStunServersHint => '留空禁用 STUN（例如 stun.example.com:3478）';
+
+  @override
+  String get easyTierStunServersHelper =>
+      '留空即彻底关闭 STUN（不触达 easytier.cn 或第三方 STUN）。每行一个 host 或 host:port。';
+
+  @override
+  String get easyTierStunServersInvalid =>
+      '请使用 host 或 host:port 格式（禁用 txt: 与协议前缀）';
+
+  @override
   String get easyTierInAppNotice =>
       '仅在 Anywhere 应用进程内运行（无 TUN、无系统 VPN、无本地监听端口）。';
 

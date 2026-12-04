@@ -14,7 +14,7 @@ use std::sync::Mutex;
 pub const KNOWN_AGENTS_TTL_MS: u64 = 60_000;
 
 /// Current schema migration version.
-const CURRENT_SCHEMA_VERSION: u32 = 2;
+const CURRENT_SCHEMA_VERSION: u32 = 3;
 
 /// Inbox display ordering preference.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -160,6 +160,8 @@ pub struct EasyTierNetworkRecord {
     pub encryption_algorithm: String,
     #[serde(default)]
     pub disable_p2p: bool,
+    #[serde(default)]
+    pub stun_servers: Vec<String>,
     pub created_ms: u64,
     pub updated_ms: u64,
 }
@@ -352,11 +354,12 @@ impl LocalStore {
     pub fn upsert_easytier_network(&self, record: &EasyTierNetworkRecord) -> Result<(), CoreError> {
         let conn = self.conn.lock().unwrap();
         let peers_json = serde_json::to_string(&record.peers)?;
+        let stun_servers_json = serde_json::to_string(&record.stun_servers)?;
         conn.execute(
             "INSERT INTO easytier_networks (
                id, name, network_name, secret_slot_id, peers_json, ipv4,
-               encryption_algorithm, disable_p2p, created_ms, updated_ms
-             ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)
+               encryption_algorithm, disable_p2p, stun_servers_json, created_ms, updated_ms
+             ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)
              ON CONFLICT(id) DO UPDATE SET
                name = excluded.name,
                network_name = excluded.network_name,
@@ -365,6 +368,7 @@ impl LocalStore {
                ipv4 = excluded.ipv4,
                encryption_algorithm = excluded.encryption_algorithm,
                disable_p2p = excluded.disable_p2p,
+               stun_servers_json = excluded.stun_servers_json,
                updated_ms = excluded.updated_ms;",
             params![
                 record.id,
@@ -375,6 +379,7 @@ impl LocalStore {
                 record.ipv4,
                 record.encryption_algorithm,
                 i64::from(record.disable_p2p),
+                stun_servers_json,
                 record.created_ms as i64,
                 record.updated_ms as i64,
             ],
@@ -395,12 +400,14 @@ impl LocalStore {
         let conn = self.conn.lock().unwrap();
         let mut stmt = conn.prepare(
             "SELECT id, name, network_name, secret_slot_id, peers_json, ipv4,
-                    encryption_algorithm, disable_p2p, created_ms, updated_ms
+                    encryption_algorithm, disable_p2p, stun_servers_json, created_ms, updated_ms
              FROM easytier_networks WHERE id = ?1;",
         )?;
         stmt.query_row(params![id], |row| {
             let peers_json: String = row.get(4)?;
             let peers: Vec<String> = serde_json::from_str(&peers_json).unwrap_or_default();
+            let stun_json: String = row.get(8)?;
+            let stun_servers: Vec<String> = serde_json::from_str(&stun_json).unwrap_or_default();
             Ok(EasyTierNetworkRecord {
                 id: row.get(0)?,
                 name: row.get(1)?,
@@ -410,8 +417,9 @@ impl LocalStore {
                 ipv4: row.get(5)?,
                 encryption_algorithm: row.get(6)?,
                 disable_p2p: row.get::<_, i64>(7)? != 0,
-                created_ms: row.get::<_, i64>(8)? as u64,
-                updated_ms: row.get::<_, i64>(9)? as u64,
+                stun_servers,
+                created_ms: row.get::<_, i64>(9)? as u64,
+                updated_ms: row.get::<_, i64>(10)? as u64,
             })
         })
         .optional()
@@ -422,12 +430,14 @@ impl LocalStore {
         let conn = self.conn.lock().unwrap();
         let mut stmt = conn.prepare(
             "SELECT id, name, network_name, secret_slot_id, peers_json, ipv4,
-                    encryption_algorithm, disable_p2p, created_ms, updated_ms
+                    encryption_algorithm, disable_p2p, stun_servers_json, created_ms, updated_ms
              FROM easytier_networks ORDER BY name ASC, id ASC;",
         )?;
         let rows = stmt.query_map([], |row| {
             let peers_json: String = row.get(4)?;
             let peers: Vec<String> = serde_json::from_str(&peers_json).unwrap_or_default();
+            let stun_json: String = row.get(8)?;
+            let stun_servers: Vec<String> = serde_json::from_str(&stun_json).unwrap_or_default();
             Ok(EasyTierNetworkRecord {
                 id: row.get(0)?,
                 name: row.get(1)?,
@@ -437,8 +447,9 @@ impl LocalStore {
                 ipv4: row.get(5)?,
                 encryption_algorithm: row.get(6)?,
                 disable_p2p: row.get::<_, i64>(7)? != 0,
-                created_ms: row.get::<_, i64>(8)? as u64,
-                updated_ms: row.get::<_, i64>(9)? as u64,
+                stun_servers,
+                created_ms: row.get::<_, i64>(9)? as u64,
+                updated_ms: row.get::<_, i64>(10)? as u64,
             })
         })?;
         rows.collect::<Result<Vec<_>, _>>().map_err(CoreError::from)
@@ -983,11 +994,12 @@ impl LocalStore {
 
         for net in &cfg.easytier_networks {
             let peers_json = serde_json::to_string(&net.peers)?;
+            let stun_servers_json = serde_json::to_string(&net.stun_servers)?;
             tx.execute(
                 "INSERT INTO easytier_networks (
                    id, name, network_name, secret_slot_id, peers_json, ipv4,
-                   encryption_algorithm, disable_p2p, created_ms, updated_ms
-                 ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)
+                   encryption_algorithm, disable_p2p, stun_servers_json, created_ms, updated_ms
+                 ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)
                  ON CONFLICT(id) DO UPDATE SET
                    name = excluded.name,
                    network_name = excluded.network_name,
@@ -996,6 +1008,7 @@ impl LocalStore {
                    ipv4 = excluded.ipv4,
                    encryption_algorithm = excluded.encryption_algorithm,
                    disable_p2p = excluded.disable_p2p,
+                   stun_servers_json = excluded.stun_servers_json,
                    updated_ms = excluded.updated_ms;",
                 params![
                     net.id,
@@ -1006,6 +1019,7 @@ impl LocalStore {
                     net.ipv4,
                     net.encryption_algorithm,
                     i64::from(net.disable_p2p),
+                    stun_servers_json,
                     net.created_ms as i64,
                     now_ms as i64,
                 ],
@@ -1208,6 +1222,17 @@ fn apply_migrations(conn: &Connection) -> Result<(), CoreError> {
         )?;
     }
 
-    debug_assert_eq!(CURRENT_SCHEMA_VERSION, 2);
+    if current < 3 {
+        conn.execute_batch(
+            "BEGIN;
+             ALTER TABLE easytier_networks
+               ADD COLUMN stun_servers_json TEXT NOT NULL DEFAULT '[]';
+
+             INSERT INTO schema_migrations (version, applied_at) VALUES (3, strftime('%s','now') * 1000);
+             COMMIT;",
+        )?;
+    }
+
+    debug_assert_eq!(CURRENT_SCHEMA_VERSION, 3);
     Ok(())
 }

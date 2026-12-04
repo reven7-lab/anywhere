@@ -343,6 +343,7 @@ async fn ffi_api_end_to_end_demo_commands_terminal_remote_ops_and_persistence() 
         ipv4: None,
         encryption_algorithm: "aes-gcm".into(),
         disable_p2p: false,
+        stun_servers: Vec::new(),
         created_ms: 100,
         updated_ms: 100,
     })
@@ -359,12 +360,27 @@ async fn ffi_api_end_to_end_demo_commands_terminal_remote_ops_and_persistence() 
             ipv4: None,
             encryption_algorithm: "aes-gcm".into(),
             disable_p2p: false,
+            stun_servers: Vec::new(),
             created_ms: 100,
             updated_ms: 100,
         })
         .await
         .is_err()
     );
+    let redacted_creds = FfiConnectCredentials {
+        target: FfiCredentialInput {
+            kind: FfiCredentialKind::Interactive,
+            private_key_pem: None,
+            passphrase: None,
+            certificate_openssh: None,
+            password: None,
+        },
+        jump_host: None,
+        easytier_network_secret: Some("super-secret-easytier-key".into()),
+    };
+    let dbg_str = format!("{redacted_creds:?}");
+    assert!(!dbg_str.contains("super-secret-easytier-key"));
+    assert!(dbg_str.contains("has_easytier_secret: true"));
 
     api::upsert_ssh_profile(FfiSshProfileRecord {
         id: "box-1".into(),

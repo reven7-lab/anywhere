@@ -10,8 +10,9 @@ anywhere-ssh = { path = "../anywhere-ssh" }
 anywhere-vt = { path = "../anywhere-vt" }
 base64 = "0.22"
 cidr = "0.3"
-easytier = { git = "https://github.com/EasyTier/EasyTier.git", tag = "v2.7.1", default-features = false, features = ["aes-gcm", "dhcp-ipv4", "smoltcp", "websocket"] }
-easytier-core = { git = "https://github.com/EasyTier/EasyTier.git", tag = "v2.7.1", default-features = false, features = ["aes-gcm", "chacha20", "dhcp-ipv4", "proxy-smoltcp-stack"] }
+# Vendored, audited & trimmed EasyTier v2.7.1 inside rust/third_party/easytier (zero Git deps).
+easytier = { path = "../../third_party/easytier/easytier", default-features = false, features = ["aes-gcm", "dhcp-ipv4", "smoltcp", "websocket"] }
+easytier-core = { path = "../../third_party/easytier/easytier-core", default-features = false, features = ["aes-gcm", "chacha20", "dhcp-ipv4", "proxy-smoltcp-stack"] }
 rusqlite = { version = "0.41", features = ["bundled"] }
 russh = "0.65"
 serde = { version = "1", features = ["derive"] }

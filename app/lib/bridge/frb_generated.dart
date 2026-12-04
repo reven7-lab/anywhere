@@ -4844,8 +4844,8 @@ class AnywhereBridgeApiImpl extends AnywhereBridgeApiImplPlatform
   ) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 10)
-      throw Exception('unexpected arr length: expect 10 but see ${arr.length}');
+    if (arr.length != 11)
+      throw Exception('unexpected arr length: expect 11 but see ${arr.length}');
     return FfiEasyTierNetworkRecord(
       id: dco_decode_String(arr[0]),
       name: dco_decode_String(arr[1]),
@@ -4855,8 +4855,9 @@ class AnywhereBridgeApiImpl extends AnywhereBridgeApiImplPlatform
       ipv4: dco_decode_opt_String(arr[5]),
       encryptionAlgorithm: dco_decode_String(arr[6]),
       disableP2P: dco_decode_bool(arr[7]),
-      createdMs: dco_decode_u_64(arr[8]),
-      updatedMs: dco_decode_u_64(arr[9]),
+      stunServers: dco_decode_list_String(arr[8]),
+      createdMs: dco_decode_u_64(arr[9]),
+      updatedMs: dco_decode_u_64(arr[10]),
     );
   }
 
@@ -7168,6 +7169,7 @@ class AnywhereBridgeApiImpl extends AnywhereBridgeApiImplPlatform
     var var_ipv4 = sse_decode_opt_String(deserializer);
     var var_encryptionAlgorithm = sse_decode_String(deserializer);
     var var_disableP2P = sse_decode_bool(deserializer);
+    var var_stunServers = sse_decode_list_String(deserializer);
     var var_createdMs = sse_decode_u_64(deserializer);
     var var_updatedMs = sse_decode_u_64(deserializer);
     return FfiEasyTierNetworkRecord(
@@ -7179,6 +7181,7 @@ class AnywhereBridgeApiImpl extends AnywhereBridgeApiImplPlatform
       ipv4: var_ipv4,
       encryptionAlgorithm: var_encryptionAlgorithm,
       disableP2P: var_disableP2P,
+      stunServers: var_stunServers,
       createdMs: var_createdMs,
       updatedMs: var_updatedMs,
     );
@@ -10065,6 +10068,7 @@ class AnywhereBridgeApiImpl extends AnywhereBridgeApiImplPlatform
     sse_encode_opt_String(self.ipv4, serializer);
     sse_encode_String(self.encryptionAlgorithm, serializer);
     sse_encode_bool(self.disableP2P, serializer);
+    sse_encode_list_String(self.stunServers, serializer);
     sse_encode_u_64(self.createdMs, serializer);
     sse_encode_u_64(self.updatedMs, serializer);
   }

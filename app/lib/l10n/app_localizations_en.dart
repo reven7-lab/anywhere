@@ -1775,6 +1775,21 @@ class AppLocalizationsEn extends AppLocalizations {
   String get easyTierDisableP2p => 'Relay only (disable P2P)';
 
   @override
+  String get easyTierStunServers => 'Custom STUN servers (optional)';
+
+  @override
+  String get easyTierStunServersHint =>
+      'Leave blank to disable STUN (e.g. stun.example.com:3478)';
+
+  @override
+  String get easyTierStunServersHelper =>
+      'Blank disables all STUN traffic (never contacts easytier.cn). One host or host:port per line.';
+
+  @override
+  String get easyTierStunServersInvalid =>
+      'Use host or host:port (txt: and URL schemes are disallowed)';
+
+  @override
   String get easyTierInAppNotice =>
       'Runs strictly inside Anywhere (no TUN, no VpnService, no local ports).';
 

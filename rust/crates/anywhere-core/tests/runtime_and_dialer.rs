@@ -1255,6 +1255,7 @@ async fn easytier_network_secret_is_forwarded_to_dialer_and_cached_for_reconnect
         ipv4: None,
         encryption_algorithm: "aes-gcm".into(),
         disable_p2p: false,
+        stun_servers: Vec::new(),
         created_ms: 1,
         updated_ms: 1,
     };
@@ -1302,4 +1303,14 @@ async fn easytier_network_secret_is_forwarded_to_dialer_and_cached_for_reconnect
             Some(("lab-net".to_owned(), "strong-mesh-secret".to_owned())),
         ]
     );
+
+    // Updating the EasyTier network clears cached session credentials so a reconnect
+    // without explicit Vault secret fails closed (AuthPaused) instead of using empty secret.
+    core.upsert_easytier_network(&net).await.unwrap();
+    assert!(!core.has_session_credentials("m-et"));
+    assert!(core.connect_machine_with_secrets("m-et", None).await.is_err());
+
+    // import_config_json rejects invalid known_hosts or EasyTier records before writing SQLite.
+    let bad_kh_json = r#"{"format_version":1,"jump_hosts":[],"easytier_networks":[],"ssh_profiles":[],"credential_meta":[],"known_hosts":["not-a-valid-host-line"],"preferences":{}}"#;
+    assert!(core.import_config_json(bad_kh_json).is_err());
 }
