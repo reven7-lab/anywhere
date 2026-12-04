@@ -615,6 +615,7 @@ class AnywhereController {
       <String, _TerminalFrameNotifier>{};
   final Map<String, Map<int, FfiKittyImageFrame>> _kittyCache =
       <String, Map<int, FfiKittyImageFrame>>{};
+  String? _focusedTerminalKey;
 
   final List<FfiAlertEvent> _alertQueue = <FfiAlertEvent>[];
   final List<FfiHostKeyPrompt> _hostKeyPrompts = <FfiHostKeyPrompt>[];
@@ -796,13 +797,18 @@ class AnywhereController {
       }
     }
 
-    // Forward OSC 52 clipboard writes to platform clipboard marked sensitive.
-    for (final clip in frame.clipboardWrites) {
-      final text = clip.text;
-      if (!clip.clear && text != null && text.isNotEmpty) {
-        unawaited(
-          platform.mediaAndClipboard.writeClipboardText(text, sensitive: true),
-        );
+    // Forward OSC 52 clipboard writes to platform clipboard marked sensitive,
+    // strictly ignoring thumbnail frames and non-focused background terminals.
+    final allowOsc52 = !frame.isThumbnail &&
+        (_focusedTerminalKey == null || _focusedTerminalKey == key);
+    if (allowOsc52) {
+      for (final clip in frame.clipboardWrites) {
+        final text = clip.text;
+        if (!clip.clear && text != null && text.isNotEmpty) {
+          unawaited(
+            platform.mediaAndClipboard.writeClipboardText(text, sensitive: true),
+          );
+        }
       }
     }
 
@@ -978,7 +984,14 @@ class AnywhereController {
           secretSlotId,
           biometricPromptTitle: _l10n.appUnlockKeyFor(network.name),
         );
-        easytierNetworkSecret = payload?.password;
+        final secret = payload?.password;
+        if (secret == null || secret.isEmpty) {
+          throw StateError(
+            'EasyTier network "${network.name}" secret is missing from the device vault; '
+            'open EasyTier settings and re-enter the network secret.',
+          );
+        }
+        easytierNetworkSecret = secret;
       }
     }
 
@@ -1091,6 +1104,7 @@ class AnywhereController {
     int? cols,
     int? rows,
   }) async {
+    _focusedTerminalKey = _termKey(machineId, terminalAddr);
     final frame = await client.attachTerminal(
       machineId: machineId,
       terminalAddr: terminalAddr,
@@ -1108,6 +1122,9 @@ class AnywhereController {
     required String terminalAddr,
   }) async {
     final key = _termKey(machineId, terminalAddr);
+    if (_focusedTerminalKey == key) {
+      _focusedTerminalKey = null;
+    }
     _activeFrames.remove(key);
     _kittyCache.remove(key);
     _resetOrPruneNotifier(_activeFrameNotifiers, key);

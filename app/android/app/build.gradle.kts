@@ -24,11 +24,13 @@ android {
         versionName = flutter.versionName
     }
 
-    // Release signing comes from android/key.properties (kept out of git);
-    // without it release builds fall back to the debug key for local runs.
+    // Release signing comes from android/key.properties (kept out of git).
+    // Fail closed if missing unless -PallowDebugReleaseSigning=true is explicitly passed.
     val keyProperties = Properties().apply {
         rootProject.file("key.properties").takeIf { it.exists() }?.inputStream()?.use(::load)
     }
+    val allowDebugReleaseSigning =
+        (project.findProperty("allowDebugReleaseSigning") as? String)?.toBoolean() == true
     val releaseSigning = if (keyProperties.isEmpty) null else signingConfigs.create("release") {
         storeFile = file(keyProperties.getProperty("storeFile"))
         storePassword = keyProperties.getProperty("storePassword")
@@ -38,7 +40,22 @@ android {
 
     buildTypes {
         release {
-            signingConfig = releaseSigning ?: signingConfigs.getByName("debug")
+            if (releaseSigning != null) {
+                signingConfig = releaseSigning
+            } else if (allowDebugReleaseSigning) {
+                signingConfig = signingConfigs.getByName("debug")
+            } else {
+                // Only fail when a release build task is actually being executed.
+                gradle.taskGraph.whenReady {
+                    val runningRelease = allTasks.any { it.name.contains("Release", ignoreCase = false) }
+                    if (runningRelease) {
+                        throw GradleException(
+                            "Missing android/key.properties for release signing. " +
+                                "Provide android/key.properties or pass -PallowDebugReleaseSigning=true for local unsigned testing."
+                        )
+                    }
+                }
+            }
         }
     }
 }

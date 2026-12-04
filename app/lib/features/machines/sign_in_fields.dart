@@ -46,20 +46,18 @@ class SignInChoice {
   final TextEditingController password = TextEditingController();
   bool obscure = true;
 
-  void dispose() => password.dispose();
+  void dispose() {
+    password.clear();
+    password.dispose();
+  }
 
   /// Stores a newly typed password and returns the credential slot to bind.
-  /// Leaving Password deletes the password this form saved before, since
-  /// nothing else can pick it.
+  /// Call [cleanupSupersededPassword] AFTER the owning profile/jump-host record
+  /// has been persisted so a failed save never destroys the previous password.
   Future<String?> save(
     AnywhereController controller, {
     required String label,
   }) async {
-    final previous = savedPasswordSlot;
-    if (method != SignInMethod.password && previous != null) {
-      await controller.platform.credentialVault.deleteSecret(previous);
-      await controller.client.deleteCredentialMeta(slotId: previous);
-    }
     switch (method) {
       case SignInMethod.ask:
         return null;
@@ -85,6 +83,17 @@ class SignInChoice {
           ),
         );
         return slot;
+    }
+  }
+
+  /// Removes a previously bound password slot once the owning profile/jump-host
+  /// has been saved with a non-password sign-in method.
+  Future<void> cleanupSupersededPassword(AnywhereController controller) async {
+    final previous = savedPasswordSlot;
+    if (method != SignInMethod.password && previous != null) {
+      await controller.platform.credentialVault.deleteSecret(previous);
+      await controller.client.deleteCredentialMeta(slotId: previous);
+      savedPasswordSlot = null;
     }
   }
 }

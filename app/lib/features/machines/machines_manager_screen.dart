@@ -457,11 +457,15 @@ class _MachinesManagerScreenState extends State<MachinesManagerScreen> {
                         ? 'machine-rebuilt-connect-$id'
                         : 'machine-connect-$id',
                   ),
-                  // A failure is shown on this row by the machine state.
                   onPressed: () => unawaited(
                     widget.controller
                         .connectMachineWithVault(id)
-                        .catchError((Object _) {}),
+                        .catchError((Object err) {
+                      if (!mounted) return;
+                      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+                        SnackBar(content: Text('$err')),
+                      );
+                    }),
                   ),
                   child: Text(context.l10n.commonConnect),
                 ),
@@ -1041,9 +1045,15 @@ class _SshProfileEditorPageState extends State<_SshProfileEditorPage> {
           updatedMs: nowMs,
         ),
       );
+      await _signIn.cleanupSupersededPassword(widget.controller);
       if (mounted) Navigator.of(context).pop(true);
-    } catch (_) {
-      if (mounted) setState(() => _saving = false);
+    } catch (err) {
+      if (mounted) {
+        setState(() => _saving = false);
+        ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+          SnackBar(content: Text('$err')),
+        );
+      }
     }
   }
 
@@ -1320,9 +1330,15 @@ class _JumpHostEditorPageState extends State<_JumpHostEditorPage> {
           updatedMs: nowMs,
         ),
       );
+      await _signIn.cleanupSupersededPassword(widget.controller);
       if (mounted) Navigator.of(context).pop(true);
-    } catch (_) {
-      if (mounted) setState(() => _saving = false);
+    } catch (err) {
+      if (mounted) {
+        setState(() => _saving = false);
+        ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+          SnackBar(content: Text('$err')),
+        );
+      }
     }
   }
 
@@ -1493,6 +1509,7 @@ class _EasyTierNetworkEditorPageState
   late final TextEditingController _stunCtrl;
   late String _encryptionAlgorithm;
   late bool _disableP2p;
+  late final String _networkId;
   bool _obscureSecret = true;
   bool _saving = false;
   String? _saveError;
@@ -1501,6 +1518,7 @@ class _EasyTierNetworkEditorPageState
   void initState() {
     super.initState();
     final e = widget.existing;
+    _networkId = e?.id ?? 'et-${DateTime.now().millisecondsSinceEpoch}';
     _nameCtrl = TextEditingController(text: e?.name ?? '');
     _networkNameCtrl = TextEditingController(text: e?.networkName ?? '');
     _secretCtrl = TextEditingController();
@@ -1534,7 +1552,7 @@ class _EasyTierNetworkEditorPageState
     });
     try {
       final nowMs = BigInt.from(DateTime.now().millisecondsSinceEpoch);
-      final id = widget.existing?.id ?? 'et-$nowMs';
+      final id = _networkId;
       final secret = _secretCtrl.text;
       final existingSlotId = widget.existing?.secretSlotId;
       final secretSlotId =
@@ -1552,7 +1570,9 @@ class _EasyTierNetworkEditorPageState
           ipv4: ipv4Text.isEmpty ? null : ipv4Text,
           encryptionAlgorithm: _encryptionAlgorithm,
           disableP2P: _disableP2p,
-          stunServers: _parsePeerUrls(_stunCtrl.text),
+          stunServers: _disableP2p
+              ? const <String>[]
+              : _parsePeerUrls(_stunCtrl.text),
           createdMs: widget.existing?.createdMs ?? nowMs,
           updatedMs: nowMs,
         ),

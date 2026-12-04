@@ -664,5 +664,138 @@ void main() {
       await platform.dispose();
       await client.dispose();
     });
+
+    test('blocks OSC 52 clipboard writes from thumbnails and background terminals, '
+        'fails closed on missing EasyTier secret, and preserves requireBiometric',
+        () async {
+      final client = FakeAnywhereClient(startWithDemoData: true);
+      final platform = PlatformServices.fake();
+      final controller = AnywhereController(client: client, platform: platform);
+
+      await controller.initialize(dbPath: ':memory:');
+
+      // 1. Vault readSecret preserves requireBiometric flag.
+      await platform.credentialVault.writeSecret(
+        'slot-bio',
+        const CredentialSecretPayload(privateKeyPem: 'KEY-PEM'),
+        requireBiometric: true,
+      );
+      final readBack = await platform.credentialVault.readSecret('slot-bio');
+      expect(readBack?.requireBiometric, isTrue);
+
+      // 2. Missing EasyTier secret in Vault fails closed instead of downgrading to null.
+      final now = BigInt.from(1700000000000);
+      await client.upsertEasyTierNetwork(
+        record: FfiEasyTierNetworkRecord(
+          id: 'et-missing',
+          name: 'Home Mesh',
+          networkName: 'mesh',
+          secretSlotId: 'et-secret-et-missing',
+          peers: const <String>['tcp://1.2.3.4:11010'],
+          encryptionAlgorithm: 'aes-gcm',
+          disableP2P: true,
+          stunServers: const <String>[],
+          createdMs: now,
+          updatedMs: now,
+        ),
+      );
+      await client.upsertSshProfile(
+        record: FfiSshProfileRecord(
+          id: 'm-et-missing',
+          name: 'Mesh Box',
+          host: '10.144.144.2',
+          port: 22,
+          username: 'dev',
+          easytierNetworkId: 'et-missing',
+          remoteOs: FfiRemoteOs.unix,
+          enabled: true,
+          createdMs: now,
+          updatedMs: now,
+        ),
+      );
+      await expectLater(
+        () => controller.connectMachineWithVault('m-et-missing'),
+        throwsA(isA<StateError>()),
+      );
+
+      // 3. Thumbnail and background terminal OSC 52 writes are ignored.
+      await controller.attachTerminal(
+        machineId: FakeAnywhereClient.demoMachineId,
+        terminalAddr: 't-focused',
+        mode: FfiAttachMode.fitPhone,
+      );
+      final fakeClip =
+          platform.mediaAndClipboard as FakeMediaAndClipboardBridge;
+      fakeClip.clipboardText = 'user-clip';
+
+      FfiTerminalFrame mkClipFrame({
+        required String addr,
+        required bool isThumbnail,
+        required String text,
+      }) =>
+          FfiTerminalFrame(
+            machineId: FakeAnywhereClient.demoMachineId,
+            terminalAddr: addr,
+            isThumbnail: isThumbnail,
+            delta: FfiTerminalFrameDelta(
+              dirty: FfiDirtyKind.partial,
+              cols: 80,
+              rows: 24,
+              defaultFg: const FfiRgb(r: 230, g: 230, b: 230),
+              defaultBg: const FfiRgb(r: 16, g: 16, b: 20),
+              cursor: const FfiCursorState(
+                visible: true,
+                blinking: false,
+                passwordInput: false,
+                style: FfiCursorStyle.block,
+                wideTail: false,
+              ),
+              dirtyRows: const <FfiDirtyRow>[],
+              hyperlinks: const <String>[],
+              selectionRanges: const <FfiSelectionRange>[],
+              searchMatches: const <FfiSearchHighlight>[],
+              scrollOffset: BigInt.zero,
+              totalLines: BigInt.from(24),
+              isAltScreen: false,
+              imagePlacementsGeneration: BigInt.zero,
+              imagePlacements: const <FfiImagePlacement>[],
+              kittyFrames: const <FfiKittyImageFrame>[],
+              removedImageIds: Uint32List(0),
+            ),
+            clipboardWrites: <FfiClipboardWriteEvent>[
+              FfiClipboardWriteEvent(
+                location: FfiClipboardLocation.standard,
+                text: text,
+                clear: false,
+                programName: 'vim',
+              ),
+            ],
+            notifications: const <FfiDesktopNotification>[],
+            bellCount: BigInt.zero,
+            streamClosed: false,
+          );
+
+      // Thumbnail frame must not overwrite clipboard.
+      client.emitTerminalFrame(
+        mkClipFrame(addr: 't-focused', isThumbnail: true, text: 'thumb-hijack'),
+      );
+      // Background non-focused terminal must not overwrite clipboard.
+      client.emitTerminalFrame(
+        mkClipFrame(addr: 't-bg', isThumbnail: false, text: 'bg-hijack'),
+      );
+      await Future<void>.delayed(Duration.zero);
+      expect(fakeClip.clipboardText, 'user-clip');
+
+      // Focused non-thumbnail terminal IS allowed to write clipboard.
+      client.emitTerminalFrame(
+        mkClipFrame(addr: 't-focused', isThumbnail: false, text: 'allowed-copy'),
+      );
+      await Future<void>.delayed(Duration.zero);
+      expect(fakeClip.clipboardText, 'allowed-copy');
+
+      controller.dispose();
+      await platform.dispose();
+      await client.dispose();
+    });
   });
 }

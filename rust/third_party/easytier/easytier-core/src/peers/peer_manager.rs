@@ -3161,13 +3161,17 @@ impl PeerPacketRouter {
                     || packet_type == PacketType::KcpSrc as u8
                     || packet_type == PacketType::KcpDst as u8
                 {
-                    let _ = try_compress_and_encrypt(
+                    if let Err(err) = try_compress_and_encrypt(
                         self.compress_algo,
                         &self.encryptor,
                         &mut ret,
                         self.secure_mode_enabled,
                     )
-                    .await;
+                    .await
+                    {
+                        tracing::error!(?err, ?to_peer_id, "dropping outbound packet after encrypt/compress failure");
+                        return;
+                    }
                 }
 
                 self.counters

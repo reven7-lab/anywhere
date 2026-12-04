@@ -62,19 +62,26 @@ class _AuthPromptDialogState extends State<AuthPromptDialog> {
     final answers = cancelled
         ? const <String>[]
         : _controllers.map((c) => c.text).toList(growable: false);
-    await widget.controller.resolveAuthPrompt(
-      widget.prompt.requestId,
-      FfiAuthResponse(cancelled: cancelled, answers: answers),
-    );
-    for (final ctrl in _controllers) {
-      ctrl.clear();
-    }
-    if (!mounted) return;
-    final nav = widget.popOnResolve ? Navigator.maybeOf(context) : null;
-    if (nav != null && nav.canPop()) {
-      nav.pop(!cancelled);
-    } else {
-      setState(() => _submitting = false);
+    var resolved = false;
+    try {
+      await widget.controller.resolveAuthPrompt(
+        widget.prompt.requestId,
+        FfiAuthResponse(cancelled: cancelled, answers: answers),
+      );
+      resolved = true;
+    } finally {
+      for (final ctrl in _controllers) {
+        ctrl.clear();
+      }
+      if (mounted) {
+        final nav =
+            resolved && widget.popOnResolve ? Navigator.maybeOf(context) : null;
+        if (nav != null && nav.canPop()) {
+          nav.pop(!cancelled);
+        } else {
+          setState(() => _submitting = false);
+        }
+      }
     }
   }
 

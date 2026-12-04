@@ -68,8 +68,11 @@ class PlatformServices {
   final SoundAlertPlayer soundAlertPlayer;
   final NativeTerminalInputDelegate terminalInputDelegate;
   final SpeechDictationBridge speechDictation;
+  bool _disposed = false;
 
   Future<void> dispose() async {
+    if (_disposed) return;
+    _disposed = true;
     lifecycleBridge.dispose();
     await networkMonitor.dispose();
     await terminalInputDelegate.dispose();

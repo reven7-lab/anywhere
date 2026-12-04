@@ -660,6 +660,9 @@ impl SshConnection {
         let exit_code = Arc::new(AtomicI64::new(-1));
 
         // Wait for Exec confirmation while preserving any early stdout/stderr/exit messages.
+        // Cap early stdout to avoid unbounded buffering and flush inside `pump_task` so writing
+        // >256 KiB before the caller reads `stdout_rx` cannot deadlock.
+        const MAX_EARLY_STDOUT_BYTES: usize = 256 * 1024;
         let mut early_stdout = Vec::new();
         let mut early_eof = false;
         loop {
@@ -670,7 +673,12 @@ impl SshConnection {
                         message: "remote server rejected exec request".to_owned(),
                     });
                 }
-                Some(ChannelMsg::Data { data }) => early_stdout.extend_from_slice(&data),
+                Some(ChannelMsg::Data { data }) => {
+                    if early_stdout.len() < MAX_EARLY_STDOUT_BYTES {
+                        let take = (MAX_EARLY_STDOUT_BYTES - early_stdout.len()).min(data.len());
+                        early_stdout.extend_from_slice(&data[..take]);
+                    }
+                }
                 Some(ChannelMsg::ExtendedData { data, ext: 1 }) => {
                     append_capped_stderr(&stderr_buf, &data);
                 }
@@ -685,14 +693,14 @@ impl SshConnection {
             }
         }
 
-        if !early_stdout.is_empty() {
-            let _ = stdout_tx.write_all(&early_stdout).await;
-        }
-
         let stderr_for_task = Arc::clone(&stderr_buf);
         let exit_for_task = Arc::clone(&exit_code);
         let pump_task = tokio::spawn(async move {
-            if !early_eof {
+            let mut write_ok = true;
+            if !early_stdout.is_empty() && stdout_tx.write_all(&early_stdout).await.is_err() {
+                write_ok = false;
+            }
+            if write_ok && !early_eof {
                 while let Some(msg) = read_half.wait().await {
                     match msg {
                         ChannelMsg::Data { data } => {

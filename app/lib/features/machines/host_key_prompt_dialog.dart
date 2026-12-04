@@ -36,16 +36,23 @@ class _HostKeyPromptDialogState extends State<HostKeyPromptDialog> {
   Future<void> _resolve(FfiHostKeyDecision decision) async {
     if (_submitting) return;
     setState(() => _submitting = true);
-    await widget.controller.resolveHostKeyPrompt(
-      widget.prompt.requestId,
-      decision,
-    );
-    if (!mounted) return;
-    final nav = widget.popOnResolve ? Navigator.maybeOf(context) : null;
-    if (nav != null && nav.canPop()) {
-      nav.pop(decision);
-    } else {
-      setState(() => _submitting = false);
+    var resolved = false;
+    try {
+      await widget.controller.resolveHostKeyPrompt(
+        widget.prompt.requestId,
+        decision,
+      );
+      resolved = true;
+    } finally {
+      if (mounted) {
+        final nav =
+            resolved && widget.popOnResolve ? Navigator.maybeOf(context) : null;
+        if (nav != null && nav.canPop()) {
+          nav.pop(decision);
+        } else {
+          setState(() => _submitting = false);
+        }
+      }
     }
   }
 
@@ -165,11 +172,13 @@ class _HostKeyPromptDialogState extends State<HostKeyPromptDialog> {
                           ),
                         ),
                         const SizedBox(width: 6),
-                        Text(
-                          l10n.hostKeyCertificate,
-                          style: AnywhereTypography.cardPrimary(
-                            tokens,
-                          ).copyWith(fontSize: 13),
+                        Expanded(
+                          child: Text(
+                            l10n.hostKeyCertificate,
+                            style: AnywhereTypography.cardPrimary(
+                              tokens,
+                            ).copyWith(fontSize: 13),
+                          ),
                         ),
                       ],
                     ),
@@ -302,7 +311,14 @@ class _HostKeyPromptDialogState extends State<HostKeyPromptDialog> {
   }
 }
 
+// Dart DateTime supports up to +/- 8.64e15 ms (~275,760 years). OpenSSH uses
+// u64::MAX (18446744073709551615) for "forever" certificates.
+final BigInt _kMaxSafeUnixSeconds = BigInt.from(8640000000000);
+
 String _formatUnixTimestamp(BigInt seconds) {
+  if (seconds < BigInt.zero || seconds > _kMaxSafeUnixSeconds) {
+    return 'forever';
+  }
   final dt = DateTime.fromMillisecondsSinceEpoch(
     seconds.toInt() * 1000,
     isUtc: true,
