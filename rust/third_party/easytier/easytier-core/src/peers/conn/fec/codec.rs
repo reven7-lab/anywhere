@@ -1,4 +1,70 @@
-use reed_solomon_erasure::galois_8::{div, mul, mul_slice_xor};
+/// Pure-Rust GF(2^8) arithmetic using primitive polynomial 0x11d (x^8 + x^4 + x^3 + x^2 + 1),
+/// wire-identical to `reed_solomon_erasure::galois_8`.
+mod galois_8 {
+    const POLY: u8 = 0x1d; // low 8 bits of 0x11d
+
+    const fn build_tables() -> ([u8; 510], [u8; 256]) {
+        let mut exp = [0u8; 510];
+        let mut log = [0u8; 256];
+        let mut x: u8 = 1;
+        let mut i = 0;
+        while i < 255 {
+            exp[i] = x;
+            exp[i + 255] = x;
+            log[x as usize] = i as u8;
+            let hi = (x & 0x80) != 0;
+            x <<= 1;
+            if hi {
+                x ^= POLY;
+            }
+            i += 1;
+        }
+        (exp, log)
+    }
+
+    const TABLES: ([u8; 510], [u8; 256]) = build_tables();
+
+    #[inline]
+    pub(super) fn mul(a: u8, b: u8) -> u8 {
+        if a == 0 || b == 0 {
+            return 0;
+        }
+        let log_sum = TABLES.1[a as usize] as usize + TABLES.1[b as usize] as usize;
+        TABLES.0[log_sum]
+    }
+
+    #[inline]
+    pub(super) fn div(a: u8, b: u8) -> u8 {
+        assert!(b != 0, "GF(2^8) division by zero");
+        if a == 0 {
+            return 0;
+        }
+        let diff = TABLES.1[a as usize] as usize + 255 - TABLES.1[b as usize] as usize;
+        TABLES.0[diff]
+    }
+
+    #[inline]
+    pub(super) fn mul_slice_xor(c: u8, input: &[u8], out: &mut [u8]) {
+        assert_eq!(input.len(), out.len());
+        if c == 0 {
+            return;
+        }
+        if c == 1 {
+            for (o, &x) in out.iter_mut().zip(input.iter()) {
+                *o ^= x;
+            }
+            return;
+        }
+        let log_c = TABLES.1[c as usize] as usize;
+        for (o, &x) in out.iter_mut().zip(input.iter()) {
+            if x != 0 {
+                *o ^= TABLES.0[log_c + TABLES.1[x as usize] as usize];
+            }
+        }
+    }
+}
+
+use galois_8::{div, mul, mul_slice_xor};
 
 use crate::{
     foundation::time::{Duration, Instant},

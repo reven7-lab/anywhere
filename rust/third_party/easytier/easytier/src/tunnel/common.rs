@@ -79,12 +79,6 @@ fn setup_socket2_ext(
     reuse_addr: bool,
     reuse_port: bool,
 ) -> Result<(), TunnelError> {
-    #[cfg(target_os = "windows")]
-    {
-        let is_udp = matches!(socket2_socket.r#type()?, socket2::Type::DGRAM);
-        crate::arch::windows::setup_socket_for_win(socket2_socket, bind_addr, bind_dev, is_udp)?;
-    }
-
     if bind_addr.is_ipv6() {
         socket2_socket.set_only_v6(only_v6)?;
     }

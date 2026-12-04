@@ -23,7 +23,7 @@ use super::{
 use crate::proto::api::config::InstanceConfigPatch;
 use crate::proto::api::instance::PeerConnInfo;
 use crate::proto::common::PortForwardConfigPb;
-use crossbeam::atomic::AtomicCell;
+use crossbeam_utils::atomic::AtomicCell;
 
 #[derive(Debug, Clone, PartialEq)]
 #[cfg_attr(feature = "management", derive(serde::Serialize, serde::Deserialize))]

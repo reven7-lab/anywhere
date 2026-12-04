@@ -1,21 +1,11 @@
-pub mod buf;
-#[cfg(feature = "management")]
-pub mod panic;
 pub mod string;
 
 use std::net::{IpAddr, Ipv4Addr, SocketAddr, TcpListener};
 use std::sync::{Arc, Weak};
 
-#[cfg(feature = "management")]
-pub type PeerRoutePair = crate::proto::api::instance::PeerRoutePair;
-
 /// Select the process-wide TLS backend before starting application services.
 pub fn init_crypto_provider() {
-    #[cfg(any(
-        feature = "endpoint-discovery",
-        feature = "quic",
-        feature = "websocket"
-    ))]
+    #[cfg(feature = "websocket")]
     {
         // Cargo features are additive: another dependency can enable aws-lc
         // alongside ring, making rustls's automatic selection panic (#2607).

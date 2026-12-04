@@ -173,8 +173,6 @@ impl VirtualUdpSocketFactory for NativeHostRuntime {
 
     async fn bind_udp(&self, options: UdpBindOptions) -> anyhow::Result<Arc<Self::Socket>> {
         let socket = self.udp_sockets.bind_udp(options).await?;
-        #[cfg(target_os = "windows")]
-        crate::arch::windows::disable_connection_reset(socket.socket().as_ref())?;
         Ok(socket)
     }
 }

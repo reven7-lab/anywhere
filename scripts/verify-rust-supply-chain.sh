@@ -5,9 +5,13 @@ set -euo pipefail
 # 1. Zero Git dependencies in any Cargo.toml under rust/ (all non-crates.io code is vendored
 #    in-tree under rust/third_party/ and referenced by path).
 # 2. Zero git+ sources in rust/Cargo.lock (only crates.io registry packages and local path crates).
-# 3. Trimmed/banned crates (zip, thunk-rs, windivert, windivert-sys, service-manager,
-#    tun-easytier, kcp-sys) are completely absent from rust/Cargo.lock.
-# 4. Cargo.lock is strictly in sync with Cargo.toml (cargo metadata --locked).
+# 3. Trimmed/banned crates (hickory-*, reed-solomon-erasure, lru, instant, clap*,
+#    rust-i18n, rcgen, shellexpand, machine-uid, encoding, paste, moka, quinn,
+#    openssl, boringtun, zip, thunk-rs, windivert*, service-manager, tun-easytier,
+#    kcp-sys, git-version) are completely absent from rust/Cargo.lock.
+# 4. Zero precompiled binary blobs (.dll, .sys, .lib, .so, .a, .exe, .dylib, .wasm)
+#    under rust/third_party/.
+# 5. Cargo.lock is strictly in sync with Cargo.toml (cargo metadata --locked).
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
@@ -83,10 +87,43 @@ banned = {
     "service-manager",
     "tun-easytier",
     "kcp-sys",
+    "hickory-proto",
+    "hickory-resolver",
+    "hickory-client",
+    "hickory-server",
+    "reed-solomon-erasure",
+    "lru",
+    "instant",
+    "clap",
+    "clap_complete",
+    "clap_complete_nushell",
+    "rust-i18n",
+    "sys-locale",
+    "rcgen",
+    "forwarded-header-value",
+    "shellexpand",
+    "machine-uid",
+    "encoding",
+    "paste",
+    "moka",
+    "quinn",
+    "quinn-proto",
+    "openssl",
+    "boringtun",
+    "boringtun-easytier",
+    "git-version",
+    "webpki-roots",
 }
 present_banned = sorted(all_names & banned)
 if present_banned:
     errors.append(f"BANNED trimmed crates found in Cargo.lock: {', '.join(present_banned)}")
+
+# 4. Forbid precompiled binary blobs under rust/third_party/.
+third_party_dir = rust_dir / "third_party"
+binary_exts = {".dll", ".sys", ".lib", ".so", ".a", ".exe", ".dylib", ".wasm"}
+for p in sorted(third_party_dir.rglob("*")):
+    if p.is_file() and p.suffix.lower() in binary_exts:
+        errors.append(f"DISALLOWED binary blob in rust/third_party: {p}")
 
 if errors:
     for e in errors:
@@ -96,7 +133,7 @@ if errors:
 print(
     f"OK: 0 Git dependencies in Cargo.lock ({len(all_names)} crates total: "
     f"{len(local_crates)} local/vendored path crates, rest strictly crates.io); "
-    f"0 banned crates present."
+    f"0 banned crates; 0 binary blobs in rust/third_party."
 )
 PY
 
