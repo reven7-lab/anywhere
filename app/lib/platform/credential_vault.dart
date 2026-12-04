@@ -9,18 +9,22 @@ class CredentialSecretPayload {
     this.passphrase,
     this.certificateOpenssh,
     this.password,
+    this.requireBiometric = false,
   });
 
   /// A saved login password with no key material.
-  const CredentialSecretPayload.password(String this.password)
-    : privateKeyPem = '',
-      passphrase = null,
-      certificateOpenssh = null;
+  const CredentialSecretPayload.password(
+    String this.password, {
+    this.requireBiometric = false,
+  }) : privateKeyPem = '',
+       passphrase = null,
+       certificateOpenssh = null;
 
   final String privateKeyPem;
   final String? passphrase;
   final String? certificateOpenssh;
   final String? password;
+  final bool requireBiometric;
 
   bool get isPassword => privateKeyPem.isEmpty && (password ?? '').isNotEmpty;
 
@@ -41,6 +45,7 @@ class CredentialSecretPayload {
       passphrase: raw['passphrase'] as String?,
       certificateOpenssh: raw['certificateOpenssh'] as String?,
       password: password,
+      requireBiometric: raw['requireBiometric'] as bool? ?? false,
     );
   }
 
@@ -177,7 +182,15 @@ class InMemoryCredentialVault implements CredentialVault {
         message: 'Biometric authentication cancelled',
       );
     }
-    return _secrets[slotId];
+    final stored = _secrets[slotId];
+    if (stored == null) return null;
+    return CredentialSecretPayload(
+      privateKeyPem: stored.privateKeyPem,
+      passphrase: stored.passphrase,
+      certificateOpenssh: stored.certificateOpenssh,
+      password: stored.password,
+      requireBiometric: _biometricSlots.contains(slotId),
+    );
   }
 
   @override

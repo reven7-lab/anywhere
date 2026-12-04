@@ -151,10 +151,23 @@ fn parse_peer_url(raw: &str) -> Result<Url, CoreError> {
             "EasyTier peer URL '{trimmed}' must include a host"
         )));
     }
-    if parsed.port_or_known_default().is_none() {
+    if !parsed.username().is_empty() || parsed.password().is_some() {
         return Err(CoreError::InvalidConfig(format!(
-            "EasyTier peer URL '{trimmed}' must include a port"
+            "EasyTier peer URL '{trimmed}' must not contain userinfo"
         )));
+    }
+    if parsed.fragment().is_some() {
+        return Err(CoreError::InvalidConfig(format!(
+            "EasyTier peer URL '{trimmed}' must not contain a #fragment"
+        )));
+    }
+    match parsed.port_or_known_default() {
+        Some(0) | None => {
+            return Err(CoreError::InvalidConfig(format!(
+                "EasyTier peer URL '{trimmed}' must include a valid port (1..=65535)"
+            )));
+        }
+        Some(_) => {}
     }
     Ok(parsed)
 }
@@ -247,6 +260,7 @@ pub fn build_hardened_toml_config(
     flags.disable_p2p = record.disable_p2p;
     flags.disable_udp_hole_punching = record.disable_p2p;
     flags.disable_tcp_hole_punching = record.disable_p2p;
+    flags.disable_sym_hole_punching = record.disable_p2p;
     flags.enable_kcp_proxy = false;
     flags.enable_quic_proxy = false;
     flags.bind_device = false;
@@ -539,9 +553,15 @@ mod tests {
         rec.encryption_algorithm = "xor".to_owned();
         assert!(validate_easytier_network(&rec).is_err());
 
-        // Reject disallowed peer URL scheme.
+        // Reject disallowed peer URL scheme, fragment, userinfo, and port 0.
         rec.encryption_algorithm = "chacha20".to_owned();
         rec.peers = vec!["http://example.com:80".to_owned()];
+        assert!(validate_easytier_network(&rec).is_err());
+        rec.peers = vec!["wss://relay.example.com:443/#crash".to_owned()];
+        assert!(validate_easytier_network(&rec).is_err());
+        rec.peers = vec!["tcp://user:pass@relay.example.com:11010".to_owned()];
+        assert!(validate_easytier_network(&rec).is_err());
+        rec.peers = vec!["tcp://relay.example.com:0".to_owned()];
         assert!(validate_easytier_network(&rec).is_err());
 
         // Reject invalid CIDR.

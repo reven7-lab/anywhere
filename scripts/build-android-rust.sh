@@ -37,11 +37,13 @@ for target_dir in x86_64-linux-android aarch64-linux-android; do
   fi
 done
 
-if [[ -f "${ANYWHERE_GHOSTTY_CACHE}/SHA256SUMS" ]]; then
-  echo "Verifying prebuilt libghostty-vt checksums..."
-  (cd "${ANYWHERE_GHOSTTY_CACHE}" && sha256sum -c SHA256SUMS >/dev/null)
-  echo "OK: libghostty-vt SHA256SUMS verified."
+if [[ ! -f "${ANYWHERE_GHOSTTY_CACHE}/SHA256SUMS" ]]; then
+  echo "error: missing ${ANYWHERE_GHOSTTY_CACHE}/SHA256SUMS; refusing to link unverified libghostty-vt archives." >&2
+  exit 1
 fi
+echo "Verifying prebuilt libghostty-vt checksums..."
+(cd "${ANYWHERE_GHOSTTY_CACHE}" && sha256sum -c SHA256SUMS >/dev/null)
+echo "OK: libghostty-vt SHA256SUMS verified."
 
 mkdir -p "${OUT_DIR}"
 # Remove stale shared libraries from previous builds (e.g. removed cdylib targets)

@@ -12,7 +12,7 @@ use std::{
     task::{Context, Poll},
     time::Duration,
 };
-use tokio_websockets::{ClientBuilder, MaybeTlsStream, Message};
+use tokio_websockets::{ClientBuilder, Limits, MaybeTlsStream, Message};
 use zerocopy::AsBytes as _;
 
 pub(crate) const CONNECT_TIMEOUT: Duration = Duration::from_secs(20);
@@ -201,7 +201,10 @@ where
         ),
     };
 
-    let client = ClientBuilder::from_uri(http::Uri::try_from(remote_url.to_string()).unwrap())
+    let uri = http::Uri::try_from(remote_url.to_string())
+        .map_err(|e| TunnelError::InvalidProtocol(format!("invalid websocket uri: {e}")))?;
+    let client = ClientBuilder::from_uri(uri)
+        .limits(Limits::default().max_payload_len(Some(2 * 1024 * 1024)))
         .max_headers(128);
     let stream: MaybeTlsStream<S> = if is_wss {
         let tls = tokio_rustls::TlsConnector::from(Arc::new(get_insecure_tls_client_config()));

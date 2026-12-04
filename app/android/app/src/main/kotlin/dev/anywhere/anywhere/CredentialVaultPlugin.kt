@@ -2,6 +2,7 @@ package dev.anywhere.anywhere
 
 import android.os.Build
 import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyPermanentlyInvalidatedException
 import android.security.keystore.KeyProperties
 import androidx.biometric.BiometricManager
 import androidx.biometric.BiometricPrompt
@@ -12,6 +13,7 @@ import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
 import org.json.JSONObject
 import java.io.File
+import java.io.FileOutputStream
 import java.security.KeyStore
 import java.security.MessageDigest
 import javax.crypto.Cipher
@@ -22,6 +24,12 @@ import javax.crypto.spec.GCMParameterSpec
 /**
  * Hardware-backed Android Keystore AES-256-GCM credential vault storing encrypted SSH private keys,
  * passphrases, certificates and saved login passwords inside `noBackupFilesDir`. Never logs secret payloads.
+ *
+ * - Slots with `requireBiometric = false` use `anywhere_vault_aes256_gcm_v1` (envelope v2).
+ * - Slots with `requireBiometric = true` use a dedicated `setUserAuthenticationRequired(true)` key
+ *   (`anywhere_vault_aes256_gcm_bio_v1`, envelope v3) cryptographically bound to
+ *   `BiometricPrompt.CryptoObject` on both encryption and decryption.
+ * - Existing v1/v2 slots remain readable for seamless upgrades.
  */
 class CredentialVaultPlugin(
     private val activity: FragmentActivity,
@@ -55,35 +63,106 @@ class CredentialVaultPlugin(
             result.error("invalid_args", "slotId and payload are required", null)
             return
         }
-        try {
-            val plaintext = JSONObject().apply {
-                put("slotId", slotId)
-                put("privateKeyPem", payloadMap["privateKeyPem"] as? String ?: "")
-                val pass = payloadMap["passphrase"] as? String
-                if (!pass.isNullOrEmpty()) put("passphrase", pass)
-                val cert = payloadMap["certificateOpenssh"] as? String
-                if (!cert.isNullOrEmpty()) put("certificateOpenssh", cert)
-                val password = payloadMap["password"] as? String
-                if (!password.isNullOrEmpty()) put("password", password)
-            }.toString().toByteArray(Charsets.UTF_8)
+        val plaintext = JSONObject().apply {
+            put("slotId", slotId)
+            put("privateKeyPem", payloadMap["privateKeyPem"] as? String ?: "")
+            val pass = payloadMap["passphrase"] as? String
+            if (!pass.isNullOrEmpty()) put("passphrase", pass)
+            val cert = payloadMap["certificateOpenssh"] as? String
+            if (!cert.isNullOrEmpty()) put("certificateOpenssh", cert)
+            val password = payloadMap["password"] as? String
+            if (!password.isNullOrEmpty()) put("password", password)
+        }.toString().toByteArray(Charsets.UTF_8)
 
+        if (requireBiometric) {
+            if (!canUseBiometric()) {
+                plaintext.fill(0)
+                result.error(
+                    "biometric_unavailable",
+                    "Biometric or device credential authentication is required to protect this slot",
+                    null,
+                )
+                return
+            }
+            try {
+                val cipher = Cipher.getInstance(AES_GCM_TRANSFORMATION)
+                cipher.init(Cipher.ENCRYPT_MODE, getOrCreateBiometricKey())
+                authenticateBiometricWithCrypto(
+                    title = "Protect SSH Credential",
+                    cipher = cipher,
+                    onSuccess = { authedCipher ->
+                        persistEncryptedSlot(
+                            slotId = slotId,
+                            plaintext = plaintext,
+                            requireBiometric = true,
+                            version = 3,
+                            cipher = authedCipher,
+                            result = result,
+                        )
+                    },
+                    onFailure = { code, msg ->
+                        plaintext.fill(0)
+                        result.error(code, msg, null)
+                    },
+                )
+            } catch (e: KeyPermanentlyInvalidatedException) {
+                plaintext.fill(0)
+                result.error(
+                    "biometric_key_invalidated",
+                    "Biometric keystore key was invalidated after biometric changes",
+                    null,
+                )
+            } catch (e: Exception) {
+                plaintext.fill(0)
+                result.error("vault_write_failed", e.message ?: "failed to initialize biometric cipher", null)
+            }
+            return
+        }
+
+        try {
             val cipher = Cipher.getInstance(AES_GCM_TRANSFORMATION)
             cipher.init(Cipher.ENCRYPT_MODE, getOrCreateMasterKey())
+            persistEncryptedSlot(
+                slotId = slotId,
+                plaintext = plaintext,
+                requireBiometric = false,
+                version = 2,
+                cipher = cipher,
+                result = result,
+            )
+        } catch (e: Exception) {
+            plaintext.fill(0)
+            result.error("vault_write_failed", e.message ?: "failed to encrypt credential", null)
+        }
+    }
+
+    private fun persistEncryptedSlot(
+        slotId: String,
+        plaintext: ByteArray,
+        requireBiometric: Boolean,
+        version: Int,
+        cipher: Cipher,
+        result: MethodChannel.Result,
+    ) {
+        try {
             cipher.updateAAD("$slotId|$requireBiometric".toByteArray(Charsets.UTF_8))
             val iv = cipher.iv
             val ciphertext = cipher.doFinal(plaintext)
-            plaintext.fill(0)
 
             val envelope = JSONObject().apply {
-                put("v", 2)
+                put("v", version)
                 put("slotId", slotId)
                 put("requireBiometric", requireBiometric)
                 put("iv", android.util.Base64.encodeToString(iv, android.util.Base64.NO_WRAP))
                 put("ct", android.util.Base64.encodeToString(ciphertext, android.util.Base64.NO_WRAP))
             }
             val target = slotFile(slotId)
-            val tmp = File(target.parentFile, "${target.name}.tmp")
-            tmp.writeText(envelope.toString(), Charsets.UTF_8)
+            val tmp = File(target.parentFile, "${target.name}.${System.nanoTime()}.tmp")
+            FileOutputStream(tmp).use { fos ->
+                fos.write(envelope.toString().toByteArray(Charsets.UTF_8))
+                fos.flush()
+                fos.fd.sync()
+            }
             if (!tmp.renameTo(target)) {
                 tmp.copyTo(target, overwrite = true)
                 tmp.delete()
@@ -91,6 +170,8 @@ class CredentialVaultPlugin(
             result.success(null)
         } catch (e: Exception) {
             result.error("vault_write_failed", e.message ?: "failed to encrypt credential", null)
+        } finally {
+            plaintext.fill(0)
         }
     }
 
@@ -108,6 +189,7 @@ class CredentialVaultPlugin(
         }
         try {
             val envelope = JSONObject(file.readText(Charsets.UTF_8))
+            val version = envelope.optInt("v", 1)
             val requireBiometric = envelope.optBoolean("requireBiometric", false)
             if (requireBiometric) {
                 if (!canUseBiometric()) {
@@ -118,31 +200,71 @@ class CredentialVaultPlugin(
                     )
                     return
                 }
-                authenticateBiometric(promptTitle, onSuccess = {
-                    decryptAndReply(slotId, envelope, result)
-                }, onFailure = { code, msg ->
-                    result.error(code, msg, null)
-                })
+                if (version >= 3) {
+                    val iv = android.util.Base64.decode(envelope.getString("iv"), android.util.Base64.NO_WRAP)
+                    val cipher = Cipher.getInstance(AES_GCM_TRANSFORMATION)
+                    cipher.init(Cipher.DECRYPT_MODE, getOrCreateBiometricKey(), GCMParameterSpec(128, iv))
+                    authenticateBiometricWithCrypto(
+                        title = promptTitle,
+                        cipher = cipher,
+                        onSuccess = { authedCipher ->
+                            decryptWithCipherAndReply(slotId, envelope, authedCipher, result)
+                        },
+                        onFailure = { code, msg ->
+                            result.error(code, msg, null)
+                        },
+                    )
+                } else {
+                    // Legacy v1/v2 slot encrypted with non-biometric master key.
+                    authenticateBiometricLegacy(
+                        title = promptTitle,
+                        onSuccess = {
+                            decryptLegacyAndReply(slotId, envelope, result)
+                        },
+                        onFailure = { code, msg ->
+                            result.error(code, msg, null)
+                        },
+                    )
+                }
             } else {
-                decryptAndReply(slotId, envelope, result)
+                decryptLegacyAndReply(slotId, envelope, result)
             }
+        } catch (e: KeyPermanentlyInvalidatedException) {
+            result.error(
+                "biometric_key_invalidated",
+                "Biometric keystore key was invalidated; please re-save this credential",
+                null,
+            )
         } catch (e: Exception) {
             result.error("vault_read_failed", e.message ?: "failed to read credential", null)
         }
     }
 
-    private fun decryptAndReply(
+    private fun decryptLegacyAndReply(
         expectedSlotId: String,
         envelope: JSONObject,
         result: MethodChannel.Result,
     ) {
         try {
-            val version = envelope.optInt("v", 1)
-            val requireBiometric = envelope.optBoolean("requireBiometric", false)
             val iv = android.util.Base64.decode(envelope.getString("iv"), android.util.Base64.NO_WRAP)
-            val ct = android.util.Base64.decode(envelope.getString("ct"), android.util.Base64.NO_WRAP)
             val cipher = Cipher.getInstance(AES_GCM_TRANSFORMATION)
             cipher.init(Cipher.DECRYPT_MODE, getOrCreateMasterKey(), GCMParameterSpec(128, iv))
+            decryptWithCipherAndReply(expectedSlotId, envelope, cipher, result)
+        } catch (e: Exception) {
+            result.error("vault_decrypt_failed", e.message ?: "failed to decrypt credential", null)
+        }
+    }
+
+    private fun decryptWithCipherAndReply(
+        expectedSlotId: String,
+        envelope: JSONObject,
+        cipher: Cipher,
+        result: MethodChannel.Result,
+    ) {
+        try {
+            val version = envelope.optInt("v", 1)
+            val requireBiometric = envelope.optBoolean("requireBiometric", false)
+            val ct = android.util.Base64.decode(envelope.getString("ct"), android.util.Base64.NO_WRAP)
             if (version >= 2) {
                 cipher.updateAAD("$expectedSlotId|$requireBiometric".toByteArray(Charsets.UTF_8))
             }
@@ -159,6 +281,7 @@ class CredentialVaultPlugin(
                 "passphrase" to if (json.has("passphrase")) json.optString("passphrase") else null,
                 "certificateOpenssh" to if (json.has("certificateOpenssh")) json.optString("certificateOpenssh") else null,
                 "password" to if (json.has("password")) json.optString("password") else null,
+                "requireBiometric" to requireBiometric,
             )
             result.success(out)
         } catch (e: Exception) {
@@ -194,14 +317,68 @@ class CredentialVaultPlugin(
         result.success(ids)
     }
 
-    private fun canUseBiometric(): Boolean {
-        val manager = BiometricManager.from(activity)
-        val authenticators = BiometricManager.Authenticators.BIOMETRIC_STRONG or
-            BiometricManager.Authenticators.DEVICE_CREDENTIAL
-        return manager.canAuthenticate(authenticators) == BiometricManager.BIOMETRIC_SUCCESS
+    private fun allowedBiometricAuthenticators(): Int {
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            BiometricManager.Authenticators.BIOMETRIC_STRONG or
+                BiometricManager.Authenticators.DEVICE_CREDENTIAL
+        } else {
+            // Prior to API 30, CryptoObject only supports BIOMETRIC_STRONG.
+            BiometricManager.Authenticators.BIOMETRIC_STRONG
+        }
     }
 
-    private fun authenticateBiometric(
+    private fun canUseBiometric(): Boolean {
+        val manager = BiometricManager.from(activity)
+        return manager.canAuthenticate(allowedBiometricAuthenticators()) == BiometricManager.BIOMETRIC_SUCCESS
+    }
+
+    private fun buildPromptInfo(title: String, allowDeviceCredential: Boolean): BiometricPrompt.PromptInfo {
+        val builder = BiometricPrompt.PromptInfo.Builder().setTitle(title)
+        if (allowDeviceCredential && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            builder.setAllowedAuthenticators(
+                BiometricManager.Authenticators.BIOMETRIC_STRONG or
+                    BiometricManager.Authenticators.DEVICE_CREDENTIAL,
+            )
+        } else {
+            builder
+                .setAllowedAuthenticators(BiometricManager.Authenticators.BIOMETRIC_STRONG)
+                .setNegativeButtonText("Cancel")
+        }
+        return builder.build()
+    }
+
+    private fun authenticateBiometricWithCrypto(
+        title: String,
+        cipher: Cipher,
+        onSuccess: (Cipher) -> Unit,
+        onFailure: (String, String) -> Unit,
+    ) {
+        val executor = ContextCompat.getMainExecutor(activity)
+        val prompt = BiometricPrompt(
+            activity,
+            executor,
+            object : BiometricPrompt.AuthenticationCallback() {
+                override fun onAuthenticationSucceeded(authResult: BiometricPrompt.AuthenticationResult) {
+                    val authedCipher = authResult.cryptoObject?.cipher
+                    if (authedCipher != null) {
+                        onSuccess(authedCipher)
+                    } else {
+                        onFailure("biometric_crypto_missing", "Authenticated cipher was not returned")
+                    }
+                }
+
+                override fun onAuthenticationError(errorCode: Int, errString: CharSequence) {
+                    onFailure("biometric_cancelled", errString.toString())
+                }
+            },
+        )
+        val info = buildPromptInfo(title, allowDeviceCredential = true)
+        activity.runOnUiThread {
+            prompt.authenticate(info, BiometricPrompt.CryptoObject(cipher))
+        }
+    }
+
+    private fun authenticateBiometricLegacy(
         title: String,
         onSuccess: () -> Unit,
         onFailure: (String, String) -> Unit,
@@ -220,42 +397,60 @@ class CredentialVaultPlugin(
                 }
             },
         )
-        val info = BiometricPrompt.PromptInfo.Builder()
-            .setTitle(title)
-            .setAllowedAuthenticators(
-                BiometricManager.Authenticators.BIOMETRIC_STRONG or
-                    BiometricManager.Authenticators.DEVICE_CREDENTIAL,
-            )
-            .build()
+        val info = buildPromptInfo(title, allowDeviceCredential = true)
         activity.runOnUiThread { prompt.authenticate(info) }
     }
 
     private fun getOrCreateMasterKey(): SecretKey {
+        return getOrCreateKey(KEY_ALIAS, requireUserAuth = false)
+    }
+
+    private fun getOrCreateBiometricKey(): SecretKey {
+        return getOrCreateKey(BIO_KEY_ALIAS, requireUserAuth = true)
+    }
+
+    private fun getOrCreateKey(alias: String, requireUserAuth: Boolean): SecretKey {
         val ks = KeyStore.getInstance(ANDROID_KEYSTORE).apply { load(null) }
-        (ks.getKey(KEY_ALIAS, null) as? SecretKey)?.let { return it }
+        (ks.getKey(alias, null) as? SecretKey)?.let { return it }
 
         val keyGen = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, ANDROID_KEYSTORE)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
             try {
-                keyGen.init(buildKeySpec(strongBox = true))
+                keyGen.init(buildKeySpec(alias, strongBox = true, requireUserAuth = requireUserAuth))
                 return keyGen.generateKey()
             } catch (_: Exception) {
                 // Automatic fallback to TEE hardware keystore when StrongBox is unavailable.
             }
         }
-        keyGen.init(buildKeySpec(strongBox = false))
+        keyGen.init(buildKeySpec(alias, strongBox = false, requireUserAuth = requireUserAuth))
         return keyGen.generateKey()
     }
 
-    private fun buildKeySpec(strongBox: Boolean): KeyGenParameterSpec {
+    private fun buildKeySpec(
+        alias: String,
+        strongBox: Boolean,
+        requireUserAuth: Boolean,
+    ): KeyGenParameterSpec {
         val builder = KeyGenParameterSpec.Builder(
-            KEY_ALIAS,
+            alias,
             KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT,
         )
             .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
             .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
             .setKeySize(256)
             .setRandomizedEncryptionRequired(true)
+        if (requireUserAuth) {
+            builder.setUserAuthenticationRequired(true)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                builder.setUserAuthenticationParameters(
+                    0,
+                    KeyProperties.AUTH_BIOMETRIC_STRONG or KeyProperties.AUTH_DEVICE_CREDENTIAL,
+                )
+            } else {
+                @Suppress("DEPRECATION")
+                builder.setUserAuthenticationValidityDurationSeconds(-1)
+            }
+        }
         if (strongBox && Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
             builder.setIsStrongBoxBacked(true)
         }
@@ -277,6 +472,7 @@ class CredentialVaultPlugin(
         const val CHANNEL_NAME = "dev.anywhere/credential_vault"
         private const val ANDROID_KEYSTORE = "AndroidKeyStore"
         private const val KEY_ALIAS = "anywhere_vault_aes256_gcm_v1"
+        private const val BIO_KEY_ALIAS = "anywhere_vault_aes256_gcm_bio_v1"
         private const val AES_GCM_TRANSFORMATION = "AES/GCM/NoPadding"
     }
 }

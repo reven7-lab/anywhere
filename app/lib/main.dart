@@ -106,8 +106,8 @@ class _AnywhereAppState extends State<AnywhereApp> {
   @override
   void dispose() {
     if (_ownsController) {
-      unawaited(_controller.shutdown());
       _controller.dispose();
+      unawaited(_controller.shutdown().whenComplete(_controller.platform.dispose));
     }
     super.dispose();
   }

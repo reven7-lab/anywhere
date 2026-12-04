@@ -53,6 +53,7 @@ class _PromptLayer extends StatelessWidget {
         if (hostKeyPrompt != null) {
           return _PromptScrim(
             child: HostKeyPromptDialog(
+              key: ValueKey<String>(hostKeyPrompt.requestId),
               controller: controller,
               prompt: hostKeyPrompt,
               popOnResolve: false,
@@ -63,6 +64,7 @@ class _PromptLayer extends StatelessWidget {
         if (authPrompt != null) {
           return _PromptScrim(
             child: AuthPromptDialog(
+              key: ValueKey<String>(authPrompt.requestId),
               controller: controller,
               prompt: authPrompt,
               popOnResolve: false,

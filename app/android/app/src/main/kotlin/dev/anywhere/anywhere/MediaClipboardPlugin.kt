@@ -1,6 +1,7 @@
 package dev.anywhere.anywhere
 
 import android.app.Activity
+import android.content.ActivityNotFoundException
 import android.content.ClipData
 import android.content.ClipDescription
 import android.content.ClipboardManager
@@ -16,6 +17,7 @@ import io.flutter.plugin.common.BinaryMessenger
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
 import java.io.ByteArrayOutputStream
+import java.util.concurrent.Executors
 
 /**
  * Handles Android SAF document import, photo gallery/camera capture returning raw bytes,
@@ -27,6 +29,7 @@ class MediaClipboardPlugin(
 ) : MethodChannel.MethodCallHandler {
 
     private val channel = MethodChannel(messenger, CHANNEL_NAME)
+    private val ioExecutor = Executors.newSingleThreadExecutor()
     private var pendingResult: MethodChannel.Result? = null
     private var pendingRequestCode: Int = 0
 
@@ -62,9 +65,7 @@ class MediaClipboardPlugin(
                 putExtra(Intent.EXTRA_MIME_TYPES, mimeTypes.toTypedArray())
             }
         }
-        pendingResult = result
-        pendingRequestCode = REQ_PICK_DOCUMENT
-        activity.startActivityForResult(intent, REQ_PICK_DOCUMENT)
+        startPickerActivity(intent, REQ_PICK_DOCUMENT, "picker_unavailable", "no document picker available", result)
     }
 
     private fun launchImagePicker(call: MethodCall, result: MethodChannel.Result) {
@@ -73,23 +74,37 @@ class MediaClipboardPlugin(
             return
         }
         val source = call.argument<String>("source") ?: "gallery"
-        pendingResult = result
         if (source == "camera") {
-            pendingRequestCode = REQ_CAPTURE_CAMERA
             val intent = Intent(MediaStore.ACTION_IMAGE_CAPTURE)
-            if (intent.resolveActivity(activity.packageManager) == null) {
-                pendingResult = null
-                result.error("camera_unavailable", "no camera activity available", null)
-                return
-            }
-            activity.startActivityForResult(intent, REQ_CAPTURE_CAMERA)
+            startPickerActivity(intent, REQ_CAPTURE_CAMERA, "camera_unavailable", "no camera activity available", result)
         } else {
-            pendingRequestCode = REQ_PICK_GALLERY
             val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
                 addCategory(Intent.CATEGORY_OPENABLE)
                 type = "image/*"
             }
-            activity.startActivityForResult(intent, REQ_PICK_GALLERY)
+            startPickerActivity(intent, REQ_PICK_GALLERY, "picker_unavailable", "no image picker available", result)
+        }
+    }
+
+    private fun startPickerActivity(
+        intent: Intent,
+        requestCode: Int,
+        unavailableCode: String,
+        unavailableMessage: String,
+        result: MethodChannel.Result,
+    ) {
+        pendingResult = result
+        pendingRequestCode = requestCode
+        try {
+            activity.startActivityForResult(intent, requestCode)
+        } catch (_: ActivityNotFoundException) {
+            pendingResult = null
+            pendingRequestCode = 0
+            result.error(unavailableCode, unavailableMessage, null)
+        } catch (e: Exception) {
+            pendingResult = null
+            pendingRequestCode = 0
+            result.error("picker_failed", e.message ?: unavailableMessage, null)
         }
     }
 
@@ -115,15 +130,26 @@ class MediaClipboardPlugin(
             @Suppress("DEPRECATION")
             val bitmap = data.extras?.get("data") as? Bitmap
             if (bitmap != null) {
-                val out = ByteArrayOutputStream()
-                bitmap.compress(Bitmap.CompressFormat.JPEG, 90, out)
-                callback.success(
-                    mapOf(
-                        "filename" to "camera.jpg",
-                        "bytes" to out.toByteArray(),
-                        "mimeType" to "image/jpeg",
-                    ),
-                )
+                ioExecutor.execute {
+                    try {
+                        val out = ByteArrayOutputStream()
+                        bitmap.compress(Bitmap.CompressFormat.JPEG, 90, out)
+                        val bytes = out.toByteArray()
+                        activity.runOnUiThread {
+                            callback.success(
+                                mapOf(
+                                    "filename" to "camera.jpg",
+                                    "bytes" to bytes,
+                                    "mimeType" to "image/jpeg",
+                                ),
+                            )
+                        }
+                    } catch (e: Exception) {
+                        activity.runOnUiThread {
+                            callback.error("file_read_failed", e.message ?: "failed to encode camera image", null)
+                        }
+                    }
+                }
             } else {
                 callback.success(null)
             }
@@ -145,41 +171,71 @@ class MediaClipboardPlugin(
         fallbackMime: String?,
         callback: MethodChannel.Result,
     ) {
-        try {
-            val resolver = activity.contentResolver
-            val maxBytes = 16 * 1024 * 1024 // 16 MiB cap prevents OOM / Binder crashes
-            val bytes = resolver.openInputStream(uri)?.use { input ->
-                val out = java.io.ByteArrayOutputStream()
-                val buf = ByteArray(16 * 1024)
-                var total = 0
-                while (true) {
-                    val n = input.read(buf)
-                    if (n <= 0) break
-                    total += n
-                    if (total > maxBytes) {
-                        callback.error("file_too_large", "Selected file exceeds 16 MiB limit", null)
-                        return
+        ioExecutor.execute {
+            try {
+                val resolver = activity.contentResolver
+                val maxBytes = 16 * 1024 * 1024 // 16 MiB cap prevents OOM / Binder crashes
+                var exceeded = false
+                val bytes = resolver.openInputStream(uri)?.use { input ->
+                    val out = ByteArrayOutputStream()
+                    val buf = ByteArray(16 * 1024)
+                    var total = 0
+                    while (true) {
+                        val n = input.read(buf)
+                        if (n <= 0) break
+                        total += n
+                        if (total > maxBytes) {
+                            exceeded = true
+                            break
+                        }
+                        out.write(buf, 0, n)
                     }
-                    out.write(buf, 0, n)
+                    if (exceeded) null else out.toByteArray()
                 }
-                out.toByteArray()
+                if (exceeded) {
+                    activity.runOnUiThread {
+                        callback.error("file_too_large", "Selected file exceeds 16 MiB limit", null)
+                    }
+                    return@execute
+                }
+                if (bytes == null) {
+                    activity.runOnUiThread { callback.success(null) }
+                    return@execute
+                }
+                val name = sanitizeFilename(queryDisplayName(uri), fallbackName)
+                val mime = resolver.getType(uri) ?: fallbackMime
+                activity.runOnUiThread {
+                    callback.success(
+                        mapOf(
+                            "filename" to name,
+                            "bytes" to bytes,
+                            "mimeType" to mime,
+                        ),
+                    )
+                }
+            } catch (e: Exception) {
+                activity.runOnUiThread {
+                    callback.error("file_read_failed", e.message ?: "failed to read selected file", null)
+                }
             }
-            if (bytes == null) {
-                callback.success(null)
-                return
-            }
-            val name = queryDisplayName(uri) ?: fallbackName
-            val mime = resolver.getType(uri) ?: fallbackMime
-            callback.success(
-                mapOf(
-                    "filename" to name,
-                    "bytes" to bytes,
-                    "mimeType" to mime,
-                ),
-            )
-        } catch (e: Exception) {
-            callback.error("file_read_failed", e.message ?: "failed to read selected file", null)
         }
+    }
+
+    private fun sanitizeFilename(raw: String?, fallback: String): String {
+        if (raw.isNullOrBlank()) return fallback
+        // Strip any directory prefix and remove path separators / control chars / NULs.
+        val base = raw.substringAfterLast('/').substringAfterLast('\\')
+        val cleaned = buildString(base.length) {
+            for (ch in base) {
+                if (ch.code >= 0x20 && ch.code != 0x7F && ch != '/' && ch != '\\' && ch != '\u0000') {
+                    append(ch)
+                }
+            }
+        }.trim()
+        if (cleaned.isEmpty() || cleaned == "." || cleaned == ".." || cleaned.contains("..")) {
+            return fallback
+        }
+        return cleaned.take(128)
     }
 
     private fun queryDisplayName(uri: Uri): String? {
@@ -214,6 +270,8 @@ class MediaClipboardPlugin(
 
     fun dispose() {
         pendingResult = null
+        pendingRequestCode = 0
+        ioExecutor.shutdownNow()
         channel.setMethodCallHandler(null)
     }
 

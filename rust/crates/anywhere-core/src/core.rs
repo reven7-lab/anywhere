@@ -2628,6 +2628,9 @@ impl AnywhereCore {
         self.dial.sync_known_hosts(&self.store)?;
         let prefs = self.store.load_preferences()?;
         let profiles = self.store.list_ssh_profiles()?;
+        for p in &profiles {
+            self.dial.clear_session_credentials(&p.id);
+        }
         {
             let mut guard = self.state.lock().unwrap();
             guard.preferences = prefs;
@@ -2638,5 +2641,13 @@ impl AnywhereCore {
         }
         self.notify_snapshot();
         Ok(())
+    }
+
+    pub async fn stop_easytier_networks_for_import(&self) {
+        if let Ok(nets) = self.store.list_easytier_networks() {
+            for net in nets {
+                self.dial.dialer().stop_easytier_network(&net.id).await;
+            }
+        }
     }
 }

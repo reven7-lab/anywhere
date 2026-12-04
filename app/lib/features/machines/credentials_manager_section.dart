@@ -622,6 +622,9 @@ class _CredentialsManagerSectionState extends State<CredentialsManagerSection> {
   }
 }
 
+final BigInt _kMaxSafeUnixSeconds = BigInt.from(8640000000000);
+final BigInt _kOneDaySeconds = BigInt.from(86400);
+
 ({String label, Color color})? _evaluateCertExpiry({
   required BigInt? validAfter,
   required BigInt? validBefore,
@@ -629,19 +632,18 @@ class _CredentialsManagerSectionState extends State<CredentialsManagerSection> {
   required AppLocalizations l10n,
 }) {
   if (validBefore == null) return null;
-  final nowSec = DateTime.now().millisecondsSinceEpoch ~/ 1000;
-  final beforeSec = validBefore.toInt();
-  final afterSec = validAfter?.toInt() ?? 0;
+  final nowSec = BigInt.from(DateTime.now().millisecondsSinceEpoch ~/ 1000);
+  final afterSec = validAfter ?? BigInt.zero;
   if (nowSec < afterSec) {
     return (label: l10n.credentialsNotYetValid, color: tokens.signalNeedsYou);
   }
-  final remaining = beforeSec - nowSec;
-  if (remaining <= 0) {
+  final remaining = validBefore - nowSec;
+  if (remaining <= BigInt.zero) {
     return (label: l10n.credentialsExpired, color: tokens.signalDanger);
   }
-  if (remaining < 86400) {
+  if (remaining < _kOneDaySeconds) {
     return (
-      label: l10n.credentialsExpiring(_fmtDuration(remaining)),
+      label: l10n.credentialsExpiring(_fmtDuration(remaining.toInt())),
       color: tokens.signalNeedsYou,
     );
   }
@@ -649,6 +651,9 @@ class _CredentialsManagerSectionState extends State<CredentialsManagerSection> {
 }
 
 String _fmtEpoch(BigInt seconds) {
+  if (seconds < BigInt.zero || seconds > _kMaxSafeUnixSeconds) {
+    return 'forever';
+  }
   final dt = DateTime.fromMillisecondsSinceEpoch(
     seconds.toInt() * 1000,
     isUtc: true,
@@ -1288,7 +1293,9 @@ class _ReplaceCertificateDialogState extends State<_ReplaceCertificateDialog> {
                         privateKeyPem: existing.privateKeyPem,
                         passphrase: existing.passphrase,
                         certificateOpenssh: newCert,
+                        requireBiometric: existing.requireBiometric,
                       ),
+                      requireBiometric: existing.requireBiometric,
                     );
                     await widget.controller.client.upsertCredentialMeta(
                       record: FfiSshCredentialMetaRecord(

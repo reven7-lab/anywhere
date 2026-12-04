@@ -125,7 +125,8 @@ fn build_unix_command(opts: &BootstrapOptions) -> Result<String, SshError> {
 fn build_windows_command(opts: &BootstrapOptions) -> Result<String, SshError> {
     let bin = match opts.binary_path.as_deref().map(str::trim) {
         Some(path) if !path.is_empty() => {
-            if path.contains(['"', '&', '|', '<', '>', '\r', '\n', '%']) {
+            if path.contains(['"', '&', '|', '<', '>', '\r', '\n', '%', '(', ')', '^', '!', ';', '`'])
+            {
                 return Err(SshError::Config(format!(
                     "unsafe characters in Windows binary path '{path}'"
                 )));
@@ -141,7 +142,7 @@ fn build_windows_command(opts: &BootstrapOptions) -> Result<String, SshError> {
     };
 
     Ok(format!(
-        "cmd /d /c \"if exist {bin} ({bin} connect{session_arg}) else (echo herdr-core is not installed here 1>&2 & exit /b 127)\""
+        "cmd /d /c \"if exist \"{bin}\" (\"{bin}\" connect{session_arg}) else (echo herdr-core is not installed here 1>&2 & exit /b 127)\""
     ))
 }
 
@@ -177,4 +178,42 @@ fn validate_env_key(key: &str) -> Result<(), SshError> {
         )));
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn windows_command_quotes_paths_with_spaces_and_rejects_cmd_metacharacters() {
+        let ok_cmd = build_windows_command(&BootstrapOptions {
+            os: RemoteOs::Windows,
+            binary_path: Some(r"C:\Program Files\herdr-core\herdr-core.exe".to_owned()),
+            session: Some("work".to_owned()),
+            extra_env: Vec::new(),
+        })
+        .unwrap();
+        assert!(ok_cmd.contains(
+            "if exist \"C:\\Program Files\\herdr-core\\herdr-core.exe\" (\"C:\\Program Files\\herdr-core\\herdr-core.exe\" connect --session work)"
+        ));
+
+        for bad in [
+            r"C:\a) & calc.exe",
+            r"C:\a(b)\herdr.exe",
+            r"C:\a^b\herdr.exe",
+            r"C:\a!VAR!\herdr.exe",
+            r"C:\a;b\herdr.exe",
+        ] {
+            assert!(
+                build_windows_command(&BootstrapOptions {
+                    os: RemoteOs::Windows,
+                    binary_path: Some(bad.to_owned()),
+                    session: None,
+                    extra_env: Vec::new(),
+                })
+                .is_err(),
+                "expected rejection for {bad}"
+            );
+        }
+    }
 }

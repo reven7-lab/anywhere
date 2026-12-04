@@ -1220,5 +1220,6 @@ pub async fn export_config_json() -> Result<String, FfiError> {
 pub async fn import_config_json(json_text: String) -> Result<(), FfiError> {
     let core = get_global_core()?;
     core.import_config_json(&json_text)?;
+    core.stop_easytier_networks_for_import().await;
     Ok(())
 }

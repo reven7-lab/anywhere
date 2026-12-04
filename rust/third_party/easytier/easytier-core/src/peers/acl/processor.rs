@@ -75,7 +75,7 @@ pub struct FastLookupRule {
     pub stateful: bool,
     pub rate_limit: u32,
     pub burst_limit: u32,
-    pub rule_stats: Arc<RuleStats>,
+    pub rule_stats: Arc<parking_lot::Mutex<RuleStats>>,
 }
 
 // Cache key combining packet info and chain type
@@ -115,7 +115,7 @@ pub(crate) struct AclCacheEntry {
     pub conn_track_key: Option<String>,
     pub rate_limit_keys: Vec<RateLimitKey>,
     pub acl_result: Option<AclResult>,
-    pub rule_stats_vec: Vec<Arc<RuleStats>>,
+    pub rule_stats_vec: Vec<Arc<parking_lot::Mutex<RuleStats>>>,
 }
 
 // Packet info extracted for ACL processing
@@ -203,7 +203,7 @@ pub struct AclProcessor {
     default_outbound_action: Action,
     default_forward_action: Action,
 
-    default_rule_stats: Arc<RuleStats>,
+    default_rule_stats: Arc<parking_lot::Mutex<RuleStats>>,
 
     // Connection tracking table - shared across different processor instances if needed
     conn_track: Arc<DashMap<String, ConnTrackEntry>>,
@@ -251,13 +251,13 @@ impl AclProcessor {
             default_outbound_action,
             default_forward_action,
 
-            default_rule_stats: Arc::new(RuleStats {
+            default_rule_stats: Arc::new(parking_lot::Mutex::new(RuleStats {
                 rule: None,
                 stat: Some(StatItem {
                     packet_count: 0,
                     byte_count: 0,
                 }),
-            }),
+            })),
             conn_track: conn_track.unwrap_or_else(|| Arc::new(DashMap::new())),
             rate_limiters: rate_limiters.unwrap_or_else(|| Arc::new(DashMap::new())),
             rule_cache: Arc::new(DashMap::new()), // Always start with fresh cache
@@ -453,11 +453,10 @@ impl AclProcessor {
 
     fn inc_cache_entry_stats(&self, cache_entry: &AclCacheEntry, packet_info: &PacketInfo) {
         for rule_stats in cache_entry.rule_stats_vec.iter() {
-            // Use unsafe code to mutate the contents behind the Arc
-            let stat_ptr = rule_stats.stat.as_ref().unwrap() as *const StatItem as *mut StatItem;
-            unsafe {
-                (*stat_ptr).packet_count += 1;
-                (*stat_ptr).byte_count += packet_info.packet_size as u64;
+            let mut guard = rule_stats.lock();
+            if let Some(stat) = guard.stat.as_mut() {
+                stat.packet_count = stat.packet_count.saturating_add(1);
+                stat.byte_count = stat.byte_count.saturating_add(packet_info.packet_size as u64);
             }
         }
     }
@@ -465,13 +464,13 @@ impl AclProcessor {
     pub fn get_rules_stats(&self) -> Vec<RuleStats> {
         let mut stats: Vec<RuleStats> = Vec::new();
         for rule in self.inbound_rules.iter() {
-            stats.push((*rule.rule_stats).clone());
+            stats.push(rule.rule_stats.lock().clone());
         }
         for rule in self.outbound_rules.iter() {
-            stats.push((*rule.rule_stats).clone());
+            stats.push(rule.rule_stats.lock().clone());
         }
         for rule in self.forward_rules.iter() {
-            stats.push((*rule.rule_stats).clone());
+            stats.push(rule.rule_stats.lock().clone());
         }
         stats
     }
@@ -848,13 +847,13 @@ impl AclProcessor {
             stateful: rule.stateful,
             rate_limit: rule.rate_limit,
             burst_limit: rule.burst_limit,
-            rule_stats: Arc::new(RuleStats {
+            rule_stats: Arc::new(parking_lot::Mutex::new(RuleStats {
                 rule: Some(rule.clone()),
                 stat: Some(StatItem {
                     packet_count: 0,
                     byte_count: 0,
                 }),
-            }),
+            })),
         }
     }
 
