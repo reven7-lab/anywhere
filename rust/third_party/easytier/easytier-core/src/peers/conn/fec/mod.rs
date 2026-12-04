@@ -9,9 +9,6 @@ mod wire;
 #[cfg(all(test, not(target_family = "wasm")))]
 mod tests;
 
-#[cfg(test)]
-mod bench;
-
 use std::collections::VecDeque;
 
 use futures::task::AtomicWaker;

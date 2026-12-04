@@ -374,7 +374,9 @@ impl CredentialManager {
     }
 
     fn build_entry(grant: CredentialGrant, ttl: Duration) -> (CredentialEntry, String) {
-        let private = StaticSecret::random_from_rng(rand::rngs::OsRng);
+        let mut key_bytes = [0u8; 32];
+        rand::RngCore::fill_bytes(&mut rand::rngs::OsRng, &mut key_bytes);
+        let private = StaticSecret::from(key_bytes);
         let public = PublicKey::from(&private);
         let pubkey = BASE64_STANDARD.encode(public.as_bytes());
         let secret = BASE64_STANDARD.encode(private.as_bytes());

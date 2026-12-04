@@ -102,7 +102,9 @@ pub fn normalize_secure_mode_config(
     }
 
     let private_key = if config.local_private_key.is_none() {
-        let private = x25519_dalek::StaticSecret::random_from_rng(rand::rngs::OsRng);
+        let mut key_bytes = [0u8; 32];
+        rand::RngCore::fill_bytes(&mut rand::rngs::OsRng, &mut key_bytes);
+        let private = x25519_dalek::StaticSecret::from(key_bytes);
         config.local_private_key = Some(BASE64_STANDARD.encode(private.as_bytes()));
         private
     } else {

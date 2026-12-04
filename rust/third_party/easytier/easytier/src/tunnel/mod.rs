@@ -11,12 +11,6 @@ use strum::{Display, EnumString, IntoStaticStr, VariantArray};
 pub mod common;
 pub(crate) mod protocol;
 
-#[cfg(feature = "wireguard")]
-pub mod wireguard;
-
-#[cfg(feature = "quic")]
-pub mod quic;
-
 #[cfg(feature = "websocket")]
 pub mod websocket;
 

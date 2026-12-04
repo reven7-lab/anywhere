@@ -1,73 +1,5 @@
 use cfg_aliases::cfg_aliases;
 
-#[cfg(target_os = "windows")]
-struct WindowsBuild {}
-
-#[cfg(target_os = "windows")]
-impl WindowsBuild {
-    pub fn check_for_win() {
-        // add third_party dir to link search path
-        let target = std::env::var("TARGET").unwrap_or_default();
-        let variant = if target.contains("x86_64") {
-            "x86_64"
-        } else if target.contains("i686") {
-            "i686"
-        } else if target.contains("aarch64") {
-            "arm64"
-        } else {
-            return;
-        };
-
-        let mut path = std::path::PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").unwrap());
-        path.push("third_party");
-        path.push(variant);
-        println!("cargo:rustc-link-search=native={}", path.to_str().unwrap());
-    }
-}
-
-fn workdir() -> Option<String> {
-    if let Ok(cargo_manifest_dir) = std::env::var("CARGO_MANIFEST_DIR") {
-        return Some(cargo_manifest_dir);
-    }
-
-    let dest = std::env::var("OUT_DIR");
-    if dest.is_err() {
-        return None;
-    }
-    let dest = dest.unwrap();
-
-    let seperator = regex::Regex::new(r"(/target/(.+?)/build/)|(\\target\\(.+?)\\build\\)")
-        .expect("Invalid regex");
-    let parts = seperator.split(dest.as_str()).collect::<Vec<_>>();
-
-    if parts.len() >= 2 {
-        return Some(parts[0].to_string());
-    }
-
-    None
-}
-
-fn check_locale() {
-    let workdir = workdir().unwrap_or("./".to_string());
-
-    let locale_path = format!("{workdir}/**/locales/**/*");
-    if let Ok(globs) = globwalk::glob(locale_path) {
-        for entry in globs {
-            if let Err(e) = entry {
-                println!("cargo:i18n-error={e}");
-                continue;
-            }
-
-            let entry = entry.unwrap().into_path();
-            println!("cargo:rerun-if-changed={}", entry.display());
-        }
-    }
-}
-
-fn set_git_commit_date() {
-    println!("cargo:rustc-env=EASYTIER_COMMIT_DATE=-vendored");
-}
-
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     cfg_aliases! {
         mobile: {
@@ -80,10 +12,6 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
     }
 
-    #[cfg(target_os = "windows")]
-    WindowsBuild::check_for_win();
-
-    check_locale();
-    set_git_commit_date();
+    println!("cargo:rustc-env=EASYTIER_COMMIT_DATE=-vendored");
     Ok(())
 }

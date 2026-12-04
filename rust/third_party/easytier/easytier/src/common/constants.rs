@@ -9,11 +9,4 @@ pub const DIRECT_CONNECT_TO_PUBLIC_SERVER: bool = true;
 // must make it true in future.
 pub const HMAC_SECRET_DIGEST: bool = false;
 
-pub const WIN_SERVICE_WORK_DIR_REG_KEY: &str = "SOFTWARE\\EasyTier\\Service\\WorkDir";
-
-pub const EASYTIER_VERSION: &str = git_version::git_version!(
-    args = ["--abbrev=8", "--always", "--dirty=~"],
-    prefix = concat!(env!("CARGO_PKG_VERSION"), "-"),
-    suffix = env!("EASYTIER_COMMIT_DATE"),
-    fallback = env!("CARGO_PKG_VERSION")
-);
+pub const EASYTIER_VERSION: &str = concat!(env!("CARGO_PKG_VERSION"), "-vendored");
