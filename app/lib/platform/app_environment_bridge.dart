@@ -3,7 +3,7 @@ import 'dart:io';
 import 'package:flutter/services.dart';
 
 /// Fallback app version used when the host platform does not expose package metadata.
-const String kFallbackAppVersion = '1.2.7';
+const String kFallbackAppVersion = '1.2.8';
 
 /// Platform-agnostic bridge for resolving local database storage path and installed app version.
 abstract class AppEnvironmentBridge {
