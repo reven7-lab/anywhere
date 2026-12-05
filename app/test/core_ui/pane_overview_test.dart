@@ -341,6 +341,59 @@ void main() {
       }
     },
   );
+
+  testWidgets(
+    'PaneOverviewView re-attaches live thumbnails on foreground resume and Machine reconnect',
+    (WidgetTester tester) async {
+      final client = _OverviewTestClient();
+      final platform = PlatformServices.fake();
+      final controller = AnywhereController(client: client, platform: platform);
+      await controller.initialize(dbPath: ':memory:');
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: buildAnywhereTheme(AnywhereThemePreset.graphite),
+          home: Scaffold(
+            body: PaneOverviewView(
+              controller: controller,
+              onSelectPane: (_, _, _) {},
+              onClose: () {},
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(client.attachedThumbnailSets, hasLength(1));
+
+      platform.lifecycleBridge.handleAppLifecycleState(
+        AppLifecycleState.paused,
+      );
+      platform.lifecycleBridge.handleAppLifecycleState(
+        AppLifecycleState.resumed,
+      );
+      await tester.pump();
+      expect(client.attachedThumbnailSets, hasLength(2));
+
+      client.setMachineState(
+        FakeAnywhereClient.demoMachineId,
+        FfiMachineConnectionState.suspended,
+      );
+      await tester.pump();
+      expect(client.attachedThumbnailSets, hasLength(2));
+
+      client.setMachineState(
+        FakeAnywhereClient.demoMachineId,
+        FfiMachineConnectionState.connected,
+      );
+      await tester.pump();
+      expect(client.attachedThumbnailSets, hasLength(3));
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      controller.dispose();
+      await platform.dispose();
+      await client.dispose();
+    },
+  );
 }
 
 class _ReturnOnlyThumbnailClient extends FakeAnywhereClient {

@@ -41,13 +41,27 @@ class PaneOverviewView extends StatefulWidget {
 class _PaneOverviewViewState extends State<PaneOverviewView> {
   String? _selectedTabId;
   String? _lastAttachedSignature;
+  StreamSubscription<AppLifecyclePhase>? _lifecycleSub;
 
   @override
   void initState() {
     super.initState();
     _selectedTabId = widget.tabId;
     widget.controller.snapshotListenable.addListener(_syncThumbnails);
+    _bindLifecycle();
     _syncThumbnails();
+  }
+
+  void _bindLifecycle() {
+    _lifecycleSub?.cancel();
+    _lifecycleSub = widget.controller.platform.lifecycleBridge.stream.listen((
+      phase,
+    ) {
+      if (phase == AppLifecyclePhase.foregroundActive && mounted) {
+        _lastAttachedSignature = null;
+        _syncThumbnails();
+      }
+    });
   }
 
   @override
@@ -56,6 +70,7 @@ class _PaneOverviewViewState extends State<PaneOverviewView> {
     if (oldWidget.controller != widget.controller) {
       oldWidget.controller.snapshotListenable.removeListener(_syncThumbnails);
       widget.controller.snapshotListenable.addListener(_syncThumbnails);
+      _bindLifecycle();
       _lastAttachedSignature = null;
     }
     if (oldWidget.spaceId != widget.spaceId || oldWidget.tabId != widget.tabId) {
@@ -67,6 +82,8 @@ class _PaneOverviewViewState extends State<PaneOverviewView> {
 
   @override
   void dispose() {
+    _lifecycleSub?.cancel();
+    _lifecycleSub = null;
     widget.controller.snapshotListenable.removeListener(_syncThumbnails);
     unawaited(widget.controller.clearOverviewThumbnails());
     super.dispose();
@@ -96,6 +113,14 @@ class _PaneOverviewViewState extends State<PaneOverviewView> {
   void _syncThumbnails() {
     final resolved = _resolveCurrent();
     if (resolved == null) return;
+    final machineStatus = widget.controller.snapshot?.machines
+        .where((m) => m.machineId == resolved.space.machineId)
+        .firstOrNull;
+    if (machineStatus != null &&
+        machineStatus.state != FfiMachineConnectionState.connected) {
+      _lastAttachedSignature = null;
+      return;
+    }
     final addrs = resolved.tab.panes
         .map((p) => p.terminalAddr)
         .whereType<String>()
@@ -106,12 +131,14 @@ class _PaneOverviewViewState extends State<PaneOverviewView> {
     if (signature == _lastAttachedSignature) return;
     _lastAttachedSignature = signature;
     unawaited(
-      widget.controller.attachOverviewThumbnails(
-        machineId: resolved.space.machineId,
-        terminalAddrs: addrs,
-        cols: 60,
-        rows: 18,
-      ),
+      widget.controller
+          .attachOverviewThumbnails(
+            machineId: resolved.space.machineId,
+            terminalAddrs: addrs,
+            cols: 60,
+            rows: 18,
+          )
+          .catchError((_) => const <FfiTerminalFrame>[]),
     );
   }
 

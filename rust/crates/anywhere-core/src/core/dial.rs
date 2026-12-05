@@ -176,6 +176,7 @@ impl AnywhereCore {
                 }
             };
 
+            let expected_transport = Arc::clone(&dialed.transport);
             let registration = self
                 .attach_transport(machine_id, dialed.transport, true)
                 .await?;
@@ -190,9 +191,18 @@ impl AnywhereCore {
             let mid = machine_id.to_owned();
             let watcher = tokio::spawn(async move {
                 while disc_rx.changed().await.is_ok() {
-                    if disc_rx.borrow().is_some() {
+                    let reason = disc_rx.borrow().as_ref().map(|ev| ev.reason.clone());
+                    if let Some(reason) = reason {
                         if let Some(core_strong) = core_weak.upgrade() {
-                            core_strong.disconnect_machine(&mid, false).await;
+                            let _guard = core_strong.runtime().lifecycle_lock().lock().await;
+                            let _ = core_strong
+                                .handle_unexpected_disconnect(
+                                    &mid,
+                                    &expected_transport,
+                                    &reason,
+                                    true,
+                                )
+                                .await;
                         }
                         break;
                     }
@@ -373,8 +383,96 @@ impl AnywhereCore {
         Ok(registration)
     }
 
+    /// Returns the initial connecting state and whether auto-reconnect requires at least one
+    /// device-vault secret (target credential, jump-host credential, or EasyTier network secret).
+    pub(crate) fn auto_connect_plan(
+        &self,
+        machine_id: &str,
+    ) -> Option<(MachineConnectionState, bool)> {
+        let profile = self
+            .store
+            .list_ssh_profiles()
+            .ok()?
+            .into_iter()
+            .find(|p| p.id == machine_id)?;
+        let non_empty = |opt: &Option<String>| opt.as_deref().is_some_and(|s| !s.trim().is_empty());
+        let target_needs_vault = non_empty(&profile.credential_slot_id);
+        let jump_needs_vault = profile.jump_host_id.as_deref().is_some_and(|jump_id| {
+            self.store
+                .list_jump_hosts()
+                .ok()
+                .into_iter()
+                .flatten()
+                .find(|j| j.id == jump_id)
+                .is_some_and(|j| non_empty(&j.credential_slot_id))
+        });
+        let easytier_needs_vault = profile.easytier_network_id.as_deref().is_some_and(|net_id| {
+            self.store
+                .get_easytier_network(net_id)
+                .ok()
+                .flatten()
+                .is_some_and(|n| non_empty(&n.secret_slot_id))
+        });
+        let initial_state = if profile.jump_host_id.is_some() {
+            MachineConnectionState::ConnectingJump
+        } else {
+            MachineConnectionState::ConnectingTarget
+        };
+        Some((
+            initial_state,
+            target_needs_vault || jump_needs_vault || easytier_needs_vault,
+        ))
+    }
+
+    /// Tears down `expected_transport` only if it is still the active transport for `machine_id`,
+    /// recording an unexpected disconnect with backoff retry while foregrounded.
+    pub(crate) async fn handle_unexpected_disconnect(
+        &self,
+        machine_id: &str,
+        expected_transport: &Arc<dyn CoreTransport>,
+        reason: &str,
+        from_watcher: bool,
+    ) -> bool {
+        let matches_active = {
+            let guard = self.state.lock().unwrap();
+            matches!(
+                guard.lifecycle.state(machine_id),
+                Some(MachineConnectionState::Connected | MachineConnectionState::Degraded)
+            ) && guard
+                .transports
+                .get(machine_id)
+                .is_some_and(|cur| Arc::ptr_eq(cur, expected_transport))
+        };
+        if !matches_active {
+            return false;
+        }
+        self.dial.abort_dial(machine_id);
+        if !from_watcher {
+            self.dial.abort_disconnect_watcher(machine_id);
+        }
+        self.dial.dialer().disconnect_machine(machine_id).await;
+        self.detach_machine_internal(machine_id);
+        {
+            let mut guard = self.state.lock().unwrap();
+            guard.lifecycle.mark_unexpected_disconnect(machine_id, reason);
+        }
+        self.notify_snapshot();
+        true
+    }
+
     /// Atomically aborts active dials, disconnects transport/SSH, and updates machine state.
     pub async fn disconnect_machine(&self, machine_id: &str, rebuilt: bool) {
+        self.disconnect_machine_inner(machine_id, rebuilt, false).await;
+    }
+
+    /// Explicit user-initiated disconnect: closes transport while keeping cached session
+    /// credentials intact, and suppresses automatic foreground/network reconnect until
+    /// the user connects this Machine again.
+    pub async fn disconnect_machine_by_user(&self, machine_id: &str) {
+        self.disconnect_machine_inner(machine_id, false, true).await;
+    }
+
+    async fn disconnect_machine_inner(&self, machine_id: &str, rebuilt: bool, manual: bool) {
         self.dial.abort_dial(machine_id);
         self.dial.abort_disconnect_watcher(machine_id);
         self.dial.dialer().disconnect_machine(machine_id).await;
@@ -383,6 +481,8 @@ impl AnywhereCore {
             let mut guard = self.state.lock().unwrap();
             if rebuilt {
                 guard.lifecycle.mark_rebuilt_disconnect(machine_id);
+            } else if manual {
+                guard.lifecycle.mark_manual_disconnect(machine_id);
             } else {
                 guard
                     .lifecycle

@@ -328,7 +328,11 @@ pub async fn connect_machine(
 
 pub async fn disconnect_machine(machine_id: String, rebuilt: bool) -> Result<(), FfiError> {
     let core = get_global_core()?;
-    core.disconnect_machine(&machine_id, rebuilt).await;
+    if rebuilt {
+        core.disconnect_machine(&machine_id, true).await;
+    } else {
+        core.disconnect_machine_by_user(&machine_id).await;
+    }
     Ok(())
 }
 

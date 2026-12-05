@@ -232,7 +232,7 @@ impl AnywhereCore {
         Arc::clone(&self.store)
     }
 
-    pub(super) fn transport_for(
+    pub(crate) fn transport_for(
         &self,
         machine_id: &str,
     ) -> Result<Arc<dyn CoreTransport>, CoreError> {

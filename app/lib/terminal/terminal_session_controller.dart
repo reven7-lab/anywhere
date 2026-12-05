@@ -52,6 +52,7 @@ class TerminalSessionController extends ChangeNotifier {
   String _terminalAddr;
   FfiAttachMode _attachMode = FfiAttachMode.fitPhone;
   bool _attachPending = false;
+  bool _attachAttempted = false;
   bool _attached = false;
   ({int cols, int rows, int cellWidthPx, int cellHeightPx})? _lastSentResize;
   Timer? _settleTimer;
@@ -172,6 +173,7 @@ class TerminalSessionController extends ChangeNotifier {
       return;
     }
     _attachPending = false;
+    _attachAttempted = true;
     final target = _measuredResizeTarget();
     try {
       await controller.attachTerminal(
@@ -190,7 +192,7 @@ class TerminalSessionController extends ChangeNotifier {
   }
 
   Future<void> _reattach() async {
-    if (_disposed || !_attached) return;
+    if (_disposed || (!_attached && !_attachAttempted)) return;
     await attach();
   }
 
@@ -226,6 +228,7 @@ class TerminalSessionController extends ChangeNotifier {
     if (_machineId == machineId && _terminalAddr == terminalAddr) return;
     _machineId = machineId;
     _terminalAddr = terminalAddr;
+    _attachAttempted = false;
     _attached = false;
     _lastSentResize = null;
     _panOffsetX = 0.0;

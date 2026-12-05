@@ -1470,6 +1470,10 @@ impl CoreTransport for FakeCoreTransport {
     }
 
     fn server_status(&self) -> BoxFuture<'_, Result<StatusResult, CoreError>> {
+        if self.is_closed() {
+            let id = self.hello.core.id.clone();
+            return Box::pin(async move { Err(CoreError::Offline(id)) });
+        }
         let live = self
             .inner
             .lock()

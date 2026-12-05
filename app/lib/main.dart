@@ -75,6 +75,7 @@ class _AnywhereAppState extends State<AnywhereApp> {
           _controller.platform.appEnvironment.getDatabasePath;
       final dbPath = await resolver();
       await _controller.initialize(dbPath: dbPath);
+      unawaited(_controller.restoreConnectionsOnStartup());
       if (mounted) {
         setState(() {
           _initializing = false;

@@ -50,6 +50,7 @@ class _RecordingTerminalClient extends FakeAnywhereClient {
   final List<String?> searchQueries = <String?>[];
   int searchNextCalls = 0;
   int searchPrevCalls = 0;
+  bool failNextAttach = false;
 
   @override
   Future<FfiTerminalFrame> attachTerminal({
@@ -60,6 +61,10 @@ class _RecordingTerminalClient extends FakeAnywhereClient {
     required int rows,
   }) {
     attaches.add((machineId: machineId, terminalAddr: terminalAddr, mode: mode, cols: cols, rows: rows));
+    if (failNextAttach) {
+      failNextAttach = false;
+      return Future<FfiTerminalFrame>.error(StateError('machine offline'));
+    }
     return super.attachTerminal(
       machineId: machineId,
       terminalAddr: terminalAddr,
@@ -349,6 +354,28 @@ void main() {
     await Future<void>.delayed(Duration.zero);
     expect(client.attaches, isEmpty);
   });
+
+  test(
+    'a Terminal whose initial attach failed while offline attaches once its Machine reconnects or resumes',
+    () async {
+      client.setMachineState(
+        FakeAnywhereClient.demoMachineId,
+        FfiMachineConnectionState.suspended,
+      );
+      await Future<void>.delayed(const Duration(milliseconds: 5));
+      client.failNextAttach = true;
+      session.updateViewportSize(const Size(400, 720));
+      await session.attach();
+      expect(client.attaches, hasLength(1));
+
+      client.setMachineState(
+        FakeAnywhereClient.demoMachineId,
+        FfiMachineConnectionState.connected,
+      );
+      await Future<void>.delayed(const Duration(milliseconds: 5));
+      expect(client.attaches, hasLength(2));
+    },
+  );
 
   test('a keyboard the system hid turns the direct keyboard off, so the next tap shows it again', () async {
     await session.toggleDirectKeyboard();

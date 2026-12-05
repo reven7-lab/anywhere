@@ -211,3 +211,121 @@ fn a_disconnected_owner_releases_its_core_for_another_profile() {
     assert_eq!(mgr.primary_machine_for_core("core-x"), None);
     assert_eq!(mgr.mark_connected("docker-pam", "core-x"), CoreRegistration::Accepted);
 }
+
+#[test]
+fn foreground_resume_probes_warm_connections_and_reconnects_expired_grace_without_disrupting_auth() {
+    let clock = Arc::new(FakeClock::new(10_000));
+    let mut mgr = MachineConnectionManager::new(clock.clone()).with_deterministic_jitter(0);
+
+    mgr.register_machine("m-warm", true, true);
+    mgr.register_machine("m-offline", true, true);
+    mgr.register_machine("m-dialing", true, true);
+    mgr.register_machine("m-auth", true, true);
+    mgr.register_machine("m-hostkey", true, true);
+    mgr.register_machine("m-paused", true, true);
+    mgr.register_machine("m-disabled", true, false);
+
+    mgr.mark_connected("m-warm", "core-warm");
+    mgr.transition("m-dialing", MachineConnectionState::ConnectingTarget);
+    mgr.transition("m-auth", MachineConnectionState::Authenticating);
+    mgr.transition("m-hostkey", MachineConnectionState::VerifyingHostKey);
+    mgr.handle_connect_error(
+        "m-paused",
+        &SshError::Auth {
+            hop: HopKind::Target,
+            message: "rejected".into(),
+        },
+    );
+
+    // Warm return before the 15s grace window expires probes connected machines immediately
+    // and reconnects offline machines without touching active auth prompts or paused entries.
+    let _ = mgr.on_enter_background();
+    clock.advance_ms(5_000);
+    let warm_actions = mgr.on_enter_foreground();
+    assert!(warm_actions.contains(&LifecycleAction::SendHeartbeatProbe("m-warm".into())));
+    assert!(warm_actions.contains(&LifecycleAction::ConnectMachines(vec!["m-offline".into()])));
+    assert!(
+        !warm_actions
+            .iter()
+            .any(|a| matches!(a, LifecycleAction::DisconnectAndReconnect(_)))
+    );
+    assert_eq!(mgr.state("m-auth"), Some(MachineConnectionState::Authenticating));
+    assert_eq!(
+        mgr.state("m-hostkey"),
+        Some(MachineConnectionState::VerifyingHostKey)
+    );
+    assert_eq!(mgr.state("m-paused"), Some(MachineConnectionState::AuthPaused));
+
+    // Frozen OS return past 15s (where tick never fired) tears down stale active & dialing
+    // machines and reconnects them immediately, while preserving interactive auth prompts.
+    let _ = mgr.on_enter_background();
+    clock.advance_ms(BACKGROUND_GRACE_MS + 30_000);
+    let expired_actions = mgr.on_enter_foreground();
+    assert!(expired_actions.contains(&LifecycleAction::DisconnectAndReconnect("m-warm".into())));
+    assert!(
+        expired_actions.contains(&LifecycleAction::DisconnectAndReconnect(
+            "m-dialing".into()
+        ))
+    );
+    assert!(expired_actions.contains(&LifecycleAction::ConnectMachines(vec!["m-offline".into()])));
+    assert_eq!(mgr.state("m-auth"), Some(MachineConnectionState::Authenticating));
+    assert_eq!(
+        mgr.state("m-hostkey"),
+        Some(MachineConnectionState::VerifyingHostKey)
+    );
+    assert_eq!(mgr.state("m-paused"), Some(MachineConnectionState::AuthPaused));
+    assert_eq!(mgr.state("m-disabled"), Some(MachineConnectionState::Disconnected));
+}
+
+#[test]
+fn unexpected_disconnect_schedules_backoff_retry_only_while_foreground() {
+    let clock = Arc::new(FakeClock::new(20_000));
+    let mut mgr = MachineConnectionManager::new(clock.clone()).with_deterministic_jitter(0);
+
+    mgr.register_machine("m1", true, true);
+    mgr.mark_connected("m1", "core-1");
+
+    mgr.mark_unexpected_disconnect("m1", "connection reset");
+    assert_eq!(mgr.state("m1"), Some(MachineConnectionState::Disconnected));
+    assert_eq!(mgr.primary_machine_for_core("core-1"), None);
+    assert_eq!(mgr.next_retry_at_ms("m1"), Some(21_000));
+
+    clock.advance_ms(1_000);
+    assert!(
+        mgr.tick()
+            .contains(&LifecycleAction::ConnectMachines(vec!["m1".into()]))
+    );
+
+    // While suspended, unexpected disconnects stay quiet until returning to foreground.
+    mgr.mark_connected("m1", "core-1");
+    let _ = mgr.on_enter_suspended();
+    mgr.mark_unexpected_disconnect("m1", "socket closed during sleep");
+    assert_eq!(mgr.next_retry_at_ms("m1"), None);
+}
+
+#[test]
+fn manual_disconnect_suppresses_auto_reconnect_until_explicit_connect() {
+    let clock = Arc::new(FakeClock::new(40_000));
+    let mut mgr = MachineConnectionManager::new(clock).with_deterministic_jitter(0);
+
+    mgr.register_machine("m1", true, true);
+    mgr.mark_connected("m1", "core-1");
+
+    mgr.mark_manual_disconnect("m1");
+    assert_eq!(mgr.state("m1"), Some(MachineConnectionState::Disconnected));
+    assert_eq!(mgr.primary_machine_for_core("core-1"), None);
+    assert_eq!(mgr.next_retry_at_ms("m1"), None);
+
+    let _ = mgr.on_enter_background();
+    assert!(mgr.on_enter_foreground().is_empty());
+    assert!(mgr.on_network_changed().is_empty());
+
+    // Reconnecting explicitly clears the manual-disconnect suppression.
+    mgr.transition("m1", MachineConnectionState::ConnectingTarget);
+    mgr.mark_connected("m1", "core-1");
+    let _ = mgr.on_enter_suspended();
+    assert!(
+        mgr.on_enter_foreground()
+            .contains(&LifecycleAction::ConnectMachines(vec!["m1".into()]))
+    );
+}

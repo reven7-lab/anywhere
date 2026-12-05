@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:anywhere/core/anywhere_client.dart';
@@ -1027,7 +1028,285 @@ void main() {
       await platform.dispose();
       await client.dispose();
     });
+
+    test(
+      'foreground resume refreshes stale offline network, serializes lifecycle calls, and restores uncached vault machines while respecting manual disconnect',
+      () async {
+        final suspendGate = Completer<void>();
+        final suspendStarted = Completer<void>();
+        final client = _SerializedLifecycleSpyClient(
+          suspendGate: suspendGate,
+          suspendStarted: suspendStarted,
+        );
+        final network = _RefreshableFakeNetworkMonitor(NetworkStatus.wifi);
+        final platform = PlatformServices(
+          credentialVault: InMemoryCredentialVault(),
+          lifecycleBridge: AppLifecycleBridge(
+            graceDuration: const Duration(milliseconds: 20),
+            attachObserver: false,
+          ),
+          networkMonitor: network,
+          mediaAndClipboard: FakeMediaAndClipboardBridge(),
+          soundAlertPlayer: FakeSoundAlertPlayer(),
+          terminalInputDelegate: FlutterTerminalInputDelegate(),
+          speechDictation: FakeSpeechDictationBridge(),
+          appEnvironment: FakeAppEnvironmentBridge(),
+        );
+        final controller = AnywhereController(
+          client: client,
+          platform: platform,
+        );
+        await controller.initialize(dbPath: ':memory:');
+
+        await platform.credentialVault.writeSecret(
+          'slot-key',
+          const CredentialSecretPayload(privateKeyPem: 'KEY_PEM'),
+        );
+        await platform.credentialVault.writeSecret(
+          'slot-et',
+          const CredentialSecretPayload.password('mesh-secret'),
+        );
+        await platform.credentialVault.writeSecret(
+          'slot-manual',
+          const CredentialSecretPayload(privateKeyPem: 'MANUAL_PEM'),
+        );
+        await platform.credentialVault.writeSecret(
+          'slot-paused',
+          const CredentialSecretPayload(privateKeyPem: 'PAUSED_PEM'),
+        );
+        await platform.credentialVault.writeSecret(
+          'slot-dis',
+          const CredentialSecretPayload(privateKeyPem: 'DIS_PEM'),
+        );
+
+        await client.upsertEasyTierNetwork(
+          record: FfiEasyTierNetworkRecord(
+            id: 'et-1',
+            name: 'Home Mesh',
+            networkName: 'home-net',
+            secretSlotId: 'slot-et',
+            peers: const <String>['tcp://198.51.100.1:11010'],
+            encryptionAlgorithm: 'aes-gcm',
+            disableP2P: true,
+            stunServers: const <String>[],
+            createdMs: BigInt.from(1),
+            updatedMs: BigInt.from(1),
+          ),
+        );
+
+        Future<void> addProfile(
+          String id, {
+          String? credSlot,
+          String? easytierId,
+          bool enabled = true,
+        }) =>
+            client.upsertSshProfile(
+              record: FfiSshProfileRecord(
+                id: id,
+                name: id,
+                host: '$id.example',
+                port: 22,
+                username: 'dev',
+                credentialSlotId: credSlot,
+                easytierNetworkId: easytierId,
+                remoteOs: FfiRemoteOs.unix,
+                enabled: enabled,
+                createdMs: BigInt.from(1),
+                updatedMs: BigInt.from(1),
+              ),
+            );
+
+        await addProfile('m-key', credSlot: 'slot-key');
+        await addProfile('m-et', easytierId: 'et-1');
+        await addProfile('m-manual', credSlot: 'slot-manual');
+        await addProfile('m-ask');
+        await addProfile('m-paused', credSlot: 'slot-paused');
+        await addProfile('m-disabled', credSlot: 'slot-dis', enabled: false);
+
+        client.setMachineState('m-key', FfiMachineConnectionState.disconnected);
+        client.setMachineState('m-et', FfiMachineConnectionState.suspended);
+        client.setMachineState('m-manual', FfiMachineConnectionState.connected);
+        client.setMachineState('m-ask', FfiMachineConnectionState.disconnected);
+        client.setMachineState('m-paused', FfiMachineConnectionState.authPaused);
+        client.setMachineState(
+          'm-disabled',
+          FfiMachineConnectionState.disconnected,
+        );
+        await controller.disconnectMachine('m-manual');
+
+        // Background drops network to offline, then network quietly returns without pushing an event.
+        platform.lifecycleBridge.handleAppLifecycleState(
+          AppLifecycleState.paused,
+        );
+        network.emit(NetworkStatus.offline);
+        await suspendStarted.future.timeout(const Duration(seconds: 2));
+
+        network.nextRefreshStatus = NetworkStatus.wifi;
+        platform.lifecycleBridge.handleAppLifecycleState(
+          AppLifecycleState.resumed,
+        );
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+        expect(
+          client.events,
+          isNot(contains('lifecycle:foregroundActive:start')),
+          reason: 'foreground resume must wait for pending suspended teardown',
+        );
+
+        suspendGate.complete();
+        await Future<void>.delayed(const Duration(milliseconds: 50));
+
+        expect(network.refreshCalls, greaterThanOrEqualTo(1));
+        final netOnlineIdx = client.events.indexOf('network:true');
+        final suspendEndIdx = client.events.indexOf('lifecycle:suspended:end');
+        final fgStartIdx = client.events.indexOf(
+          'lifecycle:foregroundActive:start',
+        );
+        expect(suspendEndIdx, greaterThanOrEqualTo(0));
+        expect(fgStartIdx, greaterThan(suspendEndIdx));
+        expect(netOnlineIdx, greaterThan(suspendEndIdx));
+        expect(netOnlineIdx, lessThan(fgStartIdx));
+
+        expect(
+          client.recordedConnectCredentials['m-key']?.target.privateKeyPem,
+          'KEY_PEM',
+        );
+        expect(
+          client.recordedConnectCredentials['m-et']?.easytierNetworkSecret,
+          'mesh-secret',
+        );
+        expect(client.recordedConnectCredentials.containsKey('m-manual'), isFalse);
+        expect(client.recordedConnectCredentials.containsKey('m-ask'), isFalse);
+        expect(client.recordedConnectCredentials.containsKey('m-paused'), isFalse);
+        expect(
+          client.recordedConnectCredentials.containsKey('m-disabled'),
+          isFalse,
+        );
+
+        // Reconnecting m-manual explicitly clears its manual-disconnect suppression.
+        await controller.connectMachineWithVault('m-manual');
+        client.recordedConnectCredentials.clear();
+        client.setMachineState('m-manual', FfiMachineConnectionState.suspended);
+        platform.lifecycleBridge.handleAppLifecycleState(
+          AppLifecycleState.paused,
+        );
+        platform.lifecycleBridge.handleAppLifecycleState(
+          AppLifecycleState.resumed,
+        );
+        await Future<void>.delayed(const Duration(milliseconds: 50));
+        expect(
+          client.recordedConnectCredentials['m-manual']?.target.privateKeyPem,
+          'MANUAL_PEM',
+        );
+
+        controller.dispose();
+        await platform.dispose();
+        await client.dispose();
+      },
+    );
+
+    test(
+      'restoreConnectionsOnStartup reconnects saved enabled vault profiles without prompting ask profiles',
+      () async {
+        final client = FakeAnywhereClient();
+        final platform = PlatformServices.fake();
+        final controller = AnywhereController(
+          client: client,
+          platform: platform,
+        );
+        await controller.initialize(dbPath: ':memory:');
+
+        await platform.credentialVault.writeSecret(
+          'slot-pw',
+          const CredentialSecretPayload.password('s3cr3t'),
+        );
+        await client.upsertSshProfile(
+          record: FfiSshProfileRecord(
+            id: 'm-saved',
+            name: 'Saved Box',
+            host: 'saved.example',
+            port: 22,
+            username: 'dev',
+            credentialSlotId: 'slot-pw',
+            remoteOs: FfiRemoteOs.unix,
+            enabled: true,
+            createdMs: BigInt.from(1),
+            updatedMs: BigInt.from(1),
+          ),
+        );
+        await client.upsertSshProfile(
+          record: FfiSshProfileRecord(
+            id: 'm-ask',
+            name: 'Ask Box',
+            host: 'ask.example',
+            port: 22,
+            username: 'dev',
+            remoteOs: FfiRemoteOs.unix,
+            enabled: true,
+            createdMs: BigInt.from(1),
+            updatedMs: BigInt.from(1),
+          ),
+        );
+        client.setMachineState('m-saved', FfiMachineConnectionState.disconnected);
+        client.setMachineState('m-ask', FfiMachineConnectionState.disconnected);
+
+        await controller.restoreConnectionsOnStartup();
+        expect(
+          client.recordedConnectCredentials['m-saved']?.target.password,
+          's3cr3t',
+        );
+        expect(client.recordedConnectCredentials.containsKey('m-ask'), isFalse);
+
+        controller.dispose();
+        await platform.dispose();
+        await client.dispose();
+      },
+    );
   });
+}
+
+class _RefreshableFakeNetworkMonitor extends FakeNetworkMonitor {
+  _RefreshableFakeNetworkMonitor(NetworkStatus initial)
+      : nextRefreshStatus = initial,
+        super(initial: initial);
+
+  NetworkStatus nextRefreshStatus;
+  int refreshCalls = 0;
+
+  @override
+  Future<NetworkStatus> refresh() async {
+    refreshCalls++;
+    return nextRefreshStatus;
+  }
+}
+
+class _SerializedLifecycleSpyClient extends FakeAnywhereClient {
+  _SerializedLifecycleSpyClient({
+    required this.suspendGate,
+    required this.suspendStarted,
+  }) : super(startWithDemoData: false);
+
+  final Completer<void> suspendGate;
+  final Completer<void> suspendStarted;
+  final List<String> events = <String>[];
+  bool _heldOnce = false;
+
+  @override
+  Future<void> appLifecycleChanged({required FfiLifecycleInput state}) async {
+    events.add('lifecycle:${state.name}:start');
+    if (state == FfiLifecycleInput.suspended && !_heldOnce) {
+      _heldOnce = true;
+      suspendStarted.complete();
+      await suspendGate.future;
+    }
+    await super.appLifecycleChanged(state: state);
+    events.add('lifecycle:${state.name}:end');
+  }
+
+  @override
+  Future<void> networkConnectivityChanged({required bool online}) async {
+    events.add('network:$online');
+    await super.networkConnectivityChanged(online: online);
+  }
 }
 
 class _KittyTickSpyClient extends FakeAnywhereClient {

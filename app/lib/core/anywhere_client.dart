@@ -734,6 +734,10 @@ class AnywhereController {
 
   final List<StreamSubscription<dynamic>> _subs =
       <StreamSubscription<dynamic>>[];
+  Future<void> _lifecycleQueue = Future<void>.value();
+  bool _lastReportedNetworkOnline = true;
+  final Set<String> _userDisconnectedMachines = <String>{};
+  final Set<String> _vaultReconnectInFlight = <String>{};
 
   bool get isInitialized => _initialized;
 
@@ -877,6 +881,9 @@ class AnywhereController {
       final leftConnected = prev == FfiMachineConnectionState.connected &&
           next != FfiMachineConnectionState.connected;
       final removed = next == null;
+      if (removed) {
+        _userDisconnectedMachines.remove(id);
+      }
       if (leftConnected || removed) {
         _checkedReadiness.remove(id);
         _readinessEpoch[id] = (_readinessEpoch[id] ?? 0) + 1;
@@ -1034,20 +1041,138 @@ class AnywhereController {
 
     _subs.add(
       platform.lifecycleBridge.stream.listen((phase) {
-        final mapped = switch (phase) {
-          AppLifecyclePhase.foregroundActive =>
-            FfiLifecycleInput.foregroundActive,
-          AppLifecyclePhase.backgroundGrace =>
-            FfiLifecycleInput.backgroundGrace,
-          AppLifecyclePhase.suspended => FfiLifecycleInput.suspended,
-        };
-        unawaited(client.appLifecycleChanged(state: mapped));
+        _lifecycleQueue = _lifecycleQueue
+            .then((_) => _handleLifecyclePhase(phase))
+            .catchError((_) {});
       }),
     );
 
     _subs.add(
       platform.networkMonitor.stream.listen((status) {
-        unawaited(client.networkConnectivityChanged(online: status.online));
+        _lastReportedNetworkOnline = status.online;
+        unawaited(
+          client.networkConnectivityChanged(online: status.online).then((_) {
+            if (status.online &&
+                !_disposed &&
+                platform.lifecycleBridge.current ==
+                    AppLifecyclePhase.foregroundActive) {
+              unawaited(_restoreUncachedVaultMachines());
+            }
+          }).catchError((_) {}),
+        );
+      }),
+    );
+  }
+
+  Future<void> _handleLifecyclePhase(AppLifecyclePhase phase) async {
+    if (_disposed || !_initialized) return;
+    if (phase == AppLifecyclePhase.foregroundActive) {
+      final online = await _refreshAndSyncNetwork();
+      if (_disposed || !_initialized) return;
+      await client.appLifecycleChanged(
+        state: FfiLifecycleInput.foregroundActive,
+      );
+      if (online &&
+          !_disposed &&
+          _initialized &&
+          platform.lifecycleBridge.current ==
+              AppLifecyclePhase.foregroundActive) {
+        unawaited(_restoreUncachedVaultMachines());
+      }
+      return;
+    }
+    final mapped = switch (phase) {
+      AppLifecyclePhase.backgroundGrace => FfiLifecycleInput.backgroundGrace,
+      AppLifecyclePhase.suspended => FfiLifecycleInput.suspended,
+      AppLifecyclePhase.foregroundActive => FfiLifecycleInput.foregroundActive,
+    };
+    await client.appLifecycleChanged(state: mapped);
+  }
+
+  Future<bool> _refreshAndSyncNetwork() async {
+    var online = _lastReportedNetworkOnline;
+    try {
+      final status = await platform.networkMonitor.refresh().timeout(
+            const Duration(seconds: 2),
+          );
+      online = status.online;
+    } catch (_) {
+      // Fall back to the last observed connectivity state if the platform query fails.
+    }
+    if (_disposed || !_initialized) return false;
+    if (online != _lastReportedNetworkOnline) {
+      _lastReportedNetworkOnline = online;
+      await client.networkConnectivityChanged(online: online);
+    }
+    return online;
+  }
+
+  Future<void> _restoreUncachedVaultMachines() async {
+    if (_disposed || !_initialized || !_lastReportedNetworkOnline) return;
+    final snap = await client.getSnapshot();
+    if (_disposed || !_initialized) return;
+    _applySnapshot(snap);
+
+    final candidates = snap.machines
+        .where(
+          (m) =>
+              m.enabled &&
+              m.deduplicatedBy == null &&
+              !_userDisconnectedMachines.contains(m.machineId) &&
+              !_vaultReconnectInFlight.contains(m.machineId) &&
+              (m.state == FfiMachineConnectionState.disconnected ||
+                  m.state == FfiMachineConnectionState.suspended ||
+                  m.state == FfiMachineConnectionState.degraded),
+        )
+        .map((m) => m.machineId)
+        .toSet();
+    if (candidates.isEmpty) return;
+
+    final profiles = await client.listSshProfiles();
+    final jumps = await client.listJumpHosts();
+    final networks = await client.listEasyTierNetworks();
+    if (_disposed || !_initialized) return;
+
+    bool hasSlot(String? id) => id != null && id.trim().isNotEmpty;
+    final jumpsWithVault = <String>{
+      for (final j in jumps)
+        if (hasSlot(j.credentialSlotId)) j.id,
+    };
+    final networksWithVault = <String>{
+      for (final n in networks)
+        if (hasSlot(n.secretSlotId)) n.id,
+    };
+
+    final targets = <String>[];
+    for (final profile in profiles) {
+      if (!profile.enabled || !candidates.contains(profile.id)) continue;
+      final usesVault = hasSlot(profile.credentialSlotId) ||
+          (profile.jumpHostId != null &&
+              jumpsWithVault.contains(profile.jumpHostId)) ||
+          (profile.easytierNetworkId != null &&
+              networksWithVault.contains(profile.easytierNetworkId));
+      if (!usesVault) continue;
+      targets.add(profile.id);
+    }
+    if (targets.isEmpty) return;
+
+    await Future.wait(
+      targets.map((machineId) async {
+        if (_disposed ||
+            !_initialized ||
+            _userDisconnectedMachines.contains(machineId) ||
+            platform.lifecycleBridge.current !=
+                AppLifecyclePhase.foregroundActive) {
+          return;
+        }
+        if (!_vaultReconnectInFlight.add(machineId)) return;
+        try {
+          await credentials.connectMachine(machineId);
+        } catch (_) {
+          // Leave per-machine status diagnostics updated by the bridge; one failure must not block peers.
+        } finally {
+          _vaultReconnectInFlight.remove(machineId);
+        }
       }),
     );
   }
@@ -1235,8 +1360,26 @@ class AnywhereController {
 
   /// Resolves credentials dynamically from `CredentialVault` (target + optional Jump Host)
   /// and dials `machineId` without ever persisting private keys into SQLite.
-  Future<void> connectMachineWithVault(String machineId) =>
-      credentials.connectMachine(machineId);
+  Future<void> connectMachineWithVault(String machineId) {
+    _userDisconnectedMachines.remove(machineId);
+    return credentials.connectMachine(machineId);
+  }
+
+  /// Explicitly disconnects `machineId` and suppresses automatic foreground
+  /// reconnect until the user reconnects it manually.
+  Future<void> disconnectMachine(String machineId, {bool rebuilt = false}) {
+    _userDisconnectedMachines.add(machineId);
+    return client.disconnectMachine(machineId: machineId, rebuilt: rebuilt);
+  }
+
+  /// Refreshes connectivity after a cold launch and reconnects saved enabled
+  /// profiles backed by `CredentialVault` without prompting interactive-only profiles.
+  Future<void> restoreConnectionsOnStartup() async {
+    if (_disposed || !_initialized) return;
+    final online = await _refreshAndSyncNetwork();
+    if (!online || _disposed || !_initialized) return;
+    await _restoreUncachedVaultMachines();
+  }
 
   /// Strings for system prompts raised without a widget, in the chosen
   /// language (or the device's when it is supported, else English).

@@ -411,8 +411,7 @@ class _MachinesManagerScreenState extends State<MachinesManagerScreen> {
               if (state == FfiMachineConnectionState.connected)
                 TextButton(
                   key: ValueKey<String>('machine-disconnect-$id'),
-                  onPressed: () => widget.controller.client
-                      .disconnectMachine(machineId: id),
+                  onPressed: () => widget.controller.disconnectMachine(id),
                   child: Text(context.l10n.commonDisconnect),
                 )
               else

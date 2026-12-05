@@ -1760,3 +1760,499 @@ async fn import_config_stops_removed_easytier_networks_and_jump_host_mutations_d
         "import_config_json must stop newly imported EasyTier network et-new; got {stopped_after:?}"
     );
 }
+
+#[tokio::test]
+async fn foreground_resume_probes_dead_transport_and_triggers_reconnect() {
+    use anywhere_core::clock::FakeClock;
+    use anywhere_core::core::AnywhereCore;
+    use anywhere_core::dialer::{DialedMachine, FakeMachineDialer};
+    use anywhere_core::lifecycle::MachineConnectionState;
+    use anywhere_core::runtime::LifecycleInput;
+    use anywhere_core::store::{LocalStore, SshProfileRecord};
+    use anywhere_core::transport::FakeCoreTransport;
+    use anywhere_ssh::RemoteOs;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use tokio::sync::watch;
+
+    let clock = Arc::new(FakeClock::new(10_000));
+    let store = LocalStore::open_in_memory().unwrap();
+    let first_transport = Arc::new(FakeCoreTransport::new("c-probe", "probe-box"));
+    let first_for_dial = Arc::clone(&first_transport);
+    let dial_count = Arc::new(AtomicUsize::new(0));
+    let dial_count_c = Arc::clone(&dial_count);
+
+    let dialer = Arc::new(FakeMachineDialer::new(move |_req| {
+        let n = dial_count_c.fetch_add(1, Ordering::SeqCst);
+        let first = Arc::clone(&first_for_dial);
+        async move {
+            let (_tx, rx) = watch::channel(None);
+            let transport = if n == 0 {
+                first
+            } else {
+                Arc::new(FakeCoreTransport::new("c-probe", "probe-box"))
+            };
+            Ok(DialedMachine {
+                transport,
+                disconnect_rx: rx,
+            })
+        }
+    }));
+
+    let core = Arc::new(
+        AnywhereCore::with_clock_and_dialer(store, clock.clone(), dialer.clone()).unwrap(),
+    );
+    core.upsert_ssh_profile(&SshProfileRecord {
+        id: "m-probe".into(),
+        name: "Probe Box".into(),
+        host: "10.0.0.10".into(),
+        port: 22,
+        username: "dev".into(),
+        jump_host_id: None,
+        easytier_network_id: None,
+        credential_slot_id: None,
+        hc_session: None,
+        herdr_core_bin: None,
+        remote_os: RemoteOs::Unix,
+        enabled: true,
+        last_core_id: None,
+        created_ms: 1,
+        updated_ms: 1,
+    })
+    .unwrap();
+
+    core.connect_machine_with_secrets("m-probe", None)
+        .await
+        .unwrap();
+    assert_eq!(dial_count.load(Ordering::SeqCst), 1);
+
+    // Return before the 15s grace window expires, but with the underlying socket already dead.
+    core.handle_lifecycle_change(LifecycleInput::BackgroundGrace)
+        .await;
+    first_transport.set_closed(true);
+    clock.advance_ms(4_000);
+    core.handle_lifecycle_change(LifecycleInput::ForegroundActive)
+        .await;
+
+    let deadline = tokio::time::Instant::now() + std::time::Duration::from_secs(2);
+    loop {
+        let state = core
+            .snapshot()
+            .machines
+            .into_iter()
+            .find(|m| m.machine_id == "m-probe")
+            .unwrap()
+            .state;
+        if dial_count.load(Ordering::SeqCst) >= 2 && state == MachineConnectionState::Connected {
+            break;
+        }
+        assert!(
+            tokio::time::Instant::now() < deadline,
+            "expected dead warm transport to reconnect; dial_count={}, state={state:?}",
+            dial_count.load(Ordering::SeqCst)
+        );
+        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+    }
+}
+
+#[tokio::test]
+async fn foreground_auto_reconnect_skips_uncached_vault_machines_without_auth_pause() {
+    use anywhere_core::clock::FakeClock;
+    use anywhere_core::core::AnywhereCore;
+    use anywhere_core::dialer::{ConnectCredentials, DialedMachine, FakeMachineDialer};
+    use anywhere_core::lifecycle::MachineConnectionState;
+    use anywhere_core::runtime::LifecycleInput;
+    use anywhere_core::store::{
+        EasyTierNetworkRecord, JumpHostRecord, LocalStore, SshProfileRecord,
+    };
+    use anywhere_core::transport::FakeCoreTransport;
+    use anywhere_ssh::{RemoteOs, SecretText, SshCredential};
+    use tokio::sync::watch;
+
+    let clock = Arc::new(FakeClock::new(10_000));
+    let store = LocalStore::open_in_memory().unwrap();
+    let dialer = Arc::new(FakeMachineDialer::new(|req| async move {
+        let (_tx, rx) = watch::channel(None);
+        Ok(DialedMachine {
+            transport: Arc::new(FakeCoreTransport::new(
+                &format!("core-{}", req.machine_id),
+                &req.machine_id,
+            )),
+            disconnect_rx: rx,
+        })
+    }));
+    let core = Arc::new(
+        AnywhereCore::with_clock_and_dialer(store, clock, dialer.clone()).unwrap(),
+    );
+
+    core.upsert_easytier_network(&EasyTierNetworkRecord {
+        id: "et-vault".into(),
+        name: "Vault Mesh".into(),
+        network_name: "vault-net".into(),
+        secret_slot_id: Some("slot-et".into()),
+        peers: vec!["tcp://198.51.100.1:11010".into()],
+        ipv4: None,
+        encryption_algorithm: "aes-gcm".into(),
+        disable_p2p: true,
+        stun_servers: vec![],
+        created_ms: 1,
+        updated_ms: 1,
+    })
+    .await
+    .unwrap();
+    core.upsert_jump_host(&JumpHostRecord {
+        id: "jh-vault".into(),
+        name: "Bastion".into(),
+        host: "bastion.example".into(),
+        port: 22,
+        username: "ops".into(),
+        credential_slot_id: Some("slot-jh".into()),
+        created_ms: 1,
+        updated_ms: 1,
+    })
+    .await
+    .unwrap();
+
+    for (id, cred, jh, et) in [
+        ("m-key", Some("slot-key"), None, None),
+        ("m-jh", None, Some("jh-vault"), None),
+        ("m-et", None, None, Some("et-vault")),
+    ] {
+        core.upsert_ssh_profile(&SshProfileRecord {
+            id: id.into(),
+            name: id.into(),
+            host: format!("{id}.example"),
+            port: 22,
+            username: "dev".into(),
+            jump_host_id: jh.map(str::to_owned),
+            easytier_network_id: et.map(str::to_owned),
+            credential_slot_id: cred.map(str::to_owned),
+            hc_session: None,
+            herdr_core_bin: None,
+            remote_os: RemoteOs::Unix,
+            enabled: true,
+            last_core_id: None,
+            created_ms: 1,
+            updated_ms: 1,
+        })
+        .unwrap();
+    }
+
+    // Without cached session credentials, foreground auto-reconnect skips vault-backed machines
+    // so Dart can hydrate them from CredentialVault instead of poisoning them into AuthPaused.
+    core.handle_lifecycle_change(LifecycleInput::BackgroundGrace)
+        .await;
+    core.handle_lifecycle_change(LifecycleInput::ForegroundActive)
+        .await;
+    tokio::time::sleep(std::time::Duration::from_millis(30)).await;
+
+    assert!(
+        dialer.dialed_profiles().is_empty(),
+        "uncached vault machines must not auto-dial with Interactive/empty secrets"
+    );
+    for m in core.snapshot().machines {
+        assert_eq!(
+            m.state,
+            MachineConnectionState::Disconnected,
+            "machine {} should stay Disconnected for vault hydration, not AuthPaused",
+            m.machine_id
+        );
+    }
+
+    // Direct connect without secrets still fails closed for EasyTier secret enforcement.
+    assert!(core.connect_machine_with_secrets("m-et", None).await.is_err());
+
+    // Once session credentials are cached, Suspended -> ForegroundActive reconnects m-key directly
+    // and marks it connecting synchronously before returning.
+    core.connect_machine_with_secrets(
+        "m-key",
+        Some(ConnectCredentials {
+            target: SshCredential::Password {
+                password: SecretText::new("pw"),
+            },
+            jump_host: None,
+            easytier_network_secret: None,
+        }),
+    )
+    .await
+    .unwrap();
+    core.handle_lifecycle_change(LifecycleInput::Suspended)
+        .await;
+    core.handle_lifecycle_change(LifecycleInput::ForegroundActive)
+        .await;
+    let immediate_state = core
+        .snapshot()
+        .machines
+        .into_iter()
+        .find(|m| m.machine_id == "m-key")
+        .unwrap()
+        .state;
+    assert!(
+        matches!(
+            immediate_state,
+            MachineConnectionState::ConnectingTarget
+                | MachineConnectionState::Handshaking
+                | MachineConnectionState::Connected
+        ),
+        "expected cached machine to leave Suspended synchronously, got {immediate_state:?}"
+    );
+    let deadline = tokio::time::Instant::now() + std::time::Duration::from_secs(2);
+    loop {
+        let state = core
+            .snapshot()
+            .machines
+            .into_iter()
+            .find(|m| m.machine_id == "m-key")
+            .unwrap()
+            .state;
+        if state == MachineConnectionState::Connected {
+            break;
+        }
+        assert!(tokio::time::Instant::now() < deadline);
+        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+    }
+}
+
+#[tokio::test]
+async fn unexpected_ssh_disconnect_watcher_schedules_retry_while_manual_disconnect_stays_idle() {
+    use anywhere_core::clock::FakeClock;
+    use anywhere_core::core::AnywhereCore;
+    use anywhere_core::dialer::{DialedMachine, FakeMachineDialer};
+    use anywhere_core::lifecycle::MachineConnectionState;
+    use anywhere_core::store::{LocalStore, SshProfileRecord};
+    use anywhere_core::transport::FakeCoreTransport;
+    use anywhere_ssh::{DisconnectEvent, HopKind, RemoteOs};
+    use tokio::sync::watch;
+
+    let clock = Arc::new(FakeClock::new(30_000));
+    let store = LocalStore::open_in_memory().unwrap();
+    let tx_slot: Arc<std::sync::Mutex<Option<watch::Sender<Option<DisconnectEvent>>>>> =
+        Arc::new(std::sync::Mutex::new(None));
+    let tx_slot_c = Arc::clone(&tx_slot);
+
+    let dialer = Arc::new(FakeMachineDialer::new(move |_req| {
+        let slot = Arc::clone(&tx_slot_c);
+        async move {
+            let (tx, rx) = watch::channel(None);
+            *slot.lock().unwrap() = Some(tx);
+            Ok(DialedMachine {
+                transport: Arc::new(FakeCoreTransport::new("c-drop", "drop-box")),
+                disconnect_rx: rx,
+            })
+        }
+    }));
+    let core = Arc::new(
+        AnywhereCore::with_clock_and_dialer(store, clock.clone(), dialer.clone()).unwrap(),
+    );
+    core.upsert_ssh_profile(&SshProfileRecord {
+        id: "m-drop".into(),
+        name: "Drop Box".into(),
+        host: "10.0.0.12".into(),
+        port: 22,
+        username: "dev".into(),
+        jump_host_id: None,
+        easytier_network_id: None,
+        credential_slot_id: None,
+        hc_session: None,
+        herdr_core_bin: None,
+        remote_os: RemoteOs::Unix,
+        enabled: true,
+        last_core_id: None,
+        created_ms: 1,
+        updated_ms: 1,
+    })
+    .unwrap();
+
+    core.connect_machine_with_secrets("m-drop", None)
+        .await
+        .unwrap();
+    tx_slot
+        .lock()
+        .unwrap()
+        .as_ref()
+        .unwrap()
+        .send(Some(DisconnectEvent {
+            hop: HopKind::Target,
+            reason: "peer reset".into(),
+        }))
+        .unwrap();
+
+    let deadline = tokio::time::Instant::now() + std::time::Duration::from_secs(2);
+    loop {
+        let status = core
+            .snapshot()
+            .machines
+            .into_iter()
+            .find(|m| m.machine_id == "m-drop")
+            .unwrap();
+        if status.state == MachineConnectionState::Disconnected {
+            assert!(
+                status.next_retry_at_ms.is_some(),
+                "unexpected foreground SSH drop must schedule backoff retry"
+            );
+            break;
+        }
+        assert!(tokio::time::Instant::now() < deadline);
+        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+    }
+
+    // Advancing past backoff triggers automatic reconnect via lifecycle tick.
+    clock.advance_ms(2_000);
+    let _ = core.tick_and_execute_lifecycle().await;
+    let deadline = tokio::time::Instant::now() + std::time::Duration::from_secs(2);
+    loop {
+        let state = core
+            .snapshot()
+            .machines
+            .into_iter()
+            .find(|m| m.machine_id == "m-drop")
+            .unwrap()
+            .state;
+        if state == MachineConnectionState::Connected {
+            break;
+        }
+        assert!(tokio::time::Instant::now() < deadline);
+        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+    }
+
+    // Explicit manual disconnect stays idle with no retry scheduled.
+    core.disconnect_machine("m-drop", false).await;
+    let manual = core
+        .snapshot()
+        .machines
+        .into_iter()
+        .find(|m| m.machine_id == "m-drop")
+        .unwrap();
+    assert_eq!(manual.state, MachineConnectionState::Disconnected);
+    assert_eq!(manual.next_retry_at_ms, None);
+}
+
+#[tokio::test]
+async fn concurrent_expired_grace_tick_cannot_cancel_foreground_reconnect() {
+    use anywhere_core::clock::FakeClock;
+    use anywhere_core::core::AnywhereCore;
+    use anywhere_core::dialer::{DialRequest, DialedMachine, MachineDialer};
+    use anywhere_core::transport::BoxFuture;
+    use anywhere_core::error::CoreError;
+    use anywhere_core::lifecycle::{BACKGROUND_GRACE_MS, MachineConnectionState};
+    use anywhere_core::runtime::LifecycleInput;
+    use anywhere_core::store::{LocalStore, SshProfileRecord};
+    use anywhere_core::transport::FakeCoreTransport;
+    use anywhere_ssh::RemoteOs;
+    use tokio::sync::{Notify, watch};
+
+    struct SlowDisconnectDialer {
+        events: std::sync::Mutex<Vec<&'static str>>,
+        disconnect_started: Notify,
+        release_disconnect: Notify,
+    }
+
+    impl MachineDialer for SlowDisconnectDialer {
+        fn dial<'a>(
+            &'a self,
+            _req: DialRequest,
+            on_handshaking: Box<dyn FnOnce() + Send + 'a>,
+        ) -> BoxFuture<'a, Result<DialedMachine, CoreError>> {
+            Box::pin(async move {
+                self.events.lock().unwrap().push("dial");
+                on_handshaking();
+                let (_tx, rx) = watch::channel(None);
+                Ok(DialedMachine {
+                    transport: Arc::new(FakeCoreTransport::new("c-race", "race-box")),
+                    disconnect_rx: rx,
+                })
+            })
+        }
+
+        fn disconnect_machine<'a>(&'a self, _machine_id: &'a str) -> BoxFuture<'a, ()> {
+            Box::pin(async {})
+        }
+
+        fn disconnect_all<'a>(&'a self) -> BoxFuture<'a, ()> {
+            Box::pin(async move {
+                self.events.lock().unwrap().push("disconnect_all_start");
+                self.disconnect_started.notify_one();
+                self.release_disconnect.notified().await;
+                self.events.lock().unwrap().push("disconnect_all_end");
+            })
+        }
+    }
+
+    let clock = Arc::new(FakeClock::new(10_000));
+    let store = LocalStore::open_in_memory().unwrap();
+    let dialer = Arc::new(SlowDisconnectDialer {
+        events: std::sync::Mutex::new(Vec::new()),
+        disconnect_started: Notify::new(),
+        release_disconnect: Notify::new(),
+    });
+    let core = Arc::new(
+        AnywhereCore::with_clock_and_dialer(store, clock.clone(), dialer.clone()).unwrap(),
+    );
+    core.upsert_ssh_profile(&SshProfileRecord {
+        id: "m-race".into(),
+        name: "Race Box".into(),
+        host: "10.0.0.13".into(),
+        port: 22,
+        username: "dev".into(),
+        jump_host_id: None,
+        easytier_network_id: None,
+        credential_slot_id: None,
+        hc_session: None,
+        herdr_core_bin: None,
+        remote_os: RemoteOs::Unix,
+        enabled: true,
+        last_core_id: None,
+        created_ms: 1,
+        updated_ms: 1,
+    })
+    .unwrap();
+
+    core.connect_machine_with_secrets("m-race", None)
+        .await
+        .unwrap();
+    core.handle_lifecycle_change(LifecycleInput::BackgroundGrace)
+        .await;
+    clock.advance_ms(BACKGROUND_GRACE_MS);
+
+    let core_tick = Arc::clone(&core);
+    let tick_task = tokio::spawn(async move { core_tick.tick_and_execute_lifecycle().await });
+    dialer.disconnect_started.notified().await;
+
+    let core_fg = Arc::clone(&core);
+    let fg_task = tokio::spawn(async move {
+        core_fg
+            .handle_lifecycle_change(LifecycleInput::ForegroundActive)
+            .await;
+    });
+    tokio::time::sleep(std::time::Duration::from_millis(25)).await;
+    dialer.release_disconnect.notify_one();
+
+    let _ = tick_task.await.unwrap();
+    fg_task.await.unwrap();
+
+    let deadline = tokio::time::Instant::now() + std::time::Duration::from_secs(2);
+    loop {
+        let state = core
+            .snapshot()
+            .machines
+            .into_iter()
+            .find(|m| m.machine_id == "m-race")
+            .unwrap()
+            .state;
+        if state == MachineConnectionState::Connected
+            && dialer.events.lock().unwrap().len() == 4
+        {
+            break;
+        }
+        assert!(
+            tokio::time::Instant::now() < deadline,
+            "events={:?}, state={state:?}",
+            *dialer.events.lock().unwrap()
+        );
+        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+    }
+
+    assert_eq!(
+        *dialer.events.lock().unwrap(),
+        vec!["dial", "disconnect_all_start", "disconnect_all_end", "dial"]
+    );
+}

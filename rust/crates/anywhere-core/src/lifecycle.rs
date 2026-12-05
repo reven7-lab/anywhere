@@ -141,6 +141,7 @@ struct MachineSlot {
     next_retry_at_ms: Option<u64>,
     last_inbound_ms: u64,
     last_probe_ms: u64,
+    manually_disconnected: bool,
 }
 
 /// Deterministic orchestrator for per-Machine reconnect FSM, lifecycle grace timer,
@@ -196,6 +197,7 @@ impl MachineConnectionManager {
                 next_retry_at_ms: None,
                 last_inbound_ms: now,
                 last_probe_ms: now,
+                manually_disconnected: false,
             });
     }
 
@@ -272,6 +274,7 @@ impl MachineConnectionManager {
                     | MachineConnectionState::Handshaking
             ) {
                 slot.next_retry_at_ms = None;
+                slot.manually_disconnected = false;
             }
         }
     }
@@ -324,6 +327,7 @@ impl MachineConnectionManager {
                 slot.next_retry_at_ms = None;
                 slot.last_inbound_ms = now;
                 slot.last_probe_ms = now;
+                slot.manually_disconnected = false;
             }
             return CoreRegistration::PromotedOverHub {
                 replaced_hub_id: existing_owner,
@@ -341,6 +345,7 @@ impl MachineConnectionManager {
             slot.next_retry_at_ms = None;
             slot.last_inbound_ms = now;
             slot.last_probe_ms = now;
+            slot.manually_disconnected = false;
         }
         CoreRegistration::Accepted
     }
@@ -353,6 +358,43 @@ impl MachineConnectionManager {
             slot.hint = DisconnectHint::RebuiltConnect;
             slot.next_retry_at_ms = None;
             slot.retry_attempt = 0;
+        }
+    }
+
+    /// Records an explicit user-initiated disconnect, suppressing automatic
+    /// foreground/network reconnect until the user initiates a new connection.
+    pub fn mark_manual_disconnect(&mut self, machine_id: &str) {
+        self.release_core(machine_id);
+        if let Some(slot) = self.machines.get_mut(machine_id) {
+            slot.state = MachineConnectionState::Disconnected;
+            slot.hint = DisconnectHint::None;
+            slot.next_retry_at_ms = None;
+            slot.retry_attempt = 0;
+            slot.manually_disconnected = true;
+        }
+    }
+
+    /// Records an unexpected connection drop and schedules exponential backoff while foregrounded.
+    pub fn mark_unexpected_disconnect(&mut self, machine_id: &str, reason: &str) {
+        let now = self.clock.now_ms();
+        let delay = self
+            .machines
+            .get(machine_id)
+            .map(|s| self.compute_backoff_ms(s.retry_attempt))
+            .unwrap_or(BACKOFF_BASE_MS);
+        self.release_core(machine_id);
+        if let Some(slot) = self.machines.get_mut(machine_id) {
+            slot.state = MachineConnectionState::Disconnected;
+            slot.hint = DisconnectHint::NetworkError {
+                message: reason.to_owned(),
+            };
+            slot.retry_attempt = slot.retry_attempt.saturating_add(1);
+            slot.next_retry_at_ms =
+                if slot.enabled && self.lifecycle == AppLifecycleState::ForegroundActive {
+                    Some(now.saturating_add(delay))
+                } else {
+                    None
+                };
         }
     }
 
@@ -403,6 +445,7 @@ impl MachineConnectionManager {
         slot.hint = DisconnectHint::None;
         slot.retry_attempt = 0;
         slot.next_retry_at_ms = None;
+        slot.manually_disconnected = false;
         if slot.enabled && slot.deduplicated_by.is_none() {
             vec![LifecycleAction::ConnectMachines(vec![machine_id.to_owned()])]
         } else {
@@ -454,15 +497,75 @@ impl MachineConnectionManager {
         }
     }
 
-    /// App returned to foreground: cancel grace timer and reconnect all eligible enabled Machines in parallel.
+    /// App returned to foreground: cancel grace timer, probe warm connections or tear down
+    /// connections whose grace window expired while OS timers were paused, and reconnect
+    /// all eligible enabled Machines in parallel.
     pub fn on_enter_foreground(&mut self) -> Vec<LifecycleAction> {
+        let now = self.clock.now_ms();
+        let grace_expired = matches!(
+            self.lifecycle,
+            AppLifecycleState::BackgroundGrace { expires_ms, .. } if now >= expires_ms
+        );
         self.lifecycle = AppLifecycleState::ForegroundActive;
-        let to_connect = self.collect_parallel_reconnect_targets();
-        if to_connect.is_empty() {
-            Vec::new()
-        } else {
-            vec![LifecycleAction::ConnectMachines(to_connect)]
+
+        let mut actions = Vec::new();
+        let mut to_connect = Vec::new();
+        for slot in self.machines.values_mut() {
+            if !slot.enabled || slot.deduplicated_by.is_some() || slot.manually_disconnected {
+                continue;
+            }
+            match slot.state {
+                MachineConnectionState::Disconnected | MachineConnectionState::Suspended => {
+                    slot.retry_attempt = 0;
+                    slot.next_retry_at_ms = None;
+                    to_connect.push(slot.machine_id.clone());
+                }
+                MachineConnectionState::Degraded if grace_expired => {
+                    slot.retry_attempt = 0;
+                    slot.next_retry_at_ms = None;
+                    actions.push(LifecycleAction::DisconnectAndReconnect(
+                        slot.machine_id.clone(),
+                    ));
+                }
+                MachineConnectionState::Degraded => {
+                    slot.retry_attempt = 0;
+                    slot.next_retry_at_ms = None;
+                    to_connect.push(slot.machine_id.clone());
+                }
+                MachineConnectionState::Connected => {
+                    if grace_expired {
+                        slot.retry_attempt = 0;
+                        slot.next_retry_at_ms = None;
+                        actions.push(LifecycleAction::DisconnectAndReconnect(
+                            slot.machine_id.clone(),
+                        ));
+                    } else {
+                        slot.last_probe_ms = now;
+                        actions.push(LifecycleAction::SendHeartbeatProbe(
+                            slot.machine_id.clone(),
+                        ));
+                    }
+                }
+                MachineConnectionState::ConnectingJump
+                | MachineConnectionState::ConnectingTarget
+                | MachineConnectionState::Handshaking
+                    if grace_expired =>
+                {
+                    slot.retry_attempt = 0;
+                    slot.next_retry_at_ms = None;
+                    actions.push(LifecycleAction::DisconnectAndReconnect(
+                        slot.machine_id.clone(),
+                    ));
+                }
+                // Preserve VerifyingHostKey / Authenticating so copying an OTP or passphrase
+                // from another app never discards an open prompt, and keep AuthPaused halted.
+                _ => {}
+            }
         }
+        if !to_connect.is_empty() {
+            actions.push(LifecycleAction::ConnectMachines(to_connect));
+        }
+        actions
     }
 
     /// Network interface changed (Wi-Fi <-> cellular / VPN): trigger parallel reconnect across eligible Machines.
@@ -481,7 +584,7 @@ impl MachineConnectionManager {
     fn collect_parallel_reconnect_targets(&mut self) -> Vec<String> {
         let mut targets = Vec::new();
         for slot in self.machines.values_mut() {
-            if !slot.enabled || slot.deduplicated_by.is_some() {
+            if !slot.enabled || slot.deduplicated_by.is_some() || slot.manually_disconnected {
                 continue;
             }
             if matches!(
@@ -519,7 +622,7 @@ impl MachineConnectionManager {
         // 2. ForegroundActive: evaluate backoff retries and dual 15s heartbeat dead-link checks.
         let mut due_connect = Vec::new();
         for slot in self.machines.values_mut() {
-            if !slot.enabled || slot.deduplicated_by.is_some() {
+            if !slot.enabled || slot.deduplicated_by.is_some() || slot.manually_disconnected {
                 continue;
             }
             match slot.state {

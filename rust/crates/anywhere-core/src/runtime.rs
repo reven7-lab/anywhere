@@ -4,14 +4,18 @@
 use crate::core::AnywhereCore;
 use crate::demo::DEMO_MACHINE_ID;
 use crate::error::CoreError;
-use crate::lifecycle::{LifecycleAction, MachineConnectionState};
+use crate::lifecycle::{AppLifecycleState, LifecycleAction, MachineConnectionState};
 use std::collections::HashMap;
 use std::future::Future;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
-use tokio::sync::{oneshot, watch};
+use tokio::sync::{Mutex as AsyncMutex, oneshot, watch};
 use tokio::task::JoinHandle;
+
+/// Fast timeout for active control-plane heartbeat probes (`server.status`) so
+/// blackholed sockets after mobile backgrounding trigger reconnect promptly.
+const HEARTBEAT_PROBE_TIMEOUT: Duration = Duration::from_secs(4);
 
 /// Application foreground/background/suspended lifecycle transition input.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -121,6 +125,7 @@ pub(crate) struct RuntimeControl {
     shutdown_tx: watch::Sender<bool>,
     bg_tasks: Mutex<Vec<JoinHandle<()>>>,
     cancellable_ops: CancellableOpRegistry,
+    lifecycle_lock: AsyncMutex<()>,
 }
 
 impl RuntimeControl {
@@ -132,7 +137,12 @@ impl RuntimeControl {
             shutdown_tx,
             bg_tasks: Mutex::new(Vec::new()),
             cancellable_ops: CancellableOpRegistry::new(),
+            lifecycle_lock: AsyncMutex::new(()),
         }
+    }
+
+    pub(crate) fn lifecycle_lock(&self) -> &AsyncMutex<()> {
+        &self.lifecycle_lock
     }
 
     pub(crate) fn is_network_online(&self) -> bool {
@@ -233,6 +243,7 @@ impl AnywhereCore {
 
     /// Handles mobile foreground/background/suspended transitions and executes resulting actions.
     pub async fn handle_lifecycle_change(self: &Arc<Self>, state: LifecycleInput) {
+        let _guard = self.runtime().lifecycle_lock().lock().await;
         match state {
             LifecycleInput::ForegroundActive => {
                 let actions = self.on_enter_foreground();
@@ -251,6 +262,7 @@ impl AnywhereCore {
 
     /// Updates network availability and triggers parallel reconnects when returning online.
     pub async fn handle_network_change(self: &Arc<Self>, online: bool) {
+        let _guard = self.runtime().lifecycle_lock().lock().await;
         self.runtime().set_network_online(online);
         if online {
             let actions = self.on_network_changed();
@@ -260,6 +272,7 @@ impl AnywhereCore {
 
     /// Reconnects all eligible enabled non-demo Machines in parallel when online.
     pub async fn reconnect_all(self: &Arc<Self>) {
+        let _guard = self.runtime().lifecycle_lock().lock().await;
         if !self.runtime().is_network_online() {
             return;
         }
@@ -285,6 +298,7 @@ impl AnywhereCore {
 
     /// Ticks lifecycle timers and immediately executes all emitted `LifecycleAction`s.
     pub async fn tick_and_execute_lifecycle(self: &Arc<Self>) -> Vec<LifecycleAction> {
+        let _guard = self.runtime().lifecycle_lock().lock().await;
         let actions = self.tick_lifecycle().await;
         self.execute_lifecycle_actions(actions.clone()).await;
         actions
@@ -306,12 +320,45 @@ impl AnywhereCore {
                     }
                 }
                 LifecycleAction::SendHeartbeatProbe(machine_id) => {
+                    if machine_id == DEMO_MACHINE_ID {
+                        continue;
+                    }
+                    let Ok(expected_transport) = self.transport_for(&machine_id) else {
+                        continue;
+                    };
                     let core = Arc::clone(self);
                     tokio::spawn(async move {
-                        let _ = core.send_heartbeat_probe(&machine_id).await;
+                        let probe_ok = matches!(
+                            tokio::time::timeout(
+                                HEARTBEAT_PROBE_TIMEOUT,
+                                core.send_heartbeat_probe(&machine_id),
+                            )
+                            .await,
+                            Ok(Ok(()))
+                        );
+                        if !probe_ok {
+                            let _guard = core.runtime().lifecycle_lock().lock().await;
+                            let dropped = core
+                                .handle_unexpected_disconnect(
+                                    &machine_id,
+                                    &expected_transport,
+                                    "heartbeat probe failed",
+                                    false,
+                                )
+                                .await;
+                            if dropped
+                                && core.snapshot().lifecycle == AppLifecycleState::ForegroundActive
+                                && core.runtime().is_network_online()
+                            {
+                                core.spawn_parallel_connects(vec![machine_id]);
+                            }
+                        }
                     });
                 }
                 LifecycleAction::DisconnectAndReconnect(machine_id) => {
+                    if machine_id == DEMO_MACHINE_ID {
+                        continue;
+                    }
                     self.disconnect_machine(&machine_id, false).await;
                     if self.runtime().is_network_online() {
                         self.spawn_parallel_connects(vec![machine_id]);
@@ -326,6 +373,15 @@ impl AnywhereCore {
             if mid == DEMO_MACHINE_ID {
                 continue;
             }
+            let Some((initial_state, requires_vault_secret)) = self.auto_connect_plan(&mid) else {
+                continue;
+            };
+            // Leave uncached vault-backed profiles Disconnected/Suspended so the UI can hydrate
+            // secrets from CredentialVault instead of auto-dialing into AuthPaused.
+            if requires_vault_secret && !self.has_session_credentials(&mid) {
+                continue;
+            }
+            self.transition_machine(&mid, initial_state);
             let core = Arc::clone(self);
             tokio::spawn(async move {
                 let _ = core.connect_machine_with_secrets(&mid, None).await;
