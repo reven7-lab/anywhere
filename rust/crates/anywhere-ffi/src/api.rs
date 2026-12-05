@@ -812,7 +812,7 @@ pub async fn scroll_terminal(
     let core = get_global_core()?;
     let key = TerminalKey::new(machine_id, terminal_addr);
     Ok(core
-        .terminal_scroll(&key, command.into())
+        .terminal_scroll_local(&key, command.into())
         .await?
         .into())
 }

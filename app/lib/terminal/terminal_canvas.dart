@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/rendering.dart' show PipelineOwner;
 import 'package:material_ui/material_ui.dart';
 
 import '../core/anywhere_client.dart';
@@ -32,10 +33,12 @@ class TerminalCanvasView extends StatefulWidget {
     this.isThumbnail = false,
     this.panOffsetX = 0.0,
     this.scrollOffsetY = 0.0,
+    this.viewportOffsetListenable,
     this.zoomScale = 1.0,
     this.overrideFontSize,
     this.renderBoxKey,
     this.onMetricsChanged,
+    this.onViewportSizeChanged,
   });
 
   final AnywhereController controller;
@@ -44,10 +47,12 @@ class TerminalCanvasView extends StatefulWidget {
   final bool isThumbnail;
   final double panOffsetX;
   final double scrollOffsetY;
+  final ValueListenable<Offset>? viewportOffsetListenable;
   final double zoomScale;
   final double? overrideFontSize;
   final GlobalKey? renderBoxKey;
   final void Function(double cellWidth, double cellHeight)? onMetricsChanged;
+  final ValueChanged<Size>? onViewportSizeChanged;
 
   @override
   State<TerminalCanvasView> createState() => _TerminalCanvasViewState();
@@ -56,6 +61,7 @@ class TerminalCanvasView extends StatefulWidget {
 class _TerminalCanvasViewState extends State<TerminalCanvasView> {
   final Map<int, _DecodedKittyImage> _decodedImages =
       <int, _DecodedKittyImage>{};
+  Map<int, ui.Image> _imageMap = const <int, ui.Image>{};
   final Set<int> _decodingIds = <int>{};
   ValueListenable<FfiTerminalFrame?>? _frameListenable;
   bool _disposed = false;
@@ -104,17 +110,30 @@ class _TerminalCanvasViewState extends State<TerminalCanvasView> {
 
   FfiTerminalFrame? get _currentFrame => _frameListenable?.value;
 
+  void _rebuildImageMap() {
+    _imageMap = _decodedImages.isEmpty
+        ? const <int, ui.Image>{}
+        : <int, ui.Image>{
+            for (final entry in _decodedImages.entries)
+              entry.key: entry.value.image,
+          };
+  }
+
   void _syncKittyImages() {
     final kittyFrames = widget.controller.kittyFramesFor(
       widget.machineId,
       widget.terminalAddr,
     );
+    var mapChanged = false;
     final frame = _currentFrame;
     final removedIds = frame?.delta.removedImageIds;
     if (removedIds != null) {
       for (final id in removedIds) {
         final removed = _decodedImages.remove(id);
-        removed?.image.dispose();
+        if (removed != null) {
+          removed.image.dispose();
+          mapChanged = true;
+        }
         _decodingIds.remove(id);
       }
     }
@@ -125,6 +144,10 @@ class _TerminalCanvasViewState extends State<TerminalCanvasView> {
         .toList(growable: false);
     for (final id in staleIds) {
       _decodedImages.remove(id)?.image.dispose();
+      mapChanged = true;
+    }
+    if (mapChanged) {
+      _rebuildImageMap();
     }
 
     for (final entry in kittyFrames.entries) {
@@ -158,6 +181,7 @@ class _TerminalCanvasViewState extends State<TerminalCanvasView> {
             generation: raw.generation,
             image: decoded,
           );
+          _rebuildImageMap();
           setState(() {});
         },
       );
@@ -169,6 +193,7 @@ class _TerminalCanvasViewState extends State<TerminalCanvasView> {
       entry.image.dispose();
     }
     _decodedImages.clear();
+    _imageMap = const <int, ui.Image>{};
     _decodingIds.clear();
   }
 
@@ -197,9 +222,6 @@ class _TerminalCanvasViewState extends State<TerminalCanvasView> {
     final fontFamily =
         prefs?.fontFamily ?? AnywhereTypography.defaultMonoFontFamily;
     final ligatures = prefs?.ligatures ?? true;
-    final imageMap = <int, ui.Image>{
-      for (final entry in _decodedImages.entries) entry.key: entry.value.image,
-    };
 
     final rowsByY = widget.controller.frameRowsFor(
       widget.machineId,
@@ -225,9 +247,11 @@ class _TerminalCanvasViewState extends State<TerminalCanvasView> {
         ligatures: ligatures,
         panOffsetX: widget.panOffsetX,
         scrollOffsetY: widget.scrollOffsetY,
-        kittyImages: imageMap,
+        viewportOffsetListenable: widget.viewportOffsetListenable,
+        kittyImages: _imageMap,
         isThumbnail: widget.isThumbnail,
         onMetricsChanged: widget.onMetricsChanged,
+        onViewportSizeChanged: widget.onViewportSizeChanged,
       ),
     );
   }
@@ -247,9 +271,11 @@ class TerminalCanvasLeaf extends LeafRenderObjectWidget {
     required this.ligatures,
     required this.panOffsetX,
     this.scrollOffsetY = 0.0,
+    this.viewportOffsetListenable,
     required this.kittyImages,
     this.isThumbnail = false,
     this.onMetricsChanged,
+    this.onViewportSizeChanged,
   });
 
   final FfiTerminalFrame? frame;
@@ -262,9 +288,11 @@ class TerminalCanvasLeaf extends LeafRenderObjectWidget {
   final bool ligatures;
   final double panOffsetX;
   final double scrollOffsetY;
+  final ValueListenable<Offset>? viewportOffsetListenable;
   final Map<int, ui.Image> kittyImages;
   final bool isThumbnail;
   final void Function(double cellWidth, double cellHeight)? onMetricsChanged;
+  final ValueChanged<Size>? onViewportSizeChanged;
 
   @override
   TerminalCanvasRenderBox createRenderObject(BuildContext context) {
@@ -279,9 +307,11 @@ class TerminalCanvasLeaf extends LeafRenderObjectWidget {
       ligatures: ligatures,
       panOffsetX: panOffsetX,
       scrollOffsetY: scrollOffsetY,
+      viewportOffsetListenable: viewportOffsetListenable,
       kittyImages: kittyImages,
       isThumbnail: isThumbnail,
       onMetricsChanged: onMetricsChanged,
+      onViewportSizeChanged: onViewportSizeChanged,
     );
   }
 
@@ -299,11 +329,16 @@ class TerminalCanvasLeaf extends LeafRenderObjectWidget {
       ..fontFamily = fontFamily
       ..fontSize = fontSize
       ..ligatures = ligatures
-      ..panOffsetX = panOffsetX
-      ..scrollOffsetY = scrollOffsetY
+      ..viewportOffsetListenable = viewportOffsetListenable
       ..kittyImages = kittyImages
       ..isThumbnail = isThumbnail
-      ..onMetricsChanged = onMetricsChanged;
+      ..onMetricsChanged = onMetricsChanged
+      ..onViewportSizeChanged = onViewportSizeChanged;
+    if (viewportOffsetListenable == null) {
+      renderObject
+        ..panOffsetX = panOffsetX
+        ..scrollOffsetY = scrollOffsetY;
+    }
   }
 }
 
@@ -335,7 +370,9 @@ bool _runsInto(FfiDirtyRow? above, FfiDirtyRow? below) {
 /// 24-bit RGB styling, underline styles, wide cells, selection/search overlays,
 /// cursor styles, and z-ordered Kitty RGBA8888 image placements.
 class TerminalCanvasRenderBox extends RenderBox {
-  static const int _maxPainterCacheEntries = 1024;
+  // Large enough to keep multiple full-screen CJK frames warm without thrashing
+  // (a 40-row screen of per-rune wide glyphs uses ~1200 entries).
+  static const int _maxPainterCacheEntries = 4096;
 
   TerminalCanvasRenderBox({
     required FfiTerminalFrame? frame,
@@ -348,10 +385,18 @@ class TerminalCanvasRenderBox extends RenderBox {
     required this._ligatures,
     required this._panOffsetX,
     this._scrollOffsetY = 0.0,
+    ValueListenable<Offset>? viewportOffsetListenable,
     required this._kittyImages,
     required this._isThumbnail,
     this.onMetricsChanged,
-  }) : _externalRows = rowsByY {
+    this.onViewportSizeChanged,
+  }) : _externalRows = rowsByY,
+       _viewportOffsetListenable = viewportOffsetListenable {
+    if (viewportOffsetListenable != null) {
+      final initial = viewportOffsetListenable.value;
+      _panOffsetX = initial.dx;
+      _scrollOffsetY = initial.dy;
+    }
     _measureCellMetrics();
     _applyFrame(frame);
   }
@@ -366,9 +411,16 @@ class TerminalCanvasRenderBox extends RenderBox {
   bool _ligatures;
   double _panOffsetX;
   double _scrollOffsetY;
+  ValueListenable<Offset>? _viewportOffsetListenable;
   Map<int, ui.Image> _kittyImages;
   bool _isThumbnail;
   void Function(double cellWidth, double cellHeight)? onMetricsChanged;
+  ValueChanged<Size>? onViewportSizeChanged;
+
+  final Paint _bgPaint = Paint()..style = PaintingStyle.fill;
+  final Paint _overlayPaint = Paint()..style = PaintingStyle.fill;
+  final Paint _linePaint = Paint()..strokeWidth = 1.0;
+  final Paint _cursorPaint = Paint();
 
   int _gridCols = 80;
   int _gridRows = 24;
@@ -496,20 +548,76 @@ class TerminalCanvasRenderBox extends RenderBox {
     markNeedsPaint();
   }
 
+  set viewportOffsetListenable(ValueListenable<Offset>? value) {
+    if (identical(_viewportOffsetListenable, value)) return;
+    if (attached) {
+      _viewportOffsetListenable?.removeListener(_onViewportOffsetChanged);
+    }
+    _viewportOffsetListenable = value;
+    if (attached) {
+      _viewportOffsetListenable?.addListener(_onViewportOffsetChanged);
+    }
+    if (value != null) {
+      _onViewportOffsetChanged();
+    }
+  }
+
+  void _onViewportOffsetChanged() {
+    final offset = _viewportOffsetListenable?.value;
+    if (offset == null) return;
+    var dirty = false;
+    if ((_panOffsetX - offset.dx).abs() >= 0.05 ||
+        (offset.dx == 0.0 && _panOffsetX != 0.0)) {
+      _panOffsetX = offset.dx;
+      dirty = true;
+    }
+    if ((_scrollOffsetY - offset.dy).abs() >= 0.05 ||
+        (offset.dy == 0.0 && _scrollOffsetY != 0.0)) {
+      _scrollOffsetY = offset.dy;
+      dirty = true;
+    }
+    if (dirty) {
+      markNeedsPaint();
+    }
+  }
+
+  @override
+  void attach(PipelineOwner owner) {
+    super.attach(owner);
+    _viewportOffsetListenable?.addListener(_onViewportOffsetChanged);
+    if (_viewportOffsetListenable != null) {
+      _onViewportOffsetChanged();
+    }
+  }
+
+  @override
+  void detach() {
+    _viewportOffsetListenable?.removeListener(_onViewportOffsetChanged);
+    super.detach();
+  }
+
   set panOffsetX(double value) {
-    if ((_panOffsetX - value).abs() < 0.25) return;
+    if ((_panOffsetX - value).abs() < 0.05 &&
+        !(value == 0.0 && _panOffsetX != 0.0)) {
+      return;
+    }
     _panOffsetX = value;
     markNeedsPaint();
   }
 
   set scrollOffsetY(double value) {
-    if ((_scrollOffsetY - value).abs() < 0.25) return;
+    if ((_scrollOffsetY - value).abs() < 0.05 &&
+        !(value == 0.0 && _scrollOffsetY != 0.0)) {
+      return;
+    }
     _scrollOffsetY = value;
     markNeedsPaint();
   }
 
   set kittyImages(Map<int, ui.Image> value) {
-    if (mapEquals(_kittyImages, value)) return;
+    if (identical(_kittyImages, value) || mapEquals(_kittyImages, value)) {
+      return;
+    }
     _kittyImages = value;
     markNeedsPaint();
   }
@@ -630,6 +738,12 @@ class TerminalCanvasRenderBox extends RenderBox {
   Size computeDryLayout(BoxConstraints constraints) => constraints.biggest;
 
   @override
+  void performResize() {
+    super.performResize();
+    onViewportSizeChanged?.call(size);
+  }
+
+  @override
   bool hitTestSelf(Offset position) => true;
 
   static Color _fromRgb(FfiRgb rgb) =>
@@ -647,33 +761,37 @@ class TerminalCanvasRenderBox extends RenderBox {
     final defaultFg = _palette.foreground;
 
     // 1. Terminal canvas background.
-    canvas.drawRect(bounds, Paint()..color = defaultBg);
+    _bgPaint.color = defaultBg;
+    canvas.drawRect(bounds, _bgPaint);
 
     if (delta == null) {
       canvas.restore();
       return;
     }
 
+    final shift = rowShift;
     // Apply horizontal pan, keyboard bottom-anchor shift, and sub-cell vertical scroll offset.
     canvas.translate(
       offset.dx - _panOffsetX,
-      offset.dy - rowShift + _scrollOffsetY,
+      offset.dy - shift + _scrollOffsetY,
     );
 
     final placements = delta.imagePlacements;
     // 2. Kitty placements below background.
     _paintKittyLayer(canvas, placements, FfiImageLayer.belowBackground);
 
+    final firstVisibleRow = ((shift - math.max(0.0, _scrollOffsetY)) / _cellHeight)
+        .floor()
+        .clamp(0, _gridRows);
     final visibleRows = math.min(
       _gridRows,
-      ((size.height + rowShift - math.min(0.0, _scrollOffsetY)) / _cellHeight)
+      ((size.height + shift - math.min(0.0, _scrollOffsetY)) / _cellHeight)
               .ceil() +
           1,
     );
 
-    // 3. Cell background rectangles.
-    final bgPaint = Paint()..style = PaintingStyle.fill;
-    for (var y = 0; y < visibleRows; y++) {
+    // 3. Cell background rectangles (only rows intersecting the viewport).
+    for (var y = firstVisibleRow; y < visibleRows; y++) {
       final row = _rowsByY[y];
       if (row == null) continue;
       final top = y * _cellHeight;
@@ -686,7 +804,7 @@ class TerminalCanvasRenderBox extends RenderBox {
           runBg = _fromRgb(style.bg!);
         }
         if (runBg != null) {
-          bgPaint.color = runBg;
+          _bgPaint.color = runBg;
           canvas.drawRect(
             Rect.fromLTWH(
               run.startCol * _cellWidth,
@@ -694,7 +812,7 @@ class TerminalCanvasRenderBox extends RenderBox {
               run.colWidth * _cellWidth,
               _cellHeight,
             ),
-            bgPaint,
+            _bgPaint,
           );
         }
       }
@@ -705,11 +823,10 @@ class TerminalCanvasRenderBox extends RenderBox {
 
     // 5. Search match highlights.
     if (delta.searchMatches.isNotEmpty) {
-      final matchPaint = Paint()..style = PaintingStyle.fill;
       for (final match in delta.searchMatches) {
-        if (match.row < 0 || match.row >= visibleRows) continue;
+        if (match.row < firstVisibleRow || match.row >= visibleRows) continue;
         final cols = math.max(1, match.endCol - match.startCol);
-        matchPaint.color = match.isSelected
+        _overlayPaint.color = match.isSelected
             ? _tokens.signalNeedsYou.withValues(alpha: 0.48)
             : _tokens.signalNeedsYouBg;
         canvas.drawRRect(
@@ -722,18 +839,16 @@ class TerminalCanvasRenderBox extends RenderBox {
             ),
             const Radius.circular(2),
           ),
-          matchPaint,
+          _overlayPaint,
         );
       }
     }
 
     // 6. Selection highlight ranges.
     if (delta.selectionRanges.isNotEmpty) {
-      final selPaint = Paint()
-        ..color = _palette.selectionBackground
-        ..style = PaintingStyle.fill;
+      _overlayPaint.color = _palette.selectionBackground;
       for (final range in delta.selectionRanges) {
-        if (range.row < 0 || range.row >= visibleRows) continue;
+        if (range.row < firstVisibleRow || range.row >= visibleRows) continue;
         final cols = math.max(1, range.endCol - range.startCol + 1);
         canvas.drawRect(
           Rect.fromLTWH(
@@ -742,13 +857,13 @@ class TerminalCanvasRenderBox extends RenderBox {
             cols * _cellWidth,
             _cellHeight,
           ),
-          selPaint,
+          _overlayPaint,
         );
       }
     }
 
     // 7. Styled text runs + underlines + strikethrough + overline.
-    for (var y = 0; y < visibleRows; y++) {
+    for (var y = firstVisibleRow; y < visibleRows; y++) {
       final row = _rowsByY[y];
       if (row == null) continue;
       final top = y * _cellHeight;
@@ -823,21 +938,19 @@ class TerminalCanvasRenderBox extends RenderBox {
         }
 
         if (style.strikethrough) {
+          _linePaint.color = fg;
           canvas.drawLine(
             Offset(left, top + _cellHeight * 0.52),
             Offset(left + runWidth, top + _cellHeight * 0.52),
-            Paint()
-              ..color = fg
-              ..strokeWidth = 1.0,
+            _linePaint,
           );
         }
         if (style.overline) {
+          _linePaint.color = fg;
           canvas.drawLine(
             Offset(left, top + 1.0),
             Offset(left + runWidth, top + 1.0),
-            Paint()
-              ..color = fg
-              ..strokeWidth = 1.0,
+            _linePaint,
           );
         }
       }
@@ -851,7 +964,10 @@ class TerminalCanvasRenderBox extends RenderBox {
         cursor.viewportRow != null) {
       final cCol = cursor.viewportCol!;
       final cRow = cursor.viewportRow!;
-      if (cRow >= 0 && cRow < visibleRows && cCol >= 0 && cCol < _gridCols) {
+      if (cRow >= firstVisibleRow &&
+          cRow < visibleRows &&
+          cCol >= 0 &&
+          cCol < _gridCols) {
         final cursorColor = delta.cursorColor != null
             ? _fromRgb(delta.cursorColor!)
             : _palette.cursor;
@@ -863,24 +979,28 @@ class TerminalCanvasRenderBox extends RenderBox {
         );
         switch (cursor.style) {
           case FfiCursorStyle.block:
-            canvas.drawRect(
-              cursorRect,
-              Paint()..color = cursorColor.withValues(alpha: 0.65),
-            );
+            _cursorPaint
+              ..style = PaintingStyle.fill
+              ..color = cursorColor.withValues(alpha: 0.65);
+            canvas.drawRect(cursorRect, _cursorPaint);
           case FfiCursorStyle.blockHollow:
-            canvas.drawRect(
-              cursorRect.deflate(0.75),
-              Paint()
-                ..color = cursorColor
-                ..style = PaintingStyle.stroke
-                ..strokeWidth = 1.5,
-            );
+            _cursorPaint
+              ..style = PaintingStyle.stroke
+              ..strokeWidth = 1.5
+              ..color = cursorColor;
+            canvas.drawRect(cursorRect.deflate(0.75), _cursorPaint);
           case FfiCursorStyle.bar:
+            _cursorPaint
+              ..style = PaintingStyle.fill
+              ..color = cursorColor;
             canvas.drawRect(
               Rect.fromLTWH(cursorRect.left, cursorRect.top, 2.0, _cellHeight),
-              Paint()..color = cursorColor,
+              _cursorPaint,
             );
           case FfiCursorStyle.underline:
+            _cursorPaint
+              ..style = PaintingStyle.fill
+              ..color = cursorColor;
             canvas.drawRect(
               Rect.fromLTWH(
                 cursorRect.left,
@@ -888,7 +1008,7 @@ class TerminalCanvasRenderBox extends RenderBox {
                 cursorRect.width,
                 2.0,
               ),
-              Paint()..color = cursorColor,
+              _cursorPaint,
             );
         }
       }

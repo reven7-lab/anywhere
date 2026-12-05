@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
@@ -1220,6 +1221,246 @@ void main() {
       controller.dispose();
       await platform.dispose();
       await spyClient.dispose();
+    },
+  );
+
+  test(
+    'TerminalCanvasRenderBox culls off-screen rows above rowShift and keeps CJK paragraph cache warm across 1200 unique glyphs',
+    () {
+      const plainStyle = FfiCellStyle(
+        underline: FfiUnderlineStyle.none,
+        bold: false,
+        italic: false,
+        faint: false,
+        blink: false,
+        inverse: false,
+        invisible: false,
+        strikethrough: false,
+        overline: false,
+      );
+      // 40 rows x 30 unique CJK runes = 1200 distinct cached TextPainter entries (> 1024).
+      final rows = List<FfiDirtyRow>.generate(40, (y) {
+        final buf = StringBuffer();
+        for (var x = 0; x < 30; x++) {
+          buf.writeCharCode(0x4E00 + y * 30 + x);
+        }
+        return FfiDirtyRow(
+          y: y,
+          wrapped: false,
+          runs: <FfiStyledRun>[
+            FfiStyledRun(
+              startCol: 0,
+              colWidth: 60,
+              text: buf.toString(),
+              style: plainStyle,
+              wide: true,
+              grapheme: false,
+            ),
+          ],
+        );
+      });
+      final frame = FfiTerminalFrame(
+        machineId: FakeAnywhereClient.demoMachineId,
+        terminalAddr: 't1',
+        isThumbnail: false,
+        delta: FfiTerminalFrameDelta(
+          dirty: FfiDirtyKind.full,
+          cols: 60,
+          rows: 40,
+          defaultFg: const FfiRgb(r: 230, g: 233, b: 239),
+          defaultBg: const FfiRgb(r: 11, g: 11, b: 10),
+          cursor: const FfiCursorState(
+            visible: false,
+            blinking: false,
+            passwordInput: false,
+            style: FfiCursorStyle.block,
+            wideTail: false,
+          ),
+          dirtyRows: rows,
+          hyperlinks: const <String>[],
+          selectionRanges: const <FfiSelectionRange>[],
+          searchMatches: const <FfiSearchHighlight>[],
+          scrollOffset: BigInt.zero,
+          totalLines: BigInt.from(40),
+          isAltScreen: false,
+          imagePlacementsGeneration: BigInt.zero,
+          imagePlacements: const <FfiImagePlacement>[],
+          kittyFrames: const <FfiKittyImageFrame>[],
+          removedImageIds: Uint32List(0),
+        ),
+        clipboardWrites: const <FfiClipboardWriteEvent>[],
+        notifications: const <FfiDesktopNotification>[],
+        bellCount: BigInt.zero,
+        streamClosed: false,
+      );
+
+      final box = TerminalCanvasRenderBox(
+        frame: frame,
+        palette: GhosttyTerminalPalette.forThemeTokens(
+          AnywhereTokens.graphite,
+          AnywhereThemePreset.graphite,
+        ),
+        tokens: AnywhereTokens.graphite,
+        fontFamily: AnywhereTypography.defaultMonoFontFamily,
+        fontSize: 13.0,
+        ligatures: true,
+        panOffsetX: 0.0,
+        kittyImages: const <int, ui.Image>{},
+        isThumbnail: false,
+      );
+
+      List<_DrawnParagraph> paintAtHeight(double height) {
+        box.layout(BoxConstraints.tightFor(width: 500, height: height));
+        final recorder = ui.PictureRecorder();
+        final spy = _RecordingCanvas(Canvas(recorder));
+        final ctx = _SpyPaintingContext(spy, Rect.fromLTWH(0, 0, 500, height));
+        box.paint(ctx, Offset.zero);
+        recorder.endRecording().dispose();
+        return spy.paragraphs;
+      }
+
+      // Keyboard-shrunk viewport: rows completely above the top edge must be culled.
+      final shrunk = paintAtHeight(box.cellHeight * 8);
+      expect(shrunk.length, lessThan(400));
+
+      // Full viewport: repainting 1200 unique CJK glyphs must reuse row 0's paragraph.
+      final full1 = paintAtHeight(box.cellHeight * 42);
+      final full2 = paintAtHeight(box.cellHeight * 42);
+      expect(full1, hasLength(1200));
+      expect(identical(full1.first.paragraph, full2.first.paragraph), isTrue);
+
+      box.dispose();
+    },
+  );
+
+  test('GhosttyTerminalPalette implements structural value equality', () {
+    final a = GhosttyTerminalPalette.forThemeTokens(
+      AnywhereTokens.graphite,
+      AnywhereThemePreset.graphite,
+    );
+    final b = GhosttyTerminalPalette.forThemeTokens(
+      AnywhereTokens.graphite,
+      AnywhereThemePreset.graphite,
+    );
+    expect(a, equals(b));
+    expect(a.hashCode, equals(b.hashCode));
+  });
+
+  testWidgets(
+    'HerdrSheetFrame keeps bottom clearance monotonic while keyboard insets rise past navigation bar padding',
+    (WidgetTester tester) async {
+      const navBar = 34.0;
+      Widget buildSheet(double inset) => MaterialApp(
+        theme: buildAnywhereTheme(AnywhereThemePreset.graphite),
+        home: MediaQuery(
+          data: MediaQueryData(
+            size: const Size(390, 844),
+            viewPadding: const EdgeInsets.only(bottom: navBar),
+            padding: EdgeInsets.only(bottom: math.max(0.0, navBar - inset)),
+            viewInsets: EdgeInsets.only(bottom: inset),
+          ),
+          child: Align(
+            alignment: Alignment.bottomCenter,
+            child: HerdrSheetFrame(
+              title: 'Input sheet',
+              child: const SizedBox(
+                key: Key('sheet-probe-child'),
+                height: 120,
+                width: double.infinity,
+              ),
+            ),
+          ),
+        ),
+      );
+
+      double? prevBottom;
+      for (final inset in const <double>[0, 10, 17, 34, 120, 280]) {
+        await tester.pumpWidget(buildSheet(inset));
+        await tester.pump();
+        final bottom = tester.getRect(find.byKey(const Key('sheet-probe-child'))).bottom;
+        if (prevBottom != null) {
+          expect(
+            bottom,
+            lessThanOrEqualTo(prevBottom + 0.01),
+            reason: 'sheet bottom must not dip downward at viewInsets.bottom=$inset',
+          );
+        }
+        prevBottom = bottom;
+      }
+    },
+  );
+
+  testWidgets(
+    'TerminalScreen lifts TactileKeyBar monotonically across nav bar crossing without double-insetting',
+    (WidgetTester tester) async {
+      const navBar = 34.0;
+      const screenSize = Size(390, 844);
+      tester.view.physicalSize = screenSize;
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
+      final controller = AnywhereController(
+        client: FakeAnywhereClient(startWithDemoData: true),
+        platform: PlatformServices.fake(),
+      );
+      await controller.initialize(dbPath: ':memory:');
+      addTearDown(controller.dispose);
+      final router = _FilesSpyRouter(
+        controller: controller,
+        onOpenFiles: (_, _) {},
+      );
+      final insetNotifier = ValueNotifier<double>(0.0);
+      addTearDown(insetNotifier.dispose);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: buildAnywhereTheme(AnywhereThemePreset.graphite),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: ValueListenableBuilder<double>(
+            valueListenable: insetNotifier,
+            builder: (context, inset, child) => MediaQuery(
+              data: MediaQueryData(
+                size: screenSize,
+                viewPadding: const EdgeInsets.only(bottom: navBar),
+                padding: EdgeInsets.only(bottom: math.max(0.0, navBar - inset)),
+                viewInsets: EdgeInsets.only(bottom: inset),
+              ),
+              child: child!,
+            ),
+            child: Scaffold(
+              resizeToAvoidBottomInset: false,
+              body: AnywhereRouterScope(
+                router: router,
+                child: TerminalScreen(
+                  controller: controller,
+                  machineId: FakeAnywhereClient.demoMachineId,
+                  terminalAddr: 't1',
+                  onBack: () {},
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      double? prevBottom;
+      for (final inset in const <double>[0, 10, 17, 34, 180, 260]) {
+        insetNotifier.value = inset;
+        await tester.pump();
+        final keyBarBottom = tester.getRect(find.byType(TactileKeyBar)).bottom;
+        expect(
+          screenSize.height - keyBarBottom,
+          closeTo(math.max(navBar, inset), 0.5),
+          reason: 'expected exact bottom clearance at viewInsets.bottom=$inset',
+        );
+        if (prevBottom != null) {
+          expect(keyBarBottom, lessThanOrEqualTo(prevBottom + 0.01));
+        }
+        prevBottom = keyBarBottom;
+      }
+      await tester.pump(const Duration(milliseconds: 300));
     },
   );
 }

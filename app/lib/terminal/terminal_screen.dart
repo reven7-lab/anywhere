@@ -335,7 +335,6 @@ class _TerminalScreenState extends State<TerminalScreen>
             : '${paneCtx.space.name} · ${widget.machineId}';
     final needsYou = inboxItem?.effectiveBucket == FfiInboxBucket.needsYou;
 
-    final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
     final prefs = snapshot?.preferences;
     final preset = AnywhereThemePresetMapping.of(context);
     final terminalPalette = GhosttyTerminalPalette.resolve(
@@ -354,77 +353,69 @@ class _TerminalScreenState extends State<TerminalScreen>
     return Material(
       color: terminalPalette.background,
       child: SafeArea(
-        bottom: true,
-        child: Padding(
-          padding: EdgeInsets.only(bottom: bottomInset),
-          child: Column(
-            children: <Widget>[
-              _buildHeader(
-                context,
-                tokens: tokens,
-                headerFg: headerFg,
-                headerMuted: headerMuted,
-                isLightCanvas: isLightCanvas,
-                title: title,
-                subtitle: subtitle,
-                panes: panes,
-                activePaneIndex: activePaneIndex,
-                paneCtx: paneCtx,
-              ),
-              Expanded(
-                child: Stack(
-                  key: const Key('terminal-viewport-frame'),
-                  children: <Widget>[
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(
-                        _canvasInsetHorizontal,
-                        _canvasInsetTop,
-                        _canvasInsetHorizontal,
-                        0,
-                      ),
-                      child: LayoutBuilder(
-                        builder: (context, constraints) {
-                          _session.updateViewportSize(
-                            Size(constraints.maxWidth, constraints.maxHeight),
-                          );
-                          return Listener(
-                            behavior: HitTestBehavior.translucent,
-                            onPointerDown: (_) {
-                              _suppressedTapAfterFling = _session.cancelFling();
-                            },
-                            child: GestureDetector(
-                              behavior: HitTestBehavior.opaque,
-                              onTapUp: _handleTapUp,
-                              onLongPressStart: (details) =>
-                                  _enterCopyModeAt(details.localPosition),
-                              onScaleStart: (details) =>
-                                  _session.beginGesture(details.localFocalPoint),
-                              onScaleUpdate: (details) => _session.updateGesture(
-                                localFocalPoint: details.localFocalPoint,
-                                pointerCount: details.pointerCount,
-                                scale: details.scale,
-                                contentWidth: _renderBox?.contentWidth ?? 0.0,
-                              ),
-                              onScaleEnd: (details) => _session.endGesture(
-                                velocityY: details.velocity.pixelsPerSecond.dy,
-                                disableAnimations:
-                                    MediaQuery.disableAnimationsOf(context),
-                              ),
-                              child: TerminalCanvasView(
-                                controller: widget.controller,
-                                machineId: widget.machineId,
-                                terminalAddr: widget.terminalAddr,
-                                panOffsetX: _session.panOffsetX,
-                                scrollOffsetY: _session.scrollPixelOffsetY,
-                                zoomScale: _session.zoomScale,
-                                renderBoxKey: _canvasKey,
-                                onMetricsChanged: _session.updateCellMetrics,
-                              ),
-                            ),
-                          );
-                        },
+        bottom: false,
+        child: Column(
+          children: <Widget>[
+            _buildHeader(
+              context,
+              tokens: tokens,
+              headerFg: headerFg,
+              headerMuted: headerMuted,
+              isLightCanvas: isLightCanvas,
+              title: title,
+              subtitle: subtitle,
+              panes: panes,
+              activePaneIndex: activePaneIndex,
+              paneCtx: paneCtx,
+            ),
+            Expanded(
+              child: Stack(
+                key: const Key('terminal-viewport-frame'),
+                children: <Widget>[
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(
+                      _canvasInsetHorizontal,
+                      _canvasInsetTop,
+                      _canvasInsetHorizontal,
+                      0,
+                    ),
+                    child: Listener(
+                      behavior: HitTestBehavior.translucent,
+                      onPointerDown: (_) {
+                        _suppressedTapAfterFling = _session.cancelFling();
+                      },
+                      child: GestureDetector(
+                        behavior: HitTestBehavior.opaque,
+                        onTapUp: _handleTapUp,
+                        onLongPressStart: (details) =>
+                            _enterCopyModeAt(details.localPosition),
+                        onScaleStart: (details) =>
+                            _session.beginGesture(details.localFocalPoint),
+                        onScaleUpdate: (details) => _session.updateGesture(
+                          localFocalPoint: details.localFocalPoint,
+                          pointerCount: details.pointerCount,
+                          scale: details.scale,
+                          contentWidth: _renderBox?.contentWidth ?? 0.0,
+                        ),
+                        onScaleEnd: (details) => _session.endGesture(
+                          velocityY: details.velocity.pixelsPerSecond.dy,
+                          disableAnimations:
+                              MediaQuery.disableAnimationsOf(context),
+                        ),
+                        child: TerminalCanvasView(
+                          controller: widget.controller,
+                          machineId: widget.machineId,
+                          terminalAddr: widget.terminalAddr,
+                          viewportOffsetListenable:
+                              _session.viewportOffsetListenable,
+                          zoomScale: _session.zoomScale,
+                          renderBoxKey: _canvasKey,
+                          onMetricsChanged: _session.updateCellMetrics,
+                          onViewportSizeChanged: _session.updateViewportSize,
+                        ),
                       ),
                     ),
+                  ),
                     // Invisible Android PlatformView host when native input backend is active.
                     Positioned(
                       left: 0,
@@ -464,22 +455,27 @@ class _TerminalScreenState extends State<TerminalScreen>
               ),
               // In the layout, not over the canvas: the Terminal ends above it and is refitted,
               // so the last rows (where an Agent's input sits) stay visible.
-              if (_session.composeOpen)
-                FloatingComposeCard(
-                  controller: widget.controller,
-                  machineId: widget.machineId,
-                  terminalAddr: widget.terminalAddr,
-                  onClose: _session.closeCompose,
-                ),
               Reveal(
-                child: needsYou && !_session.composeOpen
-                    ? AnswerStrip(
+                child: _session.composeOpen
+                    ? FloatingComposeCard(
+                        key: const ValueKey<String>('terminal-compose-card'),
                         controller: widget.controller,
                         machineId: widget.machineId,
                         terminalAddr: widget.terminalAddr,
-                        onReply: () => unawaited(_session.toggleCompose()),
+                        onClose: _session.closeCompose,
                       )
-                    : null,
+                    : (needsYou
+                          ? AnswerStrip(
+                              key: const ValueKey<String>(
+                                'terminal-answer-strip',
+                              ),
+                              controller: widget.controller,
+                              machineId: widget.machineId,
+                              terminalAddr: widget.terminalAddr,
+                              onReply: () =>
+                                  unawaited(_session.toggleCompose()),
+                            )
+                          : null),
               ),
               TactileKeyBar(
                 controller: widget.controller,
@@ -491,11 +487,11 @@ class _TerminalScreenState extends State<TerminalScreen>
                     unawaited(_session.toggleDirectKeyboard()),
                 onToggleCompose: () => unawaited(_session.toggleCompose()),
               ),
+              const KeyboardInsetSpacer(),
             ],
           ),
         ),
-      ),
-    );
+      );
   }
 
   Widget _buildHeader(

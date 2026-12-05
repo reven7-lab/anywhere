@@ -37,7 +37,7 @@ class TerminalSessionController extends ChangeNotifier {
 
   static const double minZoomScale = 0.65;
   static const double maxZoomScale = 2.2;
-  static const Duration viewportSettleDelay = Duration(milliseconds: 150);
+  static const Duration viewportSettleDelay = Duration(milliseconds: 220);
   static const double minFlingVelocity = 120.0;
   static const double stopFlingVelocity = 45.0;
   static const double mainFlingDrag = 0.12;
@@ -53,6 +53,7 @@ class TerminalSessionController extends ChangeNotifier {
   FfiAttachMode _attachMode = FfiAttachMode.fitPhone;
   bool _attachPending = false;
   bool _attached = false;
+  ({int cols, int rows, int cellWidthPx, int cellHeightPx})? _lastSentResize;
   Timer? _settleTimer;
   double _panOffsetX = 0.0;
   double _zoomScale = 1.0;
@@ -61,6 +62,8 @@ class TerminalSessionController extends ChangeNotifier {
   double _cellWidth = 7.8;
   double _cellHeight = 18.0;
   Size _viewportSize = Size.zero;
+  final ValueNotifier<Offset> _viewportOffsetNotifier =
+      ValueNotifier<Offset>(Offset.zero);
 
   bool _searchOpen = false;
   FfiSearchState? _searchState;
@@ -93,6 +96,10 @@ class TerminalSessionController extends ChangeNotifier {
   FfiAttachMode get attachMode => _attachMode;
   double get panOffsetX => _panOffsetX;
   double get scrollPixelOffsetY => _scrollPixelOffsetY;
+  /// High-frequency `(panOffsetX, scrollPixelOffsetY)` stream wired directly to
+  /// `TerminalCanvasRenderBox` so drags and flings repaint without widget rebuilds.
+  ValueListenable<Offset> get viewportOffsetListenable =>
+      _viewportOffsetNotifier;
   bool get isFlinging => _flingSimulation != null;
   double get zoomScale => _zoomScale;
   bool get isZoomed => (_zoomScale - 1.0).abs() > 0.01;
@@ -128,6 +135,35 @@ class TerminalSessionController extends ChangeNotifier {
     return (cols: cols, rows: rows);
   }
 
+  void _emitViewportOffset() {
+    if (_disposed) return;
+    final next = Offset(_panOffsetX, _scrollPixelOffsetY);
+    if (_viewportOffsetNotifier.value != next) {
+      _viewportOffsetNotifier.value = next;
+    }
+  }
+
+  ({int cols, int rows, int cellWidthPx, int cellHeightPx})
+      _measuredResizeTarget() {
+    final dims = measuredGridSize();
+    return (
+      cols: dims.cols,
+      rows: dims.rows,
+      cellWidthPx: _cellWidth.round(),
+      cellHeightPx: _cellHeight.round(),
+    );
+  }
+
+  void _scheduleFitPhoneResize() {
+    _settleTimer?.cancel();
+    if (_attachMode != FfiAttachMode.fitPhone) return;
+    if (_attached && _measuredResizeTarget() == _lastSentResize) return;
+    _settleTimer = Timer(
+      viewportSettleDelay,
+      () => unawaited(sendFitPhoneResize()),
+    );
+  }
+
   /// Attaches once the view has measured itself, so the Terminal and its replayed history are
   /// sized to this screen rather than to a placeholder.
   Future<void> attach() async {
@@ -136,17 +172,18 @@ class TerminalSessionController extends ChangeNotifier {
       return;
     }
     _attachPending = false;
-    final dims = measuredGridSize();
+    final target = _measuredResizeTarget();
     try {
       await controller.attachTerminal(
         machineId: _machineId,
         terminalAddr: _terminalAddr,
         mode: _attachMode,
-        cols: dims.cols,
-        rows: dims.rows,
+        cols: target.cols,
+        rows: target.rows,
       );
       _attached = true;
-      if (measuredGridSize() != dims) await sendFitPhoneResize();
+      _lastSentResize = target;
+      if (_measuredResizeTarget() != target) await sendFitPhoneResize();
     } catch (_) {
       // Frame stream updates remain authoritative if attach fails transiently.
     }
@@ -190,6 +227,7 @@ class TerminalSessionController extends ChangeNotifier {
     _machineId = machineId;
     _terminalAddr = terminalAddr;
     _attached = false;
+    _lastSentResize = null;
     _panOffsetX = 0.0;
     _copyMode = false;
     _searchOpen = false;
@@ -200,6 +238,7 @@ class TerminalSessionController extends ChangeNotifier {
     _queuedScrollLines = 0;
     _inFlightScrollLines = 0;
     _pinching = false;
+    _emitViewportOffset();
     _notify();
     await attach();
   }
@@ -218,8 +257,7 @@ class TerminalSessionController extends ChangeNotifier {
     if (_attachMode == FfiAttachMode.fitPhone) {
       // The keyboard animates the viewport every frame; resize the Terminal once it settles and
       // let the canvas keep its bottom rows in view meanwhile.
-      _settleTimer?.cancel();
-      _settleTimer = Timer(viewportSettleDelay, () => unawaited(sendFitPhoneResize()));
+      _scheduleFitPhoneResize();
     }
   }
 
@@ -227,7 +265,11 @@ class TerminalSessionController extends ChangeNotifier {
     _cellWidth = cellWidth;
     _cellHeight = cellHeight;
     if (_attachMode == FfiAttachMode.fitPhone) {
-      unawaited(sendFitPhoneResize());
+      if (_pinching) {
+        _scheduleFitPhoneResize();
+      } else {
+        unawaited(sendFitPhoneResize());
+      }
     }
   }
 
@@ -239,6 +281,7 @@ class TerminalSessionController extends ChangeNotifier {
     _attachMode = next;
     if (next == FfiAttachMode.fitPhone) {
       _panOffsetX = 0.0;
+      _emitViewportOffset();
     }
     _notify();
     await controller.client.setTerminalMode(
@@ -249,7 +292,7 @@ class TerminalSessionController extends ChangeNotifier {
       rows: dims.rows,
     );
     if (next == FfiAttachMode.fitPhone) {
-      await sendFitPhoneResize();
+      await sendFitPhoneResize(force: true);
     }
   }
 
@@ -273,6 +316,7 @@ class TerminalSessionController extends ChangeNotifier {
     _panOffsetX = 0.0;
     _verticalScrollRemainder = 0.0;
     _scrollPixelOffsetY = 0.0;
+    _emitViewportOffset();
     _notify();
 
     if (modeChanged) {
@@ -285,22 +329,34 @@ class TerminalSessionController extends ChangeNotifier {
         rows: dims.rows,
       );
     }
-    await sendFitPhoneResize();
+    await sendFitPhoneResize(force: true);
   }
 
-  Future<void> sendFitPhoneResize() async {
+  Future<void> sendFitPhoneResize({bool force = false}) async {
     if (_disposed || !_attached || _attachMode != FfiAttachMode.fitPhone) {
       return;
     }
-    final dims = measuredGridSize();
-    await controller.client.resizeTerminal(
-      machineId: _machineId,
-      terminalAddr: _terminalAddr,
-      cols: dims.cols,
-      rows: dims.rows,
-      cellWidthPx: _cellWidth.round(),
-      cellHeightPx: _cellHeight.round(),
-    );
+    final target = _measuredResizeTarget();
+    if (!force && _lastSentResize == target) {
+      return;
+    }
+    final previous = _lastSentResize;
+    _lastSentResize = target;
+    try {
+      await controller.client.resizeTerminal(
+        machineId: _machineId,
+        terminalAddr: _terminalAddr,
+        cols: target.cols,
+        rows: target.rows,
+        cellWidthPx: target.cellWidthPx,
+        cellHeightPx: target.cellHeightPx,
+      );
+    } catch (_) {
+      if (_lastSentResize == target) {
+        _lastSentResize = previous;
+      }
+      rethrow;
+    }
   }
 
   void _enqueueDirectInput(Future<void> Function() op) {
@@ -437,8 +493,12 @@ class TerminalSessionController extends ChangeNotifier {
       if (maxPan > 0) {
         final nextPan = (_panOffsetX - delta.dx).clamp(0.0, maxPan);
         if (nextPan != _panOffsetX) {
+          final wasModified = isLayoutModified;
           _panOffsetX = nextPan;
-          _notify();
+          _emitViewportOffset();
+          if (isLayoutModified != wasModified) {
+            _notify();
+          }
         }
       }
     }
@@ -457,9 +517,28 @@ class TerminalSessionController extends ChangeNotifier {
   }) {
     final wasPinching = _pinching;
     _pinching = false;
-    if (wasPinching ||
-        disableAnimations ||
-        velocityY.abs() < minFlingVelocity) {
+    if (wasPinching) {
+      _scheduleFitPhoneResize();
+      _verticalScrollRemainder = 0.0;
+      _syncScrollPixelOffset();
+      return;
+    }
+    if (disableAnimations || velocityY.abs() < minFlingVelocity) {
+      final delta = controller.activeFrameFor(_machineId, _terminalAddr)?.delta;
+      final stepPx = math.max(10.0, _cellHeight);
+      if (delta != null &&
+          !delta.isAltScreen &&
+          _verticalScrollRemainder.abs() >= stepPx * 0.5) {
+        final maxOffset = math.max(0, delta.totalLines.toInt() - delta.rows);
+        final projected = delta.scrollOffset.toInt() +
+            _queuedScrollLines +
+            _inFlightScrollLines;
+        final snapDelta = _verticalScrollRemainder > 0 ? -1 : 1;
+        if ((snapDelta < 0 && projected > 0) ||
+            (snapDelta > 0 && projected < maxOffset)) {
+          _enqueueScrollLines(snapDelta);
+        }
+      }
       _verticalScrollRemainder = 0.0;
       _syncScrollPixelOffset();
       return;
@@ -563,6 +642,9 @@ class TerminalSessionController extends ChangeNotifier {
             value: batch,
           ),
         );
+        // Clear in-flight count before applying delta so rows and sub-cell
+        // pixel offset update together without a 1-frame overshoot/snap-back.
+        _inFlightScrollLines = 0;
         if (!_disposed &&
             targetMachine == _machineId &&
             targetAddr == _terminalAddr) {
@@ -571,6 +653,7 @@ class TerminalSessionController extends ChangeNotifier {
             terminalAddr: targetAddr,
             delta: delta,
           );
+          _syncScrollPixelOffset();
         }
       } catch (_) {
         // Ignore transient bridge errors while scrolling.
@@ -605,7 +688,7 @@ class TerminalSessionController extends ChangeNotifier {
     if ((next - _scrollPixelOffsetY).abs() >= 0.05 ||
         (next == 0.0 && _scrollPixelOffsetY != 0.0)) {
       _scrollPixelOffsetY = next;
-      _notify();
+      _emitViewportOffset();
     }
   }
 
@@ -850,19 +933,32 @@ class TerminalSessionController extends ChangeNotifier {
     }
   }
 
-  Future<void> scrollToBottom() {
+  Future<FfiTerminalFrameDelta> scrollToBottom() async {
     cancelFling();
     _queuedScrollLines = 0;
     _verticalScrollRemainder = 0.0;
     _syncScrollPixelOffset();
-    return controller.client.scrollTerminal(
-      machineId: _machineId,
-      terminalAddr: _terminalAddr,
+    final targetMachine = _machineId;
+    final targetAddr = _terminalAddr;
+    final delta = await controller.client.scrollTerminal(
+      machineId: targetMachine,
+      terminalAddr: targetAddr,
       command: const FfiScrollCommand(
         kind: FfiScrollKind.bottom,
         value: 0,
       ),
     );
+    if (!_disposed &&
+        targetMachine == _machineId &&
+        targetAddr == _terminalAddr) {
+      controller.applyTerminalDelta(
+        machineId: targetMachine,
+        terminalAddr: targetAddr,
+        delta: delta,
+      );
+      _syncScrollPixelOffset();
+    }
+    return delta;
   }
 
   @override
@@ -875,6 +971,7 @@ class TerminalSessionController extends ChangeNotifier {
     _inputSub?.cancel();
     _lifecycleSub?.cancel();
     controller.snapshotListenable.removeListener(_onSnapshot);
+    _viewportOffsetNotifier.dispose();
     if (_directKeyboardActive) {
       unawaited(controller.platform.terminalInputDelegate.unfocus());
     }

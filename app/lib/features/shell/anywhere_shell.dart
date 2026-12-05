@@ -232,6 +232,9 @@ class _AnywhereShellState extends State<AnywhereShell> {
         },
         child: Scaffold(
           backgroundColor: tokens.bgCanvas,
+          // Active TerminalScreen owns its bottom keyboard spacer so IME frames
+          // never resize or re-layout the shell and offstage home tabs.
+          resizeToAvoidBottomInset: false,
           body: Stack(
             children: <Widget>[
               ValueListenableBuilder<FfiAppSnapshot?>(

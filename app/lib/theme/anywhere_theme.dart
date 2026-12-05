@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:material_ui/material_ui.dart';
 
 import '../bridge/types.dart';
@@ -616,6 +617,29 @@ class GhosttyTerminalPalette {
       palette: palette256,
     );
   }
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is GhosttyTerminalPalette &&
+          id == other.id &&
+          name == other.name &&
+          background == other.background &&
+          foreground == other.foreground &&
+          cursor == other.cursor &&
+          selectionBackground == other.selectionBackground &&
+          listEquals(ansi16, other.ansi16);
+
+  @override
+  int get hashCode => Object.hash(
+    id,
+    name,
+    background,
+    foreground,
+    cursor,
+    selectionBackground,
+    Object.hashAll(ansi16),
+  );
 }
 
 class AnywhereTypography {

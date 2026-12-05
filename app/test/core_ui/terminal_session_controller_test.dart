@@ -864,4 +864,143 @@ void main() {
       expect(client.resizes.last.rows, 22);
     },
   );
+
+  test(
+    'sub-cell vertical drags and steady Observer pans avoid broad session notifications',
+    () async {
+      session.updateViewportSize(const Size(390, 400));
+      session.updateCellMetrics(8.0, 20.0);
+      client.emitTerminalFrame(
+        FfiTerminalFrame(
+          machineId: FakeAnywhereClient.demoMachineId,
+          terminalAddr: 't1',
+          isThumbnail: false,
+          delta: FfiTerminalFrameDelta(
+            dirty: FfiDirtyKind.full,
+            cols: 48,
+            rows: 20,
+            defaultFg: const FfiRgb(r: 230, g: 230, b: 230),
+            defaultBg: const FfiRgb(r: 11, g: 11, b: 10),
+            cursor: const FfiCursorState(
+              visible: false,
+              blinking: false,
+              passwordInput: false,
+              style: FfiCursorStyle.block,
+              wideTail: false,
+            ),
+            dirtyRows: const <FfiDirtyRow>[],
+            hyperlinks: const <String>[],
+            selectionRanges: const <FfiSelectionRange>[],
+            searchMatches: const <FfiSearchHighlight>[],
+            scrollOffset: BigInt.from(30),
+            totalLines: BigInt.from(120),
+            isAltScreen: false,
+            imagePlacementsGeneration: BigInt.zero,
+            imagePlacements: const <FfiImagePlacement>[],
+            kittyFrames: const <FfiKittyImageFrame>[],
+            removedImageIds: Uint32List(0),
+          ),
+          clipboardWrites: const <FfiClipboardWriteEvent>[],
+          notifications: const <FfiDesktopNotification>[],
+          bellCount: BigInt.zero,
+          streamClosed: false,
+        ),
+      );
+      await Future<void>.delayed(Duration.zero);
+
+      var broadNotifications = 0;
+      session.addListener(() => broadNotifications++);
+
+      session.beginGesture(const Offset(50, 100));
+      for (var i = 1; i <= 5; i++) {
+        session.updateGesture(
+          localFocalPoint: Offset(50, 100 + i * 2.0),
+          pointerCount: 1,
+          scale: 1.0,
+          contentWidth: 390.0,
+        );
+      }
+      expect(session.scrollPixelOffsetY, closeTo(10.0, 0.01));
+      expect(broadNotifications, 0);
+
+      // Release past half a row (14px of 20px) snaps forward 1 row instead of jumping backward.
+      session.updateGesture(
+        localFocalPoint: const Offset(50, 114),
+        pointerCount: 1,
+        scale: 1.0,
+        contentWidth: 390.0,
+      );
+      session.endGesture(velocityY: 0.0);
+      await Future<void>.delayed(Duration.zero);
+      expect(client.scrollCommands, hasLength(1));
+      expect(client.scrollCommands.single.value, -1);
+
+      // In Observer mode, panning horizontally notifies at most once when layout-modified flips.
+      await session.toggleAttachMode();
+      broadNotifications = 0;
+      session.beginGesture(const Offset(200, 100));
+      for (var i = 1; i <= 5; i++) {
+        session.updateGesture(
+          localFocalPoint: Offset(200 - i * 10.0, 100),
+          pointerCount: 1,
+          scale: 1.0,
+          contentWidth: 900.0,
+        );
+      }
+      expect(session.panOffsetX, closeTo(50.0, 0.01));
+      expect(broadNotifications, 0);
+    },
+  );
+
+  test(
+    'debounced viewport resize skips no-op grid dimensions and scrollToBottom applies returned delta',
+    () async {
+      session.updateViewportSize(const Size(390, 400));
+      session.updateCellMetrics(8.0, 20.0);
+      await session.attach();
+      client.resizes.clear();
+
+      // Shrinking by 4px keeps floor(396 / 20) == 19 vs floor(400 / 20) == 20;
+      // first test identical grid dims: 400 -> 405 (both floor to 20 rows).
+      session.updateViewportSize(const Size(390, 405));
+      await Future<void>.delayed(
+        TerminalSessionController.viewportSettleDelay +
+            const Duration(milliseconds: 50),
+      );
+      expect(client.resizes, isEmpty);
+
+      // scrollToBottom applies the returned delta immediately without waiting on broadcast.
+      final bottomDelta = FfiTerminalFrameDelta(
+        dirty: FfiDirtyKind.full,
+        cols: 48,
+        rows: 20,
+        defaultFg: const FfiRgb(r: 230, g: 230, b: 230),
+        defaultBg: const FfiRgb(r: 11, g: 11, b: 10),
+        cursor: const FfiCursorState(
+          visible: true,
+          blinking: false,
+          passwordInput: false,
+          style: FfiCursorStyle.block,
+          wideTail: false,
+        ),
+        dirtyRows: const <FfiDirtyRow>[],
+        hyperlinks: const <String>[],
+        selectionRanges: const <FfiSelectionRange>[],
+        searchMatches: const <FfiSearchHighlight>[],
+        scrollOffset: BigInt.from(80),
+        totalLines: BigInt.from(100),
+        isAltScreen: false,
+        imagePlacementsGeneration: BigInt.zero,
+        imagePlacements: const <FfiImagePlacement>[],
+        kittyFrames: const <FfiKittyImageFrame>[],
+        removedImageIds: Uint32List(0),
+      );
+      client.nextScrollDelta = bottomDelta;
+      await session.scrollToBottom();
+      expect(
+        controller.activeFrameFor(FakeAnywhereClient.demoMachineId, 't1')?.delta.scrollOffset,
+        BigInt.from(80),
+      );
+    },
+  );
 }

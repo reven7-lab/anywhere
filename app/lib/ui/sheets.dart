@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:lucide_icons_flutter/lucide_icons_300.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -56,8 +58,6 @@ class HerdrSheetFrame extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tokens = AnywhereTokens.of(context);
-    final viewInsets = MediaQuery.viewInsetsOf(context);
-    final padding = MediaQuery.paddingOf(context);
     final screenHeight = MediaQuery.sizeOf(context).height;
     final gutter = instrumentGutter(context);
     const sheetRadius = BorderRadius.vertical(top: Radius.circular(20));
@@ -161,15 +161,32 @@ class HerdrSheetFrame extends StatelessWidget {
                   ),
                   child: bottomBar!,
                 ),
-              SizedBox(
-                height: viewInsets.bottom > 0
-                    ? viewInsets.bottom
-                    : padding.bottom,
-              ),
+              const KeyboardInsetSpacer(),
             ],
           ),
         ),
       ),
+    );
+  }
+}
+
+/// Bottom clearance equal to `max(viewInsets.bottom, padding.bottom, viewPadding.bottom)`.
+///
+/// Isolates `MediaQuery` inset/padding subscriptions to a single leaf
+/// `SizedBox` so per-frame IME animations never rebuild enclosing screens or
+/// sheets. Including `viewPadding.bottom` prevents a downward dip while Android
+/// shrinks `padding.bottom` (`viewPadding.bottom - viewInsets.bottom`) as the
+/// keyboard crosses the navigation bar height.
+class KeyboardInsetSpacer extends StatelessWidget {
+  const KeyboardInsetSpacer({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final inset = MediaQuery.viewInsetsOf(context).bottom;
+    final bottomPadding = MediaQuery.paddingOf(context).bottom;
+    final bottomViewPadding = MediaQuery.viewPaddingOf(context).bottom;
+    return SizedBox(
+      height: math.max(inset, math.max(bottomPadding, bottomViewPadding)),
     );
   }
 }

@@ -530,6 +530,17 @@ async fn scrolling_a_terminal_shows_the_scrolled_screen_right_away() {
     let frame = frames.try_recv().expect("the scrolled screen is published");
     assert_eq!(frame.key, key);
     assert!(!frame.delta.dirty_rows.is_empty());
+
+    // terminal_scroll_local returns the delta directly without a duplicate broadcast frame.
+    let local_delta = core
+        .terminal_scroll_local(&key, ScrollViewport::Delta(2))
+        .await
+        .unwrap();
+    assert!(!local_delta.dirty_rows.is_empty());
+    assert!(
+        frames.try_recv().is_err(),
+        "terminal_scroll_local must not broadcast a duplicate frame"
+    );
 }
 
 #[tokio::test]
