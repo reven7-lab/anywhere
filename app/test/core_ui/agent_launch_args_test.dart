@@ -1,0 +1,41 @@
+import 'package:anywhere/core/default_preferences.dart';
+import 'package:anywhere/features/new_menu/agent_launch_args.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+void main() {
+  test('defaults give every known CLI the flag that stops permission prompts', () {
+    final prefs = defaultUserPreferences();
+    expect(agentLaunchArgsFor(prefs, 'claude'), '--dangerously-skip-permissions');
+    expect(
+      agentLaunchArgsFor(prefs, 'codex'),
+      '--dangerously-bypass-approvals-and-sandbox',
+    );
+    expect(
+      agentLaunchArgsFor(prefs, 'antigravity'),
+      '--dangerously-skip-permissions',
+    );
+    expect(agentLaunchArgsFor(prefs, 'pi'), '');
+    expect(agentLaunchArgsFor(null, 'claude'), '');
+  });
+
+  test('launch argv appends configured arguments after the bundled command', () {
+    expect(
+      agentLaunchArgv(
+        run: const <String>['codex', '--no-daemon'],
+        extraArgs: '--dangerously-bypass-approvals-and-sandbox',
+      ),
+      <String>['codex', '--no-daemon', '--dangerously-bypass-approvals-and-sandbox'],
+    );
+    expect(
+      agentLaunchArgv(run: const <String>['pi'], extraArgs: ''),
+      <String>['pi'],
+    );
+    expect(
+      agentLaunchArgv(
+        run: const <String>['claude'],
+        extraArgs: '--model "opus 4" ',
+      ),
+      <String>['claude', '--model', 'opus 4'],
+    );
+  });
+}

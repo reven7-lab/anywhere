@@ -194,33 +194,29 @@ void main() {
           )
           .first;
 
-      // Key bar sheet: add macro and verify persistence
-      final keyBarRow = find.byKey(
-        const ValueKey<String>('settings-row-keybar'),
+      // Agent launch args sheet: edit an Agent's flags and verify persistence.
+      final argsRow = find.byKey(
+        const ValueKey<String>('settings-row-agent-launch-args'),
       );
-      await tester.scrollUntilVisible(keyBarRow, 160, scrollable: mainScroll);
-      await tester.tap(keyBarRow);
+      await tester.scrollUntilVisible(argsRow, 160, scrollable: mainScroll);
+      await tester.tap(argsRow);
       await tester.pumpAndSettle();
 
-      await tester.tap(find.byKey(const ValueKey<String>('keybar-add-macro')));
+      await tester.tap(
+        find.byKey(const ValueKey<String>('agent-args-row-claude')),
+      );
       await tester.pumpAndSettle();
       await tester.enterText(
-        find.byKey(const ValueKey<String>('macro-label-field')),
-        'approve',
+        find.byKey(const ValueKey<String>('agent-args-args-field')),
+        '--dangerously-skip-permissions --verbose',
       );
-      await tester.enterText(
-        find.byKey(const ValueKey<String>('macro-keys-field')),
-        'enter',
-      );
-      await tester.enterText(
-        find.byKey(const ValueKey<String>('macro-text-field')),
-        'yes',
-      );
-      await tester.tap(find.byKey(const ValueKey<String>('macro-save-btn')));
+      await tester.tap(find.byKey(const ValueKey<String>('agent-args-save')));
       await tester.pumpAndSettle();
       expect(
-        controller.snapshot!.preferences.keyBarMacros.any(
-          (m) => m.label == 'approve' && m.sendText == 'yes',
+        controller.snapshot!.preferences.agentLaunchArgs.any(
+          (a) =>
+              a.key == 'claude' &&
+              a.args == '--dangerously-skip-permissions --verbose',
         ),
         isTrue,
       );

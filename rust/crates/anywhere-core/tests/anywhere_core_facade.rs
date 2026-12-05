@@ -45,7 +45,17 @@ async fn anywhere_core_demo_mode_works_end_to_end_offline_with_zero_special_casi
         core.load_compose_draft(DEMO_MACHINE_ID, "t1").unwrap().as_deref(),
         Some("1")
     );
-    core.terminal_compose_send(DEMO_MACHINE_ID, "t1", "1")
+    // A compose send reaches a blocked agent only when the user's action forces it.
+    assert!(
+        core.terminal_compose_send(DEMO_MACHINE_ID, "t1", "1", false)
+            .await
+            .is_err()
+    );
+    assert_eq!(
+        core.load_compose_draft(DEMO_MACHINE_ID, "t1").unwrap().as_deref(),
+        Some("1")
+    );
+    core.terminal_compose_send(DEMO_MACHINE_ID, "t1", "1", true)
         .await
         .unwrap();
     assert_eq!(core.load_compose_draft(DEMO_MACHINE_ID, "t1").unwrap(), None);

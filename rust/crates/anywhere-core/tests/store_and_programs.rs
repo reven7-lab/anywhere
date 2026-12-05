@@ -4,8 +4,9 @@ use anywhere_core::programs::{
     parse_installed_probe_output, resolve_program, startable_agents,
 };
 use anywhere_core::store::{
-    ClientViewRecord, InboxSortMode, JumpHostRecord, KNOWN_AGENTS_TTL_MS, KeyBarMacro, LocalStore,
-    SshCredentialMetaRecord, SshProfileRecord, ThemePreset, UserPreferences, VoiceEngine,
+    AgentLaunchArg, ClientViewRecord, InboxSortMode, JumpHostRecord, KNOWN_AGENTS_TTL_MS,
+    LocalStore, SshCredentialMetaRecord, SshProfileRecord, ThemePreset, UserPreferences,
+    VoiceEngine,
 };
 use anywhere_ssh::RemoteOs;
 use std::collections::BTreeMap;
@@ -195,10 +196,9 @@ fn sqlite_wal_store_migrations_crud_drafts_cache_and_non_secret_export_import() 
         ligatures: true,
         high_contrast: true,
         scroll_speed: 1.25,
-        key_bar_macros: vec![KeyBarMacro {
-            label: "Yes".into(),
-            send_text: Some("1\n".into()),
-            keys: Vec::new(),
+        agent_launch_args: vec![AgentLaunchArg {
+            key: "claude".into(),
+            args: "--dangerously-skip-permissions --verbose".into(),
         }],
         alert_sound_enabled: true,
         alert_muted: false,
@@ -358,4 +358,51 @@ fn easytier_networks_crud_fk_migration_and_export_integrity() {
 
     drop(store);
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn default_agent_launch_args_bypass_permission_prompts_for_the_known_agents() {
+    let defaults = UserPreferences::default();
+    let args_of = |key: &str| {
+        defaults
+            .agent_launch_args
+            .iter()
+            .find(|a| a.key == key)
+            .map(|a| a.args.as_str())
+            .unwrap_or("")
+    };
+
+    assert_eq!(args_of("claude"), "--dangerously-skip-permissions");
+    assert_eq!(
+        args_of("codex"),
+        "--dangerously-bypass-approvals-and-sandbox"
+    );
+    assert_eq!(args_of("antigravity"), "--dangerously-skip-permissions");
+    assert_eq!(args_of("pi"), "");
+
+    // Preferences saved before this field existed still load with the defaults.
+    let legacy = serde_json::json!({
+        "theme_preset": "paper",
+        "ghostty_scheme": "Default",
+        "font_family": "JetBrains Mono",
+        "font_size": 13.0,
+        "ligatures": true,
+        "high_contrast": false,
+        "scroll_speed": 1.0,
+        "alert_sound_enabled": true,
+        "alert_muted": false,
+        "voice_engine": "system",
+        "voice_offline_wifi_only": true,
+        "default_worktree_dir": "~/.herdr/worktrees",
+        "demo_mode": false,
+        "locale": ""
+    });
+    let decoded: UserPreferences = serde_json::from_value(legacy).unwrap();
+    assert_eq!(decoded.agent_launch_args.len(), 3);
+    assert!(
+        decoded
+            .agent_launch_args
+            .iter()
+            .any(|a| a.key == "codex" && a.args.contains("dangerously-bypass"))
+    );
 }

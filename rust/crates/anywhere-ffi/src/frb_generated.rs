@@ -2912,6 +2912,7 @@ fn wire__crate__api__send_terminal_text_impl(
             let api_machine_id = <String>::sse_decode(&mut deserializer);
             let api_terminal_addr = <String>::sse_decode(&mut deserializer);
             let api_text = <String>::sse_decode(&mut deserializer);
+            let api_force = <bool>::sse_decode(&mut deserializer);
             deserializer.end();
             move |context| async move {
                 transform_result_sse::<_, crate::types::FfiError>(
@@ -2920,6 +2921,7 @@ fn wire__crate__api__send_terminal_text_impl(
                             api_machine_id,
                             api_terminal_addr,
                             api_text,
+                            api_force,
                         )
                         .await?;
                         std::result::Result::Ok(output_ok)
@@ -4420,6 +4422,18 @@ impl SseDecode for f64 {
     }
 }
 
+impl SseDecode for crate::types::FfiAgentLaunchArg {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_key = <String>::sse_decode(deserializer);
+        let mut var_args = <String>::sse_decode(deserializer);
+        return crate::types::FfiAgentLaunchArg {
+            key: var_key,
+            args: var_args,
+        };
+    }
+}
+
 impl SseDecode for crate::types::FfiAlertEvent {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -5497,20 +5511,6 @@ impl SseDecode for crate::types::FfiKeyAlgorithm {
     }
 }
 
-impl SseDecode for crate::types::FfiKeyBarMacro {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
-        let mut var_label = <String>::sse_decode(deserializer);
-        let mut var_sendText = <Option<String>>::sse_decode(deserializer);
-        let mut var_keys = <Vec<String>>::sse_decode(deserializer);
-        return crate::types::FfiKeyBarMacro {
-            label: var_label,
-            send_text: var_sendText,
-            keys: var_keys,
-        };
-    }
-}
-
 impl SseDecode for crate::types::FfiKeyInput {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -6495,7 +6495,8 @@ impl SseDecode for crate::types::FfiUserPreferences {
         let mut var_ligatures = <bool>::sse_decode(deserializer);
         let mut var_highContrast = <bool>::sse_decode(deserializer);
         let mut var_scrollSpeed = <f32>::sse_decode(deserializer);
-        let mut var_keyBarMacros = <Vec<crate::types::FfiKeyBarMacro>>::sse_decode(deserializer);
+        let mut var_agentLaunchArgs =
+            <Vec<crate::types::FfiAgentLaunchArg>>::sse_decode(deserializer);
         let mut var_alertSoundEnabled = <bool>::sse_decode(deserializer);
         let mut var_alertMuted = <bool>::sse_decode(deserializer);
         let mut var_voiceEngine = <crate::types::FfiVoiceEngine>::sse_decode(deserializer);
@@ -6511,7 +6512,7 @@ impl SseDecode for crate::types::FfiUserPreferences {
             ligatures: var_ligatures,
             high_contrast: var_highContrast,
             scroll_speed: var_scrollSpeed,
-            key_bar_macros: var_keyBarMacros,
+            agent_launch_args: var_agentLaunchArgs,
             alert_sound_enabled: var_alertSoundEnabled,
             alert_muted: var_alertMuted,
             voice_engine: var_voiceEngine,
@@ -6590,6 +6591,18 @@ impl SseDecode for Vec<String> {
         let mut ans_ = Vec::with_capacity(len_ as usize);
         for idx_ in 0..len_ {
             ans_.push(<String>::sse_decode(deserializer));
+        }
+        return ans_;
+    }
+}
+
+impl SseDecode for Vec<crate::types::FfiAgentLaunchArg> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut len_ = <i32>::sse_decode(deserializer);
+        let mut ans_ = Vec::with_capacity(len_ as usize);
+        for idx_ in 0..len_ {
+            ans_.push(<crate::types::FfiAgentLaunchArg>::sse_decode(deserializer));
         }
         return ans_;
     }
@@ -6820,18 +6833,6 @@ impl SseDecode for Vec<crate::types::FfiJumpHostRecord> {
         let mut ans_ = Vec::with_capacity(len_ as usize);
         for idx_ in 0..len_ {
             ans_.push(<crate::types::FfiJumpHostRecord>::sse_decode(deserializer));
-        }
-        return ans_;
-    }
-}
-
-impl SseDecode for Vec<crate::types::FfiKeyBarMacro> {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
-        let mut len_ = <i32>::sse_decode(deserializer);
-        let mut ans_ = Vec::with_capacity(len_ as usize);
-        for idx_ in 0..len_ {
-            ans_.push(<crate::types::FfiKeyBarMacro>::sse_decode(deserializer));
         }
         return ans_;
     }
@@ -7450,6 +7451,27 @@ fn pde_ffi_dispatcher_sync_impl(
 
 // Section: rust2dart
 
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::types::FfiAgentLaunchArg {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.key.into_into_dart().into_dart(),
+            self.args.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::types::FfiAgentLaunchArg
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::types::FfiAgentLaunchArg>
+    for crate::types::FfiAgentLaunchArg
+{
+    fn into_into_dart(self) -> crate::types::FfiAgentLaunchArg {
+        self
+    }
+}
 // Codec=Dco (DartCObject based), see doc to use other codecs
 impl flutter_rust_bridge::IntoDart for crate::types::FfiAlertEvent {
     fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
@@ -8789,25 +8811,6 @@ impl flutter_rust_bridge::IntoIntoDart<crate::types::FfiKeyAlgorithm>
     }
 }
 // Codec=Dco (DartCObject based), see doc to use other codecs
-impl flutter_rust_bridge::IntoDart for crate::types::FfiKeyBarMacro {
-    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
-        [
-            self.label.into_into_dart().into_dart(),
-            self.send_text.into_into_dart().into_dart(),
-            self.keys.into_into_dart().into_dart(),
-        ]
-        .into_dart()
-    }
-}
-impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive for crate::types::FfiKeyBarMacro {}
-impl flutter_rust_bridge::IntoIntoDart<crate::types::FfiKeyBarMacro>
-    for crate::types::FfiKeyBarMacro
-{
-    fn into_into_dart(self) -> crate::types::FfiKeyBarMacro {
-        self
-    }
-}
-// Codec=Dco (DartCObject based), see doc to use other codecs
 impl flutter_rust_bridge::IntoDart for crate::types::FfiKeyInput {
     fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
         [
@@ -10002,7 +10005,7 @@ impl flutter_rust_bridge::IntoDart for crate::types::FfiUserPreferences {
             self.ligatures.into_into_dart().into_dart(),
             self.high_contrast.into_into_dart().into_dart(),
             self.scroll_speed.into_into_dart().into_dart(),
-            self.key_bar_macros.into_into_dart().into_dart(),
+            self.agent_launch_args.into_into_dart().into_dart(),
             self.alert_sound_enabled.into_into_dart().into_dart(),
             self.alert_muted.into_into_dart().into_dart(),
             self.voice_engine.into_into_dart().into_dart(),
@@ -10169,6 +10172,14 @@ impl SseEncode for f64 {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
         serializer.cursor.write_f64::<NativeEndian>(self).unwrap();
+    }
+}
+
+impl SseEncode for crate::types::FfiAgentLaunchArg {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <String>::sse_encode(self.key, serializer);
+        <String>::sse_encode(self.args, serializer);
     }
 }
 
@@ -11006,15 +11017,6 @@ impl SseEncode for crate::types::FfiKeyAlgorithm {
     }
 }
 
-impl SseEncode for crate::types::FfiKeyBarMacro {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
-        <String>::sse_encode(self.label, serializer);
-        <Option<String>>::sse_encode(self.send_text, serializer);
-        <Vec<String>>::sse_encode(self.keys, serializer);
-    }
-}
-
 impl SseEncode for crate::types::FfiKeyInput {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
@@ -11761,7 +11763,7 @@ impl SseEncode for crate::types::FfiUserPreferences {
         <bool>::sse_encode(self.ligatures, serializer);
         <bool>::sse_encode(self.high_contrast, serializer);
         <f32>::sse_encode(self.scroll_speed, serializer);
-        <Vec<crate::types::FfiKeyBarMacro>>::sse_encode(self.key_bar_macros, serializer);
+        <Vec<crate::types::FfiAgentLaunchArg>>::sse_encode(self.agent_launch_args, serializer);
         <bool>::sse_encode(self.alert_sound_enabled, serializer);
         <bool>::sse_encode(self.alert_muted, serializer);
         <crate::types::FfiVoiceEngine>::sse_encode(self.voice_engine, serializer);
@@ -11826,6 +11828,16 @@ impl SseEncode for Vec<String> {
         <i32>::sse_encode(self.len() as _, serializer);
         for item in self {
             <String>::sse_encode(item, serializer);
+        }
+    }
+}
+
+impl SseEncode for Vec<crate::types::FfiAgentLaunchArg> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(self.len() as _, serializer);
+        for item in self {
+            <crate::types::FfiAgentLaunchArg>::sse_encode(item, serializer);
         }
     }
 }
@@ -12006,16 +12018,6 @@ impl SseEncode for Vec<crate::types::FfiJumpHostRecord> {
         <i32>::sse_encode(self.len() as _, serializer);
         for item in self {
             <crate::types::FfiJumpHostRecord>::sse_encode(item, serializer);
-        }
-    }
-}
-
-impl SseEncode for Vec<crate::types::FfiKeyBarMacro> {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
-        <i32>::sse_encode(self.len() as _, serializer);
-        for item in self {
-            <crate::types::FfiKeyBarMacro>::sse_encode(item, serializer);
         }
     }
 }

@@ -737,10 +737,11 @@ pub async fn send_terminal_text(
     machine_id: String,
     terminal_addr: String,
     text: String,
+    force: bool,
 ) -> Result<FfiSendResult, FfiError> {
     let core = get_global_core()?;
     Ok(core
-        .terminal_compose_send(&machine_id, &terminal_addr, &text)
+        .terminal_compose_send(&machine_id, &terminal_addr, &text, force)
         .await?
         .into())
 }

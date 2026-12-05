@@ -12,19 +12,6 @@ import '../../ui/anywhere_ui.dart';
 import '../../l10n/l10n.dart';
 import 'compose_command_suggestions.dart';
 
-const Set<String> _controlLabels = <String>{
-  'esc',
-  'ctrl',
-  'alt',
-  '^c',
-  'tab',
-  '⇧tab',
-  '←',
-  '↓',
-  '↑',
-  '→',
-};
-
 /// Unified matte pill Key Bar sitting seamlessly on the terminal background,
 /// with swipeable pages, sticky Ctrl/Alt modifiers, and circular Direct
 /// Keyboard + Compose buttons.
@@ -64,16 +51,6 @@ class _TactileKeyBarState extends State<TactileKeyBar> {
     super.dispose();
   }
 
-  List<FfiKeyBarMacro> _resolveMacros() {
-    final configured = widget.controller.snapshot?.preferences.keyBarMacros ??
-        const <FfiKeyBarMacro>[];
-    final custom = configured
-        .where((m) => !_controlLabels.contains(m.label.trim().toLowerCase()))
-        .toList(growable: false);
-    if (custom.isNotEmpty) return custom.take(3).toList(growable: false);
-    return kDefaultQuickReplyMacros;
-  }
-
   String _applyStickyMods(String key) {
     if (key.contains('+')) return key;
     final mods = <String>[
@@ -100,33 +77,6 @@ class _TactileKeyBarState extends State<TactileKeyBar> {
     );
   }
 
-  Future<void> _runMacro(FfiKeyBarMacro macro) async {
-    HapticFeedback.lightImpact();
-    final text = macro.sendText;
-    if (text != null && text.isNotEmpty) {
-      await widget.controller.client.sendTerminalText(
-        machineId: widget.machineId,
-        terminalAddr: widget.terminalAddr,
-        text: text,
-      );
-      if (macro.keys.isNotEmpty) {
-        await widget.controller.client.sendTerminalKeys(
-          machineId: widget.machineId,
-          terminalAddr: widget.terminalAddr,
-          keys: macro.keys,
-        );
-      }
-      return;
-    }
-    if (macro.keys.isNotEmpty) {
-      await widget.controller.client.sendTerminalKeys(
-        machineId: widget.machineId,
-        terminalAddr: widget.terminalAddr,
-        keys: macro.keys,
-      );
-    }
-  }
-
   void _goToPage(int index) {
     final clamped = index.clamp(0, 1);
     setState(() => _pageIndex = clamped);
@@ -149,7 +99,6 @@ class _TactileKeyBarState extends State<TactileKeyBar> {
   @override
   Widget build(BuildContext context) {
     final tokens = AnywhereTokens.of(context);
-    final macros = _resolveMacros();
 
     return Container(
       key: const Key('keybar-strip'),
@@ -179,7 +128,7 @@ class _TactileKeyBarState extends State<TactileKeyBar> {
                             tokens,
                             showDpadShortcut: showDpadShortcut,
                           ),
-                          _buildPageTwo(tokens, macros),
+                          _buildPageTwo(tokens),
                         ],
                       ),
                       Positioned(
@@ -289,7 +238,7 @@ class _TactileKeyBarState extends State<TactileKeyBar> {
           if (showDpadShortcut)
             _PillKeyItem(
               label: 'arrows',
-              tooltip: context.l10n.keybarArrowsAndMacros,
+              tooltip: context.l10n.keybarArrows,
               icon: LucideIcons300.move,
               onTap: () => _goToPage(1),
             ),
@@ -303,7 +252,7 @@ class _TactileKeyBarState extends State<TactileKeyBar> {
     );
   }
 
-  Widget _buildPageTwo(AnywhereTokens tokens, List<FfiKeyBarMacro> macros) {
+  Widget _buildPageTwo(AnywhereTokens tokens) {
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 6),
       child: Row(
@@ -332,12 +281,6 @@ class _TactileKeyBarState extends State<TactileKeyBar> {
             icon: LucideIcons300.arrowRight,
             onTap: () => unawaited(_sendKeys(const <String>['right'])),
           ),
-          for (final macro in macros)
-            _PillKeyItem(
-              label: macro.label,
-              tooltip: context.l10n.keybarRunMacro(macro.label),
-              onTap: () => unawaited(_runMacro(macro)),
-            ),
           _PillKeyItem(
             label: '↵',
             tooltip: context.l10n.keybarReturn,
@@ -610,6 +553,7 @@ class _FloatingComposeCardState extends State<FloatingComposeCard> {
   SpeechDictationState _speechState = SpeechDictationState.idle;
   String _partialTranscript = '';
   String? _speechError;
+  String? _sendError;
 
   List<ComposeCommandSuggestion> _commands = const <ComposeCommandSuggestion>[];
   List<ComposeCommandSuggestion> _filteredCommands =
@@ -854,26 +798,35 @@ class _FloatingComposeCardState extends State<FloatingComposeCard> {
     final text = _textCtrl.text.trim();
     if (text.isEmpty && _attachments.isEmpty) return;
 
-    setState(() => _sending = true);
+    setState(() {
+      _sending = true;
+      _sendError = null;
+    });
     _draftDebounce?.cancel();
     if (_speechState == SpeechDictationState.listening) {
       await widget.controller.platform.speechDictation.stopListening();
     }
     try {
+      final paths = <String>[];
       for (final file in _attachments) {
-        await widget.controller.client.pasteTerminalImage(
+        final put = await widget.controller.client.pasteTerminalImage(
           machineId: widget.machineId,
           terminalAddr: widget.terminalAddr,
           filename: file.filename,
           bytes: file.bytes,
-          pastePath: true,
+          pastePath: false,
         );
+        if (put.path.isNotEmpty) paths.add(put.path);
       }
-      if (text.isNotEmpty) {
+      // One send carries the attachment paths and the typed text together: two sends
+      // race against the terminal's own quiet-period delivery and drop the text.
+      final message = <String>[...paths, if (text.isNotEmpty) text].join(' ');
+      if (message.isNotEmpty) {
         await widget.controller.client.sendTerminalText(
           machineId: widget.machineId,
           terminalAddr: widget.terminalAddr,
-          text: text,
+          text: message,
+          force: true,
         );
       }
       await widget.controller.client.saveComposeDraft(
@@ -881,10 +834,13 @@ class _FloatingComposeCardState extends State<FloatingComposeCard> {
         terminalAddr: widget.terminalAddr,
         text: '',
       );
+      if (!mounted) return;
+      _textCtrl.clear();
+      _attachments.clear();
+      widget.onClose();
+    } catch (err) {
       if (mounted) {
-        _textCtrl.clear();
-        _attachments.clear();
-        widget.onClose();
+        setState(() => _sendError = '$err');
       }
     } finally {
       if (mounted) {
@@ -1246,6 +1202,17 @@ class _FloatingComposeCardState extends State<FloatingComposeCard> {
           color: listeningColor,
         ),
         maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+      );
+    }
+    if (_sendError != null) {
+      return Text(
+        _sendError!,
+        key: const Key('compose-send-error'),
+        style: AnywhereTypography.microMeta(tokens).copyWith(
+          color: tokens.signalDanger,
+        ),
+        maxLines: 2,
         overflow: TextOverflow.ellipsis,
       );
     }

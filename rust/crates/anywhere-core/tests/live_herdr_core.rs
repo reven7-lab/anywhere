@@ -722,3 +722,30 @@ async fn run_new_terminal_or_agent_and_reopen_recent_do_not_create_duplicate_tab
         }
     }
 }
+
+#[tokio::test]
+async fn display_names_with_spaces_and_uppercase_launch_repeatedly_without_name_errors() {
+    let mut iso = IsolatedHerdrCore::new();
+    let transport = iso.connect_stdio().await;
+    let core = AnywhereCore::in_memory().unwrap();
+    core.attach_transport("live-names", transport.clone(), true)
+        .await
+        .unwrap();
+
+    let cwd = iso.root.to_string_lossy().into_owned();
+    // "Pi" and "Claude Code" are illegal as herdr terminal names; they must only label the Tab.
+    for (i, display) in ["Pi", "Pi", "Claude Code"].iter().enumerate() {
+        let qaddr = core
+            .run_new_terminal_or_agent(
+                "live-names",
+                &cwd,
+                vec!["bash".into()],
+                Some((*display).to_string()),
+                None,
+                None,
+            )
+            .await
+            .unwrap_or_else(|e| panic!("launch {i} with display name {display:?} failed: {e}"));
+        assert!(qaddr.starts_with("live-names/"));
+    }
+}

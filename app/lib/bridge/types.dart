@@ -7,6 +7,24 @@ import 'frb_generated.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
+class FfiAgentLaunchArg {
+  final String key;
+  final String args;
+
+  const FfiAgentLaunchArg({required this.key, required this.args});
+
+  @override
+  int get hashCode => key.hashCode ^ args.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is FfiAgentLaunchArg &&
+          runtimeType == other.runtimeType &&
+          key == other.key &&
+          args == other.args;
+}
+
 class FfiAlertEvent {
   final FfiAlertKind kind;
   final String machineId;
@@ -1567,30 +1585,6 @@ enum FfiKeyAction { release, press, repeat }
 
 enum FfiKeyAlgorithm { ed25519, ecdsaP256 }
 
-class FfiKeyBarMacro {
-  final String label;
-  final String? sendText;
-  final List<String> keys;
-
-  const FfiKeyBarMacro({
-    required this.label,
-    this.sendText,
-    required this.keys,
-  });
-
-  @override
-  int get hashCode => label.hashCode ^ sendText.hashCode ^ keys.hashCode;
-
-  @override
-  bool operator ==(Object other) =>
-      identical(this, other) ||
-      other is FfiKeyBarMacro &&
-          runtimeType == other.runtimeType &&
-          label == other.label &&
-          sendText == other.sendText &&
-          keys == other.keys;
-}
-
 class FfiKeyInput {
   final FfiKeyAction action;
 
@@ -3025,7 +3019,7 @@ class FfiUserPreferences {
   final bool ligatures;
   final bool highContrast;
   final double scrollSpeed;
-  final List<FfiKeyBarMacro> keyBarMacros;
+  final List<FfiAgentLaunchArg> agentLaunchArgs;
   final bool alertSoundEnabled;
   final bool alertMuted;
   final FfiVoiceEngine voiceEngine;
@@ -3042,7 +3036,7 @@ class FfiUserPreferences {
     required this.ligatures,
     required this.highContrast,
     required this.scrollSpeed,
-    required this.keyBarMacros,
+    required this.agentLaunchArgs,
     required this.alertSoundEnabled,
     required this.alertMuted,
     required this.voiceEngine,
@@ -3061,7 +3055,7 @@ class FfiUserPreferences {
       ligatures.hashCode ^
       highContrast.hashCode ^
       scrollSpeed.hashCode ^
-      keyBarMacros.hashCode ^
+      agentLaunchArgs.hashCode ^
       alertSoundEnabled.hashCode ^
       alertMuted.hashCode ^
       voiceEngine.hashCode ^
@@ -3082,7 +3076,7 @@ class FfiUserPreferences {
           ligatures == other.ligatures &&
           highContrast == other.highContrast &&
           scrollSpeed == other.scrollSpeed &&
-          keyBarMacros == other.keyBarMacros &&
+          agentLaunchArgs == other.agentLaunchArgs &&
           alertSoundEnabled == other.alertSoundEnabled &&
           alertMuted == other.alertMuted &&
           voiceEngine == other.voiceEngine &&

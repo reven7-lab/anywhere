@@ -157,9 +157,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get keybarShiftTab => 'Shift+Tab';
 
   @override
-  String get keybarArrowsAndMacros => 'Arrow keys and macros';
-
-  @override
   String get keybarLeft => 'Left arrow';
 
   @override
@@ -170,11 +167,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get keybarRight => 'Right arrow';
-
-  @override
-  String keybarRunMacro(String name) {
-    return 'Run macro $name';
-  }
 
   @override
   String get keybarReturn => 'Return';
@@ -1142,20 +1134,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get settingsSectionInput => 'Input';
 
   @override
-  String get settingsKeyBar => 'Key bar';
-
-  @override
-  String settingsKeyBarCount(int count) {
-    String _temp0 = intl.Intl.pluralLogic(
-      count,
-      locale: localeName,
-      other: '$count keys',
-      one: '1 key',
-    );
-    return '$_temp0';
-  }
-
-  @override
   String get settingsDictation => 'Dictation';
 
   @override
@@ -1250,62 +1228,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get appearanceZoomIn => 'Zoom In';
-
-  @override
-  String keybarSettingsConfigured(int count) {
-    String _temp0 = intl.Intl.pluralLogic(
-      count,
-      locale: localeName,
-      other: '$count keys configured',
-      one: '1 key configured',
-    );
-    return '$_temp0';
-  }
-
-  @override
-  String get keybarSettingsMoveUp => 'Move macro up';
-
-  @override
-  String get keybarSettingsMoveDown => 'Move macro down';
-
-  @override
-  String get keybarSettingsEdit => 'Edit macro';
-
-  @override
-  String get keybarSettingsDelete => 'Delete macro';
-
-  @override
-  String get keybarSettingsAdd => 'Add Macro';
-
-  @override
-  String get keybarSettingsReset => 'Reset Defaults';
-
-  @override
-  String get keybarSettingsAddTitle => 'Add Key Bar Macro';
-
-  @override
-  String get keybarSettingsEditTitle => 'Edit Key Bar Macro';
-
-  @override
-  String get keybarSettingsLabel => 'Keycap Label';
-
-  @override
-  String get keybarSettingsLabelHint => 'e.g. yes, ^C, /new';
-
-  @override
-  String get keybarSettingsLabelRequired => 'Label required';
-
-  @override
-  String get keybarSettingsSendText => 'Text to Send (optional)';
-
-  @override
-  String get keybarSettingsSendTextHint => 'e.g. yes';
-
-  @override
-  String get keybarSettingsKeyTokens => 'Key Tokens (comma-separated)';
-
-  @override
-  String get keybarSettingsKeyTokensHint => 'e.g. ctrl+c or enter';
 
   @override
   String get dictationSystemHint => 'Platform voice recognition';
@@ -2274,4 +2196,60 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get composeCommandSourceSkill => 'skill';
+
+  @override
+  String get keybarArrows => 'Arrow keys';
+
+  @override
+  String get settingsAgentLaunchArgs => 'Agent launch args';
+
+  @override
+  String settingsAgentLaunchArgsCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count agents',
+      one: '1 agent',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get agentLaunchArgsTitle => 'Agent launch args';
+
+  @override
+  String get agentLaunchArgsSubtitle =>
+      'Flags appended after the launch command';
+
+  @override
+  String get agentLaunchArgsEmpty => 'No agent configured yet.';
+
+  @override
+  String get agentLaunchArgsNoExtra => 'No extra flags';
+
+  @override
+  String get agentLaunchArgsRemove => 'Remove this agent';
+
+  @override
+  String get agentLaunchArgsAdd => 'Add agent';
+
+  @override
+  String get agentLaunchArgsKeyLabel => 'Agent key (program name)';
+
+  @override
+  String get agentLaunchArgsArgsLabel => 'Extra flags';
+
+  @override
+  String agentLaunchArgsEditTitle(String key) {
+    return 'Launch args for $key';
+  }
+
+  @override
+  String get newMenuChooseWhatToStart => 'Choose what to start';
+
+  @override
+  String get newMenuStartTitle => 'What to start';
+
+  @override
+  String get newMenuBack => 'Back';
 }

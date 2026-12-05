@@ -157,9 +157,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get keybarShiftTab => 'Shift+Tab';
 
   @override
-  String get keybarArrowsAndMacros => '方向键与快捷回复';
-
-  @override
   String get keybarLeft => '左方向键';
 
   @override
@@ -170,11 +167,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get keybarRight => '右方向键';
-
-  @override
-  String keybarRunMacro(String name) {
-    return '发送快捷回复 $name';
-  }
 
   @override
   String get keybarReturn => '回车';
@@ -1099,14 +1091,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get settingsSectionInput => '输入';
 
   @override
-  String get settingsKeyBar => '按键栏';
-
-  @override
-  String settingsKeyBarCount(int count) {
-    return '$count 个按键';
-  }
-
-  @override
   String get settingsDictation => '语音输入';
 
   @override
@@ -1198,56 +1182,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get appearanceZoomIn => '放大';
-
-  @override
-  String keybarSettingsConfigured(int count) {
-    return '已配置 $count 个按键';
-  }
-
-  @override
-  String get keybarSettingsMoveUp => '上移按键';
-
-  @override
-  String get keybarSettingsMoveDown => '下移按键';
-
-  @override
-  String get keybarSettingsEdit => '编辑按键';
-
-  @override
-  String get keybarSettingsDelete => '删除按键';
-
-  @override
-  String get keybarSettingsAdd => '添加按键';
-
-  @override
-  String get keybarSettingsReset => '恢复默认';
-
-  @override
-  String get keybarSettingsAddTitle => '添加按键栏按键';
-
-  @override
-  String get keybarSettingsEditTitle => '编辑按键栏按键';
-
-  @override
-  String get keybarSettingsLabel => '键帽标签';
-
-  @override
-  String get keybarSettingsLabelHint => '例如 yes、^C、/new';
-
-  @override
-  String get keybarSettingsLabelRequired => '请填写标签';
-
-  @override
-  String get keybarSettingsSendText => '发送文本（可选）';
-
-  @override
-  String get keybarSettingsSendTextHint => '例如 yes';
-
-  @override
-  String get keybarSettingsKeyTokens => '按键序列（以逗号分隔）';
-
-  @override
-  String get keybarSettingsKeyTokensHint => '例如 ctrl+c 或 enter';
 
   @override
   String get dictationSystemHint => '使用系统语音识别';
@@ -2147,4 +2081,53 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get composeCommandSourceSkill => '技能';
+
+  @override
+  String get keybarArrows => '方向键';
+
+  @override
+  String get settingsAgentLaunchArgs => 'Agent 启动参数';
+
+  @override
+  String settingsAgentLaunchArgsCount(int count) {
+    return '$count 个 Agent';
+  }
+
+  @override
+  String get agentLaunchArgsTitle => 'Agent 启动参数';
+
+  @override
+  String get agentLaunchArgsSubtitle => '启动时追加在命令之后的参数';
+
+  @override
+  String get agentLaunchArgsEmpty => '还没有配置任何 Agent。';
+
+  @override
+  String get agentLaunchArgsNoExtra => '不追加参数';
+
+  @override
+  String get agentLaunchArgsRemove => '移除该 Agent';
+
+  @override
+  String get agentLaunchArgsAdd => '添加 Agent';
+
+  @override
+  String get agentLaunchArgsKeyLabel => 'Agent 标识（程序名）';
+
+  @override
+  String get agentLaunchArgsArgsLabel => '附加参数';
+
+  @override
+  String agentLaunchArgsEditTitle(String key) {
+    return '编辑 $key 的启动参数';
+  }
+
+  @override
+  String get newMenuChooseWhatToStart => '选择要启动的内容';
+
+  @override
+  String get newMenuStartTitle => '启动哪一个';
+
+  @override
+  String get newMenuBack => '返回';
 }

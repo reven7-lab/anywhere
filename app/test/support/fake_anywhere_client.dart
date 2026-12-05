@@ -64,6 +64,8 @@ class FakeAnywhereClient implements AnywhereClient {
   final List<FfiLifecycleInput> recordedLifecycleInputs = <FfiLifecycleInput>[];
   final List<bool> recordedNetworkOnline = <bool>[];
   final List<String> recordedSentTexts = <String>[];
+  /// Whether each recorded send was forced past a blocked program.
+  final List<bool> recordedSentForcedTexts = <bool>[];
   final List<List<String>> recordedSentKeys = <List<String>>[];
   final Map<String, FfiConnectCredentials?> recordedConnectCredentials =
       <String, FfiConnectCredentials?>{};
@@ -1523,8 +1525,10 @@ class FakeAnywhereClient implements AnywhereClient {
     required String machineId,
     required String terminalAddr,
     required String text,
+    bool force = false,
   }) async {
     recordedSentTexts.add(text);
+    recordedSentForcedTexts.add(force);
     _drafts.remove('$machineId/$terminalAddr');
     return FfiSendResult(started: true, status: 'working', turn: BigInt.from(3));
   }

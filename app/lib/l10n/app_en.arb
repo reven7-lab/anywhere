@@ -87,19 +87,10 @@
   "keybarAlt": "Alt modifier",
   "keybarTab": "Tab",
   "keybarShiftTab": "Shift+Tab",
-  "keybarArrowsAndMacros": "Arrow keys and macros",
   "keybarLeft": "Left arrow",
   "keybarDown": "Down arrow",
   "keybarUp": "Up arrow",
   "keybarRight": "Right arrow",
-  "keybarRunMacro": "Run macro {name}",
-  "@keybarRunMacro": {
-    "placeholders": {
-      "name": {
-        "type": "String"
-      }
-    }
-  },
   "keybarReturn": "Return",
   "keybarAnswer": "Answer {n}",
   "@keybarAnswer": {
@@ -581,15 +572,6 @@
   "settingsTerminalTheme": "Terminal theme",
   "settingsFont": "Font",
   "settingsSectionInput": "Input",
-  "settingsKeyBar": "Key bar",
-  "settingsKeyBarCount": "{count, plural, =1{1 key} other{{count} keys}}",
-  "@settingsKeyBarCount": {
-    "placeholders": {
-      "count": {
-        "type": "int"
-      }
-    }
-  },
   "settingsDictation": "Dictation",
   "settingsSectionMore": "More",
   "settingsDemoMode": "Demo mode",
@@ -621,29 +603,6 @@
   "appearanceZoomOut": "Zoom Out",
   "appearanceZoomReset": "Reset",
   "appearanceZoomIn": "Zoom In",
-  "keybarSettingsConfigured": "{count, plural, =1{1 key configured} other{{count} keys configured}}",
-  "@keybarSettingsConfigured": {
-    "placeholders": {
-      "count": {
-        "type": "int"
-      }
-    }
-  },
-  "keybarSettingsMoveUp": "Move macro up",
-  "keybarSettingsMoveDown": "Move macro down",
-  "keybarSettingsEdit": "Edit macro",
-  "keybarSettingsDelete": "Delete macro",
-  "keybarSettingsAdd": "Add Macro",
-  "keybarSettingsReset": "Reset Defaults",
-  "keybarSettingsAddTitle": "Add Key Bar Macro",
-  "keybarSettingsEditTitle": "Edit Key Bar Macro",
-  "keybarSettingsLabel": "Keycap Label",
-  "keybarSettingsLabelHint": "e.g. yes, ^C, /new",
-  "keybarSettingsLabelRequired": "Label required",
-  "keybarSettingsSendText": "Text to Send (optional)",
-  "keybarSettingsSendTextHint": "e.g. yes",
-  "keybarSettingsKeyTokens": "Key Tokens (comma-separated)",
-  "keybarSettingsKeyTokensHint": "e.g. ctrl+c or enter",
   "dictationSystemHint": "Platform voice recognition",
   "dictationOnDeviceHint": "Local offline speech model",
   "dictationOffHint": "Disable voice dictation",
@@ -1082,5 +1041,34 @@
   "composeCommandSourceBuiltin": "built-in",
   "composeCommandSourceProject": "project",
   "composeCommandSourceCustom": "custom",
-  "composeCommandSourceSkill": "skill"
+  "composeCommandSourceSkill": "skill",
+  "keybarArrows": "Arrow keys",
+  "settingsAgentLaunchArgs": "Agent launch args",
+  "settingsAgentLaunchArgsCount": "{count, plural, =1{1 agent} other{{count} agents}}",
+  "agentLaunchArgsTitle": "Agent launch args",
+  "agentLaunchArgsSubtitle": "Flags appended after the launch command",
+  "agentLaunchArgsEmpty": "No agent configured yet.",
+  "agentLaunchArgsNoExtra": "No extra flags",
+  "agentLaunchArgsRemove": "Remove this agent",
+  "agentLaunchArgsAdd": "Add agent",
+  "agentLaunchArgsKeyLabel": "Agent key (program name)",
+  "agentLaunchArgsArgsLabel": "Extra flags",
+  "agentLaunchArgsEditTitle": "Launch args for {key}",
+  "@settingsAgentLaunchArgsCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "@agentLaunchArgsEditTitle": {
+    "placeholders": {
+      "key": {
+        "type": "String"
+      }
+    }
+  },
+  "newMenuChooseWhatToStart": "Choose what to start",
+  "newMenuStartTitle": "What to start",
+  "newMenuBack": "Back"
 }

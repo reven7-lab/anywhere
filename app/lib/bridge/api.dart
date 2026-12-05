@@ -9,7 +9,7 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
 import 'types.dart';
 
-// These functions are ignored because they are not marked as `pub`: `get_global_core`, `global_core_slot`, `init_global_core`, `now_unix_secs`, `shutdown_global_core`
+// These functions are ignored because they are not marked as `pub`: `forward_broadcast_stream`, `get_global_core`, `global_core_slot`, `init_global_core`, `now_unix_secs`, `run_cancellable_op`, `shutdown_global_core`
 
 String vtLibraryVersion() =>
     AnywhereBridge.instance.api.crateApiVtLibraryVersion();
@@ -427,10 +427,12 @@ Future<FfiSendResult> sendTerminalText({
   required String machineId,
   required String terminalAddr,
   required String text,
+  required bool force,
 }) => AnywhereBridge.instance.api.crateApiSendTerminalText(
   machineId: machineId,
   terminalAddr: terminalAddr,
   text: text,
+  force: force,
 );
 
 Future<FfiKeysResult> sendTerminalKeys({

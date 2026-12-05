@@ -25,7 +25,7 @@ extension FfiUserPreferencesX on FfiUserPreferences {
     bool? ligatures,
     bool? highContrast,
     double? scrollSpeed,
-    List<FfiKeyBarMacro>? keyBarMacros,
+    List<FfiAgentLaunchArg>? agentLaunchArgs,
     bool? alertSoundEnabled,
     bool? alertMuted,
     FfiVoiceEngine? voiceEngine,
@@ -42,7 +42,7 @@ extension FfiUserPreferencesX on FfiUserPreferences {
       ligatures: ligatures ?? this.ligatures,
       highContrast: highContrast ?? this.highContrast,
       scrollSpeed: scrollSpeed ?? this.scrollSpeed,
-      keyBarMacros: keyBarMacros ?? this.keyBarMacros,
+      agentLaunchArgs: agentLaunchArgs ?? this.agentLaunchArgs,
       alertSoundEnabled: alertSoundEnabled ?? this.alertSoundEnabled,
       alertMuted: alertMuted ?? this.alertMuted,
       voiceEngine: voiceEngine ?? this.voiceEngine,
@@ -322,6 +322,7 @@ abstract class AnywhereClient {
     required String machineId,
     required String terminalAddr,
     required String text,
+    bool force = false,
   });
 
   Future<FfiKeysResult> sendTerminalKeys({

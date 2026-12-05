@@ -64,14 +64,14 @@ pub enum VoiceEngine {
     Disabled,
 }
 
-/// Customizable key bar button entry.
+/// Extra launch arguments appended to a known agent's bundled launch argv.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct KeyBarMacro {
-    pub label: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub send_text: Option<String>,
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub keys: Vec<String>,
+pub struct AgentLaunchArg {
+    /// Agent key from the bundled program catalog (`claude`, `codex`, `pi`, ...).
+    pub key: String,
+    /// Extra arguments, split on shell whitespace at launch time; empty appends nothing.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub args: String,
 }
 
 /// User-facing client preferences persisted locally.
@@ -85,7 +85,7 @@ pub struct UserPreferences {
     pub ligatures: bool,
     pub high_contrast: bool,
     pub scroll_speed: f32,
-    pub key_bar_macros: Vec<KeyBarMacro>,
+    pub agent_launch_args: Vec<AgentLaunchArg>,
     pub alert_sound_enabled: bool,
     pub alert_muted: bool,
     pub voice_engine: VoiceEngine,
@@ -106,21 +106,18 @@ impl Default for UserPreferences {
             ligatures: true,
             high_contrast: false,
             scroll_speed: 1.0,
-            key_bar_macros: vec![
-                KeyBarMacro {
-                    label: "esc".into(),
-                    send_text: None,
-                    keys: vec!["escape".into()],
+            agent_launch_args: vec![
+                AgentLaunchArg {
+                    key: "claude".into(),
+                    args: "--dangerously-skip-permissions".into(),
                 },
-                KeyBarMacro {
-                    label: "tab".into(),
-                    send_text: None,
-                    keys: vec!["tab".into()],
+                AgentLaunchArg {
+                    key: "codex".into(),
+                    args: "--dangerously-bypass-approvals-and-sandbox".into(),
                 },
-                KeyBarMacro {
-                    label: "^C".into(),
-                    send_text: None,
-                    keys: vec!["ctrl+c".into()],
+                AgentLaunchArg {
+                    key: "antigravity".into(),
+                    args: "--dangerously-skip-permissions".into(),
                 },
             ],
             alert_sound_enabled: true,

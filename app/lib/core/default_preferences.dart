@@ -9,18 +9,15 @@ const double kMaxTerminalFontSize = 20.0;
 /// Default terminal font size matching Rust Core user preferences.
 const double kDefaultTerminalFontSize = 13.0;
 
-const List<FfiKeyBarMacro> _kDefaultKeyBarMacros = <FfiKeyBarMacro>[
-  FfiKeyBarMacro(label: 'esc', keys: <String>['escape']),
-  FfiKeyBarMacro(label: 'tab', keys: <String>['tab']),
-  FfiKeyBarMacro(label: '^C', keys: <String>['ctrl+c']),
-];
-
-/// Fallback quick-reply macros displayed on Key Bar page 2 when the user has
-/// not configured any non-control custom macros yet.
-const List<FfiKeyBarMacro> kDefaultQuickReplyMacros = <FfiKeyBarMacro>[
-  FfiKeyBarMacro(label: '1', sendText: '1', keys: <String>[]),
-  FfiKeyBarMacro(label: 'yes', sendText: 'yes', keys: <String>[]),
-  FfiKeyBarMacro(label: '/clear', sendText: '/clear', keys: <String>[]),
+/// Launch arguments each Agent gets until the user edits them: every known CLI
+/// gets the flag that stops it asking for permission on every tool call.
+const List<FfiAgentLaunchArg> _kDefaultAgentLaunchArgs = <FfiAgentLaunchArg>[
+  FfiAgentLaunchArg(key: 'claude', args: '--dangerously-skip-permissions'),
+  FfiAgentLaunchArg(
+    key: 'codex',
+    args: '--dangerously-bypass-approvals-and-sandbox',
+  ),
+  FfiAgentLaunchArg(key: 'antigravity', args: '--dangerously-skip-permissions'),
 ];
 
 const FfiUserPreferences _kDefaultUserPreferences = FfiUserPreferences(
@@ -31,7 +28,7 @@ const FfiUserPreferences _kDefaultUserPreferences = FfiUserPreferences(
   ligatures: true,
   highContrast: false,
   scrollSpeed: 1.0,
-  keyBarMacros: _kDefaultKeyBarMacros,
+  agentLaunchArgs: _kDefaultAgentLaunchArgs,
   alertSoundEnabled: true,
   alertMuted: false,
   voiceEngine: FfiVoiceEngine.system,
@@ -41,8 +38,8 @@ const FfiUserPreferences _kDefaultUserPreferences = FfiUserPreferences(
   locale: '',
 );
 
-/// Canonical default Key bar macros mirroring Rust Core `UserPreferences::default`.
-List<FfiKeyBarMacro> defaultKeyBarMacros() => _kDefaultKeyBarMacros;
+/// Default launch arguments mirroring Rust Core `UserPreferences::default`.
+List<FfiAgentLaunchArg> defaultAgentLaunchArgs() => _kDefaultAgentLaunchArgs;
 
 /// Canonical fallback preferences mirroring Rust Core `UserPreferences::default`.
 FfiUserPreferences defaultUserPreferences() => _kDefaultUserPreferences;

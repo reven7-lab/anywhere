@@ -67,12 +67,26 @@ async fn demo_transport_exposes_multi_space_workspace_interactive_agents_files_d
         .unwrap();
     assert!(matches!(first_chunk, TerminalStreamEvent::Data(ref b) if !b.is_empty()));
 
+    // A blocked program refuses a plain send; a forced one answers its dialog.
+    let refused = demo
+        .terminal_send(&TerminalSendParams {
+            terminal: blocked_addr.clone(),
+            text: "1".into(),
+            force: false,
+            only_if: None,
+            wait: false,
+            timeout: None,
+            caller: None,
+        })
+        .await;
+    assert!(refused.is_err(), "blocked program must refuse an unforced send");
+
     // Approving via terminal.send transitions blocked -> working -> done and emits events.
     let send_res = demo
         .terminal_send(&TerminalSendParams {
             terminal: blocked_addr.clone(),
             text: "1".into(),
-            force: false,
+            force: true,
             only_if: None,
             wait: false,
             timeout: None,

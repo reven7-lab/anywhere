@@ -206,13 +206,14 @@ impl AnywhereCore {
         machine_id: &str,
         terminal_addr: &str,
         text: &str,
+        force: bool,
     ) -> Result<SendResult, CoreError> {
         let transport = self.transport_for(machine_id)?;
         let res = transport
             .terminal_send(&anywhere_protocol::TerminalSendParams {
                 terminal: terminal_addr.to_owned(),
                 text: text.to_owned(),
-                force: false,
+                force,
                 only_if: None,
                 wait: false,
                 timeout: None,

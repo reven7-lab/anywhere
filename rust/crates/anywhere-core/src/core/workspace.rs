@@ -693,6 +693,9 @@ impl AnywhereCore {
     }
 
     /// Starts a new terminal or agent process, optionally placing it into an existing Space or creating a new Space.
+    ///
+    /// `name` only labels the local Tab: it is never sent as the program's terminal name, because that name must be a
+    /// unique 1-32 lowercase slug and reusing it for a second launch of the same Agent fails.
     #[allow(clippy::too_many_arguments)]
     pub async fn run_new_terminal_or_agent(
         &self,
@@ -734,7 +737,6 @@ impl AnywhereCore {
                 .terminal_run(&TerminalRunParams {
                     argv,
                     cwd: Some(cwd),
-                    name: name.clone(),
                     labels: initial_agent_labels(Some(&local_space), Some(&local_tab)),
                     keep: true,
                     ..Default::default()

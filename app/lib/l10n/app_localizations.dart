@@ -368,12 +368,6 @@ abstract class AppLocalizations {
   /// **'Shift+Tab'**
   String get keybarShiftTab;
 
-  /// No description provided for @keybarArrowsAndMacros.
-  ///
-  /// In en, this message translates to:
-  /// **'Arrow keys and macros'**
-  String get keybarArrowsAndMacros;
-
   /// No description provided for @keybarLeft.
   ///
   /// In en, this message translates to:
@@ -397,12 +391,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Right arrow'**
   String get keybarRight;
-
-  /// No description provided for @keybarRunMacro.
-  ///
-  /// In en, this message translates to:
-  /// **'Run macro {name}'**
-  String keybarRunMacro(String name);
 
   /// No description provided for @keybarReturn.
   ///
@@ -2144,18 +2132,6 @@ abstract class AppLocalizations {
   /// **'Input'**
   String get settingsSectionInput;
 
-  /// No description provided for @settingsKeyBar.
-  ///
-  /// In en, this message translates to:
-  /// **'Key bar'**
-  String get settingsKeyBar;
-
-  /// No description provided for @settingsKeyBarCount.
-  ///
-  /// In en, this message translates to:
-  /// **'{count, plural, =1{1 key} other{{count} keys}}'**
-  String settingsKeyBarCount(int count);
-
   /// No description provided for @settingsDictation.
   ///
   /// In en, this message translates to:
@@ -2341,102 +2317,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Zoom In'**
   String get appearanceZoomIn;
-
-  /// No description provided for @keybarSettingsConfigured.
-  ///
-  /// In en, this message translates to:
-  /// **'{count, plural, =1{1 key configured} other{{count} keys configured}}'**
-  String keybarSettingsConfigured(int count);
-
-  /// No description provided for @keybarSettingsMoveUp.
-  ///
-  /// In en, this message translates to:
-  /// **'Move macro up'**
-  String get keybarSettingsMoveUp;
-
-  /// No description provided for @keybarSettingsMoveDown.
-  ///
-  /// In en, this message translates to:
-  /// **'Move macro down'**
-  String get keybarSettingsMoveDown;
-
-  /// No description provided for @keybarSettingsEdit.
-  ///
-  /// In en, this message translates to:
-  /// **'Edit macro'**
-  String get keybarSettingsEdit;
-
-  /// No description provided for @keybarSettingsDelete.
-  ///
-  /// In en, this message translates to:
-  /// **'Delete macro'**
-  String get keybarSettingsDelete;
-
-  /// No description provided for @keybarSettingsAdd.
-  ///
-  /// In en, this message translates to:
-  /// **'Add Macro'**
-  String get keybarSettingsAdd;
-
-  /// No description provided for @keybarSettingsReset.
-  ///
-  /// In en, this message translates to:
-  /// **'Reset Defaults'**
-  String get keybarSettingsReset;
-
-  /// No description provided for @keybarSettingsAddTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Add Key Bar Macro'**
-  String get keybarSettingsAddTitle;
-
-  /// No description provided for @keybarSettingsEditTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Edit Key Bar Macro'**
-  String get keybarSettingsEditTitle;
-
-  /// No description provided for @keybarSettingsLabel.
-  ///
-  /// In en, this message translates to:
-  /// **'Keycap Label'**
-  String get keybarSettingsLabel;
-
-  /// No description provided for @keybarSettingsLabelHint.
-  ///
-  /// In en, this message translates to:
-  /// **'e.g. yes, ^C, /new'**
-  String get keybarSettingsLabelHint;
-
-  /// No description provided for @keybarSettingsLabelRequired.
-  ///
-  /// In en, this message translates to:
-  /// **'Label required'**
-  String get keybarSettingsLabelRequired;
-
-  /// No description provided for @keybarSettingsSendText.
-  ///
-  /// In en, this message translates to:
-  /// **'Text to Send (optional)'**
-  String get keybarSettingsSendText;
-
-  /// No description provided for @keybarSettingsSendTextHint.
-  ///
-  /// In en, this message translates to:
-  /// **'e.g. yes'**
-  String get keybarSettingsSendTextHint;
-
-  /// No description provided for @keybarSettingsKeyTokens.
-  ///
-  /// In en, this message translates to:
-  /// **'Key Tokens (comma-separated)'**
-  String get keybarSettingsKeyTokens;
-
-  /// No description provided for @keybarSettingsKeyTokensHint.
-  ///
-  /// In en, this message translates to:
-  /// **'e.g. ctrl+c or enter'**
-  String get keybarSettingsKeyTokensHint;
 
   /// No description provided for @dictationSystemHint.
   ///
@@ -4135,6 +4015,96 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'skill'**
   String get composeCommandSourceSkill;
+
+  /// No description provided for @keybarArrows.
+  ///
+  /// In en, this message translates to:
+  /// **'Arrow keys'**
+  String get keybarArrows;
+
+  /// No description provided for @settingsAgentLaunchArgs.
+  ///
+  /// In en, this message translates to:
+  /// **'Agent launch args'**
+  String get settingsAgentLaunchArgs;
+
+  /// No description provided for @settingsAgentLaunchArgsCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 agent} other{{count} agents}}'**
+  String settingsAgentLaunchArgsCount(int count);
+
+  /// No description provided for @agentLaunchArgsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Agent launch args'**
+  String get agentLaunchArgsTitle;
+
+  /// No description provided for @agentLaunchArgsSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Flags appended after the launch command'**
+  String get agentLaunchArgsSubtitle;
+
+  /// No description provided for @agentLaunchArgsEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'No agent configured yet.'**
+  String get agentLaunchArgsEmpty;
+
+  /// No description provided for @agentLaunchArgsNoExtra.
+  ///
+  /// In en, this message translates to:
+  /// **'No extra flags'**
+  String get agentLaunchArgsNoExtra;
+
+  /// No description provided for @agentLaunchArgsRemove.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove this agent'**
+  String get agentLaunchArgsRemove;
+
+  /// No description provided for @agentLaunchArgsAdd.
+  ///
+  /// In en, this message translates to:
+  /// **'Add agent'**
+  String get agentLaunchArgsAdd;
+
+  /// No description provided for @agentLaunchArgsKeyLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Agent key (program name)'**
+  String get agentLaunchArgsKeyLabel;
+
+  /// No description provided for @agentLaunchArgsArgsLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Extra flags'**
+  String get agentLaunchArgsArgsLabel;
+
+  /// No description provided for @agentLaunchArgsEditTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Launch args for {key}'**
+  String agentLaunchArgsEditTitle(String key);
+
+  /// No description provided for @newMenuChooseWhatToStart.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose what to start'**
+  String get newMenuChooseWhatToStart;
+
+  /// No description provided for @newMenuStartTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'What to start'**
+  String get newMenuStartTitle;
+
+  /// No description provided for @newMenuBack.
+  ///
+  /// In en, this message translates to:
+  /// **'Back'**
+  String get newMenuBack;
 }
 
 class _AppLocalizationsDelegate

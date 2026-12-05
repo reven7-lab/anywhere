@@ -479,11 +479,13 @@ class FrbAnywhereClient implements AnywhereClient {
     required String machineId,
     required String terminalAddr,
     required String text,
+    bool force = false,
   }) =>
       frb.sendTerminalText(
         machineId: machineId,
         terminalAddr: terminalAddr,
         text: text,
+        force: force,
       );
 
   @override

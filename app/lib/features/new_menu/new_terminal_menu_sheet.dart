@@ -6,10 +6,12 @@ import '../../core/snapshot_queries.dart';
 import '../../l10n/l10n.dart';
 import '../../theme/anywhere_theme.dart';
 import '../../ui/anywhere_ui.dart';
+import 'agent_launch_args.dart';
 import 'remote_directory_picker_sheet.dart';
 
-/// Modal launcher for installed Agents, Templates, custom commands, new Spaces,
-/// and Git Worktree creation/opening flows.
+/// Modal launcher: the launch directory first, then a single list of what can run
+/// there (default shell, installed Agents, Templates), plus custom commands and
+/// Space/Worktree actions.
 class NewTerminalMenuSheet extends StatefulWidget {
   const NewTerminalMenuSheet({
     super.key,
@@ -45,6 +47,7 @@ class _NewTerminalMenuSheetState extends State<NewTerminalMenuSheet> {
   bool _loading = true;
   bool _refreshing = false;
   bool _launching = false;
+  bool _pickingProgram = false;
   String? _error;
 
   String? get _effectiveMachineId {
@@ -223,6 +226,7 @@ class _NewTerminalMenuSheetState extends State<NewTerminalMenuSheet> {
     final gutter = instrumentGutter(context);
     final machineId = _effectiveMachineId;
     final bundle = _bundle;
+    final prefs = widget.controller.snapshot?.preferences;
 
     final installedAgents =
         bundle?.agents.where((a) => a.installed).toList(growable: false) ??
@@ -239,6 +243,15 @@ class _NewTerminalMenuSheetState extends State<NewTerminalMenuSheet> {
           : '$machineId · $_selectedCwd',
       leadingIcon: LucideIcons300.plus,
       actions: <Widget>[
+        if (_pickingProgram)
+          InstrumentIconButton(
+            key: const ValueKey<String>('new-menu-back-btn'),
+            icon: LucideIcons300.chevronLeft,
+            tooltip: context.l10n.newMenuBack,
+            onPressed: _launching
+                ? null
+                : () => setState(() => _pickingProgram = false),
+          ),
         if (bundle != null && (bundle.fromCache || bundle.stale))
           Padding(
             padding: const EdgeInsets.only(right: 4),
@@ -278,10 +291,7 @@ class _NewTerminalMenuSheetState extends State<NewTerminalMenuSheet> {
               padding: const EdgeInsets.symmetric(vertical: 20),
               child: Row(
                 children: <Widget>[
-                  InstrumentSpinner(
-                    size: 16,
-                    color: tokens.fgSecondary,
-                  ),
+                  InstrumentSpinner(size: 16, color: tokens.fgSecondary),
                   const SizedBox(width: 12),
                   Expanded(
                     child: Text(
@@ -293,10 +303,10 @@ class _NewTerminalMenuSheetState extends State<NewTerminalMenuSheet> {
               ),
             ),
 
-          // 0. Launch Directory & Default Shell (Terminal)
-          if (machineId != null) ...<Widget>[
+          // Launch directory: the one field every launch is scoped to.
+          if (machineId != null)
             Padding(
-              padding: const EdgeInsets.only(bottom: 8),
+              padding: const EdgeInsets.only(bottom: 10),
               child: HerdrGroupCard(
                 child: InkWell(
                   key: const ValueKey<String>('new-menu-launch-dir-btn'),
@@ -350,6 +360,28 @@ class _NewTerminalMenuSheetState extends State<NewTerminalMenuSheet> {
                 ),
               ),
             ),
+
+          // Stage 1: one entry into a launch, and no per-Agent play buttons.
+          if (!_pickingProgram && machineId != null)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 12),
+              child: FilledButton.icon(
+                key: const ValueKey<String>('new-menu-start-btn'),
+                style: instrumentPrimaryButtonStyle(
+                  context,
+                  minimumSize: const Size.fromHeight(50),
+                ),
+                onPressed: _launching || _loading
+                    ? null
+                    : () => setState(() => _pickingProgram = true),
+                icon: const Icon(LucideIcons300.rocket, size: 17),
+                label: Text(context.l10n.newMenuChooseWhatToStart),
+              ),
+            ),
+
+          // Stage 2: the list of what can run in that directory.
+          if (_pickingProgram && !_loading) ...<Widget>[
+            InstrumentSectionHeader(context.l10n.newMenuStartTitle),
             Padding(
               padding: const EdgeInsets.only(bottom: 10),
               child: HerdrGroupCard(
@@ -359,9 +391,9 @@ class _NewTerminalMenuSheetState extends State<NewTerminalMenuSheet> {
                   onTap: _launching
                       ? null
                       : () => _launchArgv(
-                            argv: const <String>[],
-                            name: 'Terminal',
-                          ),
+                          argv: const <String>[],
+                          name: 'Terminal',
+                        ),
                   child: ConstrainedBox(
                     constraints: const BoxConstraints(minHeight: 56),
                     child: Padding(
@@ -385,19 +417,14 @@ class _NewTerminalMenuSheetState extends State<NewTerminalMenuSheet> {
                                   style: AnywhereTypography.cardPrimary(tokens),
                                 ),
                                 Text(
-                                  context.l10n.newMenuDefaultShellSubtitle(_selectedCwd),
+                                  context.l10n.newMenuDefaultShellSubtitle(
+                                    _selectedCwd,
+                                  ),
                                   style: AnywhereTypography.caption(tokens),
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
                                 ),
                               ],
-                            ),
-                          ),
-                          ExcludeSemantics(
-                            child: Icon(
-                              LucideIcons300.chevronRight,
-                              size: 16,
-                              color: tokens.fgMuted,
                             ),
                           ),
                         ],
@@ -407,10 +434,7 @@ class _NewTerminalMenuSheetState extends State<NewTerminalMenuSheet> {
                 ),
               ),
             ),
-          ],
 
-          // 1. Installed Agents
-          if (!_loading) ...<Widget>[
             InstrumentSectionHeader(
               context.l10n.newMenuInstalledAgents,
               trailing: Text(
@@ -434,14 +458,18 @@ class _NewTerminalMenuSheetState extends State<NewTerminalMenuSheet> {
                   child: _AgentLaunchTile(
                     key: ValueKey<String>('agent-tile-${agent.key}'),
                     agent: agent,
+                    launchArgs: agentLaunchArgsFor(prefs, agent.key),
                     onTap: _launching
                         ? null
                         : () => _launchArgv(
-                              argv: agent.run.isEmpty
+                            argv: agentLaunchArgv(
+                              run: agent.run.isEmpty
                                   ? <String>[agent.key]
                                   : agent.run,
-                              name: agent.name,
+                              extraArgs: agentLaunchArgsFor(prefs, agent.key),
                             ),
+                            name: agent.name,
+                          ),
                   ),
                 ),
               ),
@@ -454,13 +482,13 @@ class _NewTerminalMenuSheetState extends State<NewTerminalMenuSheet> {
                   child: _AgentLaunchTile(
                     key: ValueKey<String>('agent-tile-${agent.key}'),
                     agent: agent,
+                    launchArgs: null,
                     onTap: null,
                   ),
                 ),
               ),
             ],
 
-            // 2. Templates
             InstrumentSectionHeader(
               context.l10n.newMenuTemplates,
               trailing: Text(
@@ -550,13 +578,6 @@ class _NewTerminalMenuSheetState extends State<NewTerminalMenuSheet> {
                                   ],
                                 ),
                               ),
-                              ExcludeSemantics(
-                                child: Icon(
-                                  LucideIcons300.play,
-                                  size: 16,
-                                  color: tokens.fgMuted,
-                                ),
-                              ),
                             ],
                           ),
                         ),
@@ -567,138 +588,140 @@ class _NewTerminalMenuSheetState extends State<NewTerminalMenuSheet> {
               ),
           ],
 
-          // 3. Custom Command
-          InstrumentSectionHeader(context.l10n.newMenuCustomCommand),
-          HerdrGroupCard(
-            padding: const EdgeInsets.all(12),
-            child: Form(
-              key: _customFormKey,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: <Widget>[
-                  TextFormField(
-                    key: const ValueKey<String>('custom-cmd-field'),
-                    controller: _commandController,
-                    style: AnywhereTypography.terminalMono(
-                      color: tokens.fgPrimary,
-                      fontSize: 13,
+          // Custom command: free-form escape hatch, not an Agent shortcut.
+          if (!_pickingProgram) ...<Widget>[
+            InstrumentSectionHeader(context.l10n.newMenuCustomCommand),
+            HerdrGroupCard(
+              padding: const EdgeInsets.all(12),
+              child: Form(
+                key: _customFormKey,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: <Widget>[
+                    TextFormField(
+                      key: const ValueKey<String>('custom-cmd-field'),
+                      controller: _commandController,
+                      style: AnywhereTypography.terminalMono(
+                        color: tokens.fgPrimary,
+                        fontSize: 13,
+                      ),
+                      decoration: instrumentInputDecoration(
+                        tokens,
+                        labelText: context.l10n.newMenuCommand,
+                        hintText: context.l10n.newMenuCommandHint,
+                        prefixIcon: ExcludeSemantics(
+                          child: Icon(
+                            LucideIcons300.terminal,
+                            size: 16,
+                            color: tokens.fgMuted,
+                          ),
+                        ),
+                      ),
+                      validator: (String? value) {
+                        if (value == null || splitCommandArgv(value).isEmpty) {
+                          return context.l10n.newMenuCommandRequired;
+                        }
+                        return null;
+                      },
                     ),
-                    decoration: instrumentInputDecoration(
-                      tokens,
-                      labelText: context.l10n.newMenuCommand,
-                      hintText: context.l10n.newMenuCommandHint,
-                      prefixIcon: ExcludeSemantics(
-                        child: Icon(
-                          LucideIcons300.terminal,
-                          size: 16,
-                          color: tokens.fgMuted,
+                    const SizedBox(height: 10),
+                    TextFormField(
+                      key: const ValueKey<String>('custom-cwd-field'),
+                      controller: _cwdController,
+                      style: AnywhereTypography.terminalMono(
+                        color: tokens.fgPrimary,
+                        fontSize: 12.5,
+                      ),
+                      decoration: instrumentInputDecoration(
+                        tokens,
+                        labelText: context.l10n.newMenuWorkingDirectory,
+                        hintText: '/path/to/repo',
+                        prefixIcon: ExcludeSemantics(
+                          child: Icon(
+                            LucideIcons300.folder,
+                            size: 16,
+                            color: tokens.fgMuted,
+                          ),
+                        ),
+                        suffixIcon: IconButton(
+                          tooltip: context.l10n.newMenuChooseDirectoryTitle,
+                          icon: Icon(
+                            LucideIcons300.folderOpen,
+                            size: 16,
+                            color: tokens.fgSecondary,
+                          ),
+                          onPressed: _launching ? null : _pickLaunchDirectory,
                         ),
                       ),
                     ),
-                    validator: (String? value) {
-                      if (value == null || splitCommandArgv(value).isEmpty) {
-                        return context.l10n.newMenuCommandRequired;
-                      }
-                      return null;
-                    },
-                  ),
-                  const SizedBox(height: 10),
-                  TextFormField(
-                    key: const ValueKey<String>('custom-cwd-field'),
-                    controller: _cwdController,
-                    style: AnywhereTypography.terminalMono(
-                      color: tokens.fgPrimary,
-                      fontSize: 12.5,
-                    ),
-                    decoration: instrumentInputDecoration(
-                      tokens,
-                      labelText: context.l10n.newMenuWorkingDirectory,
-                      hintText: '/path/to/repo',
-                      prefixIcon: ExcludeSemantics(
-                        child: Icon(
-                          LucideIcons300.folder,
-                          size: 16,
-                          color: tokens.fgMuted,
-                        ),
+                    const SizedBox(height: 12),
+                    FilledButton.icon(
+                      key: const ValueKey<String>('custom-cmd-launch'),
+                      style: instrumentPrimaryButtonStyle(
+                        context,
+                        minimumSize: const Size.fromHeight(48),
                       ),
-                      suffixIcon: IconButton(
-                        tooltip: context.l10n.newMenuChooseDirectoryTitle,
-                        icon: Icon(
-                          LucideIcons300.folderOpen,
-                          size: 16,
-                          color: tokens.fgSecondary,
-                        ),
-                        onPressed: _launching ? null : _pickLaunchDirectory,
-                      ),
+                      onPressed: _launching
+                          ? null
+                          : () {
+                              if (_customFormKey.currentState?.validate() !=
+                                  true) {
+                                return;
+                              }
+                              final argv = splitCommandArgv(
+                                _commandController.text,
+                              );
+                              _launchArgv(
+                                argv: argv,
+                                name: argv.first,
+                                cwdOverride: _cwdController.text,
+                              );
+                            },
+                      icon: const Icon(LucideIcons300.play, size: 16),
+                      label: Text(context.l10n.newMenuLaunch),
                     ),
-                  ),
-                  const SizedBox(height: 12),
-                  FilledButton.icon(
-                    key: const ValueKey<String>('custom-cmd-launch'),
-                    style: instrumentPrimaryButtonStyle(
-                      context,
-                      minimumSize: const Size.fromHeight(48),
-                    ),
-                    onPressed: _launching
-                        ? null
-                        : () {
-                            if (_customFormKey.currentState?.validate() !=
-                                true) {
-                              return;
-                            }
-                            final argv = splitCommandArgv(
-                              _commandController.text,
-                            );
-                            _launchArgv(
-                              argv: argv,
-                              name: argv.first,
-                              cwdOverride: _cwdController.text,
-                            );
-                          },
-                    icon: const Icon(LucideIcons300.play, size: 16),
-                    label: Text(context.l10n.newMenuLaunch),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
-          ),
 
-          // 4. Workspace Actions
-          InstrumentSectionHeader(context.l10n.newMenuSpaceActions),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: <Widget>[
-              _WorkspaceActionChip(
-                key: const ValueKey<String>('action-new-space'),
-                icon: LucideIcons300.folderPlus,
-                label: context.l10n.newMenuNewSpace,
-                onTap: machineId == null ? null : _openNewSpaceDialog,
-              ),
-              _WorkspaceActionChip(
-                key: const ValueKey<String>('action-new-worktree'),
-                icon: LucideIcons300.gitBranch,
-                label: context.l10n.newMenuNewWorktree,
-                onTap: widget.onOpenNewWorktree == null
-                    ? null
-                    : () async {
-                        await _closeIfModal();
-                        await widget.onOpenNewWorktree!();
-                      },
-              ),
-              _WorkspaceActionChip(
-                key: const ValueKey<String>('action-open-worktree'),
-                icon: LucideIcons300.folderGit2,
-                label: context.l10n.newMenuOpenWorktree,
-                onTap: widget.onOpenExistingWorktree == null
-                    ? null
-                    : () async {
-                        await _closeIfModal();
-                        await widget.onOpenExistingWorktree!();
-                      },
-              ),
-            ],
-          ),
+            // Workspace actions
+            InstrumentSectionHeader(context.l10n.newMenuSpaceActions),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: <Widget>[
+                _WorkspaceActionChip(
+                  key: const ValueKey<String>('action-new-space'),
+                  icon: LucideIcons300.folderPlus,
+                  label: context.l10n.newMenuNewSpace,
+                  onTap: machineId == null ? null : _openNewSpaceDialog,
+                ),
+                _WorkspaceActionChip(
+                  key: const ValueKey<String>('action-new-worktree'),
+                  icon: LucideIcons300.gitBranch,
+                  label: context.l10n.newMenuNewWorktree,
+                  onTap: widget.onOpenNewWorktree == null
+                      ? null
+                      : () async {
+                          await _closeIfModal();
+                          await widget.onOpenNewWorktree!();
+                        },
+                ),
+                _WorkspaceActionChip(
+                  key: const ValueKey<String>('action-open-worktree'),
+                  icon: LucideIcons300.folderGit2,
+                  label: context.l10n.newMenuOpenWorktree,
+                  onTap: widget.onOpenExistingWorktree == null
+                      ? null
+                      : () async {
+                          await _closeIfModal();
+                          await widget.onOpenExistingWorktree!();
+                        },
+                ),
+              ],
+            ),
+          ],
         ],
       ),
     );
@@ -709,17 +732,23 @@ class _AgentLaunchTile extends StatelessWidget {
   const _AgentLaunchTile({
     super.key,
     required this.agent,
+    required this.launchArgs,
     required this.onTap,
   });
 
   final FfiKnownAgent agent;
+  /// Extra arguments appended to the bundled launch argv, shown so the row previews the real command.
+  final String? launchArgs;
   final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
     final tokens = AnywhereTokens.of(context);
-    final cmdPreview =
-        agent.run.isEmpty ? agent.key : agent.run.join(' ');
+    final base = agent.run.isEmpty ? <String>[agent.key] : agent.run;
+    final cmdPreview = <String>[
+      ...base,
+      ...splitCommandArgv(launchArgs ?? ''),
+    ].join(' ');
     return HerdrGroupCard(
       child: InkWell(
         onTap: onTap,
@@ -781,14 +810,6 @@ class _AgentLaunchTile extends StatelessWidget {
                     ],
                   ),
                 ),
-                if (agent.installed)
-                  ExcludeSemantics(
-                    child: Icon(
-                      LucideIcons300.play,
-                      size: 16,
-                      color: tokens.fgSecondary,
-                    ),
-                  ),
               ],
             ),
           ),
@@ -1085,48 +1106,4 @@ class _NewSpaceDialogState extends State<_NewSpaceDialog> {
       ],
     );
   }
-}
-
-/// Splits a simple shell command string into argv tokens respecting quotes.
-List<String> splitCommandArgv(String input) {
-  final result = <String>[];
-  final buffer = StringBuffer();
-  String? quote;
-  var escaping = false;
-  for (final rune in input.runes) {
-    final ch = String.fromCharCode(rune);
-    if (escaping) {
-      buffer.write(ch);
-      escaping = false;
-      continue;
-    }
-    if (ch == r'\' && quote != "'") {
-      escaping = true;
-      continue;
-    }
-    if (quote != null) {
-      if (ch == quote) {
-        quote = null;
-      } else {
-        buffer.write(ch);
-      }
-      continue;
-    }
-    if (ch == '"' || ch == "'") {
-      quote = ch;
-      continue;
-    }
-    if (ch.trim().isEmpty) {
-      if (buffer.isNotEmpty) {
-        result.add(buffer.toString());
-        buffer.clear();
-      }
-      continue;
-    }
-    buffer.write(ch);
-  }
-  if (buffer.isNotEmpty) {
-    result.add(buffer.toString());
-  }
-  return result;
 }

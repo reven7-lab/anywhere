@@ -140,32 +140,23 @@ void main() {
           'true',
     );
 
-    final macroMatches = RegExp(
-      r'KeyBarMacro\s*\{[^}]*label:\s*"([^"]+)"\.into\(\)[^}]*send_text:\s*(None|Some\("([^"]+)"\.into\(\)\))[^}]*keys:\s*vec!\[([^\]]*)\]',
+    final rustArgMatches = RegExp(
+      r'AgentLaunchArg\s*\{\s*key:\s*"([^"]+)"\.into\(\),\s*args:\s*"([^"]+)"\.into\(\),',
       dotAll: true,
     ).allMatches(block).toList(growable: false);
-    expect(macroMatches, isNotEmpty);
+    expect(rustArgMatches, isNotEmpty);
 
-    final dartMacros = defaultKeyBarMacros();
-    expect(prefs.keyBarMacros, dartMacros);
+    final dartArgs = defaultAgentLaunchArgs();
+    expect(prefs.agentLaunchArgs, dartArgs);
     expect(
       _matchGroup(block, RegExp(r'locale:\s*String::new\(\)()'), 'locale'),
       prefs.locale,
     );
-    expect(dartMacros, hasLength(macroMatches.length));
+    expect(dartArgs, hasLength(rustArgMatches.length));
 
-    for (var i = 0; i < macroMatches.length; i++) {
-      final m = macroMatches[i];
-      final expectedLabel = m.group(1)!;
-      final expectedSendText = m.group(2) == 'None' ? null : m.group(3);
-      final expectedKeys = RegExp(r'"([^"]+)"')
-          .allMatches(m.group(4)!)
-          .map((k) => k.group(1)!)
-          .toList(growable: false);
-
-      expect(dartMacros[i].label, expectedLabel);
-      expect(dartMacros[i].sendText, expectedSendText);
-      expect(dartMacros[i].keys, expectedKeys);
+    for (var i = 0; i < rustArgMatches.length; i++) {
+      expect(dartArgs[i].key, rustArgMatches[i].group(1)!);
+      expect(dartArgs[i].args, rustArgMatches[i].group(2)!);
     }
   });
 

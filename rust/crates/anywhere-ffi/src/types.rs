@@ -7,7 +7,7 @@ use anywhere_core::{
     EasyTierNetworkRecord, FileDiff, FileEntry, FilePreview, HostKeyCertDetails, HostKeyDecision,
     HostKeyFailureReason, HostKeyPrompt, HostReadinessIssue, InboxBucket, InboxItem,
     InboxProjection, InboxSection, InboxSortMode, InboxSubAgent, JumpHostRecord, KeepPlacement,
-    KeyBarMacro, KnownAgent, KnownAgentsBundle, LayoutAxis, LifecycleInput, MachineConnectionState,
+    AgentLaunchArg, KnownAgent, KnownAgentsBundle, LayoutAxis, LifecycleInput, MachineConnectionState,
     MachineConnectionStatus, PaneEdge, PaneSnapshot, ProgramInfo, RecentEntry, ReopenedTab,
     RepoStatus, SpaceColor, SpaceSnapshot, SshCredentialMetaRecord, SshProfileRecord, TabSnapshot,
     TerminalFrameOutput, ThemePreset, UserPreferences, VoiceEngine, WorktreeInfo,
@@ -836,28 +836,25 @@ impl From<FfiVoiceEngine> for VoiceEngine {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct FfiKeyBarMacro {
-    pub label: String,
-    pub send_text: Option<String>,
-    pub keys: Vec<String>,
+pub struct FfiAgentLaunchArg {
+    pub key: String,
+    pub args: String,
 }
 
-impl From<KeyBarMacro> for FfiKeyBarMacro {
-    fn from(v: KeyBarMacro) -> Self {
+impl From<AgentLaunchArg> for FfiAgentLaunchArg {
+    fn from(v: AgentLaunchArg) -> Self {
         Self {
-            label: v.label,
-            send_text: v.send_text,
-            keys: v.keys,
+            key: v.key,
+            args: v.args,
         }
     }
 }
 
-impl From<FfiKeyBarMacro> for KeyBarMacro {
-    fn from(v: FfiKeyBarMacro) -> Self {
+impl From<FfiAgentLaunchArg> for AgentLaunchArg {
+    fn from(v: FfiAgentLaunchArg) -> Self {
         Self {
-            label: v.label,
-            send_text: v.send_text,
-            keys: v.keys,
+            key: v.key,
+            args: v.args,
         }
     }
 }
@@ -871,7 +868,7 @@ pub struct FfiUserPreferences {
     pub ligatures: bool,
     pub high_contrast: bool,
     pub scroll_speed: f32,
-    pub key_bar_macros: Vec<FfiKeyBarMacro>,
+    pub agent_launch_args: Vec<FfiAgentLaunchArg>,
     pub alert_sound_enabled: bool,
     pub alert_muted: bool,
     pub voice_engine: FfiVoiceEngine,
@@ -891,7 +888,7 @@ impl From<UserPreferences> for FfiUserPreferences {
             ligatures: v.ligatures,
             high_contrast: v.high_contrast,
             scroll_speed: v.scroll_speed,
-            key_bar_macros: v.key_bar_macros.into_iter().map(Into::into).collect(),
+            agent_launch_args: v.agent_launch_args.into_iter().map(Into::into).collect(),
             alert_sound_enabled: v.alert_sound_enabled,
             alert_muted: v.alert_muted,
             voice_engine: v.voice_engine.into(),
@@ -913,7 +910,7 @@ impl From<FfiUserPreferences> for UserPreferences {
             ligatures: v.ligatures,
             high_contrast: v.high_contrast,
             scroll_speed: v.scroll_speed,
-            key_bar_macros: v.key_bar_macros.into_iter().map(Into::into).collect(),
+            agent_launch_args: v.agent_launch_args.into_iter().map(Into::into).collect(),
             alert_sound_enabled: v.alert_sound_enabled,
             alert_muted: v.alert_muted,
             voice_engine: v.voice_engine.into(),

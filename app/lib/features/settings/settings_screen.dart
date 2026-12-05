@@ -8,13 +8,14 @@ import '../../l10n/l10n.dart';
 import '../../theme/anywhere_theme.dart';
 import '../../ui/anywhere_ui.dart';
 import '../machines/machines_manager_screen.dart';
+import 'agent_launch_args_sheet.dart';
 import 'alerts_backup_sheet.dart';
 import 'appearance_sheets.dart';
-import 'key_bar_settings_sheet.dart';
+import 'dictation_settings_sheet.dart';
 
 /// Grouped native Settings hub organizing Machines, Look (Appearance,
-/// Ghostty terminal theme, Font & rendering), Input (Key bar, Dictation),
-/// and More (Demo mode, Alerts & backup, About).
+/// Ghostty terminal theme, Font & rendering), Input (Agent launch args,
+/// Dictation), and More (Demo mode, Alerts & backup, About).
 class SettingsScreen extends StatefulWidget {
   const SettingsScreen({
     super.key,
@@ -348,14 +349,18 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   dividerIndent: 52,
                   children: <Widget>[
                     HerdrSettingsRow(
-                      key: const ValueKey<String>('settings-row-keybar'),
+                      key: const ValueKey<String>(
+                        'settings-row-agent-launch-args',
+                      ),
                       leading: SettingsBadgeIcon(
                         color: tokens.fgSecondary,
-                        icon: LucideIcons300.keyboard,
+                        icon: LucideIcons300.terminal,
                       ),
-                      label: l10n.settingsKeyBar,
-                      value: l10n.settingsKeyBarCount(prefs.keyBarMacros.length),
-                      onTap: () => showKeyBarSettingsSheet(
+                      label: l10n.settingsAgentLaunchArgs,
+                      value: l10n.settingsAgentLaunchArgsCount(
+                        prefs.agentLaunchArgs.length,
+                      ),
+                      onTap: () => showAgentLaunchArgsSheet(
                         context: context,
                         controller: widget.controller,
                         onSavePrefs: _savePrefs,

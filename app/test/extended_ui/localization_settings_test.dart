@@ -67,17 +67,19 @@ void main() {
       expect(find.text('Settings'), findsNothing);
 
       final scroll = find.byType(Scrollable).first;
-      final keyBar = find.byKey(const ValueKey<String>('settings-row-keybar'));
-      await tester.scrollUntilVisible(keyBar, 160, scrollable: scroll);
-      expect(find.text('按键栏'), findsOneWidget);
+      final launchArgs = find.byKey(
+        const ValueKey<String>('settings-row-agent-launch-args'),
+      );
+      await tester.scrollUntilVisible(launchArgs, 160, scrollable: scroll);
+      expect(find.text('Agent 启动参数'), findsOneWidget);
       final about = find.byKey(const ValueKey<String>('settings-row-about'));
       await tester.scrollUntilVisible(about, 160, scrollable: scroll);
       expect(find.text('演示模式'), findsOneWidget);
       expect(find.text('提醒与备份'), findsOneWidget);
 
-      await tester.tap(keyBar);
+      await tester.tap(launchArgs);
       await tester.pumpAndSettle();
-      expect(find.text('恢复默认'), findsOneWidget);
+      expect(find.text('添加 Agent'), findsOneWidget);
       expect(tester.takeException(), isNull);
     },
   );

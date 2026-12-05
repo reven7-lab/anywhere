@@ -151,6 +151,9 @@ abstract class AnywhereBridgeApiImplPlatform
   double dco_decode_f_64(dynamic raw);
 
   @protected
+  FfiAgentLaunchArg dco_decode_ffi_agent_launch_arg(dynamic raw);
+
+  @protected
   FfiAlertEvent dco_decode_ffi_alert_event(dynamic raw);
 
   @protected
@@ -328,9 +331,6 @@ abstract class AnywhereBridgeApiImplPlatform
   FfiKeyAlgorithm dco_decode_ffi_key_algorithm(dynamic raw);
 
   @protected
-  FfiKeyBarMacro dco_decode_ffi_key_bar_macro(dynamic raw);
-
-  @protected
   FfiKeyInput dco_decode_ffi_key_input(dynamic raw);
 
   @protected
@@ -506,6 +506,9 @@ abstract class AnywhereBridgeApiImplPlatform
   List<String> dco_decode_list_String(dynamic raw);
 
   @protected
+  List<FfiAgentLaunchArg> dco_decode_list_ffi_agent_launch_arg(dynamic raw);
+
+  @protected
   List<FfiAuthPromptField> dco_decode_list_ffi_auth_prompt_field(dynamic raw);
 
   @protected
@@ -570,9 +573,6 @@ abstract class AnywhereBridgeApiImplPlatform
 
   @protected
   List<FfiJumpHostRecord> dco_decode_list_ffi_jump_host_record(dynamic raw);
-
-  @protected
-  List<FfiKeyBarMacro> dco_decode_list_ffi_key_bar_macro(dynamic raw);
 
   @protected
   List<FfiKittyImageFrame> dco_decode_list_ffi_kitty_image_frame(dynamic raw);
@@ -871,6 +871,11 @@ abstract class AnywhereBridgeApiImplPlatform
   double sse_decode_f_64(SseDeserializer deserializer);
 
   @protected
+  FfiAgentLaunchArg sse_decode_ffi_agent_launch_arg(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   FfiAlertEvent sse_decode_ffi_alert_event(SseDeserializer deserializer);
 
   @protected
@@ -1108,9 +1113,6 @@ abstract class AnywhereBridgeApiImplPlatform
   FfiKeyAlgorithm sse_decode_ffi_key_algorithm(SseDeserializer deserializer);
 
   @protected
-  FfiKeyBarMacro sse_decode_ffi_key_bar_macro(SseDeserializer deserializer);
-
-  @protected
   FfiKeyInput sse_decode_ffi_key_input(SseDeserializer deserializer);
 
   @protected
@@ -1324,6 +1326,11 @@ abstract class AnywhereBridgeApiImplPlatform
   List<String> sse_decode_list_String(SseDeserializer deserializer);
 
   @protected
+  List<FfiAgentLaunchArg> sse_decode_list_ffi_agent_launch_arg(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   List<FfiAuthPromptField> sse_decode_list_ffi_auth_prompt_field(
     SseDeserializer deserializer,
   );
@@ -1406,11 +1413,6 @@ abstract class AnywhereBridgeApiImplPlatform
 
   @protected
   List<FfiJumpHostRecord> sse_decode_list_ffi_jump_host_record(
-    SseDeserializer deserializer,
-  );
-
-  @protected
-  List<FfiKeyBarMacro> sse_decode_list_ffi_key_bar_macro(
     SseDeserializer deserializer,
   );
 
@@ -1776,6 +1778,12 @@ abstract class AnywhereBridgeApiImplPlatform
   void sse_encode_f_64(double self, SseSerializer serializer);
 
   @protected
+  void sse_encode_ffi_agent_launch_arg(
+    FfiAgentLaunchArg self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_ffi_alert_event(FfiAlertEvent self, SseSerializer serializer);
 
   @protected
@@ -2085,12 +2093,6 @@ abstract class AnywhereBridgeApiImplPlatform
   );
 
   @protected
-  void sse_encode_ffi_key_bar_macro(
-    FfiKeyBarMacro self,
-    SseSerializer serializer,
-  );
-
-  @protected
   void sse_encode_ffi_key_input(FfiKeyInput self, SseSerializer serializer);
 
   @protected
@@ -2382,6 +2384,12 @@ abstract class AnywhereBridgeApiImplPlatform
   void sse_encode_list_String(List<String> self, SseSerializer serializer);
 
   @protected
+  void sse_encode_list_ffi_agent_launch_arg(
+    List<FfiAgentLaunchArg> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_ffi_auth_prompt_field(
     List<FfiAuthPromptField> self,
     SseSerializer serializer,
@@ -2486,12 +2494,6 @@ abstract class AnywhereBridgeApiImplPlatform
   @protected
   void sse_encode_list_ffi_jump_host_record(
     List<FfiJumpHostRecord> self,
-    SseSerializer serializer,
-  );
-
-  @protected
-  void sse_encode_list_ffi_key_bar_macro(
-    List<FfiKeyBarMacro> self,
     SseSerializer serializer,
   );
 

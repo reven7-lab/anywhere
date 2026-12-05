@@ -97,7 +97,9 @@ void main() {
     );
 
     expect(find.text('新建终端 / Agent'), findsOneWidget);
-    expect(find.text('默认 Shell（终端）'), findsOneWidget);
+    expect(find.text('选择要启动的内容'), findsOneWidget);
+    // The launch list only appears after the single start entry is used.
+    expect(find.text('默认 Shell（终端）'), findsNothing);
     expect(tester.takeException(), isNull);
   });
 

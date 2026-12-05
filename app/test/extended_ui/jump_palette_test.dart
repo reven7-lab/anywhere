@@ -279,7 +279,6 @@ void main() {
     await client.updatePreferences(
       prefs: defaultUserPreferences().copyWith(
         fontSize: kMaxTerminalFontSize,
-        keyBarMacros: const <FfiKeyBarMacro>[],
         demoMode: true,
       ),
     );

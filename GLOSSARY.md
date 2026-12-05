@@ -72,7 +72,7 @@ _Avoid_: Resize mode, Mobile mode
 _Avoid_: Read-only mode, Watch mode
 
 **Key bar**:
-终端底部的可横滑快捷按键栏，承载控制键、方向键与常用审批短语宏。
+终端底部的可横滑快捷按键栏，承载控制键与方向键。
 
 **Compose**:
 悬浮于终端之上的多行富文本与附图回复输入面板。

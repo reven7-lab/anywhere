@@ -56,7 +56,7 @@ pub use remote_ops::{
 pub use runtime::{CancellableOpRegistry, LifecycleInput};
 pub use store::{
     CachedKnownAgentsRecord, ClientViewRecord, EasyTierNetworkRecord, ExportedConfig,
-    InboxSortMode, JumpHostRecord, KNOWN_AGENTS_TTL_MS, KeyBarMacro, LocalStore,
+    AgentLaunchArg, InboxSortMode, JumpHostRecord, KNOWN_AGENTS_TTL_MS, LocalStore,
     SshCredentialMetaRecord, SshProfileRecord, ThemePreset, UserPreferences, VoiceEngine,
 };
 pub use terminal::{

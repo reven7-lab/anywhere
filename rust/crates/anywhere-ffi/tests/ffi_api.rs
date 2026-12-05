@@ -200,7 +200,7 @@ async fn ffi_api_end_to_end_demo_commands_terminal_remote_ops_and_persistence() 
             .as_deref(),
         Some("1")
     );
-    api::send_terminal_text(DEMO_MACHINE_ID.into(), "t1".into(), "1".into())
+    api::send_terminal_text(DEMO_MACHINE_ID.into(), "t1".into(), "1".into(), true)
         .await
         .unwrap();
     assert_eq!(

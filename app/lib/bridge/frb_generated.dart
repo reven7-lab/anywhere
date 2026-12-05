@@ -413,6 +413,7 @@ abstract class AnywhereBridgeApi extends BaseApi {
     required String machineId,
     required String terminalAddr,
     required String text,
+    required bool force,
   });
 
   Future<bool> crateApiSetActivePane({required String paneId});
@@ -2980,6 +2981,7 @@ class AnywhereBridgeApiImpl extends AnywhereBridgeApiImplPlatform
     required String machineId,
     required String terminalAddr,
     required String text,
+    required bool force,
   }) {
     return handler.executeNormal(
       NormalTask(
@@ -2988,6 +2990,7 @@ class AnywhereBridgeApiImpl extends AnywhereBridgeApiImplPlatform
           sse_encode_String(machineId, serializer);
           sse_encode_String(terminalAddr, serializer);
           sse_encode_String(text, serializer);
+          sse_encode_bool(force, serializer);
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
@@ -3000,7 +3003,7 @@ class AnywhereBridgeApiImpl extends AnywhereBridgeApiImplPlatform
           decodeErrorData: sse_decode_ffi_error,
         ),
         constMeta: kCrateApiSendTerminalTextConstMeta,
-        argValues: [machineId, terminalAddr, text],
+        argValues: [machineId, terminalAddr, text, force],
         apiImpl: this,
       ),
     );
@@ -3008,7 +3011,7 @@ class AnywhereBridgeApiImpl extends AnywhereBridgeApiImplPlatform
 
   TaskConstMeta get kCrateApiSendTerminalTextConstMeta => const TaskConstMeta(
     debugName: "send_terminal_text",
-    argNames: ["machineId", "terminalAddr", "text"],
+    argNames: ["machineId", "terminalAddr", "text", "force"],
   );
 
   @override
@@ -4457,6 +4460,18 @@ class AnywhereBridgeApiImpl extends AnywhereBridgeApiImplPlatform
   }
 
   @protected
+  FfiAgentLaunchArg dco_decode_ffi_agent_launch_arg(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 2)
+      throw Exception('unexpected arr length: expect 2 but see ${arr.length}');
+    return FfiAgentLaunchArg(
+      key: dco_decode_String(arr[0]),
+      args: dco_decode_String(arr[1]),
+    );
+  }
+
+  @protected
   FfiAlertEvent dco_decode_ffi_alert_event(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
@@ -5215,19 +5230,6 @@ class AnywhereBridgeApiImpl extends AnywhereBridgeApiImplPlatform
   }
 
   @protected
-  FfiKeyBarMacro dco_decode_ffi_key_bar_macro(dynamic raw) {
-    // Codec=Dco (DartCObject based), see doc to use other codecs
-    final arr = raw as List<dynamic>;
-    if (arr.length != 3)
-      throw Exception('unexpected arr length: expect 3 but see ${arr.length}');
-    return FfiKeyBarMacro(
-      label: dco_decode_String(arr[0]),
-      sendText: dco_decode_opt_String(arr[1]),
-      keys: dco_decode_list_String(arr[2]),
-    );
-  }
-
-  @protected
   FfiKeyInput dco_decode_ffi_key_input(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
@@ -5919,7 +5921,7 @@ class AnywhereBridgeApiImpl extends AnywhereBridgeApiImplPlatform
       ligatures: dco_decode_bool(arr[4]),
       highContrast: dco_decode_bool(arr[5]),
       scrollSpeed: dco_decode_f_32(arr[6]),
-      keyBarMacros: dco_decode_list_ffi_key_bar_macro(arr[7]),
+      agentLaunchArgs: dco_decode_list_ffi_agent_launch_arg(arr[7]),
       alertSoundEnabled: dco_decode_bool(arr[8]),
       alertMuted: dco_decode_bool(arr[9]),
       voiceEngine: dco_decode_ffi_voice_engine(arr[10]),
@@ -5978,6 +5980,12 @@ class AnywhereBridgeApiImpl extends AnywhereBridgeApiImplPlatform
   List<String> dco_decode_list_String(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return (raw as List<dynamic>).map(dco_decode_String).toList();
+  }
+
+  @protected
+  List<FfiAgentLaunchArg> dco_decode_list_ffi_agent_launch_arg(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return (raw as List<dynamic>).map(dco_decode_ffi_agent_launch_arg).toList();
   }
 
   @protected
@@ -6116,12 +6124,6 @@ class AnywhereBridgeApiImpl extends AnywhereBridgeApiImplPlatform
   List<FfiJumpHostRecord> dco_decode_list_ffi_jump_host_record(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return (raw as List<dynamic>).map(dco_decode_ffi_jump_host_record).toList();
-  }
-
-  @protected
-  List<FfiKeyBarMacro> dco_decode_list_ffi_key_bar_macro(dynamic raw) {
-    // Codec=Dco (DartCObject based), see doc to use other codecs
-    return (raw as List<dynamic>).map(dco_decode_ffi_key_bar_macro).toList();
   }
 
   @protected
@@ -6679,6 +6681,16 @@ class AnywhereBridgeApiImpl extends AnywhereBridgeApiImplPlatform
   double sse_decode_f_64(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     return deserializer.buffer.getFloat64();
+  }
+
+  @protected
+  FfiAgentLaunchArg sse_decode_ffi_agent_launch_arg(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_key = sse_decode_String(deserializer);
+    var var_args = sse_decode_String(deserializer);
+    return FfiAgentLaunchArg(key: var_key, args: var_args);
   }
 
   @protected
@@ -7643,19 +7655,6 @@ class AnywhereBridgeApiImpl extends AnywhereBridgeApiImplPlatform
   }
 
   @protected
-  FfiKeyBarMacro sse_decode_ffi_key_bar_macro(SseDeserializer deserializer) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    var var_label = sse_decode_String(deserializer);
-    var var_sendText = sse_decode_opt_String(deserializer);
-    var var_keys = sse_decode_list_String(deserializer);
-    return FfiKeyBarMacro(
-      label: var_label,
-      sendText: var_sendText,
-      keys: var_keys,
-    );
-  }
-
-  @protected
   FfiKeyInput sse_decode_ffi_key_input(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var var_action = sse_decode_ffi_key_action(deserializer);
@@ -8503,7 +8502,9 @@ class AnywhereBridgeApiImpl extends AnywhereBridgeApiImplPlatform
     var var_ligatures = sse_decode_bool(deserializer);
     var var_highContrast = sse_decode_bool(deserializer);
     var var_scrollSpeed = sse_decode_f_32(deserializer);
-    var var_keyBarMacros = sse_decode_list_ffi_key_bar_macro(deserializer);
+    var var_agentLaunchArgs = sse_decode_list_ffi_agent_launch_arg(
+      deserializer,
+    );
     var var_alertSoundEnabled = sse_decode_bool(deserializer);
     var var_alertMuted = sse_decode_bool(deserializer);
     var var_voiceEngine = sse_decode_ffi_voice_engine(deserializer);
@@ -8519,7 +8520,7 @@ class AnywhereBridgeApiImpl extends AnywhereBridgeApiImplPlatform
       ligatures: var_ligatures,
       highContrast: var_highContrast,
       scrollSpeed: var_scrollSpeed,
-      keyBarMacros: var_keyBarMacros,
+      agentLaunchArgs: var_agentLaunchArgs,
       alertSoundEnabled: var_alertSoundEnabled,
       alertMuted: var_alertMuted,
       voiceEngine: var_voiceEngine,
@@ -8591,6 +8592,20 @@ class AnywhereBridgeApiImpl extends AnywhereBridgeApiImplPlatform
     var ans_ = <String>[];
     for (var idx_ = 0; idx_ < len_; ++idx_) {
       ans_.add(sse_decode_String(deserializer));
+    }
+    return ans_;
+  }
+
+  @protected
+  List<FfiAgentLaunchArg> sse_decode_list_ffi_agent_launch_arg(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var len_ = sse_decode_i_32(deserializer);
+    var ans_ = <FfiAgentLaunchArg>[];
+    for (var idx_ = 0; idx_ < len_; ++idx_) {
+      ans_.add(sse_decode_ffi_agent_launch_arg(deserializer));
     }
     return ans_;
   }
@@ -8843,20 +8858,6 @@ class AnywhereBridgeApiImpl extends AnywhereBridgeApiImplPlatform
     var ans_ = <FfiJumpHostRecord>[];
     for (var idx_ = 0; idx_ < len_; ++idx_) {
       ans_.add(sse_decode_ffi_jump_host_record(deserializer));
-    }
-    return ans_;
-  }
-
-  @protected
-  List<FfiKeyBarMacro> sse_decode_list_ffi_key_bar_macro(
-    SseDeserializer deserializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-
-    var len_ = sse_decode_i_32(deserializer);
-    var ans_ = <FfiKeyBarMacro>[];
-    for (var idx_ = 0; idx_ < len_; ++idx_) {
-      ans_.add(sse_decode_ffi_key_bar_macro(deserializer));
     }
     return ans_;
   }
@@ -9695,6 +9696,16 @@ class AnywhereBridgeApiImpl extends AnywhereBridgeApiImplPlatform
   }
 
   @protected
+  void sse_encode_ffi_agent_launch_arg(
+    FfiAgentLaunchArg self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(self.key, serializer);
+    sse_encode_String(self.args, serializer);
+  }
+
+  @protected
   void sse_encode_ffi_alert_event(
     FfiAlertEvent self,
     SseSerializer serializer,
@@ -10406,17 +10417,6 @@ class AnywhereBridgeApiImpl extends AnywhereBridgeApiImplPlatform
   }
 
   @protected
-  void sse_encode_ffi_key_bar_macro(
-    FfiKeyBarMacro self,
-    SseSerializer serializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    sse_encode_String(self.label, serializer);
-    sse_encode_opt_String(self.sendText, serializer);
-    sse_encode_list_String(self.keys, serializer);
-  }
-
-  @protected
   void sse_encode_ffi_key_input(FfiKeyInput self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_ffi_key_action(self.action, serializer);
@@ -11058,7 +11058,7 @@ class AnywhereBridgeApiImpl extends AnywhereBridgeApiImplPlatform
     sse_encode_bool(self.ligatures, serializer);
     sse_encode_bool(self.highContrast, serializer);
     sse_encode_f_32(self.scrollSpeed, serializer);
-    sse_encode_list_ffi_key_bar_macro(self.keyBarMacros, serializer);
+    sse_encode_list_ffi_agent_launch_arg(self.agentLaunchArgs, serializer);
     sse_encode_bool(self.alertSoundEnabled, serializer);
     sse_encode_bool(self.alertMuted, serializer);
     sse_encode_ffi_voice_engine(self.voiceEngine, serializer);
@@ -11117,6 +11117,18 @@ class AnywhereBridgeApiImpl extends AnywhereBridgeApiImplPlatform
     sse_encode_i_32(self.length, serializer);
     for (final item in self) {
       sse_encode_String(item, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_list_ffi_agent_launch_arg(
+    List<FfiAgentLaunchArg> self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    for (final item in self) {
+      sse_encode_ffi_agent_launch_arg(item, serializer);
     }
   }
 
@@ -11333,18 +11345,6 @@ class AnywhereBridgeApiImpl extends AnywhereBridgeApiImplPlatform
     sse_encode_i_32(self.length, serializer);
     for (final item in self) {
       sse_encode_ffi_jump_host_record(item, serializer);
-    }
-  }
-
-  @protected
-  void sse_encode_list_ffi_key_bar_macro(
-    List<FfiKeyBarMacro> self,
-    SseSerializer serializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    sse_encode_i_32(self.length, serializer);
-    for (final item in self) {
-      sse_encode_ffi_key_bar_macro(item, serializer);
     }
   }
 

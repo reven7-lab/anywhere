@@ -798,6 +798,17 @@ impl CoreTransport for DemoTransport {
         if !inner.terminals.contains_key(&params.terminal) {
             return Box::pin(async { Err(CoreError::TerminalNotFound("unknown terminal".into())) });
         }
+        let blocked = inner.terminals[&params.terminal]
+            .status
+            .as_ref()
+            .is_some_and(|s| s.state.as_str() == "blocked");
+        if blocked && !params.force {
+            return Box::pin(async {
+                Err(CoreError::InvalidOperation(
+                    "program is blocked: send refused without force".into(),
+                ))
+            });
+        }
         inner.simulate_agent_turn(&params.terminal, &params.text);
         let turn = inner.terminals[&params.terminal].turn;
         Box::pin(async move {

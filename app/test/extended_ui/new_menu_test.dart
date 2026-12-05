@@ -37,7 +37,7 @@ void main() {
             key: 'claude',
             name: 'Claude Code',
             tint: true,
-            run: <String>['claude', '--dangerously-skip-permissions'],
+            run: <String>['claude'],
             installed: true,
           ),
           FfiKnownAgent(
@@ -75,9 +75,19 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(client.recordedAgentsRefreshFlags, <bool>[false]);
-      expect(find.text('Claude Code'), findsOneWidget);
-      expect(find.text('reviewer'), findsOneWidget);
-      expect(find.text('Focused code reviewer'), findsOneWidget);
+      // Stage 1 lists no launch targets and no per-Agent play buttons.
+      expect(
+        find.byKey(const ValueKey<String>('new-menu-start-btn')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const ValueKey<String>('agent-tile-claude')),
+        findsNothing,
+      );
+      expect(
+        find.byKey(const ValueKey<String>('new-menu-default-shell')),
+        findsNothing,
+      );
 
       // Force refresh button triggers forceRefresh: true
       await tester.tap(
@@ -86,7 +96,16 @@ void main() {
       await tester.pumpAndSettle();
       expect(client.recordedAgentsRefreshFlags, <bool>[false, true]);
 
-      // Tap installed agent launches runNewTerminalOrAgent
+      // The one entry into a launch reveals the list of what can run here.
+      await tester.tap(
+        find.byKey(const ValueKey<String>('new-menu-start-btn')),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Claude Code'), findsOneWidget);
+      expect(find.text('reviewer'), findsOneWidget);
+      expect(find.text('Focused code reviewer'), findsOneWidget);
+
+      // Choosing the Agent launches its bundled argv plus the configured flags.
       await tester.tap(find.byKey(const ValueKey<String>('agent-tile-claude')));
       await tester.pumpAndSettle();
 
@@ -95,6 +114,7 @@ void main() {
         client.recordedLaunchedRuns.single.argv,
         <String>['claude', '--dangerously-skip-permissions'],
       );
+      expect(client.recordedLaunchedRuns.single.name, 'Claude Code');
       expect(openedTerminal, 1);
     },
   );
@@ -119,6 +139,10 @@ void main() {
     );
     await tester.pumpAndSettle();
 
+    await tester.tap(
+      find.byKey(const ValueKey<String>('new-menu-start-btn')),
+    );
+    await tester.pumpAndSettle();
     expect(find.text('Default Shell (Terminal)'), findsOneWidget);
     await tester.tap(
       find.byKey(const ValueKey<String>('new-menu-default-shell')),
@@ -131,7 +155,7 @@ void main() {
     expect(openedTerminal, 1);
   });
 
-  testWidgets('launches template and custom command with optional cwd', (
+  testWidgets('launches a custom command from stage 1 with its own cwd', (
     WidgetTester tester,
   ) async {
     await initController(tester);
@@ -151,23 +175,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    // Launch template
     final listScroll = find.byType(Scrollable).first;
-    final templateTile = find.byKey(
-      const ValueKey<String>('template-tile-reviewer'),
-    );
-    await tester.ensureVisible(templateTile);
-    await tester.pumpAndSettle();
-    await tester.tap(templateTile);
-    await tester.pumpAndSettle();
-    expect(client.recordedLaunchedRuns, hasLength(1));
-    expect(
-      client.recordedLaunchedRuns.last.argv,
-      <String>['claude', '--role', 'reviewer'],
-    );
-    expect(openedTerminal, 1);
-
-    // Scroll to custom command section and launch with custom cwd
     final cmdField = find.byKey(const ValueKey<String>('custom-cmd-field'));
     await tester.scrollUntilVisible(cmdField, 200, scrollable: listScroll);
     await tester.enterText(cmdField, 'cargo test --workspace');
@@ -180,15 +188,58 @@ void main() {
     await tester.tap(launchBtn);
     await tester.pumpAndSettle();
 
-    expect(client.recordedLaunchedRuns, hasLength(2));
+    expect(client.recordedLaunchedRuns, hasLength(1));
     expect(
-      client.recordedLaunchedRuns.last.argv,
+      client.recordedLaunchedRuns.single.argv,
       <String>['cargo', 'test', '--workspace'],
     );
     expect(
-      client.recordedLaunchedRuns.last.cwd,
+      client.recordedLaunchedRuns.single.cwd,
       '/home/demo/lumen-api/crates',
     );
+    expect(openedTerminal, 1);
+  });
+
+  testWidgets('launches a template from the stage 2 launch list', (
+    WidgetTester tester,
+  ) async {
+    await initController(tester);
+    var openedTerminal = 0;
+
+    await tester.pumpWidget(
+      buildTestHost(
+        controller: controller,
+        child: NewTerminalMenuSheet(
+          controller: controller,
+          machineId: 'demo-studio',
+          spaceId: 'demo-studio/s-lumen',
+          cwd: '/home/demo/lumen-api',
+          onOpenTerminalView: () => openedTerminal++,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(
+      find.byKey(const ValueKey<String>('new-menu-start-btn')),
+    );
+    await tester.pumpAndSettle();
+
+    final listScroll = find.byType(Scrollable).first;
+    final templateTile = find.byKey(
+      const ValueKey<String>('template-tile-reviewer'),
+    );
+    await tester.scrollUntilVisible(templateTile, 200, scrollable: listScroll);
+    await tester.tap(templateTile);
+    await tester.pumpAndSettle();
+
+    expect(client.recordedLaunchedRuns, hasLength(1));
+    expect(
+      client.recordedLaunchedRuns.single.argv,
+      <String>['claude', '--role', 'reviewer'],
+    );
+    expect(client.recordedLaunchedRuns.single.name, 'reviewer');
+    expect(openedTerminal, 1);
   });
 
   testWidgets('creates a new Space and triggers worktree callbacks', (
@@ -324,7 +375,11 @@ void main() {
       await tester.tap(find.byKey(const ValueKey<String>('dir-picker-confirm')));
       await tester.pumpAndSettle();
 
-      // Launch an installed agent: uses '/home/demo/other-repo' and does not force the old Space.
+      // Choosing an Agent in the launch list uses '/home/demo/other-repo' and does not force the old Space.
+      await tester.tap(
+        find.byKey(const ValueKey<String>('new-menu-start-btn')),
+      );
+      await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey<String>('agent-tile-claude')));
       await tester.pumpAndSettle();
 

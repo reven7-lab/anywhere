@@ -127,16 +127,20 @@ void main() {
       await tester.pump();
       expect(client.recordedSentKeys.last, <String>['ctrl+tab']);
 
-      // Swipe pill to Page 2 for arrows, macros, and Return.
+      // Swipe pill to Page 2: arrows and Return only, with no quick-reply macros.
       await tester.drag(
         find.byKey(const Key('keybar-pageview')),
         const Offset(-240, 0),
       );
       await tester.pumpAndSettle();
 
-      await tester.tap(find.text('yes'));
-      await tester.pump();
-      expect(client.recordedSentTexts, contains('yes'));
+      for (final macroLabel in const <String>['1', 'yes', '/clear']) {
+        expect(
+          find.text(macroLabel),
+          findsNothing,
+          reason: 'quick reply macro $macroLabel must be gone from the Key Bar',
+        );
+      }
 
       await tester.tap(find.byTooltip('Return'));
       await tester.pump();
@@ -255,15 +259,16 @@ void main() {
       );
       await tester.pump();
 
-      // Submit uploads image + sends composed text without resizing PTY.
+      // Submit delivers the attachment path and the text in one forced send.
       await tester.tap(find.byTooltip('Send prompt'));
       await tester.pumpAndSettle();
 
       expect(client.uploadedFilenames, <String>['trace.png']);
       expect(
-        client.recordedSentTexts.last,
-        'Check retry backoff please with jitter tests',
+        client.recordedSentTexts,
+        <String>['/tmp/trace.png Check retry backoff please with jitter tests'],
       );
+      expect(client.recordedSentForcedTexts, <bool>[true]);
       expect(client.recordedResizes, isEmpty);
       expect(closed, isTrue);
 
@@ -447,4 +452,61 @@ void main() {
       await client.dispose();
     },
   );
+
+  testWidgets(
+    'FloatingComposeCard keeps the draft and shows the failure when a send is refused',
+    (WidgetTester tester) async {
+      final client = _RefusingSendClient();
+      final platform = PlatformServices.fake();
+      final controller = AnywhereController(client: client, platform: platform);
+      await controller.initialize(dbPath: ':memory:');
+
+      var closed = false;
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: buildAnywhereTheme(AnywhereThemePreset.graphite),
+          home: Scaffold(
+            body: Align(
+              alignment: Alignment.bottomCenter,
+              child: FloatingComposeCard(
+                controller: controller,
+                machineId: FakeAnywhereClient.demoMachineId,
+                terminalAddr: 't1',
+                onClose: () => closed = true,
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.enterText(find.byType(TextField), 'approve the plan');
+      await tester.tap(find.byTooltip('Send prompt'));
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const Key('compose-send-error')), findsOneWidget);
+      expect(find.textContaining('program is blocked'), findsOneWidget);
+      expect(closed, isFalse);
+      expect(find.text('approve the plan'), findsOneWidget);
+
+      controller.dispose();
+      await platform.dispose();
+      await client.dispose();
+    },
+  );
+
+}
+
+class _RefusingSendClient extends FakeAnywhereClient {
+  _RefusingSendClient() : super(startWithDemoData: true);
+
+  @override
+  Future<FfiSendResult> sendTerminalText({
+    required String machineId,
+    required String terminalAddr,
+    required String text,
+    bool force = false,
+  }) async {
+    throw Exception('program is blocked: send refused without force');
+  }
 }
