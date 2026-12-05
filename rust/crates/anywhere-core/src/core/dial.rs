@@ -307,6 +307,8 @@ impl AnywhereCore {
                 .schedulers
                 .entry(machine_id.to_owned())
                 .or_default();
+            guard.doc_versions.insert(machine_id.to_owned(), doc_res.version);
+            guard.doc_local_gen.entry(machine_id.to_owned()).or_insert(0);
             guard.model.replace_machine_doc(machine_id, &doc);
             guard.model.apply_settled_tabs(&settled_saved);
             guard
@@ -332,19 +334,25 @@ impl AnywhereCore {
                             }
                             EventNotification::Heartbeat { .. } => false,
                         };
-                        let alerts = {
+                        let (alerts, gen_before) = {
                             let mut guard = state_arc.lock().unwrap();
                             guard.lifecycle.record_inbound(&mid);
                             let alerts = guard.model.apply_event_notification(&mid, notif);
                             guard.model.reconcile_machine(&mid, true);
-                            alerts
+                            let gen_before = guard.doc_local_gen.get(&mid).copied().unwrap_or(0);
+                            (alerts, gen_before)
                         };
                         if is_doc_dirty
                             && let Ok(fresh) = transport_for_doc.doc_get(HERDR_APP_DOC, None).await
                             && let Ok(parsed) = Document::parse_value(&fresh.value)
                         {
                             let mut guard = state_arc.lock().unwrap();
-                            guard.model.replace_machine_doc(&mid, &parsed);
+                            let cur_gen = guard.doc_local_gen.get(&mid).copied().unwrap_or(0);
+                            let cur_ver = guard.doc_versions.get(&mid).copied().unwrap_or(0);
+                            if cur_gen == gen_before && fresh.version > cur_ver {
+                                guard.doc_versions.insert(mid.clone(), fresh.version);
+                                guard.model.replace_machine_doc(&mid, &parsed);
+                            }
                         }
                         for alert in alerts {
                             let _ = alerts_tx.send(alert);
@@ -390,6 +398,8 @@ impl AnywhereCore {
             task.abort();
         }
         guard.transports.remove(machine_id);
+        guard.doc_versions.remove(machine_id);
+        guard.doc_local_gen.remove(machine_id);
     }
 
     /// Brings back what the saved preferences ask for after a restart: Demo

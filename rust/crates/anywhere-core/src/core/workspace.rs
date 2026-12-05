@@ -24,7 +24,10 @@ impl AnywhereCore {
     {
         let (machine_id, value) = {
             let mut guard = self.state.lock().unwrap();
-            mutate(&mut guard.model)?
+            let res = mutate(&mut guard.model)?;
+            let local_gen = guard.doc_local_gen.entry(res.0.clone()).or_insert(0);
+            *local_gen = local_gen.wrapping_add(1);
+            res
         };
         self.flush_machine_doc(&machine_id).await?;
         if persist_view {

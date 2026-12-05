@@ -59,6 +59,8 @@ pub(super) struct SharedState {
     pub(super) transports: HashMap<String, Arc<dyn CoreTransport>>,
     pub(super) schedulers: HashMap<String, RemoteOpScheduler>,
     pub(super) event_tasks: HashMap<String, JoinHandle<()>>,
+    pub(super) doc_versions: HashMap<String, u64>,
+    pub(super) doc_local_gen: HashMap<String, u64>,
     pub(super) repo_git_cache: HashMap<(String, String), CachedRepoGit>,
     pub(super) pending_seen_dwell: Option<PendingSeenDwell>,
 }
@@ -136,6 +138,8 @@ impl AnywhereCore {
                 transports: HashMap::new(),
                 schedulers: HashMap::new(),
                 event_tasks: HashMap::new(),
+                doc_versions: HashMap::new(),
+                doc_local_gen: HashMap::new(),
                 repo_git_cache: HashMap::new(),
                 pending_seen_dwell: None,
             })),
@@ -268,14 +272,21 @@ impl AnywhereCore {
     pub(super) async fn flush_machine_doc(&self, machine_id: &str) -> Result<(), CoreError> {
         let transport = self.transport_for(machine_id)?;
         let desired = {
-            let guard = self.state.lock().unwrap();
+            let mut guard = self.state.lock().unwrap();
+            let local_gen = guard.doc_local_gen.entry(machine_id.to_owned()).or_insert(0);
+            *local_gen = local_gen.wrapping_add(1);
             guard.model.capture_machine_doc(machine_id)
         };
-        sync_machine_doc_cas(transport.as_ref(), None, 5, |doc| {
+        let (_, new_version) = sync_machine_doc_cas(transport.as_ref(), None, 5, |doc| {
             doc.spaces = desired.spaces.clone();
             CasDecision::Commit
         })
         .await?;
+        let mut guard = self.state.lock().unwrap();
+        let entry = guard.doc_versions.entry(machine_id.to_owned()).or_insert(0);
+        if new_version > *entry {
+            *entry = new_version;
+        }
         Ok(())
     }
 

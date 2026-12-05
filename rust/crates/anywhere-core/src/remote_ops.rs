@@ -306,7 +306,8 @@ pub async fn preview_file<T: CoreTransport + ?Sized>(
     path: &str,
 ) -> Result<FilePreview, CoreError> {
     validate_safe_remote_path(path)?;
-    let read = scheduler
+    let language = language_from_path(path);
+    let read = match scheduler
         .read_file(
             transport,
             &FileReadParams {
@@ -317,9 +318,27 @@ pub async fn preview_file<T: CoreTransport + ?Sized>(
                 limit: None,
             },
         )
-        .await?;
+        .await
+    {
+        Ok(read) => read,
+        Err(CoreError::Protocol(anywhere_protocol::ProtocolError::Rpc(rpc)))
+            if {
+                let lower = rpc.message.to_ascii_lowercase();
+                lower.contains("not utf-8") || lower.contains("binary")
+            } =>
+        {
+            return Ok(FilePreview {
+                path: path.to_owned(),
+                language,
+                is_binary: true,
+                truncated: false,
+                total_lines: 0,
+                content: None,
+            });
+        }
+        Err(err) => return Err(err),
+    };
 
-    let language = language_from_path(path);
     if read.text.contains('\0') {
         return Ok(FilePreview {
             path: path.to_owned(),

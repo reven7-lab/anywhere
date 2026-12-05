@@ -577,3 +577,54 @@ async fn live_core_opens_at_phone_size_with_scrollback_and_swipes_reach_full_scr
         let _ = transport.terminal_remove(&addr).await;
     }
 }
+
+#[tokio::test]
+async fn rapid_workspace_mutations_do_not_revert_on_stale_doc_changed_events() {
+    let mut iso = IsolatedHerdrCore::new();
+    let transport = iso.connect_stdio().await;
+    let core = AnywhereCore::in_memory().unwrap();
+    core.attach_transport("live-race", transport.clone(), true)
+        .await
+        .unwrap();
+
+    let cwd = iso.root.to_string_lossy().into_owned();
+    for i in 0..5 {
+        let space_id = core
+            .create_space(
+                "live-race",
+                &format!("sp-{i}"),
+                &cwd,
+                vec!["bash".into()],
+                SpaceColor::Teal,
+                None,
+                None,
+            )
+            .await
+            .unwrap();
+        let renamed_space = format!("sp-renamed-{i}");
+        core.rename_space(&space_id, &renamed_space).await.unwrap();
+        let tab_id = core
+            .create_tab(&space_id, &format!("tab-{i}"), vec!["bash".into()])
+            .await
+            .unwrap();
+        let renamed_tab = format!("tab-renamed-{i}");
+        core.rename_tab(&tab_id, &renamed_tab).await.unwrap();
+
+        tokio::time::sleep(Duration::from_millis(120)).await;
+        let snap = core.snapshot();
+        let sp = snap.spaces.iter().find(|s| s.id == space_id).unwrap();
+        assert_eq!(sp.name, renamed_space);
+        let tb = sp.tabs.iter().find(|t| t.id == tab_id).unwrap();
+        assert_eq!(tb.name, renamed_tab);
+    }
+
+    // Real herdr-core rejects non-UTF-8 binary files on file.read; preview_file maps it to is_binary=true.
+    let bin_path = iso.root.join("sample.bin");
+    std::fs::write(&bin_path, b"\x89PNG\r\n\x1a\n\x00\x00\x00\x0dIHDR\xff\xfe").unwrap();
+    let preview = core
+        .preview_file("live-race", &bin_path.to_string_lossy())
+        .await
+        .unwrap();
+    assert!(preview.is_binary);
+    assert!(preview.content.is_none());
+}
