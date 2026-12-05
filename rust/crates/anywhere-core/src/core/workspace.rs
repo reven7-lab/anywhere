@@ -745,13 +745,33 @@ impl AnywhereCore {
             return self
                 .mutate_workspace_and_flush(true, |model| {
                     model.mark_just_born(&qaddr);
-                    if tab_id.is_some()
+                    if let Some(existing_pane) = model.pane_of(&qaddr) {
+                        if let Some(existing_tab) =
+                            model.tab_of(&existing_pane).map(|t| t.id.clone())
+                        {
+                            if tab_id.is_none()
+                                && let Some(tab_name) = name.as_deref()
+                                && !tab_name.trim().is_empty()
+                            {
+                                let _ = model.rename_tab(&existing_tab, tab_name);
+                            }
+                            model.select_tab(&existing_tab);
+                        }
+                        let _ = model.focus_pane(&existing_pane);
+                    } else if tab_id.is_some()
                         && let Some(existing_tab) = model.tab(&full_tab_id)
                         && let Some(first_pane) =
                             list_panes(&existing_tab.root).first().map(|n| n.id.clone())
                     {
                         let _ =
                             model.split_pane(&first_pane, LayoutAxis::Row, Some(pane_id), &qaddr);
+                    } else if model.tab(&full_tab_id).is_some() {
+                        if let Some(tab_name) = name.as_deref()
+                            && !tab_name.trim().is_empty()
+                        {
+                            let _ = model.rename_tab(&full_tab_id, tab_name);
+                        }
+                        model.select_tab(&full_tab_id);
                     } else {
                         let tab_name = name.as_deref().unwrap_or("");
                         model.create_tab(&sid, Some(full_tab_id), tab_name, &pane_id, &qaddr)?;

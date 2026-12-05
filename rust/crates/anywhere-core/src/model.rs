@@ -922,6 +922,24 @@ impl AppModel {
             ));
         }
         let entry = self.recent.remove(0);
+        if let Some(existing_pane) = self.pane_of(qualified_addr)
+            && let Some(existing_space_id) = self.space_of(&existing_pane).map(|s| s.id.clone())
+            && let Some(existing_tab_id) = self.tab_of(&existing_pane).map(|t| t.id.clone())
+        {
+            if !entry.tab_name.trim().is_empty() {
+                let _ = self.rename_tab(&existing_tab_id, &entry.tab_name);
+            }
+            self.select_tab(&existing_tab_id);
+            let _ = self.focus_pane(&existing_pane);
+            return Ok(ReopenedTab {
+                machine_id: entry.machine_id,
+                space_id: existing_space_id,
+                tab_id: existing_tab_id,
+                pane_id: existing_pane,
+                tab_name: entry.tab_name,
+                folder: entry.folder,
+            });
+        }
         let pane_id = qualify(&fresh_random_id("p"), Some(&entry.machine_id));
         let tab_id = qualify(&fresh_random_id("tb"), Some(&entry.machine_id));
 
@@ -1679,6 +1697,7 @@ impl AppModel {
     pub fn project_inbox(&self, sort_mode: InboxSortMode) -> InboxProjection {
         let focused_addr = self.focused_terminal();
         let mut raw_items: Vec<InboxItem> = Vec::new();
+        let mut seen_qaddrs: HashSet<String> = HashSet::new();
         let mut nested_sub_addrs: HashSet<String> = HashSet::new();
 
         // Collect all reporting terminals placed in non-settled tabs (or settled if blocked/done).
@@ -1690,6 +1709,9 @@ impl AppModel {
                     let Some(qaddr) = terminal_of_node(node) else {
                         continue;
                     };
+                    if !seen_qaddrs.insert(qaddr.to_owned()) {
+                        continue;
+                    }
                     let Some(status) = self.agent_effective_status(qaddr) else {
                         continue;
                     };

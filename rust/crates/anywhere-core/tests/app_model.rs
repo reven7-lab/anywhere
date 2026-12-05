@@ -449,3 +449,97 @@ async fn doc_cas_sync_retries_on_conflict_and_preserves_unknown_fields() {
     assert_eq!(captured, updated);
     let _ = (SharedSpace::default(), SharedTab { id: String::new(), name: String::new(), root: LayoutNode::empty_row(), rest: Map::new() });
 }
+
+#[test]
+fn reopen_recent_reuses_already_adopted_terminal_without_duplicating_tab() {
+    let mut model = AppModel::new(Arc::new(FakeClock::new(1_000)));
+    let space_id = model.create_space(
+        "m1",
+        Some("m1/s1".into()),
+        "repo",
+        "/work/repo",
+        "m1/tb1",
+        "main",
+        "m1/p1",
+        "m1/t1",
+    );
+    let tab2 = model
+        .create_tab(&space_id, Some("m1/tb2".into()), "worker", "m1/p2", "m1/t2")
+        .unwrap();
+    let _ = model.close_tab(&tab2).unwrap();
+
+    // Simulate reconcile adopting the newly spawned terminal m1/t3 before reopen_recent mutates model.
+    let mut t3 = make_test_terminal("t3", "/work/repo", vec!["bash"]);
+    t3.labels.insert(LABEL_SPACE.into(), "s1".into());
+    model.apply_terminal_snapshot(
+        "m1",
+        vec![make_test_terminal("t1", "/work/repo", vec!["bash"]), t3],
+    );
+    model.reconcile_machine("m1", true);
+    assert!(model.pane_of("m1/t3").is_some());
+
+    let reopened = model.reopen_recent("m1/t3").unwrap();
+    let sp = model.space(&space_id).unwrap();
+    let matches: Vec<_> = sp
+        .tabs
+        .iter()
+        .filter(|t| {
+            anywhere_core::model::list_terminals(&t.root)
+                .iter()
+                .any(|n| anywhere_core::model::terminal_of_node(n) == Some("m1/t3"))
+        })
+        .collect();
+    assert_eq!(matches.len(), 1, "m1/t3 must appear in exactly one tab");
+    assert_eq!(matches[0].id, reopened.tab_id);
+    assert_eq!(matches[0].name, "worker");
+}
+
+#[test]
+fn project_inbox_deduplicates_duplicate_terminal_references_in_doc() {
+    let mut model = AppModel::new(Arc::new(FakeClock::new(1_000)));
+    let dup_doc: Document = serde_json::from_value(json!({
+        "spaces": [{
+            "id": "s1",
+            "name": "repo",
+            "folder": "/work/repo",
+            "color": "slate",
+            "tabs": [
+                {
+                    "id": "tb2",
+                    "name": "codex-main",
+                    "root": {
+                        "id": "tb2",
+                        "type": "row",
+                        "children": [{"id": "p1", "type": "block", "content": {"terminal": "t2"}}]
+                    }
+                },
+                {
+                    "id": "tb2",
+                    "name": "",
+                    "root": {
+                        "id": "tb2",
+                        "type": "row",
+                        "children": [{"id": "p2", "type": "block", "content": {"terminal": "t2"}}]
+                    }
+                }
+            ]
+        }]
+    }))
+    .unwrap();
+    model.replace_machine_doc("m1", &dup_doc);
+    let mut t2 = make_test_terminal("t2", "/work/repo", vec!["codex"]);
+    t2.status = Some(status(StatusState::Done, "codex"));
+    t2.reported = true;
+    t2.turn = 1;
+    model.apply_terminal_snapshot("m1", vec![t2]);
+    model.reconcile_machine("m1", false);
+
+    let proj = model.project_inbox(InboxSortMode::Priority);
+    let count = proj
+        .pinned
+        .iter()
+        .chain(proj.sections.iter().flat_map(|s| s.items.iter()))
+        .filter(|item| item.qualified_terminal == "m1/t2")
+        .count();
+    assert_eq!(count, 1, "inbox must not emit duplicate items for the same terminal");
+}

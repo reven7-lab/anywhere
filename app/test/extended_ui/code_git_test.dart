@@ -369,4 +369,36 @@ void main() {
       await slowClient.dispose();
     },
   );
+
+  testWidgets(
+    'remote changes loading indicator does not overflow on narrow phone widths',
+    (WidgetTester tester) async {
+      final slowClient = _SlowListingClient();
+      final slowCtrl = AnywhereController(client: slowClient, platform: platform);
+      await slowCtrl.initialize(dbPath: ':memory:');
+      tester.view.physicalSize = const Size(360, 800);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      await tester.pumpWidget(
+        buildTestHost(
+          controller: slowCtrl,
+          mediaSize: const Size(360, 800),
+          child: RemoteChangesSheet(
+            controller: slowCtrl,
+            machineId: 'demo-studio',
+            repoPath: '/home/demo/lumen-api',
+          ),
+        ),
+      );
+      await tester.pump();
+      expect(tester.takeException(), isNull);
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump();
+      slowCtrl.dispose();
+      await slowClient.dispose();
+    },
+  );
 }

@@ -288,19 +288,26 @@ class _RemoteChangesSheetState extends State<RemoteChangesSheet> {
   Widget _buildChangedFilesList(AnywhereTokens tokens, double gutter) {
     if (_loadingStatus && _status == null) {
       return Center(
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: <Widget>[
-            InstrumentSpinner(
-              size: 16,
-              color: tokens.fgSecondary,
-            ),
-            const SizedBox(width: 10),
-            Text(
-              context.l10n.changesLoading,
-              style: AnywhereTypography.cardSecondary(tokens),
-            ),
-          ],
+        child: Padding(
+          padding: EdgeInsets.symmetric(horizontal: gutter),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              InstrumentSpinner(
+                size: 16,
+                color: tokens.fgSecondary,
+              ),
+              const SizedBox(width: 10),
+              Flexible(
+                child: Text(
+                  context.l10n.changesLoading,
+                  style: AnywhereTypography.cardSecondary(tokens),
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+            ],
+          ),
         ),
       );
     }
@@ -785,15 +792,23 @@ class _RemoteChangesSheetState extends State<RemoteChangesSheet> {
             ),
           ),
           const SizedBox(width: 8),
-          FilledButton.icon(
-            key: const ValueKey<String>('git-commit-submit'),
-            style: instrumentPrimaryButtonStyle(context),
-            onPressed: canCommit ? _commitAll : null,
-            icon: const Icon(LucideIcons300.gitCommitHorizontal, size: 16),
-            label: Text(
-              _committing
-                  ? context.l10n.changesCommitting
-                  : context.l10n.changesCommit,
+          Flexible(
+            flex: 0,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 180),
+              child: FilledButton.icon(
+                key: const ValueKey<String>('git-commit-submit'),
+                style: instrumentPrimaryButtonStyle(context),
+                onPressed: canCommit ? _commitAll : null,
+                icon: const Icon(LucideIcons300.gitCommitHorizontal, size: 16),
+                label: Text(
+                  _committing
+                      ? context.l10n.changesCommitting
+                      : context.l10n.changesCommit,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
             ),
           ),
         ],

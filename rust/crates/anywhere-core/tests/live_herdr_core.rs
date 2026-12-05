@@ -628,3 +628,97 @@ async fn rapid_workspace_mutations_do_not_revert_on_stale_doc_changed_events() {
     assert!(preview.is_binary);
     assert!(preview.content.is_none());
 }
+
+#[tokio::test]
+async fn run_new_terminal_or_agent_and_reopen_recent_do_not_create_duplicate_tabs() {
+    let mut iso = IsolatedHerdrCore::new();
+    let transport = iso.connect_stdio().await;
+    let core = AnywhereCore::in_memory().unwrap();
+    core.attach_transport("live-dup", transport.clone(), true)
+        .await
+        .unwrap();
+
+    let cwd = iso.root.to_string_lossy().into_owned();
+    let first_qaddr = core
+        .run_new_terminal_or_agent(
+            "live-dup",
+            &cwd,
+            vec!["bash".into()],
+            Some("first".into()),
+            None,
+            None,
+        )
+        .await
+        .unwrap();
+    let space_id = core
+        .snapshot()
+        .spaces
+        .iter()
+        .find(|s| {
+            s.tabs
+                .iter()
+                .any(|t| t.panes.iter().any(|p| p.qualified_terminal.as_deref() == Some(&first_qaddr)))
+        })
+        .unwrap()
+        .id
+        .clone();
+
+    let mut tab_ids_created = Vec::new();
+    for i in 0..6 {
+        let qaddr = core
+            .run_new_terminal_or_agent(
+                "live-dup",
+                &cwd,
+                vec!["bash".into()],
+                Some(format!("agent-{i}")),
+                Some(space_id.clone()),
+                None,
+            )
+            .await
+            .unwrap();
+        let snap = core.snapshot();
+        let sp = snap.spaces.iter().find(|s| s.id == space_id).unwrap();
+        let mut seen_tab_ids = std::collections::HashSet::new();
+        let mut seen_terms = std::collections::HashSet::new();
+        for tab in &sp.tabs {
+            assert!(
+                seen_tab_ids.insert(tab.id.clone()),
+                "duplicate tab id {} in space {:?}",
+                tab.id,
+                sp.tabs
+            );
+            for pane in &tab.panes {
+                if let Some(q) = pane.qualified_terminal.as_ref() {
+                    assert!(
+                        seen_terms.insert(q.clone()),
+                        "duplicate terminal {q} in space {:?}",
+                        sp.tabs
+                    );
+                }
+            }
+        }
+        let matching_tab = sp
+            .tabs
+            .iter()
+            .find(|t| t.panes.iter().any(|p| p.qualified_terminal.as_deref() == Some(&qaddr)))
+            .unwrap();
+        tab_ids_created.push(matching_tab.id.clone());
+    }
+
+    // Close and reopen a tab under live event stream: still zero duplicate tabs or terminals.
+    core.close_tab(&tab_ids_created[0]).await.unwrap();
+    let _ = core.reopen_recent().await.unwrap();
+    tokio::time::sleep(Duration::from_millis(120)).await;
+    let snap = core.snapshot();
+    let sp = snap.spaces.iter().find(|s| s.id == space_id).unwrap();
+    let mut seen_tab_ids = std::collections::HashSet::new();
+    let mut seen_terms = std::collections::HashSet::new();
+    for tab in &sp.tabs {
+        assert!(seen_tab_ids.insert(tab.id.clone()), "duplicate tab id after reopen");
+        for pane in &tab.panes {
+            if let Some(q) = pane.qualified_terminal.as_ref() {
+                assert!(seen_terms.insert(q.clone()), "duplicate terminal after reopen");
+            }
+        }
+    }
+}
