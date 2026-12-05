@@ -13,6 +13,7 @@ app/.packages
 app/build/
 app/.pub-cache/
 app/android/.gradle/
+app/android/.kotlin/
 app/android/local.properties
 app/android/app/debug/
 app/android/app/profile/
@@ -43,3 +44,6 @@ app/ios/Runner/GeneratedPluginRegistrant.*
 .idea/
 .vscode/
 *.iml
+
+# Agent harness state
+.pi/
