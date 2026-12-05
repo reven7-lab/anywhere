@@ -12,6 +12,7 @@ class _RecordingComposeClient extends FakeAnywhereClient {
   _RecordingComposeClient() : super(startWithDemoData: true);
 
   final List<String> uploadedFilenames = <String>[];
+  final List<bool> recordedPastePaths = <bool>[];
   final List<(int, int)> recordedResizes = <(int, int)>[];
 
   @override
@@ -23,6 +24,7 @@ class _RecordingComposeClient extends FakeAnywhereClient {
     required bool pastePath,
   }) async {
     uploadedFilenames.add(filename);
+    recordedPastePaths.add(pastePath);
     return super.pasteTerminalImage(
       machineId: machineId,
       terminalAddr: terminalAddr,
@@ -264,6 +266,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(client.uploadedFilenames, <String>['trace.png']);
+      expect(client.recordedPastePaths, <bool>[false]);
       expect(
         client.recordedSentTexts,
         <String>['/tmp/trace.png Check retry backoff please with jitter tests'],
@@ -489,16 +492,203 @@ void main() {
       expect(closed, isFalse);
       expect(find.text('approve the plan'), findsOneWidget);
 
+      // Editing the draft clears the stale error banner.
+      await tester.enterText(find.byType(TextField), 'approve updated');
+      await tester.pump();
+      expect(find.byKey(const Key('compose-send-error')), findsNothing);
+
       controller.dispose();
       await platform.dispose();
       await client.dispose();
     },
   );
 
+  testWidgets(
+    'FloatingComposeCard caches uploaded attachments across retries and quotes paths with spaces',
+    (WidgetTester tester) async {
+      tester.view.physicalSize = const Size(360, 740);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
+      final client = _FlakyComposeClient(
+        remotePath: '/Users/Jane Doe/trace.png',
+        failFirstSend: true,
+      );
+      final platform = PlatformServices.fake();
+      (platform.mediaAndClipboard as FakeMediaAndClipboardBridge).nextImage =
+          PickedFile(
+            filename: 'trace.png',
+            bytes: Uint8List.fromList(const <int>[137, 80, 78, 71]),
+            mimeType: 'image/png',
+          );
+      final controller = AnywhereController(client: client, platform: platform);
+      await controller.initialize(dbPath: ':memory:');
+
+      var closed = false;
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: buildAnywhereTheme(AnywhereThemePreset.graphite),
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context).copyWith(
+              disableAnimations: true,
+              textScaler: const TextScaler.linear(1.3),
+            ),
+            child: child!,
+          ),
+          home: Scaffold(
+            body: Align(
+              alignment: Alignment.bottomCenter,
+              child: FloatingComposeCard(
+                controller: controller,
+                machineId: FakeAnywhereClient.demoMachineId,
+                terminalAddr: 't1',
+                onClose: () => closed = true,
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byTooltip('Attach image'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField), 'inspect this');
+      await tester.tap(find.byTooltip('Send prompt'));
+      await tester.pumpAndSettle();
+
+      final errRect = tester.getRect(find.byKey(const Key('compose-send-error')));
+      expect(errRect.width, greaterThan(220));
+      expect(client.uploadCount, 1);
+      expect(closed, isFalse);
+
+      // Retrying reuses the uploaded remote path instead of uploading a duplicate.
+      await tester.tap(find.byTooltip('Send prompt'));
+      await tester.pumpAndSettle();
+
+      expect(client.uploadCount, 1);
+      expect(
+        client.recordedSentTexts,
+        <String>["'/Users/Jane Doe/trace.png' inspect this"],
+      );
+      expect(closed, isTrue);
+      expect(tester.takeException(), isNull);
+
+      controller.dispose();
+      await platform.dispose();
+      await client.dispose();
+    },
+  );
+
+  testWidgets(
+    'FloatingComposeCard surfaces an error when attachment upload returns an empty path',
+    (WidgetTester tester) async {
+      final client = _FlakyComposeClient(remotePath: '', failFirstSend: false);
+      final platform = PlatformServices.fake();
+      (platform.mediaAndClipboard as FakeMediaAndClipboardBridge).nextImage =
+          PickedFile(
+            filename: 'trace.png',
+            bytes: Uint8List.fromList(const <int>[137, 80, 78, 71]),
+            mimeType: 'image/png',
+          );
+      final controller = AnywhereController(client: client, platform: platform);
+      await controller.initialize(dbPath: ':memory:');
+
+      var closed = false;
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: buildAnywhereTheme(AnywhereThemePreset.graphite),
+          home: Scaffold(
+            body: Align(
+              alignment: Alignment.bottomCenter,
+              child: FloatingComposeCard(
+                controller: controller,
+                machineId: FakeAnywhereClient.demoMachineId,
+                terminalAddr: 't1',
+                onClose: () => closed = true,
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byTooltip('Attach image'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Send prompt'));
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const Key('compose-send-error')), findsOneWidget);
+      expect(closed, isFalse);
+      expect(find.byTooltip('Remove trace.png'), findsOneWidget);
+
+      controller.dispose();
+      await platform.dispose();
+      await client.dispose();
+    },
+  );
+
+  testWidgets(
+    'AnswerStrip forces blocked sends and reports refused deliveries via snackbar',
+    (WidgetTester tester) async {
+      final client = _RefusingSendClient();
+      final platform = PlatformServices.fake();
+      final controller = AnywhereController(client: client, platform: platform);
+      await controller.initialize(dbPath: ':memory:');
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: buildAnywhereTheme(AnywhereThemePreset.graphite),
+          home: Scaffold(
+            body: Align(
+              alignment: Alignment.bottomCenter,
+              child: AnswerStrip(
+                controller: controller,
+                machineId: FakeAnywhereClient.demoMachineId,
+                terminalAddr: 't1',
+                onReply: () {},
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('1'));
+      await tester.pumpAndSettle();
+
+      expect(client.lastForce, isTrue);
+      expect(find.byType(SnackBar), findsOneWidget);
+      expect(find.textContaining('program is blocked'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+
+      controller.dispose();
+      await platform.dispose();
+      await client.dispose();
+    },
+  );
 }
 
-class _RefusingSendClient extends FakeAnywhereClient {
-  _RefusingSendClient() : super(startWithDemoData: true);
+class _FlakyComposeClient extends FakeAnywhereClient {
+  _FlakyComposeClient({
+    required this.remotePath,
+    required this.failFirstSend,
+  }) : super(startWithDemoData: true);
+
+  final String remotePath;
+  bool failFirstSend;
+  int uploadCount = 0;
+
+  @override
+  Future<FfiPutResult> pasteTerminalImage({
+    required String machineId,
+    required String terminalAddr,
+    required String filename,
+    required List<int> bytes,
+    required bool pastePath,
+  }) async {
+    uploadCount++;
+    return FfiPutResult(path: remotePath, bytes: BigInt.from(bytes.length));
+  }
 
   @override
   Future<FfiSendResult> sendTerminalText({
@@ -507,6 +697,32 @@ class _RefusingSendClient extends FakeAnywhereClient {
     required String text,
     bool force = false,
   }) async {
+    if (failFirstSend) {
+      failFirstSend = false;
+      throw Exception('temporary transport timeout');
+    }
+    return super.sendTerminalText(
+      machineId: machineId,
+      terminalAddr: terminalAddr,
+      text: text,
+      force: force,
+    );
+  }
+}
+
+class _RefusingSendClient extends FakeAnywhereClient {
+  _RefusingSendClient() : super(startWithDemoData: true);
+
+  bool? lastForce;
+
+  @override
+  Future<FfiSendResult> sendTerminalText({
+    required String machineId,
+    required String terminalAddr,
+    required String text,
+    bool force = false,
+  }) async {
+    lastForce = force;
     throw Exception('program is blocked: send refused without force');
   }
 }

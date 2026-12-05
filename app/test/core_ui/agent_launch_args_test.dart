@@ -38,4 +38,17 @@ void main() {
       <String>['claude', '--model', 'opus 4'],
     );
   });
+
+  test('splitCommandArgv preserves empty quoted tokens and trailing backslash', () {
+    expect(
+      splitCommandArgv('--prompt "" --tag \'\''),
+      <String>['--prompt', '', '--tag', ''],
+    );
+    expect(splitCommandArgv(r'foo\'), <String>[r'foo\']);
+  });
+
+  test('agentLaunchArgsFor matches keys case-insensitively', () {
+    final prefs = defaultUserPreferences();
+    expect(agentLaunchArgsFor(prefs, 'CLAUDE'), '--dangerously-skip-permissions');
+  });
 }

@@ -226,7 +226,8 @@ class _NewTerminalMenuSheetState extends State<NewTerminalMenuSheet> {
     final gutter = instrumentGutter(context);
     final machineId = _effectiveMachineId;
     final bundle = _bundle;
-    final prefs = widget.controller.snapshot?.preferences;
+    final prefs =
+        widget.controller.snapshot?.preferences ?? defaultUserPreferences();
 
     final installedAgents =
         bundle?.agents.where((a) => a.installed).toList(growable: false) ??
@@ -241,17 +242,18 @@ class _NewTerminalMenuSheetState extends State<NewTerminalMenuSheet> {
       subtitle: machineId == null
           ? context.l10n.newMenuNoMachine
           : '$machineId · $_selectedCwd',
-      leadingIcon: LucideIcons300.plus,
+      leading: _pickingProgram
+          ? InstrumentIconButton(
+              key: const ValueKey<String>('new-menu-back-btn'),
+              icon: LucideIcons300.chevronLeft,
+              tooltip: context.l10n.newMenuBack,
+              onPressed: _launching
+                  ? null
+                  : () => setState(() => _pickingProgram = false),
+            )
+          : null,
+      leadingIcon: _pickingProgram ? null : LucideIcons300.plus,
       actions: <Widget>[
-        if (_pickingProgram)
-          InstrumentIconButton(
-            key: const ValueKey<String>('new-menu-back-btn'),
-            icon: LucideIcons300.chevronLeft,
-            tooltip: context.l10n.newMenuBack,
-            onPressed: _launching
-                ? null
-                : () => setState(() => _pickingProgram = false),
-          ),
         if (bundle != null && (bundle.fromCache || bundle.stale))
           Padding(
             padding: const EdgeInsets.only(right: 4),
@@ -321,10 +323,12 @@ class _NewTerminalMenuSheetState extends State<NewTerminalMenuSheet> {
                       ),
                       child: Row(
                         children: <Widget>[
-                          Icon(
-                            LucideIcons300.folder,
-                            size: 16,
-                            color: tokens.fgSecondary,
+                          ExcludeSemantics(
+                            child: Icon(
+                              LucideIcons300.folder,
+                              size: 16,
+                              color: tokens.fgSecondary,
+                            ),
                           ),
                           const SizedBox(width: 10),
                           Expanded(
@@ -369,7 +373,7 @@ class _NewTerminalMenuSheetState extends State<NewTerminalMenuSheet> {
                 key: const ValueKey<String>('new-menu-start-btn'),
                 style: instrumentPrimaryButtonStyle(
                   context,
-                  minimumSize: const Size.fromHeight(50),
+                  minimumSize: const Size.fromHeight(52),
                 ),
                 onPressed: _launching || _loading
                     ? null
@@ -655,9 +659,9 @@ class _NewTerminalMenuSheetState extends State<NewTerminalMenuSheet> {
                       ),
                     ),
                     const SizedBox(height: 12),
-                    FilledButton.icon(
+                    OutlinedButton.icon(
                       key: const ValueKey<String>('custom-cmd-launch'),
-                      style: instrumentPrimaryButtonStyle(
+                      style: instrumentSecondaryButtonStyle(
                         context,
                         minimumSize: const Size.fromHeight(48),
                       ),
@@ -745,10 +749,10 @@ class _AgentLaunchTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final tokens = AnywhereTokens.of(context);
     final base = agent.run.isEmpty ? <String>[agent.key] : agent.run;
-    final cmdPreview = <String>[
-      ...base,
-      ...splitCommandArgv(launchArgs ?? ''),
-    ].join(' ');
+    final cmdPreview = agentLaunchArgv(
+      run: base,
+      extraArgs: launchArgs ?? '',
+    ).join(' ');
     return HerdrGroupCard(
       child: InkWell(
         onTap: onTap,

@@ -265,7 +265,7 @@ impl AnywhereCore {
                     .terminal_send(&anywhere_protocol::TerminalSendParams {
                         terminal: key.terminal_addr.clone(),
                         text: put_res.path.clone(),
-                        force: false,
+                        force: true,
                         only_if: None,
                         wait: false,
                         timeout: None,

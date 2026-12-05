@@ -733,8 +733,10 @@ async fn display_names_with_spaces_and_uppercase_launch_repeatedly_without_name_
         .unwrap();
 
     let cwd = iso.root.to_string_lossy().into_owned();
+    let expected_names = ["Pi", "Pi", "Claude Code"];
     // "Pi" and "Claude Code" are illegal as herdr terminal names; they must only label the Tab.
-    for (i, display) in ["Pi", "Pi", "Claude Code"].iter().enumerate() {
+    let mut launched_qaddrs = Vec::new();
+    for (i, display) in expected_names.iter().enumerate() {
         let qaddr = core
             .run_new_terminal_or_agent(
                 "live-names",
@@ -747,5 +749,21 @@ async fn display_names_with_spaces_and_uppercase_launch_repeatedly_without_name_
             .await
             .unwrap_or_else(|e| panic!("launch {i} with display name {display:?} failed: {e}"));
         assert!(qaddr.starts_with("live-names/"));
+        launched_qaddrs.push(qaddr);
+    }
+
+    let snap = core.snapshot();
+    let space = snap
+        .spaces
+        .iter()
+        .find(|s| s.machine_id == "live-names" && s.folder.trim_end_matches('/') == cwd.trim_end_matches('/'))
+        .expect("space for launched cwd must exist");
+    for (qaddr, expected) in launched_qaddrs.iter().zip(expected_names.iter()) {
+        let tab = space
+            .tabs
+            .iter()
+            .find(|t| t.panes.iter().any(|p| p.qualified_terminal.as_deref() == Some(qaddr.as_str())))
+            .unwrap_or_else(|| panic!("tab for {qaddr} missing in {:?}", space.tabs));
+        assert_eq!(tab.name, *expected, "tab for {qaddr} must carry display name {expected:?}");
     }
 }

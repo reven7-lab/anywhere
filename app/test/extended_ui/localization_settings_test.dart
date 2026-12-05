@@ -81,6 +81,15 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('添加 Agent'), findsOneWidget);
       expect(tester.takeException(), isNull);
+
+      await tester.tap(find.byKey(const ValueKey<String>('agent-args-add')));
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.byKey(const ValueKey<String>('agent-args-add-save')),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('必填'), findsOneWidget);
+      expect(tester.takeException(), isNull);
     },
   );
 

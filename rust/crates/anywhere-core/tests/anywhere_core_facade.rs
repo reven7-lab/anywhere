@@ -640,3 +640,17 @@ async fn terminal_set_fit_phone_and_search_step_publish_local_frames() {
     assert_eq!(published_search.key, key);
     assert_eq!(published_search.delta, search_delta);
 }
+
+#[tokio::test]
+async fn terminal_paste_image_fallback_send_forces_delivery_to_blocked_agent() {
+    let core = AnywhereCore::in_memory().unwrap();
+    core.enable_demo_mode().await.unwrap();
+
+    // Terminal t1 starts blocked and is not stream-attached yet, exercising the terminal.send fallback.
+    let key = TerminalKey::new(DEMO_MACHINE_ID, "t1");
+    let put = core
+        .terminal_paste_image(&key, "shot.png", b"\x89PNG", true)
+        .await
+        .expect("user-initiated image paste fallback must succeed on a blocked terminal");
+    assert!(put.path.ends_with("shot.png"));
+}

@@ -218,13 +218,26 @@ class _RemoteFilesSheetState extends State<RemoteFilesSheet> {
       final slash = focused.indexOf('/');
       final mId = focused.substring(0, slash);
       final addr = focused.substring(slash + 1);
-      await widget.controller.client.sendTerminalText(
-        machineId: mId,
-        terminalAddr: addr,
-        text: path,
-      );
-      if (mounted) {
-        setState(() => _feedbackMessage = context.l10n.filesSentPath);
+      try {
+        await widget.controller.client.sendTerminalText(
+          machineId: mId,
+          terminalAddr: addr,
+          text: path,
+          force: true,
+        );
+        if (mounted) {
+          setState(() {
+            _error = null;
+            _feedbackMessage = context.l10n.filesSentPath;
+          });
+        }
+      } catch (err) {
+        if (mounted) {
+          setState(() {
+            _feedbackMessage = null;
+            _error = '$err';
+          });
+        }
       }
     }
   }

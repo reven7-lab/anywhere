@@ -101,6 +101,16 @@ void main() {
     // The launch list only appears after the single start entry is used.
     expect(find.text('默认 Shell（终端）'), findsNothing);
     expect(tester.takeException(), isNull);
+
+    await tester.tap(find.byKey(const ValueKey<String>('new-menu-start-btn')));
+    await tester.pumpAndSettle();
+    expect(find.text('默认 Shell（终端）'), findsOneWidget);
+    final backRect = tester.getRect(
+      find.byKey(const ValueKey<String>('new-menu-back-btn')),
+    );
+    final titleRect = tester.getRect(find.text('新建终端 / Agent'));
+    expect(backRect.left, lessThan(titleRect.left));
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('Worktree manager reads in Chinese without overflow', (

@@ -390,22 +390,53 @@ class AnswerStrip extends StatelessWidget {
   final String terminalAddr;
   final VoidCallback onReply;
 
-  Future<void> _sendText(String text) async {
-    HapticFeedback.lightImpact();
-    await controller.client.sendTerminalText(
-      machineId: machineId,
-      terminalAddr: terminalAddr,
-      text: text,
-    );
+  void _showError(BuildContext context, Object err) {
+    if (!context.mounted) return;
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    if (messenger == null) return;
+    final tokens = AnywhereTokens.of(context);
+    messenger
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          backgroundColor: tokens.bgSurfaceRaised,
+          content: Text(
+            '$err',
+            style: AnywhereTypography.microMeta(tokens).copyWith(
+              color: tokens.signalDanger,
+            ),
+            maxLines: 3,
+            overflow: TextOverflow.ellipsis,
+          ),
+        ),
+      );
   }
 
-  Future<void> _sendEscape() async {
+  Future<void> _sendText(BuildContext context, String text) async {
     HapticFeedback.lightImpact();
-    await controller.client.sendTerminalKeys(
-      machineId: machineId,
-      terminalAddr: terminalAddr,
-      keys: const <String>['escape'],
-    );
+    try {
+      await controller.client.sendTerminalText(
+        machineId: machineId,
+        terminalAddr: terminalAddr,
+        text: text,
+        force: true,
+      );
+    } catch (err) {
+      if (context.mounted) _showError(context, err);
+    }
+  }
+
+  Future<void> _sendEscape(BuildContext context) async {
+    HapticFeedback.lightImpact();
+    try {
+      await controller.client.sendTerminalKeys(
+        machineId: machineId,
+        terminalAddr: terminalAddr,
+        keys: const <String>['escape'],
+      );
+    } catch (err) {
+      if (context.mounted) _showError(context, err);
+    }
   }
 
   @override
@@ -465,13 +496,25 @@ class AnswerStrip extends StatelessWidget {
                 overflow: TextOverflow.ellipsis,
               ),
             ),
-            key('1', context.l10n.keybarAnswer(1), () => unawaited(_sendText('1'))),
-            key('2', context.l10n.keybarAnswer(2), () => unawaited(_sendText('2'))),
-            key('3', context.l10n.keybarAnswer(3), () => unawaited(_sendText('3'))),
+            key(
+              '1',
+              context.l10n.keybarAnswer(1),
+              () => unawaited(_sendText(context, '1')),
+            ),
+            key(
+              '2',
+              context.l10n.keybarAnswer(2),
+              () => unawaited(_sendText(context, '2')),
+            ),
+            key(
+              '3',
+              context.l10n.keybarAnswer(3),
+              () => unawaited(_sendText(context, '3')),
+            ),
             key(
               'esc',
               context.l10n.keybarDeclineEscape,
-              () => unawaited(_sendEscape()),
+              () => unawaited(_sendEscape(context)),
             ),
             const SizedBox(width: 6),
             Semantics(
@@ -543,6 +586,8 @@ class _FloatingComposeCardState extends State<FloatingComposeCard> {
   final TextEditingController _textCtrl = TextEditingController();
   final FocusNode _focusNode = FocusNode();
   final List<PickedFile> _attachments = <PickedFile>[];
+  final Map<PickedFile, String> _uploadedPaths =
+      Map<PickedFile, String>.identity();
 
   Timer? _draftDebounce;
   bool _draftSaved = false;
@@ -597,6 +642,11 @@ class _FloatingComposeCardState extends State<FloatingComposeCard> {
     if (oldWidget.machineId != widget.machineId ||
         oldWidget.terminalAddr != widget.terminalAddr ||
         oldWidget.commandCatalog != widget.commandCatalog) {
+      if (oldWidget.machineId != widget.machineId ||
+          oldWidget.terminalAddr != widget.terminalAddr) {
+        _uploadedPaths.clear();
+        _sendError = null;
+      }
       _loadDraft();
       _initCommands();
     }
@@ -701,8 +751,11 @@ class _FloatingComposeCardState extends State<FloatingComposeCard> {
 
   void _onTextChanged(String value) {
     if (_loadingDraft) return;
-    if (_draftSaved) {
-      setState(() => _draftSaved = false);
+    if (_draftSaved || _sendError != null) {
+      setState(() {
+        _draftSaved = false;
+        _sendError = null;
+      });
     }
     _draftDebounce?.cancel();
     _draftDebounce = Timer(const Duration(milliseconds: 350), () async {
@@ -789,8 +842,16 @@ class _FloatingComposeCardState extends State<FloatingComposeCard> {
     final picked = await widget.controller.platform.mediaAndClipboard
         .pickImage(source: ImagePickSource.gallery);
     if (picked != null && mounted) {
-      setState(() => _attachments.add(picked));
+      setState(() {
+        _attachments.add(picked);
+        _sendError = null;
+      });
     }
+  }
+
+  static String _formatAttachmentPath(String path) {
+    if (!RegExp(r'\s').hasMatch(path)) return path;
+    return "'${path.replaceAll("'", r"'\''")}'";
   }
 
   Future<void> _submit() async {
@@ -809,17 +870,27 @@ class _FloatingComposeCardState extends State<FloatingComposeCard> {
     try {
       final paths = <String>[];
       for (final file in _attachments) {
-        final put = await widget.controller.client.pasteTerminalImage(
-          machineId: widget.machineId,
-          terminalAddr: widget.terminalAddr,
-          filename: file.filename,
-          bytes: file.bytes,
-          pastePath: false,
-        );
-        if (put.path.isNotEmpty) paths.add(put.path);
+        var remotePath = _uploadedPaths[file];
+        if (remotePath == null) {
+          final put = await widget.controller.client.pasteTerminalImage(
+            machineId: widget.machineId,
+            terminalAddr: widget.terminalAddr,
+            filename: file.filename,
+            bytes: file.bytes,
+            pastePath: false,
+          );
+          if (put.path.isEmpty) {
+            throw StateError(
+              'Attachment upload returned an empty path for ${file.filename}',
+            );
+          }
+          remotePath = put.path;
+          _uploadedPaths[file] = remotePath;
+        }
+        paths.add(_formatAttachmentPath(remotePath));
       }
-      // One send carries the attachment paths and the typed text together: two sends
-      // race against the terminal's own quiet-period delivery and drop the text.
+      // One send carries the attachment paths and the typed text together so the
+      // uploaded path is not treated as an unsent human draft in the terminal.
       final message = <String>[...paths, if (text.isNotEmpty) text].join(' ');
       if (message.isNotEmpty) {
         await widget.controller.client.sendTerminalText(
@@ -829,14 +900,19 @@ class _FloatingComposeCardState extends State<FloatingComposeCard> {
           force: true,
         );
       }
-      await widget.controller.client.saveComposeDraft(
-        machineId: widget.machineId,
-        terminalAddr: widget.terminalAddr,
-        text: '',
-      );
+      // Draft deletion is already performed on send; keep best-effort so a local
+      // store error never tricks the user into resending a delivered message.
+      try {
+        await widget.controller.client.saveComposeDraft(
+          machineId: widget.machineId,
+          terminalAddr: widget.terminalAddr,
+          text: '',
+        );
+      } catch (_) {}
       if (!mounted) return;
       _textCtrl.clear();
       _attachments.clear();
+      _uploadedPaths.clear();
       widget.onClose();
     } catch (err) {
       if (mounted) {
@@ -1077,9 +1153,12 @@ class _FloatingComposeCardState extends State<FloatingComposeCard> {
                                       item.filename,
                                     ),
                                     child: GestureDetector(
-                                      onTap: () => setState(
-                                        () => _attachments.removeAt(index),
-                                      ),
+                                      onTap: () => setState(() {
+                                        final removed =
+                                            _attachments.removeAt(index);
+                                        _uploadedPaths.remove(removed);
+                                        _sendError = null;
+                                      }),
                                       child: Container(
                                         width: 20,
                                         height: 20,
@@ -1129,6 +1208,24 @@ class _FloatingComposeCardState extends State<FloatingComposeCard> {
                   ),
                   onChanged: _onTextChanged,
                 ),
+                if (_sendError != null) ...<Widget>[
+                  const SizedBox(height: 6),
+                  SizedBox(
+                    width: double.infinity,
+                    child: Semantics(
+                      liveRegion: true,
+                      child: Text(
+                        _sendError!,
+                        key: const Key('compose-send-error'),
+                        style: AnywhereTypography.microMeta(tokens).copyWith(
+                          color: tokens.signalDanger,
+                        ),
+                        maxLines: 3,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                  ),
+                ],
                 const SizedBox(height: 6),
                 Row(
                   children: <Widget>[
@@ -1202,17 +1299,6 @@ class _FloatingComposeCardState extends State<FloatingComposeCard> {
           color: listeningColor,
         ),
         maxLines: 1,
-        overflow: TextOverflow.ellipsis,
-      );
-    }
-    if (_sendError != null) {
-      return Text(
-        _sendError!,
-        key: const Key('compose-send-error'),
-        style: AnywhereTypography.microMeta(tokens).copyWith(
-          color: tokens.signalDanger,
-        ),
-        maxLines: 2,
         overflow: TextOverflow.ellipsis,
       );
     }

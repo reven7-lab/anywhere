@@ -794,14 +794,22 @@ impl AnywhereCore {
                 None,
             )
             .await?;
-        let guard = self.state.lock().unwrap();
-        let qaddr = guard
-            .model
-            .space(&new_space_id)
-            .and_then(|s| s.active_tab())
-            .and_then(|t| t.focused_pane())
-            .and_then(|p| guard.model.address_of(&p))
-            .unwrap_or_default();
+        let (initial_tab_id, qaddr) = {
+            let guard = self.state.lock().unwrap();
+            let active_tab = guard.model.space(&new_space_id).and_then(|s| s.active_tab());
+            let tab_id = active_tab.map(|t| t.id.clone());
+            let qaddr = active_tab
+                .and_then(|t| t.focused_pane())
+                .and_then(|p| guard.model.address_of(&p))
+                .unwrap_or_default();
+            (tab_id, qaddr)
+        };
+        if let (Some(tab_id), Some(tab_name)) = (
+            initial_tab_id,
+            name.as_deref().map(str::trim).filter(|s| !s.is_empty()),
+        ) {
+            let _ = self.rename_tab(&tab_id, tab_name).await;
+        }
         Ok(qaddr)
     }
 }

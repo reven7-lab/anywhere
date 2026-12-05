@@ -169,7 +169,7 @@ void main() {
   );
 
   testWidgets(
-    'edits key bar macros, configures dictation with Wi-Fi guard, toggles demo mode, and runs alerts and JSON backup',
+    'edits agent launch args, configures dictation with Wi-Fi guard, toggles demo mode, and runs alerts and JSON backup',
     (WidgetTester tester) async {
       await initController(tester);
       final soundPlayer = platform.soundAlertPlayer as FakeSoundAlertPlayer;
@@ -202,24 +202,42 @@ void main() {
       await tester.tap(argsRow);
       await tester.pumpAndSettle();
 
-      await tester.tap(
-        find.byKey(const ValueKey<String>('agent-args-row-claude')),
+      final claudeRow = find.byKey(
+        const ValueKey<String>('agent-args-row-claude'),
       );
+      final claudeRowRect = tester.getRect(claudeRow);
+      final claudeLabelRect = tester.getRect(find.text('claude'));
+      expect(claudeRowRect.height, greaterThanOrEqualTo(52));
+      expect(claudeLabelRect.left - claudeRowRect.left, greaterThanOrEqualTo(12));
+
+      await tester.tap(claudeRow);
       await tester.pumpAndSettle();
+      expect(
+        tester.getSize(find.widgetWithText(TextButton, 'Cancel')).height,
+        greaterThanOrEqualTo(48),
+      );
       await tester.enterText(
         find.byKey(const ValueKey<String>('agent-args-args-field')),
         '--dangerously-skip-permissions --verbose',
       );
       await tester.tap(find.byKey(const ValueKey<String>('agent-args-save')));
       await tester.pumpAndSettle();
+      // Editing preserves row ordering in place instead of moving it to the end.
+      expect(controller.snapshot!.preferences.agentLaunchArgs.first.key, 'claude');
       expect(
-        controller.snapshot!.preferences.agentLaunchArgs.any(
-          (a) =>
-              a.key == 'claude' &&
-              a.args == '--dangerously-skip-permissions --verbose',
-        ),
-        isTrue,
+        controller.snapshot!.preferences.agentLaunchArgs.first.args,
+        '--dangerously-skip-permissions --verbose',
       );
+
+      // Add dialog validates empty Agent key inline instead of silently doing nothing.
+      await tester.tap(find.byKey(const ValueKey<String>('agent-args-add')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey<String>('agent-args-add-save')));
+      await tester.pumpAndSettle();
+      expect(find.text('Required'), findsOneWidget);
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
+
       Navigator.of(tester.element(find.byType(SettingsScreen))).pop();
       await tester.pumpAndSettle();
 

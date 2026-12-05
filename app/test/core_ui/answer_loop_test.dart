@@ -128,6 +128,7 @@ void main() {
     await tester.tap(find.descendant(of: strip, matching: find.text('1')));
     await tester.pumpAndSettle();
     expect(h.$1.recordedSentTexts, contains('1'));
+    expect(h.$1.recordedSentForcedTexts, <bool>[true]);
 
     await tester.tap(find.descendant(of: strip, matching: find.text('esc')));
     await tester.pumpAndSettle();
