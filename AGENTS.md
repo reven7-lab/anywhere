@@ -20,6 +20,10 @@ All coding tasks follow TDD. Local `herdr-core` integration tests use the host-i
 
 All UI tasks load the `ui-ux-pro-max` skill and follow `docs/design-system.md`.
 
+## Release Security Gate
+
+Before tagging, building release APKs, or publishing a release, complete the mandatory code security, supply-chain, telemetry, and backdoor review — run `scripts/verify-release-security.sh` and follow `docs/release-security.md`.
+
 ## Agent skills
 
 ### Issue tracker
