@@ -394,6 +394,58 @@ void main() {
       await client.dispose();
     },
   );
+
+  testWidgets(
+    'PaneOverviewView exposes single-tap pane actions button and iconized Space actions menu',
+    (WidgetTester tester) async {
+      final client = _OverviewTestClient();
+      final platform = PlatformServices.fake();
+      final controller = AnywhereController(client: client, platform: platform);
+      await controller.initialize(dbPath: ':memory:');
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: buildAnywhereTheme(AnywhereThemePreset.graphite),
+          home: Scaffold(
+            body: PaneOverviewView(
+              controller: controller,
+              onSelectPane: (_, _, _) {},
+              onClose: () {},
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final paneMenuBtn = find.byKey(
+        const Key('overview-pane-actions-${FakeAnywhereClient.demoMachineId}/p1'),
+      );
+      expect(paneMenuBtn, findsOneWidget);
+      await tester.tap(paneMenuBtn);
+      await tester.pumpAndSettle();
+      expect(find.text('Split horizontal'), findsOneWidget);
+      Navigator.of(tester.element(find.text('Split horizontal'))).pop();
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byTooltip('Space actions'));
+      await tester.pumpAndSettle();
+      expect(find.byType(PopupMenuDivider), findsAtLeastNWidgets(1));
+      expect(
+        find.descendant(
+          of: find.byType(PopupMenuItem<String>).first,
+          matching: find.byType(Icon),
+        ),
+        findsOneWidget,
+      );
+      Navigator.of(tester.element(find.text('Files'))).pop();
+      await tester.pumpAndSettle();
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      controller.dispose();
+      await platform.dispose();
+      await client.dispose();
+    },
+  );
 }
 
 class _ReturnOnlyThumbnailClient extends FakeAnywhereClient {

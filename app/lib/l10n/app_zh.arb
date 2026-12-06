@@ -668,5 +668,15 @@
   "agentLaunchArgsEditTitle": "编辑 {key} 的启动参数",
   "newMenuChooseWhatToStart": "选择要启动的内容",
   "newMenuStartTitle": "启动哪一个",
-  "newMenuBack": "返回"
+  "newMenuBack": "返回",
+  "terminalCopied": "已复制到剪贴板",
+  "overviewPaneActions": "窗格操作",
+  "keybarSwitchPage": "切换按键页",
+  "inboxEmptyAction": "查看空间",
+  "inboxSortByPriorityTooltip": "当前按优先级 · 点击按空间分组",
+  "inboxSortBySpaceTooltip": "当前按空间分组 · 点击按优先级",
+  "machinesConnectedSummary": "{connected} / {total} 已连接",
+  "machinesDeleteProfileBody": "将从此设备移除该 SSH 配置，不会影响远程机器。",
+  "machinesDeleteJumpHostBody": "将移除该跳板机，引用它的配置将回退为直连 SSH。",
+  "machinesDeleteEasyTierBody": "将移除该 EasyTier 网络及本地保险库中的密钥。"
 }

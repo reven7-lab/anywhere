@@ -57,6 +57,19 @@ void main() {
           reason: '${preset.name} $label must meet WCAG AA 4.5:1',
         );
       }
+      // Connecting states use working blue rather than connected green.
+      for (final s in const <FfiMachineConnectionState>[
+        FfiMachineConnectionState.connectingJump,
+        FfiMachineConnectionState.connectingTarget,
+        FfiMachineConnectionState.authenticating,
+        FfiMachineConnectionState.handshaking,
+      ]) {
+        expect(t.colorForMachineState(s), t.signalWorking);
+      }
+      expect(
+        t.colorForMachineState(FfiMachineConnectionState.connected),
+        t.signalPositive,
+      );
     }
   });
 
@@ -298,5 +311,48 @@ void main() {
     await tester.tap(find.text('Save'));
     await tester.pumpAndSettle();
     expect(renamed, 'billing-api');
+  });
+
+  testWidgets('InstrumentCallout supports dismiss button with 48dp target and light HerdrGroupCard shows hairline border', (
+    WidgetTester tester,
+  ) async {
+    var dismissed = false;
+    await tester.pumpWidget(
+      _wrapWithTheme(
+        AnywhereThemePreset.paper,
+        Column(
+          children: <Widget>[
+            HerdrGroupCard(
+              key: const ValueKey<String>('light-card'),
+              padding: const EdgeInsets.all(12),
+              child: const Text('Paper surface'),
+            ),
+            InstrumentCallout(
+              icon: LucideIcons300.check,
+              title: 'Saved',
+              accentColor: AnywhereTokens.paper.signalPositive,
+              onDismiss: () => dismissed = true,
+            ),
+          ],
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final cardMaterial = tester.widget<Material>(
+      find.descendant(
+        of: find.byKey(const ValueKey<String>('light-card')),
+        matching: find.byType(Material),
+      ),
+    );
+    final shape = cardMaterial.shape as RoundedRectangleBorder?;
+    expect(shape?.side.color, AnywhereTokens.paper.borderHairline);
+
+    final closeBtn = find.byTooltip('Close');
+    expect(closeBtn, findsOneWidget);
+    expect(tester.getRect(closeBtn).height, greaterThanOrEqualTo(48));
+    await tester.tap(closeBtn);
+    await tester.pumpAndSettle();
+    expect(dismissed, isTrue);
   });
 }

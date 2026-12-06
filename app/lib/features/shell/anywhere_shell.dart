@@ -234,7 +234,7 @@ class _AnywhereShellState extends State<AnywhereShell> {
       alert.machineId,
       alert.terminalAddr,
     );
-    return ctx?.space.name ?? alert.machineId;
+    return ctx?.space.name ?? machineDisplayName(snapshot, alert.machineId);
   }
 
   @override
@@ -539,8 +539,12 @@ class _AnywhereShellState extends State<AnywhereShell> {
                   if (_compactTab == _CompactTab.inbox)
                     InstrumentIconButton(
                       key: const Key('inbox-sort-toggle'),
-                      icon: LucideIcons300.arrowUpDown,
-                      tooltip: context.l10n.shellSortInbox,
+                      icon: sortMode == FfiInboxSortMode.groupedBySpace
+                          ? LucideIcons300.layers
+                          : LucideIcons300.arrowUpDown,
+                      tooltip: sortMode == FfiInboxSortMode.groupedBySpace
+                          ? context.l10n.inboxSortBySpaceTooltip
+                          : context.l10n.inboxSortByPriorityTooltip,
                       iconSize: 19,
                       iconColor: tokens.fgSecondary,
                       active: sortMode == FfiInboxSortMode.groupedBySpace,
@@ -590,6 +594,7 @@ class _AnywhereShellState extends State<AnywhereShell> {
                     InboxView(
                       controller: widget.controller,
                       onOpenTerminal: _openTerminal,
+                      onBrowseSpaces: () => _selectTab(_CompactTab.spaces),
                     ),
                     SpacesView(
                       controller: widget.controller,
@@ -913,8 +918,18 @@ class _SwitcherWord extends StatelessWidget {
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTap: onTap,
-        child: ConstrainedBox(
+        child: AnimatedContainer(
+          duration: Motion.of(context).medium,
+          curve: Motion.change,
           constraints: const BoxConstraints(minHeight: 56),
+          decoration: BoxDecoration(
+            border: Border(
+              bottom: BorderSide(
+                color: selected ? tokens.fgPrimary : Colors.transparent,
+                width: 2,
+              ),
+            ),
+          ),
           child: Align(
             alignment: Alignment.centerLeft,
             widthFactor: 1.0,

@@ -1071,5 +1071,25 @@
   },
   "newMenuChooseWhatToStart": "Choose what to start",
   "newMenuStartTitle": "What to start",
-  "newMenuBack": "Back"
+  "newMenuBack": "Back",
+  "terminalCopied": "Copied to clipboard",
+  "overviewPaneActions": "Pane actions",
+  "keybarSwitchPage": "Switch key page",
+  "inboxEmptyAction": "Browse Spaces",
+  "inboxSortByPriorityTooltip": "Sorted by priority · tap to group by Space",
+  "inboxSortBySpaceTooltip": "Grouped by Space · tap for priority",
+  "machinesConnectedSummary": "{connected} / {total} connected",
+  "@machinesConnectedSummary": {
+    "placeholders": {
+      "connected": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "machinesDeleteProfileBody": "Removes this saved SSH profile from this device. The remote Machine is untouched.",
+  "machinesDeleteJumpHostBody": "Removes this saved Jump Host. Profiles using it will fall back to direct SSH.",
+  "machinesDeleteEasyTierBody": "Removes this EasyTier network and its saved secret from the device vault."
 }

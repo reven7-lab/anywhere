@@ -134,7 +134,7 @@ class _SpacesViewState extends State<SpacesView> {
                                     overflow: TextOverflow.ellipsis,
                                   ),
                                   Text(
-                                    '${entry.spaceName} · ${entry.machineId} · ${formatRelativeAge(entry.closedMs, l10n: context.l10n)}',
+                                    '${entry.spaceName} · ${machineDisplayName(widget.controller.snapshot, entry.machineId)} · ${formatRelativeAge(entry.closedMs, l10n: context.l10n)}',
                                     style: AnywhereTypography.microMeta(tokens),
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
@@ -146,6 +146,10 @@ class _SpacesViewState extends State<SpacesView> {
                             SizedBox(
                               height: 48,
                               child: OutlinedButton(
+                                style: instrumentSecondaryButtonStyle(
+                                  context,
+                                  borderColor: tokens.borderHairline,
+                                ),
                                 onPressed: () async {
                                   HapticFeedback.selectionClick();
                                   final reopened = await widget
@@ -375,15 +379,25 @@ class _SpacesViewState extends State<SpacesView> {
     final ok = await showDialog<bool>(
       context: context,
       builder: (dialogCtx) => AlertDialog(
-        title: Text(dialogCtx.l10n.spacesDeleteTitle(space.name)),
-        content: Text(dialogCtx.l10n.spacesDeleteBody),
+        backgroundColor: tokens.bgSurfaceRaised,
+        surfaceTintColor: Colors.transparent,
+        shape: instrumentDialogShape(tokens),
+        title: Text(
+          dialogCtx.l10n.spacesDeleteTitle(space.name),
+          style: AnywhereTypography.title(tokens),
+        ),
+        content: Text(
+          dialogCtx.l10n.spacesDeleteBody,
+          style: AnywhereTypography.cardSecondary(tokens),
+        ),
         actions: <Widget>[
           TextButton(
+            style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
             onPressed: () => Navigator.of(dialogCtx).pop(false),
             child: Text(dialogCtx.l10n.commonCancel),
           ),
           FilledButton(
-            style: FilledButton.styleFrom(backgroundColor: tokens.signalDanger),
+            style: instrumentDangerButtonStyle(dialogCtx),
             onPressed: () => Navigator.of(dialogCtx).pop(true),
             child: Text(dialogCtx.l10n.commonDelete),
           ),
@@ -471,17 +485,18 @@ class _SpacesViewState extends State<SpacesView> {
   }) {
     return CustomScrollView(
       slivers: <Widget>[
-        for (final machineId in machineIds)
+        for (var idx = 0; idx < machineIds.length; idx++)
           SliverToBoxAdapter(
             child: _buildMachineGroup(
               context,
               tokens: tokens,
-              machineId: machineId,
+              machineId: machineIds[idx],
+              isFirst: idx == 0,
               status: machines
-                  .where((m) => m.machineId == machineId)
+                  .where((m) => m.machineId == machineIds[idx])
                   .firstOrNull,
               spaces: _orderWithWorktrees(
-                spacesByMachine[machineId] ?? const <FfiSpaceSnapshot>[],
+                spacesByMachine[machineIds[idx]] ?? const <FfiSpaceSnapshot>[],
               ),
               spacesById: spacesById,
             ),
@@ -490,37 +505,58 @@ class _SpacesViewState extends State<SpacesView> {
           SliverToBoxAdapter(
             child: Padding(
               padding: const EdgeInsets.only(top: 16),
-              child: InkWell(
-                onTap: () => unawaited(_openRecentSheet(context)),
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(minHeight: 52),
-                  child: Padding(
-                    padding: EdgeInsets.symmetric(
-                      horizontal: widget.horizontalGutter,
-                      vertical: 12,
-                    ),
-                    child: Row(
-                      children: <Widget>[
-                        Icon(
-                          LucideIcons300.history,
-                          size: 18,
-                          color: tokens.fgSecondary,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: <Widget>[
+                  Divider(
+                    height: 1,
+                    indent: widget.horizontalGutter,
+                    endIndent: widget.horizontalGutter,
+                    color: tokens.borderHairline,
+                  ),
+                  InkWell(
+                    onTap: () => unawaited(_openRecentSheet(context)),
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(minHeight: 52),
+                      child: Padding(
+                        padding: EdgeInsets.symmetric(
+                          horizontal: widget.horizontalGutter,
+                          vertical: 12,
                         ),
-                        const SizedBox(width: 14),
-                        Expanded(
-                          child: Text(
-                            context.l10n.spacesRecentClosedTabs,
-                            style: AnywhereTypography.cardPrimary(tokens),
-                          ),
+                        child: Row(
+                          children: <Widget>[
+                            ExcludeSemantics(
+                              child: Icon(
+                                LucideIcons300.history,
+                                size: 18,
+                                color: tokens.fgSecondary,
+                              ),
+                            ),
+                            const SizedBox(width: 14),
+                            Expanded(
+                              child: Text(
+                                context.l10n.spacesRecentClosedTabs,
+                                style: AnywhereTypography.cardPrimary(tokens),
+                              ),
+                            ),
+                            Text(
+                              '${recent.length}',
+                              style: AnywhereTypography.microMeta(tokens),
+                            ),
+                            const SizedBox(width: 4),
+                            ExcludeSemantics(
+                              child: Icon(
+                                LucideIcons300.chevronRight,
+                                size: 16,
+                                color: tokens.fgMuted,
+                              ),
+                            ),
+                          ],
                         ),
-                        Text(
-                          '${recent.length}',
-                          style: AnywhereTypography.microMeta(tokens),
-                        ),
-                      ],
+                      ),
                     ),
                   ),
-                ),
+                ],
               ),
             ),
           ),
@@ -533,6 +569,7 @@ class _SpacesViewState extends State<SpacesView> {
     BuildContext context, {
     required AnywhereTokens tokens,
     required String machineId,
+    required bool isFirst,
     required FfiMachineStatus? status,
     required List<FfiSpaceSnapshot> spaces,
     required Map<String, FfiSpaceSnapshot> spacesById,
@@ -541,9 +578,21 @@ class _SpacesViewState extends State<SpacesView> {
     final readiness = widget.controller.hostReadinessFor(machineId);
 
     final label = AnywhereTypography.sectionKicker(tokens);
-    final machineName = status?.name ?? machineId;
+    final machineName = (status?.name.trim().isNotEmpty ?? false)
+        ? status!.name.trim()
+        : machineId;
     final machineState =
         status?.state ?? FfiMachineConnectionState.disconnected;
+    final isConnecting =
+        machineState == FfiMachineConnectionState.connectingJump ||
+        machineState == FfiMachineConnectionState.connectingTarget ||
+        machineState == FfiMachineConnectionState.authenticating ||
+        machineState == FfiMachineConnectionState.handshaking;
+    final canQuickConnect =
+        machineState == FfiMachineConnectionState.disconnected ||
+        machineState == FfiMachineConnectionState.suspended ||
+        machineState == FfiMachineConnectionState.degraded ||
+        machineState == FfiMachineConnectionState.authPaused;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -551,16 +600,19 @@ class _SpacesViewState extends State<SpacesView> {
         Padding(
           padding: EdgeInsets.fromLTRB(
             widget.horizontalGutter,
-            24,
+            isFirst ? 16 : 24,
             widget.horizontalGutter,
             6,
           ),
           child: Row(
             children: <Widget>[
-              InstrumentStatusDot(
-                color: tokens.colorForMachineState(machineState),
-                size: 7,
-              ),
+              if (isConnecting)
+                InstrumentSpinner(size: 10, color: tokens.signalWorking)
+              else
+                InstrumentStatusDot(
+                  color: tokens.colorForMachineState(machineState),
+                  size: 7,
+                ),
               const SizedBox(width: 8),
               Flexible(
                 child: Semantics(
@@ -580,57 +632,139 @@ class _SpacesViewState extends State<SpacesView> {
         ),
         if (isRebuilt)
           InkWell(
+            key: Key('spaces-rebuilt-$machineId'),
             // A failure is shown on the machine group by its state.
-            onTap: () => unawaited(
-              widget.controller
-                  .connectMachineWithVault(machineId)
-                  .catchError((Object _) {}),
-            ),
+            onTap: () {
+              HapticFeedback.selectionClick();
+              unawaited(
+                widget.controller
+                    .connectMachineWithVault(machineId)
+                    .catchError((Object _) {}),
+              );
+            },
             child: ConstrainedBox(
-              constraints: const BoxConstraints(minHeight: 40),
+              constraints: const BoxConstraints(minHeight: 48),
               child: Padding(
                 padding: EdgeInsets.symmetric(
                   horizontal: widget.horizontalGutter,
                 ),
-                child: Align(
-                  alignment: Alignment.centerLeft,
-                  child: Text(
-                    status?.hintLabel ?? context.l10n.spacesRebuiltConnect,
-                    style: AnywhereTypography.microMeta(tokens).copyWith(
-                      color: tokens.signalNeedsYou,
-                      fontWeight: FontWeight.w600,
+                child: Row(
+                  children: <Widget>[
+                    ExcludeSemantics(
+                      child: Icon(
+                        LucideIcons300.plugZap,
+                        size: 14,
+                        color: tokens.signalNeedsYou,
+                      ),
                     ),
-                  ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        status?.hintLabel ?? context.l10n.spacesRebuiltConnect,
+                        style: AnywhereTypography.microMeta(tokens).copyWith(
+                          color: tokens.signalNeedsYou,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                    ExcludeSemantics(
+                      child: Icon(
+                        LucideIcons300.chevronRight,
+                        size: 15,
+                        color: tokens.signalNeedsYou,
+                      ),
+                    ),
+                  ],
                 ),
               ),
             ),
           ),
         for (final issue in readiness)
+          InkWell(
+            onTap: () {
+              HapticFeedback.selectionClick();
+              unawaited(
+                AnywhereRouter.maybeOf(context)?.openMachines(context) ??
+                    Future<void>.value(),
+              );
+            },
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 44),
+              child: Padding(
+                padding: EdgeInsets.symmetric(
+                  horizontal: widget.horizontalGutter,
+                  vertical: 6,
+                ),
+                child: Row(
+                  children: <Widget>[
+                    ExcludeSemantics(
+                      child: Icon(
+                        LucideIcons300.triangleAlert,
+                        size: 13,
+                        color: tokens.signalNeedsYou,
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                    Expanded(
+                      child: Text(
+                        issue.kind == FfiHostReadinessKind.linuxLingerDisabled
+                            ? context.l10n.spacesLingerDisabled
+                            : context.l10n.spacesFullDiskAccess,
+                        style: AnywhereTypography.microMeta(tokens)
+                            .copyWith(color: tokens.signalNeedsYou),
+                      ),
+                    ),
+                    ExcludeSemantics(
+                      child: Icon(
+                        LucideIcons300.chevronRight,
+                        size: 14,
+                        color: tokens.signalNeedsYou,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        if (spaces.isEmpty && !isRebuilt && canQuickConnect)
           Padding(
             padding: EdgeInsets.fromLTRB(
               widget.horizontalGutter,
-              0,
-              widget.horizontalGutter,
-              6,
+              2,
+              widget.horizontalGutter - 8,
+              4,
             ),
-            child: Row(
-              children: <Widget>[
-                Icon(
-                  LucideIcons300.triangleAlert,
-                  size: 12,
-                  color: tokens.signalNeedsYou,
-                ),
-                const SizedBox(width: 6),
-                Flexible(
-                  child: Text(
-                    issue.kind == FfiHostReadinessKind.linuxLingerDisabled
-                        ? context.l10n.spacesLingerDisabled
-                        : context.l10n.spacesFullDiskAccess,
-                    style: AnywhereTypography.microMeta(tokens)
-                        .copyWith(color: tokens.signalNeedsYou),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 48),
+              child: Row(
+                children: <Widget>[
+                  Expanded(
+                    child: Text(
+                      context.l10n.machinesStateOffline,
+                      style: AnywhereTypography.cardSecondary(tokens).copyWith(
+                        color: tokens.fgMuted,
+                      ),
+                    ),
                   ),
-                ),
-              ],
+                  TextButton.icon(
+                    key: Key('spaces-connect-$machineId'),
+                    style: TextButton.styleFrom(
+                      minimumSize: const Size(48, 48),
+                      foregroundColor: tokens.fgPrimary,
+                    ),
+                    onPressed: () {
+                      HapticFeedback.selectionClick();
+                      unawaited(
+                        widget.controller
+                            .connectMachineWithVault(machineId)
+                            .catchError((Object _) {}),
+                      );
+                    },
+                    icon: const Icon(LucideIcons300.plugZap, size: 15),
+                    label: Text(context.l10n.commonConnect),
+                  ),
+                ],
+              ),
             ),
           ),
         for (var i = 0; i < spaces.length; i++) ...<Widget>[
@@ -723,18 +857,15 @@ class _SpaceListRow extends StatelessWidget {
           child: ConstrainedBox(
             constraints: const BoxConstraints(minHeight: 64),
             child: Padding(
-              padding: EdgeInsets.fromLTRB(gutter, 13, gutter, 13),
+              padding: EdgeInsets.fromLTRB(gutter, 13, gutter - 12, 13),
               child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
+                crossAxisAlignment: CrossAxisAlignment.center,
                 children: <Widget>[
-                  Padding(
-                    padding: const EdgeInsets.only(top: 1),
-                    child: SpaceIdentityTile(
-                      name: space.name,
-                      color: space.color,
-                      emoji: space.emoji,
-                      size: 20,
-                    ),
+                  SpaceIdentityTile(
+                    name: space.name,
+                    color: space.color,
+                    emoji: space.emoji,
+                    size: 20,
                   ),
                   const SizedBox(width: 14),
                   Expanded(
@@ -789,12 +920,18 @@ class _SpaceListRow extends StatelessWidget {
                     ),
                   ),
                   if (status != null) ...<Widget>[
-                    const SizedBox(width: 12),
-                    Padding(
-                      padding: const EdgeInsets.only(top: 2),
-                      child: status,
-                    ),
+                    const SizedBox(width: 8),
+                    status,
                   ],
+                  InstrumentIconButton(
+                    key: Key('space-actions-${space.id}'),
+                    icon: LucideIcons300.ellipsisVertical,
+                    tooltip: context.l10n.overviewSpaceActions,
+                    iconSize: 16,
+                    visualSize: 34,
+                    iconColor: tokens.fgMuted,
+                    onPressed: onLongPress,
+                  ),
                 ],
               ),
             ),

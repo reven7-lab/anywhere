@@ -265,6 +265,79 @@ class _MachinesManagerScreenState extends State<MachinesManagerScreen> {
     );
   }
 
+  static bool _isConnectingState(FfiMachineConnectionState state) {
+    return state == FfiMachineConnectionState.connectingJump ||
+        state == FfiMachineConnectionState.connectingTarget ||
+        state == FfiMachineConnectionState.authenticating ||
+        state == FfiMachineConnectionState.handshaking;
+  }
+
+  Future<bool> _confirmDelete({
+    required String title,
+    required String body,
+  }) async {
+    final tokens = AnywhereTokens.of(context);
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (BuildContext dialogCtx) => AlertDialog(
+        backgroundColor: tokens.bgSurfaceRaised,
+        surfaceTintColor: Colors.transparent,
+        shape: instrumentDialogShape(tokens),
+        title: Text(title, style: AnywhereTypography.title(tokens)),
+        content: Text(body, style: AnywhereTypography.cardSecondary(tokens)),
+        actions: <Widget>[
+          TextButton(
+            style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
+            onPressed: () => Navigator.of(dialogCtx).pop(false),
+            child: Text(dialogCtx.l10n.commonCancel),
+          ),
+          FilledButton(
+            style: instrumentDangerButtonStyle(dialogCtx),
+            onPressed: () => Navigator.of(dialogCtx).pop(true),
+            child: Text(dialogCtx.l10n.commonDelete),
+          ),
+        ],
+      ),
+    );
+    return ok == true;
+  }
+
+  Widget _buildEmptyStateCard({
+    required AnywhereTokens tokens,
+    required IconData icon,
+    required String message,
+  }) {
+    return HerdrGroupCard(
+      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: <Widget>[
+          Container(
+            width: 44,
+            height: 44,
+            decoration: BoxDecoration(
+              color: tokens.bgCanvas,
+              shape: BoxShape.circle,
+              border: Border.all(color: tokens.borderHairline),
+            ),
+            alignment: Alignment.center,
+            child: ExcludeSemantics(
+              child: Icon(icon, size: 20, color: tokens.fgSecondary),
+            ),
+          ),
+          const SizedBox(height: 12),
+          Text(
+            message,
+            style: AnywhereTypography.cardSecondary(tokens).copyWith(
+              height: 1.45,
+            ),
+            textAlign: TextAlign.center,
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _buildMachinesTab(
     FfiAppSnapshot? snapshot,
     AnywhereTokens tokens,
@@ -275,6 +348,9 @@ class _MachinesManagerScreenState extends State<MachinesManagerScreen> {
       statuses: snapshot?.machines ?? const <FfiMachineStatus>[],
       profilesFirst: true,
     );
+    final connectedCount = entries
+        .where((e) => e.state == FfiMachineConnectionState.connected)
+        .length;
 
     return ListView(
       padding: EdgeInsets.fromLTRB(gutter, 8, gutter, 32),
@@ -294,17 +370,20 @@ class _MachinesManagerScreenState extends State<MachinesManagerScreen> {
         InstrumentSectionHeader(
           context.l10n.machinesTabMachines,
           trailing: Text(
-            '${entries.length}',
+            entries.isEmpty
+                ? '0'
+                : context.l10n.machinesConnectedSummary(
+                    connectedCount,
+                    entries.length,
+                  ),
             style: AnywhereTypography.microMeta(tokens),
           ),
         ),
         if (entries.isEmpty)
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
-            child: Text(
-              context.l10n.machinesEmpty,
-              style: AnywhereTypography.cardSecondary(tokens),
-            ),
+          _buildEmptyStateCard(
+            tokens: tokens,
+            icon: LucideIcons300.server,
+            message: context.l10n.machinesEmpty,
           )
         else
           for (final entry in entries)
@@ -330,6 +409,7 @@ class _MachinesManagerScreenState extends State<MachinesManagerScreen> {
           title: context.l10n.machinesError,
           body: _error,
           accentColor: tokens.signalDanger,
+          onDismiss: () => setState(() => _error = null),
         ),
       ],
       if (_feedback != null) ...<Widget>[
@@ -338,6 +418,7 @@ class _MachinesManagerScreenState extends State<MachinesManagerScreen> {
           icon: LucideIcons300.check,
           title: _feedback!,
           accentColor: tokens.signalPositive,
+          onDismiss: () => setState(() => _feedback = null),
         ),
       ],
     ];
@@ -374,8 +455,24 @@ class _MachinesManagerScreenState extends State<MachinesManagerScreen> {
             '${jump != null ? ' · ${context.l10n.machinesVia(jump.name)}' : ''}'
             '${easyTier != null ? ' · ${context.l10n.machinesViaEasyTier(easyTier.name)}' : ''}';
 
+    final isConnecting = _isConnectingState(state);
+    final isOffline =
+        state == FfiMachineConnectionState.disconnected ||
+        state == FfiMachineConnectionState.suspended;
+    final badgeBg = isOffline
+        ? tokens.bgSurfaceHover
+        : (tokens.isLight
+              ? (stateColor == tokens.signalNeedsYou
+                    ? tokens.signalNeedsYouBg
+                    : tokens.bgSurface)
+              : stateColor.withValues(alpha: 0.16));
+    final badgeBorder = !isOffline && tokens.isLight
+        ? stateColor.withValues(alpha: 0.35)
+        : null;
+    final displayName = profile?.name ?? status?.name ?? id;
+
     return HerdrGroupCard(
-      padding: const EdgeInsets.fromLTRB(16, 14, 8, 10),
+      padding: const EdgeInsets.fromLTRB(16, 14, 8, 6),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
@@ -383,30 +480,41 @@ class _MachinesManagerScreenState extends State<MachinesManagerScreen> {
             padding: const EdgeInsets.only(right: 8),
             child: Row(
               children: <Widget>[
-                InstrumentStatusDot(color: stateColor, size: 8),
-                const SizedBox(width: 12),
+                if (isConnecting)
+                  InstrumentSpinner(size: 12, color: stateColor)
+                else
+                  InstrumentStatusDot(color: stateColor, size: 8),
+                const SizedBox(width: 10),
                 Expanded(
                   child: Text(
-                    profile?.name ?? id,
-                    style: AnywhereTypography.cardPrimary(tokens),
+                    displayName,
+                    style: AnywhereTypography.cardPrimary(tokens).copyWith(
+                      fontWeight: FontWeight.w600,
+                    ),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                   ),
                 ),
                 const SizedBox(width: 8),
-                Text(
-                  _stateLabel(state),
-                  key: ValueKey<String>('machine-state-$id'),
-                  style: AnywhereTypography.microMeta(
-                    tokens,
-                  ).copyWith(color: stateColor),
+                Flexible(
+                  flex: 0,
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 140),
+                    child: InstrumentBadge(
+                      key: ValueKey<String>('machine-state-$id'),
+                      label: _stateLabel(state),
+                      foreground: isOffline ? tokens.fgSecondary : stateColor,
+                      background: badgeBg,
+                      borderColor: badgeBorder,
+                    ),
+                  ),
                 ),
               ],
             ),
           ),
           if (route != null)
             Padding(
-              padding: const EdgeInsets.only(left: 20, top: 4, right: 8),
+              padding: const EdgeInsets.only(left: 18, top: 5, right: 8),
               child: Text(
                 route,
                 style: AnywhereTypography.microMeta(tokens),
@@ -416,7 +524,7 @@ class _MachinesManagerScreenState extends State<MachinesManagerScreen> {
             ),
           if (duplicateOf != null)
             Padding(
-              padding: const EdgeInsets.only(left: 20, top: 4, right: 8),
+              padding: const EdgeInsets.only(left: 18, top: 4, right: 8),
               child: Text(
                 context.l10n.machinesSameCoreAs(duplicateOf),
                 key: ValueKey<String>('machine-duplicate-$id'),
@@ -425,7 +533,7 @@ class _MachinesManagerScreenState extends State<MachinesManagerScreen> {
             ),
           if (showHint)
             Padding(
-              padding: const EdgeInsets.only(left: 20, top: 4, right: 8),
+              padding: const EdgeInsets.only(left: 18, top: 4, right: 8),
               child: Text(
                 hint != null && hint.isNotEmpty
                     ? hint
@@ -436,44 +544,69 @@ class _MachinesManagerScreenState extends State<MachinesManagerScreen> {
                 ).copyWith(color: tokens.signalDanger),
               ),
             ),
-          const SizedBox(height: 6),
+          const SizedBox(height: 12),
+          Padding(
+            padding: const EdgeInsets.only(right: 8),
+            child: Divider(height: 1, color: tokens.borderHairline),
+          ),
+          const SizedBox(height: 2),
           Row(
             children: <Widget>[
-              const SizedBox(width: 12),
               if (state == FfiMachineConnectionState.connected)
                 TextButton(
                   key: ValueKey<String>('machine-disconnect-$id'),
+                  style: TextButton.styleFrom(
+                    minimumSize: const Size(48, 48),
+                    foregroundColor: tokens.fgSecondary,
+                  ),
                   onPressed: () => widget.controller.disconnectMachine(id),
                   child: Text(context.l10n.commonDisconnect),
                 )
               else
-                TextButton(
+                TextButton.icon(
                   key: ValueKey<String>(
                     isRebuilt
                         ? 'machine-rebuilt-connect-$id'
                         : 'machine-connect-$id',
                   ),
-                  onPressed: () => unawaited(
-                    widget.controller
-                        .connectMachineWithVault(id)
-                        .catchError((Object err) {
-                      if (!mounted) return;
-                      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-                        SnackBar(content: Text('$err')),
-                      );
-                    }),
+                  style: TextButton.styleFrom(
+                    minimumSize: const Size(48, 48),
+                    foregroundColor:
+                        isConnecting ? tokens.fgMuted : tokens.fgPrimary,
                   ),
-                  child: Text(context.l10n.commonConnect),
+                  onPressed: isConnecting
+                      ? null
+                      : () => unawaited(
+                          widget.controller
+                              .connectMachineWithVault(id)
+                              .catchError((Object err) {
+                            if (!mounted) return;
+                            ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+                              SnackBar(content: Text('$err')),
+                            );
+                          }),
+                        ),
+                  icon: isConnecting
+                      ? InstrumentSpinner(size: 13, color: tokens.signalWorking)
+                      : const Icon(LucideIcons300.plugZap, size: 15),
+                  label: Text(
+                    isConnecting
+                        ? _stateLabel(state)
+                        : context.l10n.commonConnect,
+                  ),
                 ),
-              if (profile != null)
+              if (profile != null) ...<Widget>[
+                const SizedBox(width: 4),
                 TextButton(
                   key: ValueKey<String>('machine-edit-$id'),
                   style: TextButton.styleFrom(
+                    minimumSize: const Size(48, 48),
                     foregroundColor: tokens.fgSecondary,
                   ),
                   onPressed: () => _openProfileEditor(existing: profile),
                   child: Text(context.l10n.commonEdit),
                 ),
+              ],
               const Spacer(),
               if (profile != null)
                 InstrumentIconButton(
@@ -483,6 +616,11 @@ class _MachinesManagerScreenState extends State<MachinesManagerScreen> {
                   iconSize: 18,
                   iconColor: tokens.fgMuted,
                   onPressed: () async {
+                    final confirmed = await _confirmDelete(
+                      title: context.l10n.spacesDeleteTitle(profile.name),
+                      body: context.l10n.machinesDeleteProfileBody,
+                    );
+                    if (!confirmed || !mounted) return;
                     await widget.controller.credentials
                         .deleteProfile(profile.id);
                     await _reloadAll();
@@ -565,12 +703,10 @@ class _MachinesManagerScreenState extends State<MachinesManagerScreen> {
           ),
         ),
         if (_jumpHosts.isEmpty)
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
-            child: Text(
-              context.l10n.machinesJumpHostsEmpty,
-              style: AnywhereTypography.cardSecondary(tokens),
-            ),
+          _buildEmptyStateCard(
+            tokens: tokens,
+            icon: LucideIcons300.route,
+            message: context.l10n.machinesJumpHostsEmpty,
           )
         else
           HerdrGroupCard.list(
@@ -609,6 +745,11 @@ class _MachinesManagerScreenState extends State<MachinesManagerScreen> {
                         iconSize: 18,
                         iconColor: tokens.fgMuted,
                         onPressed: () async {
+                          final confirmed = await _confirmDelete(
+                            title: context.l10n.spacesDeleteTitle(jh.name),
+                            body: context.l10n.machinesDeleteJumpHostBody,
+                          );
+                          if (!confirmed || !mounted) return;
                           await widget.controller.credentials
                               .deleteJumpHost(jh.id);
                           await _reloadAll();
@@ -646,12 +787,10 @@ class _MachinesManagerScreenState extends State<MachinesManagerScreen> {
         ),
         const SizedBox(height: 10),
         if (_easyTierNetworks.isEmpty)
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
-            child: Text(
-              context.l10n.machinesEasyTierEmpty,
-              style: AnywhereTypography.cardSecondary(tokens),
-            ),
+          _buildEmptyStateCard(
+            tokens: tokens,
+            icon: LucideIcons300.network,
+            message: context.l10n.machinesEasyTierEmpty,
           )
         else
           HerdrGroupCard.list(
@@ -698,6 +837,11 @@ class _MachinesManagerScreenState extends State<MachinesManagerScreen> {
                         iconSize: 18,
                         iconColor: tokens.fgMuted,
                         onPressed: () async {
+                          final confirmed = await _confirmDelete(
+                            title: context.l10n.spacesDeleteTitle(net.name),
+                            body: context.l10n.machinesDeleteEasyTierBody,
+                          );
+                          if (!confirmed || !mounted) return;
                           try {
                             await widget.controller.credentials
                                 .deleteEasyTierNetwork(net.id);

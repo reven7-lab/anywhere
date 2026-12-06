@@ -245,3 +245,27 @@ String paneDisplayLabel(FfiPaneSnapshot pane, FfiInboxItem? inbox) {
   final addr = pane.terminalAddr?.trim() ?? '';
   return addr.isNotEmpty ? addr : 'shell';
 }
+
+/// Resolves a Machine's user-facing display name from [machines], falling back
+/// to [machineId] when no non-blank name is registered.
+String machineDisplayNameFromList(
+  Iterable<FfiMachineStatus> machines,
+  String machineId,
+) {
+  for (final m in machines) {
+    if (m.machineId == machineId) {
+      final trimmed = m.name.trim();
+      if (trimmed.isNotEmpty) return trimmed;
+      break;
+    }
+  }
+  return machineId;
+}
+
+/// Resolves a Machine's user-facing display name from [snapshot], falling back
+/// to [machineId].
+String machineDisplayName(FfiAppSnapshot? snapshot, String machineId) {
+  final machines = snapshot?.machines;
+  if (machines == null || machines.isEmpty) return machineId;
+  return machineDisplayNameFromList(machines, machineId);
+}

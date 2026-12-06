@@ -69,16 +69,30 @@ class ExpandedSidebar extends StatelessWidget {
                 padding: const EdgeInsets.fromLTRB(14, 12, 12, 10),
                 child: Row(
                   children: <Widget>[
-                    Icon(
-                      LucideIcons300.squareTerminal,
-                      size: 18,
-                      color: tokens.fgPrimary,
+                    Container(
+                      key: const Key('sidebar-emblem'),
+                      width: 24,
+                      height: 24,
+                      decoration: BoxDecoration(
+                        color: tokens.accentButton,
+                        borderRadius: BorderRadius.circular(6),
+                      ),
+                      alignment: Alignment.center,
+                      child: Icon(
+                        LucideIcons300.terminal,
+                        size: 14,
+                        color: tokens.onAccent,
+                      ),
                     ),
-                    const SizedBox(width: 8),
+                    const SizedBox(width: 9),
                     Expanded(
                       child: Text(
                         'anywhere',
-                        style: AnywhereTypography.title(tokens),
+                        style: AnywhereTypography.terminalMono(
+                          color: tokens.fgPrimary,
+                          fontSize: 15,
+                          fontWeight: FontWeight.w600,
+                        ),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                       ),
@@ -104,13 +118,19 @@ class ExpandedSidebar extends StatelessWidget {
                           constraints: const BoxConstraints(minHeight: 48),
                           child: Center(
                             child: Container(
+                              key: const Key('sidebar-jump-trigger'),
                               height: 40,
                               padding: const EdgeInsets.symmetric(
                                 horizontal: 12,
                               ),
                               decoration: BoxDecoration(
-                                color: tokens.bgSurface,
+                                color: tokens.isLight
+                                    ? tokens.bgCanvas
+                                    : tokens.bgSurface,
                                 borderRadius: BorderRadius.circular(12),
+                                border: Border.all(
+                                  color: tokens.borderHairline,
+                                ),
                               ),
                               child: Row(
                                 children: <Widget>[

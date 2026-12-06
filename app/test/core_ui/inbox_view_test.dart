@@ -414,6 +414,18 @@ void main() {
               .height,
           greaterThanOrEqualTo(48.0),
         );
+        expect(
+          tester
+              .getRect(
+                find.byKey(
+                  const Key(
+                    'inbox-subagents-${FakeAnywhereClient.demoMachineId}/t1',
+                  ),
+                ),
+              )
+              .height,
+          greaterThanOrEqualTo(44.0),
+        );
         expect(tester.takeException(), isNull);
 
         controller.dispose();
@@ -422,4 +434,39 @@ void main() {
       }
     },
   );
+
+  testWidgets('empty InboxView offers a Browse Spaces action button', (
+    WidgetTester tester,
+  ) async {
+    final client = FakeAnywhereClient(startWithDemoData: false);
+    final platform = PlatformServices.fake();
+    final controller = AnywhereController(client: client, platform: platform);
+    await controller.initialize(dbPath: ':memory:');
+    var browsed = false;
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildAnywhereTheme(AnywhereThemePreset.graphite),
+        home: Scaffold(
+          body: InboxView(
+            controller: controller,
+            onOpenTerminal: (_, _, _) {},
+            onBrowseSpaces: () => browsed = true,
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final btn = find.widgetWithText(OutlinedButton, 'Browse Spaces');
+    expect(btn, findsOneWidget);
+    expect(tester.getRect(btn).height, greaterThanOrEqualTo(48.0));
+    await tester.tap(btn);
+    await tester.pumpAndSettle();
+    expect(browsed, isTrue);
+
+    controller.dispose();
+    await platform.dispose();
+    await client.dispose();
+  });
 }

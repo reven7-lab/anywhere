@@ -17,6 +17,7 @@ class _SpacesSpyRouter extends AnywhereRouter {
     required this.onFiles,
     required this.onChanges,
     required this.onWorktrees,
+    this.onMachines,
   }) : super(onOpenTerminal: (_, _, _) {});
 
   final VoidCallback onNewMenu;
@@ -24,6 +25,12 @@ class _SpacesSpyRouter extends AnywhereRouter {
   final VoidCallback onFiles;
   final VoidCallback onChanges;
   final VoidCallback onWorktrees;
+  final VoidCallback? onMachines;
+
+  @override
+  Future<void> openMachines(BuildContext context) async {
+    onMachines?.call();
+  }
 
   @override
   Future<void> openNewMenu(
@@ -126,6 +133,7 @@ void main() {
       var filesOpened = false;
       var changesOpened = false;
       var worktreesOpened = false;
+      var machinesOpened = false;
 
       final router = _SpacesSpyRouter(
         controller: controller,
@@ -134,6 +142,7 @@ void main() {
         onFiles: () => filesOpened = true,
         onChanges: () => changesOpened = true,
         onWorktrees: () => worktreesOpened = true,
+        onMachines: () => machinesOpened = true,
       );
 
       await tester.pumpWidget(
@@ -167,6 +176,21 @@ void main() {
         findsOneWidget,
       );
       expect(find.textContaining('Linger disabled'), findsOneWidget);
+      await tester.tap(find.textContaining('Linger disabled'));
+      await tester.pumpAndSettle();
+      expect(machinesOpened, isTrue);
+
+      // Single-tap overflow button exposes Space actions without requiring long-press.
+      final spaceActionsBtn = find.byKey(
+        const Key('space-actions-${FakeAnywhereClient.demoMachineId}/s-lumen'),
+      );
+      expect(spaceActionsBtn, findsOneWidget);
+      expect(tester.getRect(spaceActionsBtn).height, greaterThanOrEqualTo(48));
+      await tester.tap(spaceActionsBtn);
+      await tester.pumpAndSettle();
+      expect(find.text('Rename'), findsOneWidget);
+      Navigator.of(tester.element(find.text('Rename'))).pop();
+      await tester.pumpAndSettle();
       expect(find.byType(HerdrGroupCard), findsNothing);
       expect(find.byType(AttentionCountPill), findsOneWidget);
       expect(find.text('lumen-api'), findsOneWidget);
@@ -221,6 +245,27 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(find.text('rebuilt · Connect'), findsWidgets);
+      final rebuiltBtn = find.byKey(
+        const Key('spaces-rebuilt-${FakeAnywhereClient.demoMachineId}'),
+      );
+      expect(tester.getRect(rebuiltBtn).height, greaterThanOrEqualTo(48));
+
+      // Offline machine with zero spaces displays a one-tap Connect button.
+      await client.upsertSshProfile(
+        record: FfiSshProfileRecord(
+          id: 'm-offline-1',
+          name: 'cold-box',
+          host: '10.0.0.9',
+          port: 22,
+          username: 'dev',
+          remoteOs: FfiRemoteOs.unix,
+          enabled: true,
+          createdMs: BigInt.one,
+          updatedMs: BigInt.one,
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('spaces-connect-m-offline-1')), findsOneWidget);
 
       controller.dispose();
       await platform.dispose();

@@ -465,7 +465,10 @@ class _PaneOverviewViewState extends State<PaneOverviewView> {
                       if (space.gitBranch != null &&
                           space.gitBranch!.isNotEmpty)
                         space.gitBranch!,
-                      space.machineId,
+                      machineDisplayName(
+                        widget.controller.snapshot,
+                        space.machineId,
+                      ),
                       if (showFolder) space.folder,
                     ].join(' · '),
                     style: AnywhereTypography.microMeta(tokens),
@@ -490,6 +493,13 @@ class _PaneOverviewViewState extends State<PaneOverviewView> {
           if (space != null)
             PopupMenuButton<String>(
               tooltip: context.l10n.overviewSpaceActions,
+              color: tokens.bgSurfaceRaised,
+              surfaceTintColor: Colors.transparent,
+              elevation: 4,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(14),
+                side: BorderSide(color: tokens.borderHairline),
+              ),
               onSelected: (value) {
                 switch (value) {
                   case 'split_h':
@@ -534,30 +544,44 @@ class _PaneOverviewViewState extends State<PaneOverviewView> {
               },
               itemBuilder: (menuContext) => <PopupMenuEntry<String>>[
                 if (focusedPane != null) ...<PopupMenuEntry<String>>[
-                  PopupMenuItem<String>(
-                    value: 'split_h',
-                    child: Text(menuContext.l10n.overviewSplitHorizontal),
+                  _overviewMenuItem(
+                    tokens,
+                    'split_h',
+                    LucideIcons300.squareSplitHorizontal,
+                    menuContext.l10n.overviewSplitHorizontal,
                   ),
-                  PopupMenuItem<String>(
-                    value: 'split_v',
-                    child: Text(menuContext.l10n.overviewSplitVertical),
+                  _overviewMenuItem(
+                    tokens,
+                    'split_v',
+                    LucideIcons300.squareSplitVertical,
+                    menuContext.l10n.overviewSplitVertical,
                   ),
+                  const PopupMenuDivider(height: 8),
                 ],
-                PopupMenuItem<String>(
-                  value: 'files',
-                  child: Text(menuContext.l10n.terminalFiles),
+                _overviewMenuItem(
+                  tokens,
+                  'files',
+                  LucideIcons300.folder,
+                  menuContext.l10n.terminalFiles,
                 ),
-                PopupMenuItem<String>(
-                  value: 'changes',
-                  child: Text(menuContext.l10n.terminalChanges),
+                _overviewMenuItem(
+                  tokens,
+                  'changes',
+                  LucideIcons300.fileDiff,
+                  menuContext.l10n.terminalChanges,
                 ),
-                PopupMenuItem<String>(
-                  value: 'worktrees',
-                  child: Text(menuContext.l10n.terminalWorktrees),
+                _overviewMenuItem(
+                  tokens,
+                  'worktrees',
+                  LucideIcons300.gitBranch,
+                  menuContext.l10n.terminalWorktrees,
                 ),
-                PopupMenuItem<String>(
-                  value: 'rename_space',
-                  child: Text(menuContext.l10n.overviewRenameSpace),
+                const PopupMenuDivider(height: 8),
+                _overviewMenuItem(
+                  tokens,
+                  'rename_space',
+                  LucideIcons300.pencil,
+                  menuContext.l10n.overviewRenameSpace,
                 ),
               ],
               child: ConstrainedBox(
@@ -574,6 +598,35 @@ class _PaneOverviewViewState extends State<PaneOverviewView> {
                 ),
               ),
             ),
+        ],
+      ),
+    );
+  }
+
+  PopupMenuItem<String> _overviewMenuItem(
+    AnywhereTokens tokens,
+    String value,
+    IconData icon,
+    String label,
+  ) {
+    return PopupMenuItem<String>(
+      value: value,
+      child: Row(
+        children: <Widget>[
+          ExcludeSemantics(
+            child: Icon(icon, size: 16, color: tokens.fgSecondary),
+          ),
+          const SizedBox(width: 10),
+          Flexible(
+            child: Text(
+              label,
+              style: AnywhereTypography.cardSecondary(tokens).copyWith(
+                color: tokens.fgPrimary,
+              ),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
         ],
       ),
     );
@@ -635,7 +688,9 @@ class _PaneOverviewViewState extends State<PaneOverviewView> {
         key: Key('overview-tab-${tab.id}'),
         onTap: () => unawaited(_selectTab(tab)),
         onLongPress: () => unawaited(_renameTab(context, tab)),
-        child: Container(
+        child: AnimatedContainer(
+          duration: Motion.of(context).short,
+          curve: Motion.change,
           constraints: const BoxConstraints(minHeight: 48),
           padding: const EdgeInsets.symmetric(horizontal: 12),
           decoration: BoxDecoration(
@@ -818,87 +873,130 @@ class _PaneOverviewViewState extends State<PaneOverviewView> {
     );
     final bucket = StatusGlyph.bucketForStatus(pane.status);
     final needs = bucket == FfiInboxBucket.needsYou;
+    final isFocused = pane.id == tab.focusedPane || pane.focused;
     final radius = BorderRadius.circular(12);
 
-    return Material(
-      key: Key('overview-pane-card-${pane.id}'),
-      color: Colors.transparent,
-      child: InkWell(
-        onTap: () => unawaited(_focusPane(space, pane)),
-        onLongPress: () => unawaited(
-          _showPaneActionsSheet(context, panes: tab.panes, pane: pane),
-        ),
-        borderRadius: radius,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: <Widget>[
-            Expanded(
-              child: DecoratedBox(
-                position: DecorationPosition.foreground,
-                decoration: BoxDecoration(
-                  borderRadius: radius,
-                  border: Border.all(
-                    color: needs
-                        ? tokens.signalNeedsYou
-                        : tokens.borderHairline,
+    return PressScale(
+      child: Material(
+        key: Key('overview-pane-card-${pane.id}'),
+        color: Colors.transparent,
+        child: InkWell(
+          onTap: () => unawaited(_focusPane(space, pane)),
+          onLongPress: () => unawaited(
+            _showPaneActionsSheet(context, panes: tab.panes, pane: pane),
+          ),
+          borderRadius: radius,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: <Widget>[
+              Expanded(
+                child: DecoratedBox(
+                  position: DecorationPosition.foreground,
+                  decoration: BoxDecoration(
+                    borderRadius: radius,
+                    border: Border.all(
+                      color: needs
+                          ? tokens.signalNeedsYou
+                          : (isFocused
+                                ? tokens.fgPrimary.withValues(alpha: 0.65)
+                                : tokens.borderHairline),
+                      width: (needs || isFocused) ? 1.5 : 1.0,
+                    ),
                   ),
-                ),
-                child: ClipRRect(
-                  borderRadius: radius,
-                  child: ColoredBox(
-                    key: Key('pane-thumb-frame-$paneIndex'),
-                    color: terminalBg,
-                    child: Padding(
-                      padding: const EdgeInsets.all(8),
-                      child: pane.terminalAddr != null
-                          ? TerminalCanvasView(
-                              controller: widget.controller,
-                              machineId: space.machineId,
-                              terminalAddr: pane.terminalAddr!,
-                              isThumbnail: true,
-                            )
-                          : const SizedBox.expand(),
+                  child: ClipRRect(
+                    borderRadius: radius,
+                    child: ColoredBox(
+                      key: Key('pane-thumb-frame-$paneIndex'),
+                      color: terminalBg,
+                      child: Padding(
+                        padding: const EdgeInsets.all(8),
+                        child: pane.terminalAddr != null
+                            ? TerminalCanvasView(
+                                controller: widget.controller,
+                                machineId: space.machineId,
+                                terminalAddr: pane.terminalAddr!,
+                                isThumbnail: true,
+                              )
+                            : const SizedBox.expand(),
+                      ),
                     ),
                   ),
                 ),
               ),
-            ),
-            SizedBox(
-              key: Key('overview-pane-label-${pane.id}'),
-              height: 32,
-              child: Row(
-                children: <Widget>[
-                  const SizedBox(width: 2),
-                  if (needs)
+              SizedBox(
+                key: Key('overview-pane-label-${pane.id}'),
+                height: 36,
+                child: Row(
+                  children: <Widget>[
+                    const SizedBox(width: 2),
+                    if (needs)
+                      Semantics(
+                        label: context.l10n.statusNeedsYou,
+                        child: Container(
+                          key: const Key('overview-needs-dot'),
+                          width: 8,
+                          height: 8,
+                          decoration: BoxDecoration(
+                            color: tokens.signalNeedsYou,
+                            shape: BoxShape.circle,
+                          ),
+                        ),
+                      )
+                    else
+                      StatusGlyph(bucket: bucket, size: 12),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        label,
+                        style: AnywhereTypography.cardPrimary(tokens).copyWith(
+                          fontSize: 13.5,
+                          fontWeight: (isFocused || needs)
+                              ? FontWeight.w600
+                              : FontWeight.w500,
+                          height: 1.2,
+                        ),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
                     Semantics(
-                      label: context.l10n.statusNeedsYou,
-                      child: Container(
-                        key: const Key('overview-needs-dot'),
-                        width: 8,
-                        height: 8,
-                        decoration: BoxDecoration(
-                          color: tokens.signalNeedsYou,
-                          shape: BoxShape.circle,
+                      button: true,
+                      label: context.l10n.overviewPaneActions,
+                      child: Tooltip(
+                        message: context.l10n.overviewPaneActions,
+                        child: InkWell(
+                          key: Key('overview-pane-actions-${pane.id}'),
+                          borderRadius: BorderRadius.circular(8),
+                          onTap: () {
+                            HapticFeedback.selectionClick();
+                            unawaited(
+                              _showPaneActionsSheet(
+                                context,
+                                panes: tab.panes,
+                                pane: pane,
+                              ),
+                            );
+                          },
+                          child: SizedBox(
+                            width: 36,
+                            height: 36,
+                            child: Center(
+                              child: Icon(
+                                LucideIcons300.ellipsis,
+                                size: 15,
+                                color: tokens.fgMuted,
+                                semanticLabel: '',
+                              ),
+                            ),
+                          ),
                         ),
                       ),
-                    )
-                  else
-                    StatusGlyph(bucket: bucket, size: 12),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      label,
-                      style: AnywhereTypography.cardPrimary(
-                        tokens,
-                      ).copyWith(fontSize: 13.5, height: 1.2),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );

@@ -705,6 +705,151 @@ void main() {
   );
 
   testWidgets(
+    'TerminalScreen shows floating scroll-to-bottom chip only when scrolled up in main screen and shows inline connection banner when machine is not connected',
+    (WidgetTester tester) async {
+      final client = _ScrollSpyClient();
+      final platform = PlatformServices.fake();
+      final controller = AnywhereController(client: client, platform: platform);
+      await controller.initialize(dbPath: ':memory:');
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: buildAnywhereTheme(AnywhereThemePreset.graphite),
+          home: MediaQuery(
+            data: const MediaQueryData(
+              size: Size(390, 844),
+              disableAnimations: true,
+            ),
+            child: Scaffold(
+              body: TerminalScreen(
+                controller: controller,
+                machineId: FakeAnywhereClient.demoMachineId,
+                terminalAddr: 't1',
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      FfiTerminalFrame makeScrollFrame({
+        required int scrollOffset,
+        bool isAltScreen = false,
+      }) => FfiTerminalFrame(
+        machineId: FakeAnywhereClient.demoMachineId,
+        terminalAddr: 't1',
+        isThumbnail: false,
+        delta: FfiTerminalFrameDelta(
+          dirty: FfiDirtyKind.full,
+          cols: 48,
+          rows: 36,
+          defaultFg: const FfiRgb(r: 237, g: 237, b: 232),
+          defaultBg: const FfiRgb(r: 11, g: 11, b: 10),
+          cursor: const FfiCursorState(
+            visible: true,
+            blinking: false,
+            passwordInput: false,
+            style: FfiCursorStyle.block,
+            viewportCol: 0,
+            viewportRow: 0,
+            wideTail: false,
+          ),
+          dirtyRows: const <FfiDirtyRow>[],
+          hyperlinks: const <String>[],
+          selectionRanges: const <FfiSelectionRange>[],
+          searchMatches: const <FfiSearchHighlight>[],
+          scrollOffset: BigInt.from(scrollOffset),
+          totalLines: BigInt.from(120),
+          isAltScreen: isAltScreen,
+          imagePlacementsGeneration: BigInt.zero,
+          imagePlacements: const <FfiImagePlacement>[],
+          kittyFrames: const <FfiKittyImageFrame>[],
+          removedImageIds: Uint32List(0),
+        ),
+        clipboardWrites: const <FfiClipboardWriteEvent>[],
+        notifications: const <FfiDesktopNotification>[],
+        bellCount: BigInt.zero,
+        streamClosed: false,
+      );
+
+      // Connected and pinned to live bottom (120 - 36 = 84): both overlays hidden.
+      client.emitTerminalFrame(makeScrollFrame(scrollOffset: 84));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('terminal-scroll-bottom-chip')), findsNothing);
+      expect(find.byKey(const Key('terminal-connection-banner')), findsNothing);
+
+      // Scrolled up in main screen: floating jump-to-bottom chip appears (>= 48dp).
+      client.emitTerminalFrame(makeScrollFrame(scrollOffset: 20));
+      await tester.pumpAndSettle();
+      final chip = find.byKey(const Key('terminal-scroll-bottom-chip'));
+      expect(chip, findsOneWidget);
+      final chipRect = tester.getRect(chip);
+      expect(chipRect.width, greaterThanOrEqualTo(48));
+      expect(chipRect.height, greaterThanOrEqualTo(48));
+
+      await tester.tap(chip);
+      await tester.pumpAndSettle();
+      expect(
+        client.scrollCommands,
+        contains(const FfiScrollCommand(kind: FfiScrollKind.bottom, value: 0)),
+      );
+
+      // Alt-screen suppresses scroll-to-bottom chip.
+      client.emitTerminalFrame(
+        makeScrollFrame(scrollOffset: 20, isAltScreen: true),
+      );
+      await tester.pumpAndSettle();
+      expect(chip, findsNothing);
+
+      // Disconnected machine shows inline banner with one-tap Reconnect.
+      client.setMachineState(
+        FakeAnywhereClient.demoMachineId,
+        FfiMachineConnectionState.disconnected,
+      );
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const Key('terminal-connection-banner')),
+        findsOneWidget,
+      );
+      final reconnectBtn = find.byKey(const Key('terminal-banner-reconnect'));
+      expect(reconnectBtn, findsOneWidget);
+      expect(tester.getRect(reconnectBtn).height, greaterThanOrEqualTo(48));
+
+      // Reconnecting shows spinner without duplicate Reconnect button.
+      client.setMachineState(
+        FakeAnywhereClient.demoMachineId,
+        FfiMachineConnectionState.connectingTarget,
+      );
+      await tester.pump();
+      await tester.pump();
+      expect(
+        find.byKey(const Key('terminal-connection-banner')),
+        findsOneWidget,
+      );
+      expect(reconnectBtn, findsNothing);
+
+      // Restored connection hides the banner cleanly.
+      client.setMachineState(
+        FakeAnywhereClient.demoMachineId,
+        FfiMachineConnectionState.connected,
+      );
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('terminal-connection-banner')), findsNothing);
+
+      // Grouped overflow menu contains dividers and labels.
+      await tester.tap(find.byTooltip('Terminal actions'));
+      await tester.pumpAndSettle();
+      expect(find.byType(PopupMenuDivider), findsAtLeastNWidgets(2));
+      Navigator.of(tester.element(find.text('Search'))).pop();
+      await tester.pumpAndSettle();
+
+      controller.dispose();
+      await platform.dispose();
+      await client.dispose();
+    },
+  );
+
+  testWidgets(
     'TerminalScreen uses seamless terminal background across Graphite and Paper, centered minimal header with PaneMapIcon, and 8dp horizontal / 6dp top canvas inset',
     (WidgetTester tester) async {
       tester.view.physicalSize = const Size(390, 844);
@@ -1634,6 +1779,26 @@ class _RecordingCanvas implements Canvas {
       return null;
     }
     return null;
+  }
+}
+
+class _ScrollSpyClient extends FakeAnywhereClient {
+  _ScrollSpyClient() : super(startWithDemoData: true);
+
+  final List<FfiScrollCommand> scrollCommands = <FfiScrollCommand>[];
+
+  @override
+  Future<FfiTerminalFrameDelta> scrollTerminal({
+    required String machineId,
+    required String terminalAddr,
+    required FfiScrollCommand command,
+  }) {
+    scrollCommands.add(command);
+    return super.scrollTerminal(
+      machineId: machineId,
+      terminalAddr: terminalAddr,
+      command: command,
+    );
   }
 }
 

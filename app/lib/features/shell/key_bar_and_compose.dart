@@ -135,27 +135,35 @@ class _TactileKeyBarState extends State<TactileKeyBar> {
                         left: 0,
                         right: 0,
                         bottom: 4,
-                        child: GestureDetector(
-                          behavior: HitTestBehavior.translucent,
-                          onTap: () => _goToPage(_pageIndex == 0 ? 1 : 0),
-                          child: Row(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: List<Widget>.generate(2, (i) {
-                              final active = i == _pageIndex;
-                              return Container(
-                                width: active ? 10 : 4,
-                                height: 3,
-                                margin: const EdgeInsets.symmetric(
-                                  horizontal: 2,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: active
-                                      ? tokens.fgPrimary
-                                      : tokens.fgMuted.withValues(alpha: 0.5),
-                                  borderRadius: BorderRadius.circular(999),
-                                ),
-                              );
-                            }),
+                        child: Semantics(
+                          button: true,
+                          label: context.l10n.keybarSwitchPage,
+                          child: GestureDetector(
+                            behavior: HitTestBehavior.translucent,
+                            onTap: () {
+                              HapticFeedback.selectionClick();
+                              _goToPage(_pageIndex == 0 ? 1 : 0);
+                            },
+                            child: Row(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: List<Widget>.generate(2, (i) {
+                                final active = i == _pageIndex;
+                                return AnimatedContainer(
+                                  duration: Motion.of(context).micro,
+                                  width: active ? 12 : 4,
+                                  height: 3,
+                                  margin: const EdgeInsets.symmetric(
+                                    horizontal: 2,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: active
+                                        ? tokens.fgPrimary
+                                        : tokens.borderTopHighlight,
+                                    borderRadius: BorderRadius.circular(999),
+                                  ),
+                                );
+                              }),
+                            ),
                           ),
                         ),
                       ),
@@ -453,16 +461,19 @@ class AnswerStrip extends StatelessWidget {
           borderRadius: BorderRadius.circular(8),
           child: ExcludeSemantics(
             child: SizedBox(
-              width: 44,
+              width: 40,
               height: 48,
               child: Center(
-                child: Text(
-                  label,
-                  style: AnywhereTypography.terminalMono(
-                    color: amber,
-                    fontSize: 14,
-                    fontWeight: FontWeight.w600,
-                    height: 1.0,
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    label,
+                    style: AnywhereTypography.terminalMono(
+                      color: amber,
+                      fontSize: 14,
+                      fontWeight: FontWeight.w600,
+                      height: 1.0,
+                    ),
                   ),
                 ),
               ),
@@ -538,14 +549,19 @@ class AnswerStrip extends StatelessWidget {
                           borderRadius: BorderRadius.circular(10),
                         ),
                         alignment: Alignment.center,
-                        child: Text(
-                          context.l10n.composeReply,
-                          style: AnywhereTypography.cardPrimary(tokens)
-                              .copyWith(
-                                fontSize: 14,
-                                fontWeight: FontWeight.w600,
-                                color: tokens.badgeForeground,
-                              ),
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text(
+                            context.l10n.composeReply,
+                            maxLines: 1,
+                            softWrap: false,
+                            style: AnywhereTypography.cardPrimary(tokens)
+                                .copyWith(
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.w600,
+                                  color: tokens.badgeForeground,
+                                ),
+                          ),
                         ),
                       ),
                     ),
@@ -1099,7 +1115,7 @@ class _FloatingComposeCardState extends State<FloatingComposeCard> {
           decoration: BoxDecoration(
             color: tokens.bgSurfaceRaised,
             borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: tokens.borderHairline),
+            border: Border.all(color: tokens.borderTopHighlight),
             boxShadow: instrumentFloatShadow(tokens),
           ),
           clipBehavior: Clip.antiAlias,
@@ -1145,8 +1161,8 @@ class _FloatingComposeCardState extends State<FloatingComposeCard> {
                                 ),
                               ),
                               Positioned(
-                                top: 3,
-                                right: 3,
+                                top: -6,
+                                right: -6,
                                 child: Semantics(
                                   button: true,
                                   label: context.l10n.composeRemoveAttachment(item.filename),
@@ -1155,25 +1171,38 @@ class _FloatingComposeCardState extends State<FloatingComposeCard> {
                                       item.filename,
                                     ),
                                     child: GestureDetector(
-                                      onTap: () => setState(() {
-                                        final removed =
-                                            _attachments.removeAt(index);
-                                        _uploadedPaths.remove(removed);
-                                        _sendError = null;
-                                      }),
-                                      child: Container(
-                                        width: 20,
-                                        height: 20,
-                                        decoration: BoxDecoration(
-                                          color: const Color(0xFF111214)
-                                              .withValues(alpha: 0.8),
-                                          shape: BoxShape.circle,
-                                        ),
-                                        alignment: Alignment.center,
-                                        child: const Icon(
-                                          LucideIcons300.x,
-                                          size: 12,
-                                          color: Colors.white,
+                                      behavior: HitTestBehavior.opaque,
+                                      onTap: () {
+                                        HapticFeedback.selectionClick();
+                                        setState(() {
+                                          final removed =
+                                              _attachments.removeAt(index);
+                                          _uploadedPaths.remove(removed);
+                                          _sendError = null;
+                                        });
+                                      },
+                                      child: SizedBox(
+                                        width: 36,
+                                        height: 36,
+                                        child: Center(
+                                          child: Container(
+                                            width: 20,
+                                            height: 20,
+                                            decoration: BoxDecoration(
+                                              color: tokens.accentButton,
+                                              shape: BoxShape.circle,
+                                              border: Border.all(
+                                                color: tokens.bgSurfaceRaised,
+                                                width: 1.5,
+                                              ),
+                                            ),
+                                            alignment: Alignment.center,
+                                            child: Icon(
+                                              LucideIcons300.x,
+                                              size: 11,
+                                              color: tokens.onAccent,
+                                            ),
+                                          ),
                                         ),
                                       ),
                                     ),

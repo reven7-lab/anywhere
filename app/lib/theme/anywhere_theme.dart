@@ -242,7 +242,7 @@ class AnywhereTokens extends ThemeExtension<AnywhereTokens> {
       FfiMachineConnectionState.connectingTarget ||
       FfiMachineConnectionState.authenticating ||
       FfiMachineConnectionState.handshaking =>
-        signalDone,
+        signalWorking,
       FfiMachineConnectionState.disconnected ||
       FfiMachineConnectionState.suspended =>
         fgMuted,

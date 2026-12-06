@@ -10,7 +10,7 @@
    - status: amber = `Needs you`, green = done, blue = working, red = error or danger;
    - the colour a user picks for a Space, shown as a small swatch.
    Primary actions are solid ink blocks (`accent.button` / `on.accent`), never a brand colour.
-2. **No boxes around everything.** Lists are flat rows separated by inset hairlines. Only things that actually float (sheets, menus, inputs, terminal thumbnails, the Jump pill, the Compose panel) get a surface. Grouped settings sit on a quiet `bg.surface` panel with no border and no shadow.
+2. **No boxes around everything.** Lists are flat rows separated by inset hairlines. Only things that actually float (sheets, menus, inputs, terminal thumbnails, the Jump pill, the Compose panel) get a surface. Grouped settings sit on a quiet `bg.surface` panel (no border in dark mode; a 1px `border.hairline` in light mode so white panels read crisply on warm paper).
 3. **Two typefaces, two jobs.** **Inter** carries titles and prose. **JetBrains Mono** carries data: machine and Space names in metadata, ages, counts, keys, branch names and uppercase group labels.
 4. **One primary action per screen.** Duplicate entry points are removed.
 5. **Accessible by construction.**
@@ -99,9 +99,9 @@ Space swatches: teal `#2BB5A0`, amber `#E0894A`, indigo `#6E8BF5`, slate `#9A93A
    - Left-aligned editorial page: mono `anywhere` wordmark with a small ink emblem, then the headline `Your agents, wherever you are.` and one line of value.
    - Primary ink `Connect a machine` and text `Try the demo` at the bottom.
 2. **Shell (compact)**:
-   - There is no bottom navigation. The header title is the switcher: `Inbox  Spaces  Machines` in display type (selected `fg.primary`, others `fg.muted`), with Inbox's amber unread count superscripted.
+   - There is no bottom navigation. The header title is the switcher: `Inbox  Spaces  Machines` in display type (selected `fg.primary` with a 2px ink underline, others `fg.muted`), with Inbox's amber unread count superscripted.
    - Pages change from the header only. Inbox rows own horizontal swipes for pin and interrupt.
-   - Right actions: sort (Inbox), `+` (Spaces), or Refresh (Machines), plus Settings. In demo mode a `DEMO ×` chip sits under the switcher.
+   - Right actions: sort (`arrowUpDown` for priority, `layers` for grouped by Space on Inbox), `+` (Spaces), or Refresh (Machines), plus Settings. In demo mode a `DEMO ×` chip sits under the switcher.
    - A floating **Jump pill** (`Jump to a terminal…  >`) is docked at thumb height on Inbox and Spaces (hidden on Machines).
    - The home pages stay mounted under Overview and Terminal.
 3. **Inbox**:
@@ -112,14 +112,15 @@ Space swatches: teal `#2BB5A0`, amber `#E0894A`, indigo `#6E8BF5`, slate `#9A93A
 4. **Spaces**:
    - Three levels: `Spaces` → `Space` (Pane Overview) → `Terminal`.
    - The list is grouped by machine (`● DEMO-STUDIO  3`, with readiness warnings as amber mono lines). Each row shows a Space swatch, the name, an optional mono branch with `±dirty`, a mono `1 tab · 3 panes` summary, and a trailing amber count, working arc or done check.
-   - Tap opens the overview on the active Tab; long-press opens the Space menu.
+   - Tap opens the overview on the active Tab; both the trailing `⋮` button and long-press open the Space menu. Offline machines with no Spaces show an inline `Connect` action, and readiness warnings tap through to `Machines`.
    - Back: a Terminal opened from a Space returns to that Space, and one opened from the Inbox returns to the Inbox.
 5. **Space Pane Overview**:
    - Header: back, Space swatch, name, mono branch · machine subtitle, then `+` (new terminal) and the overflow menu.
    - Tabs are underlined text labels with an amber dot for attention: `+` adds one, long-press renames.
-   - Proportional live thumbnails, each with a `glyph + name` label below it. A `Needs you` pane has a 1px amber outline.
+   - Proportional live thumbnails, each with a `glyph + name` label and a subtle `⋯` actions button below it. A `Needs you` pane has a 1.5px amber outline; the focused pane carries a 1.5px `fg.primary` outline.
 6. **Terminal & Compose**:
-   - Left-aligned header: back, the task title (falling back to the pane label), and a mono `program · space` subtitle with pane dots; the pane map and overflow menu sit on the right.
+   - Left-aligned header: back, the task title (falling back to the pane label), and a mono `program · space` subtitle (using friendly Machine display names) with pane dots; the pane map and grouped overflow menu sit on the right.
+   - While a Machine is not `connected`, a quiet inline connection bar sits beneath the header with a spinner (while connecting) or a one-tap `Reconnect` action. While scrolled up in main-screen scrollback, a floating `↓` pill returns to the live bottom.
    - The **Answer strip** shows while the agent needs you: amber `NEEDS YOU` · `1 2 3 esc` · filled amber `Reply`.
    - A flat, docked mono **Key bar** carries the keyboard and Compose buttons in the same strip.
    - **Compose** is a raised panel with a hairline edge and an inverted round send button.

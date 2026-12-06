@@ -2133,4 +2133,36 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get newMenuBack => '返回';
+
+  @override
+  String get terminalCopied => '已复制到剪贴板';
+
+  @override
+  String get overviewPaneActions => '窗格操作';
+
+  @override
+  String get keybarSwitchPage => '切换按键页';
+
+  @override
+  String get inboxEmptyAction => '查看空间';
+
+  @override
+  String get inboxSortByPriorityTooltip => '当前按优先级 · 点击按空间分组';
+
+  @override
+  String get inboxSortBySpaceTooltip => '当前按空间分组 · 点击按优先级';
+
+  @override
+  String machinesConnectedSummary(int connected, int total) {
+    return '$connected / $total 已连接';
+  }
+
+  @override
+  String get machinesDeleteProfileBody => '将从此设备移除该 SSH 配置，不会影响远程机器。';
+
+  @override
+  String get machinesDeleteJumpHostBody => '将移除该跳板机，引用它的配置将回退为直连 SSH。';
+
+  @override
+  String get machinesDeleteEasyTierBody => '将移除该 EasyTier 网络及本地保险库中的密钥。';
 }

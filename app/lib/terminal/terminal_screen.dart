@@ -159,6 +159,55 @@ class _TerminalScreenState extends State<TerminalScreen>
     }
   }
 
+  void _showCopiedSnackBar() {
+    if (!mounted || Scaffold.maybeOf(context) == null) return;
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    if (messenger == null) return;
+    messenger
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Text(context.l10n.terminalCopied),
+          duration: const Duration(milliseconds: 1600),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+  }
+
+  static bool _isScrolledUp(FfiTerminalFrame? frame) {
+    final d = frame?.delta;
+    if (d == null || d.isAltScreen) return false;
+    final maxOffset = math.max(0, d.totalLines.toInt() - d.rows);
+    return maxOffset > 0 && d.scrollOffset.toInt() < maxOffset;
+  }
+
+  static bool _isConnectingState(FfiMachineConnectionState state) {
+    return state == FfiMachineConnectionState.connectingJump ||
+        state == FfiMachineConnectionState.connectingTarget ||
+        state == FfiMachineConnectionState.authenticating ||
+        state == FfiMachineConnectionState.handshaking;
+  }
+
+  String _machineStateLabel(FfiMachineConnectionState state) {
+    final l10n = context.l10n;
+    return switch (state) {
+      FfiMachineConnectionState.connected => l10n.machinesStateConnected,
+      FfiMachineConnectionState.degraded => l10n.machinesStateDegraded,
+      FfiMachineConnectionState.authPaused => l10n.machinesStateAuthPaused,
+      FfiMachineConnectionState.suspended => l10n.machinesStateSuspended,
+      FfiMachineConnectionState.connectingJump =>
+        l10n.machinesStateConnectingJump,
+      FfiMachineConnectionState.connectingTarget =>
+        l10n.machinesStateConnecting,
+      FfiMachineConnectionState.verifyingHostKey =>
+        l10n.machinesStateVerifyingHostKey,
+      FfiMachineConnectionState.authenticating =>
+        l10n.machinesStateAuthenticating,
+      FfiMachineConnectionState.handshaking => l10n.machinesStateHandshaking,
+      FfiMachineConnectionState.disconnected => l10n.machinesStateOffline,
+    };
+  }
+
   Future<void> _showLinkConfirmationSheet(String url) async {
     final tokens = AnywhereTokens.of(context);
     await showHerdrSheet<void>(
@@ -198,10 +247,13 @@ class _TerminalScreenState extends State<TerminalScreen>
                       child: SizedBox(
                         height: 48,
                         child: FilledButton.icon(
+                          style: instrumentPrimaryButtonStyle(sheetCtx),
                           onPressed: () async {
+                            HapticFeedback.selectionClick();
                             await widget.controller.platform.mediaAndClipboard
                                 .writeClipboardText(url);
                             if (sheetCtx.mounted) Navigator.of(sheetCtx).pop();
+                            _showCopiedSnackBar();
                           },
                           icon: const Icon(LucideIcons300.copy, size: 16),
                           label: Text(context.l10n.terminalCopyUrl),
@@ -212,6 +264,10 @@ class _TerminalScreenState extends State<TerminalScreen>
                     SizedBox(
                       height: 48,
                       child: OutlinedButton(
+                        style: instrumentSecondaryButtonStyle(
+                          sheetCtx,
+                          borderColor: tokens.borderHairline,
+                        ),
                         onPressed: () => Navigator.of(sheetCtx).pop(),
                         child: Text(context.l10n.commonClose),
                       ),
@@ -328,11 +384,18 @@ class _TerminalScreenState extends State<TerminalScreen>
         : widget.terminalAddr;
     final taskTitle = inboxItem?.title.trim() ?? '';
     final title = taskTitle.isNotEmpty ? taskTitle : agentLabel;
+    final machineName = machineDisplayName(snapshot, widget.machineId);
     final subtitle = paneCtx == null
-        ? widget.machineId
+        ? machineName
         : title != agentLabel
             ? '$agentLabel · ${paneCtx.space.name}'
-            : '${paneCtx.space.name} · ${widget.machineId}';
+            : '${paneCtx.space.name} · $machineName';
+    final machineStatus = snapshot?.machines
+        .where((m) => m.machineId == widget.machineId)
+        .firstOrNull;
+    final showConnectionBanner =
+        machineStatus != null &&
+        machineStatus.state != FfiMachineConnectionState.connected;
     final needsYou = inboxItem?.effectiveBucket == FfiInboxBucket.needsYou;
 
     final prefs = snapshot?.preferences;
@@ -368,6 +431,8 @@ class _TerminalScreenState extends State<TerminalScreen>
               activePaneIndex: activePaneIndex,
               paneCtx: paneCtx,
             ),
+            if (showConnectionBanner)
+              _buildConnectionBanner(context, tokens, machineStatus),
             Expanded(
               child: Stack(
                 key: const Key('terminal-viewport-frame'),
@@ -446,6 +511,31 @@ class _TerminalScreenState extends State<TerminalScreen>
                         child: _session.isLayoutModified && !_session.copyMode
                             ? _buildResetLayoutChip(context, tokens)
                             : const SizedBox.shrink(),
+                      ),
+                    ),
+                    Positioned(
+                      right: 12,
+                      bottom: 12,
+                      child: ValueListenableBuilder<FfiTerminalFrame?>(
+                        valueListenable: widget.controller.frameListenableFor(
+                          widget.machineId,
+                          widget.terminalAddr,
+                        ),
+                        builder: (context, frame, _) {
+                          final visible =
+                              !_session.copyMode && _isScrolledUp(frame);
+                          return AnimatedSwitcher(
+                            duration: Motion.of(context).short,
+                            reverseDuration: Motion.of(context).exitOf(
+                              Motion.of(context).short,
+                            ),
+                            switchInCurve: Motion.enter,
+                            switchOutCurve: Motion.exit,
+                            child: visible
+                                ? _buildScrollToBottomChip(context, tokens)
+                                : const SizedBox.shrink(),
+                          );
+                        },
                       ),
                     ),
                     if (_session.copyMode)
@@ -649,6 +739,13 @@ class _TerminalScreenState extends State<TerminalScreen>
             ),
             PopupMenuButton<String>(
               tooltip: context.l10n.terminalActions,
+              color: tokens.bgSurfaceRaised,
+              surfaceTintColor: Colors.transparent,
+              elevation: 4,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(14),
+                side: BorderSide(color: tokens.borderHairline),
+              ),
               onSelected: (value) =>
                   unawaited(_handleOverflowAction(value, paneCtx)),
               itemBuilder: (context) => <PopupMenuEntry<String>>[
@@ -662,12 +759,6 @@ class _TerminalScreenState extends State<TerminalScreen>
                 ),
                 _menuItem(
                   tokens,
-                  'reset_layout',
-                  LucideIcons300.rotateCcw,
-                  context.l10n.terminalResetLayout,
-                ),
-                _menuItem(
-                  tokens,
                   'search',
                   LucideIcons300.search,
                   context.l10n.terminalSearch,
@@ -678,6 +769,19 @@ class _TerminalScreenState extends State<TerminalScreen>
                   LucideIcons300.copy,
                   context.l10n.terminalCopyMode,
                 ),
+                _menuItem(
+                  tokens,
+                  'reset_layout',
+                  LucideIcons300.rotateCcw,
+                  context.l10n.terminalResetLayout,
+                ),
+                _menuItem(
+                  tokens,
+                  'scroll_bottom',
+                  LucideIcons300.arrowDownToLine,
+                  context.l10n.terminalScrollToBottom,
+                ),
+                const PopupMenuDivider(height: 8),
                 _menuItem(
                   tokens,
                   'files',
@@ -702,6 +806,7 @@ class _TerminalScreenState extends State<TerminalScreen>
                   LucideIcons300.command,
                   context.l10n.terminalCommandPalette,
                 ),
+                const PopupMenuDivider(height: 8),
                 _menuItem(
                   tokens,
                   'paste_image',
@@ -713,12 +818,6 @@ class _TerminalScreenState extends State<TerminalScreen>
                   'reconnect',
                   LucideIcons300.refreshCw,
                   context.l10n.terminalReconnect,
-                ),
-                _menuItem(
-                  tokens,
-                  'scroll_bottom',
-                  LucideIcons300.arrowDownToLine,
-                  context.l10n.terminalScrollToBottom,
                 ),
               ],
               child: ConstrainedBox(
@@ -764,6 +863,129 @@ class _TerminalScreenState extends State<TerminalScreen>
             ),
           ),
         ],
+      ),
+    );
+  }
+
+  Widget _buildConnectionBanner(
+    BuildContext context,
+    AnywhereTokens tokens,
+    FfiMachineStatus status,
+  ) {
+    final state = status.state;
+    final stateColor = tokens.colorForMachineState(state);
+    final connecting = _isConnectingState(state);
+    final hint = status.hintLabel?.trim();
+    final label = (hint != null && hint.isNotEmpty)
+        ? hint
+        : _machineStateLabel(state);
+
+    return Container(
+      key: const Key('terminal-connection-banner'),
+      constraints: const BoxConstraints(minHeight: 40),
+      padding: EdgeInsets.fromLTRB(16, connecting ? 8 : 0, connecting ? 16 : 6, connecting ? 8 : 0),
+      decoration: BoxDecoration(
+        color: tokens.bgSurface,
+        border: Border(
+          bottom: BorderSide(color: tokens.borderHairline),
+        ),
+      ),
+      child: Row(
+        children: <Widget>[
+          if (connecting)
+            InstrumentSpinner(size: 12, color: stateColor)
+          else
+            InstrumentStatusDot(color: stateColor, size: 7),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              label,
+              style: AnywhereTypography.microMeta(tokens).copyWith(
+                color: connecting ? tokens.fgSecondary : stateColor,
+                fontWeight: FontWeight.w600,
+              ),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
+          if (!connecting)
+            TextButton(
+              key: const Key('terminal-banner-reconnect'),
+              style: TextButton.styleFrom(
+                minimumSize: const Size(48, 48),
+                foregroundColor: tokens.fgPrimary,
+                textStyle: AnywhereTypography.microMeta(tokens).copyWith(
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              onPressed: () {
+                HapticFeedback.selectionClick();
+                unawaited(
+                  widget.controller
+                      .connectMachineWithVault(widget.machineId)
+                      .catchError((Object err) {
+                    if (!context.mounted || Scaffold.maybeOf(context) == null) {
+                      return;
+                    }
+                    ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+                      SnackBar(content: Text('$err')),
+                    );
+                  }),
+                );
+              },
+              child: Text(context.l10n.terminalReconnect),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildScrollToBottomChip(
+    BuildContext context,
+    AnywhereTokens tokens,
+  ) {
+    final tooltip = context.l10n.terminalScrollToBottom;
+    return Semantics(
+      key: const ValueKey<String>('terminal-scroll-bottom-semantics'),
+      button: true,
+      label: tooltip,
+      child: Tooltip(
+        message: tooltip,
+        child: Material(
+          color: Colors.transparent,
+          child: InkWell(
+            key: const Key('terminal-scroll-bottom-chip'),
+            onTap: () {
+              HapticFeedback.selectionClick();
+              unawaited(_session.scrollToBottom());
+            },
+            splashColor: Colors.transparent,
+            highlightColor: tokens.bgSurfaceHover,
+            borderRadius: BorderRadius.circular(999),
+            child: SizedBox(
+              width: 48,
+              height: 48,
+              child: Center(
+                child: HerdrMattePill(
+                  backgroundColor: tokens.bgSurfaceRaised,
+                  borderColor: tokens.borderTopHighlight,
+                  elevated: true,
+                  child: SizedBox(
+                    width: 40,
+                    height: 40,
+                    child: Center(
+                      child: Icon(
+                        LucideIcons300.arrowDownToLine,
+                        size: 17,
+                        color: tokens.fgPrimary,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
       ),
     );
   }
@@ -988,7 +1210,11 @@ class _TerminalScreenState extends State<TerminalScreen>
                     icon: LucideIcons300.copy,
                     label: context.l10n.commonCopy,
                     primary: true,
-                    onTap: () => unawaited(_session.copySelectedText()),
+                    onTap: () => unawaited(
+                      _session.copySelectedText().then((_) {
+                        _showCopiedSnackBar();
+                      }),
+                    ),
                   ),
                   _copyToolbarButton(
                     tokens,

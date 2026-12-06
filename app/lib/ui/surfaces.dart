@@ -81,6 +81,9 @@ class HerdrGroupCard extends StatelessWidget {
           : child!;
     }
 
+    final effectiveBorderColor =
+        borderColor ?? (tokens.isLight ? tokens.borderHairline : null);
+
     return DecoratedBox(
       decoration: BoxDecoration(
         borderRadius: borderRadius,
@@ -90,10 +93,13 @@ class HerdrGroupCard extends StatelessWidget {
         borderRadius: borderRadius,
         child: Material(
           color: backgroundColor ?? tokens.bgSurface,
-          shape: borderColor != null
+          shape: effectiveBorderColor != null
               ? RoundedRectangleBorder(
                   borderRadius: borderRadius,
-                  side: BorderSide(color: borderColor!, width: borderWidth),
+                  side: BorderSide(
+                    color: effectiveBorderColor,
+                    width: borderWidth,
+                  ),
                 )
               : null,
           child: urgent

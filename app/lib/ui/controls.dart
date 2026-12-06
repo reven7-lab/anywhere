@@ -174,6 +174,9 @@ class InstrumentSegmentedControl<T> extends StatelessWidget {
       decoration: BoxDecoration(
         color: trackColor,
         borderRadius: BorderRadius.circular(12),
+        border: tokens.isLight
+            ? Border.all(color: tokens.borderHairline)
+            : null,
       ),
       padding: const EdgeInsets.all(2),
       child: Row(
@@ -193,7 +196,12 @@ class InstrumentSegmentedControl<T> extends StatelessWidget {
                 borderRadius: BorderRadius.circular(10),
                 clipBehavior: Clip.antiAlias,
                 child: InkWell(
-                  onTap: () => onChanged(seg.value),
+                  onTap: () {
+                    if (!isSelected) {
+                      HapticFeedback.selectionClick();
+                    }
+                    onChanged(seg.value);
+                  },
                   borderRadius: BorderRadius.circular(10),
                   child: AnimatedContainer(
                     duration: animDuration,
@@ -613,6 +621,7 @@ class InstrumentCallout extends StatelessWidget {
     this.body,
     required this.accentColor,
     this.trailing,
+    this.onDismiss,
   });
 
   final IconData icon;
@@ -620,52 +629,79 @@ class InstrumentCallout extends StatelessWidget {
   final String? body;
   final Color accentColor;
   final Widget? trailing;
+  final VoidCallback? onDismiss;
 
   @override
   Widget build(BuildContext context) {
     final tokens = AnywhereTokens.of(context);
+    final effectiveTrailing = trailing ??
+        (onDismiss != null
+            ? InstrumentIconButton(
+                icon: LucideIcons300.x,
+                tooltip: context.l10n.commonClose,
+                iconSize: 16,
+                iconColor: tokens.fgMuted,
+                onPressed: onDismiss,
+              )
+            : null);
 
     return Container(
-      padding: const EdgeInsets.fromLTRB(12, 11, 12, 11),
+      padding: EdgeInsets.fromLTRB(
+        12,
+        effectiveTrailing != null ? 4 : 11,
+        effectiveTrailing != null ? 4 : 12,
+        effectiveTrailing != null ? 4 : 11,
+      ),
       decoration: BoxDecoration(
         color: tokens.bgSurface,
         borderRadius: BorderRadius.circular(12),
         border: Border(left: BorderSide(color: accentColor, width: 2)),
       ),
       child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: effectiveTrailing != null && (body == null || body!.isEmpty)
+            ? CrossAxisAlignment.center
+            : CrossAxisAlignment.start,
         children: <Widget>[
           Padding(
-            padding: const EdgeInsets.only(top: 1),
+            padding: EdgeInsets.only(
+              top: effectiveTrailing != null
+                  ? ((body == null || body!.isEmpty) ? 0 : 8)
+                  : 1,
+            ),
             child: ExcludeSemantics(
               child: Icon(icon, size: 16, color: accentColor),
             ),
           ),
           const SizedBox(width: 10),
           Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: <Widget>[
-                Text(
-                  title,
-                  style: AnywhereTypography.cardPrimary(
-                    tokens,
-                  ).copyWith(fontSize: 14, color: tokens.fgPrimary),
-                ),
-                if (body != null && body!.isNotEmpty) ...<Widget>[
-                  const SizedBox(height: 3),
+            child: Padding(
+              padding: EdgeInsets.symmetric(
+                vertical: effectiveTrailing != null ? 7 : 0,
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: <Widget>[
                   Text(
-                    body!,
-                    style: AnywhereTypography.cardSecondary(tokens),
+                    title,
+                    style: AnywhereTypography.cardPrimary(
+                      tokens,
+                    ).copyWith(fontSize: 14, color: tokens.fgPrimary),
                   ),
+                  if (body != null && body!.isNotEmpty) ...<Widget>[
+                    const SizedBox(height: 3),
+                    Text(
+                      body!,
+                      style: AnywhereTypography.cardSecondary(tokens),
+                    ),
+                  ],
                 ],
-              ],
+              ),
             ),
           ),
-          if (trailing != null) ...<Widget>[
-            const SizedBox(width: 8),
-            trailing!,
+          if (effectiveTrailing != null) ...<Widget>[
+            const SizedBox(width: 4),
+            effectiveTrailing,
           ],
         ],
       ),

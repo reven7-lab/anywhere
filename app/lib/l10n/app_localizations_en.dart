@@ -2255,4 +2255,40 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get newMenuBack => 'Back';
+
+  @override
+  String get terminalCopied => 'Copied to clipboard';
+
+  @override
+  String get overviewPaneActions => 'Pane actions';
+
+  @override
+  String get keybarSwitchPage => 'Switch key page';
+
+  @override
+  String get inboxEmptyAction => 'Browse Spaces';
+
+  @override
+  String get inboxSortByPriorityTooltip =>
+      'Sorted by priority · tap to group by Space';
+
+  @override
+  String get inboxSortBySpaceTooltip => 'Grouped by Space · tap for priority';
+
+  @override
+  String machinesConnectedSummary(int connected, int total) {
+    return '$connected / $total connected';
+  }
+
+  @override
+  String get machinesDeleteProfileBody =>
+      'Removes this saved SSH profile from this device. The remote Machine is untouched.';
+
+  @override
+  String get machinesDeleteJumpHostBody =>
+      'Removes this saved Jump Host. Profiles using it will fall back to direct SSH.';
+
+  @override
+  String get machinesDeleteEasyTierBody =>
+      'Removes this EasyTier network and its saved secret from the device vault.';
 }

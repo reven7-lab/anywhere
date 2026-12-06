@@ -4111,6 +4111,66 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Back'**
   String get newMenuBack;
+
+  /// No description provided for @terminalCopied.
+  ///
+  /// In en, this message translates to:
+  /// **'Copied to clipboard'**
+  String get terminalCopied;
+
+  /// No description provided for @overviewPaneActions.
+  ///
+  /// In en, this message translates to:
+  /// **'Pane actions'**
+  String get overviewPaneActions;
+
+  /// No description provided for @keybarSwitchPage.
+  ///
+  /// In en, this message translates to:
+  /// **'Switch key page'**
+  String get keybarSwitchPage;
+
+  /// No description provided for @inboxEmptyAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Browse Spaces'**
+  String get inboxEmptyAction;
+
+  /// No description provided for @inboxSortByPriorityTooltip.
+  ///
+  /// In en, this message translates to:
+  /// **'Sorted by priority · tap to group by Space'**
+  String get inboxSortByPriorityTooltip;
+
+  /// No description provided for @inboxSortBySpaceTooltip.
+  ///
+  /// In en, this message translates to:
+  /// **'Grouped by Space · tap for priority'**
+  String get inboxSortBySpaceTooltip;
+
+  /// No description provided for @machinesConnectedSummary.
+  ///
+  /// In en, this message translates to:
+  /// **'{connected} / {total} connected'**
+  String machinesConnectedSummary(int connected, int total);
+
+  /// No description provided for @machinesDeleteProfileBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Removes this saved SSH profile from this device. The remote Machine is untouched.'**
+  String get machinesDeleteProfileBody;
+
+  /// No description provided for @machinesDeleteJumpHostBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Removes this saved Jump Host. Profiles using it will fall back to direct SSH.'**
+  String get machinesDeleteJumpHostBody;
+
+  /// No description provided for @machinesDeleteEasyTierBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Removes this EasyTier network and its saved secret from the device vault.'**
+  String get machinesDeleteEasyTierBody;
 }
 
 class _AppLocalizationsDelegate

@@ -213,4 +213,35 @@ void main() {
       expect(statusesFirst.map((e) => e.id).toList(), <String>['r1', 'p2', 'p1']);
     });
   });
+
+  group('machineDisplayName', () {
+    test('returns friendly machine name and falls back to raw id when absent or blank', () {
+      final machines = <FfiMachineStatus>[
+        FfiMachineStatus(
+          machineId: 'm-1796264385814',
+          name: 'Mac Studio',
+          state: FfiMachineConnectionState.connected,
+          hintKind: FfiDisconnectHintKind.none,
+          isDirect: true,
+          enabled: true,
+          retryAttempt: 0,
+          lastInboundMs: BigInt.zero,
+        ),
+        FfiMachineStatus(
+          machineId: 'm-blank',
+          name: '   ',
+          state: FfiMachineConnectionState.disconnected,
+          hintKind: FfiDisconnectHintKind.none,
+          isDirect: true,
+          enabled: true,
+          retryAttempt: 0,
+          lastInboundMs: BigInt.zero,
+        ),
+      ];
+      expect(machineDisplayNameFromList(machines, 'm-1796264385814'), 'Mac Studio');
+      expect(machineDisplayNameFromList(machines, 'm-blank'), 'm-blank');
+      expect(machineDisplayNameFromList(machines, 'm-unknown'), 'm-unknown');
+      expect(machineDisplayName(null, 'm-unknown'), 'm-unknown');
+    });
+  });
 }

@@ -90,6 +90,11 @@ void main() {
         (platform.mediaAndClipboard as FakeMediaAndClipboardBridge).clipboardText,
         'sudo loginctl enable-linger dev',
       );
+      expect(find.text('1 / 1 connected'), findsOneWidget);
+      // Feedback banner can be dismissed via its Close action.
+      await tester.tap(find.byTooltip('Close'));
+      await tester.pumpAndSettle();
+      expect(find.text('Copied readiness command to clipboard.'), findsNothing);
 
       // Switch to Jump Hosts tab and add a Jump Host
       await tester.tap(find.byKey(const ValueKey<String>('machines-tab-jumps')));
@@ -646,12 +651,22 @@ void main() {
       expect(profiles.single.easytierNetworkId, networks.first.id);
       expect(find.textContaining('via EasyTier Home Mesh'), findsOneWidget);
 
-      // Delete EasyTier network removes both record and Vault secret
+      // Delete EasyTier network prompts before removing record and Vault secret.
       await tester.tap(find.byKey(const ValueKey<String>('machines-tab-jumps')));
       await tester.pumpAndSettle();
       await tester.tap(
         find.byKey(ValueKey<String>('easytier-delete-${networks.first.id}')),
       );
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(TextButton, 'Cancel'));
+      await tester.pumpAndSettle();
+      expect(await client.listEasyTierNetworks(), hasLength(1));
+
+      await tester.tap(
+        find.byKey(ValueKey<String>('easytier-delete-${networks.first.id}')),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(FilledButton, 'Delete'));
       await tester.pumpAndSettle();
 
       expect(await client.listEasyTierNetworks(), isEmpty);

@@ -21,12 +21,14 @@ class InboxView extends StatelessWidget {
     super.key,
     required this.controller,
     required this.onOpenTerminal,
+    this.onBrowseSpaces,
     this.horizontalGutter = 20.0,
     this.bottomClearance = 104.0,
   });
 
   final AnywhereController controller;
   final OpenTerminalCallback onOpenTerminal;
+  final VoidCallback? onBrowseSpaces;
   final double horizontalGutter;
   final double bottomClearance;
 
@@ -166,26 +168,58 @@ class InboxView extends StatelessWidget {
                     bottomClearance,
                   ),
                   child: Center(
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: <Widget>[
-                        Icon(
-                          LucideIcons300.inbox,
-                          size: 30,
-                          color: tokens.fgMuted,
-                        ),
-                        const SizedBox(height: 10),
-                        Text(
-                          context.l10n.inboxEmptyTitle,
-                          style: AnywhereTypography.cardPrimary(tokens),
-                        ),
-                        const SizedBox(height: 4),
-                        Text(
-                          context.l10n.inboxEmptyBody,
-                          style: AnywhereTypography.cardSecondary(tokens),
-                          textAlign: TextAlign.center,
-                        ),
-                      ],
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 280),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: <Widget>[
+                          Container(
+                            width: 56,
+                            height: 56,
+                            decoration: BoxDecoration(
+                              color: tokens.bgSurface,
+                              shape: BoxShape.circle,
+                              border: Border.all(color: tokens.borderHairline),
+                            ),
+                            alignment: Alignment.center,
+                            child: ExcludeSemantics(
+                              child: Icon(
+                                LucideIcons300.inbox,
+                                size: 24,
+                                color: tokens.fgSecondary,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(height: 16),
+                          Text(
+                            context.l10n.inboxEmptyTitle,
+                            style: AnywhereTypography.cardPrimary(
+                              tokens,
+                            ).copyWith(fontSize: 16, fontWeight: FontWeight.w600),
+                            textAlign: TextAlign.center,
+                          ),
+                          const SizedBox(height: 6),
+                          Text(
+                            context.l10n.inboxEmptyBody,
+                            style: AnywhereTypography.cardSecondary(
+                              tokens,
+                            ).copyWith(height: 1.45),
+                            textAlign: TextAlign.center,
+                          ),
+                          if (onBrowseSpaces != null) ...<Widget>[
+                            const SizedBox(height: 20),
+                            OutlinedButton.icon(
+                              style: instrumentSecondaryButtonStyle(
+                                context,
+                                borderColor: tokens.borderHairline,
+                              ),
+                              onPressed: onBrowseSpaces,
+                              icon: const Icon(LucideIcons300.layers, size: 16),
+                              label: Text(context.l10n.inboxEmptyAction),
+                            ),
+                          ],
+                        ],
+                      ),
                     ),
                   ),
                 ),
@@ -195,34 +229,41 @@ class InboxView extends StatelessWidget {
                 SliverToBoxAdapter(
                   child: _buildSectionBlock(
                     context,
+                    snapshot: snapshot,
                     tokens: tokens,
                     title: context.l10n.statusPinned,
                     items: inbox.pinned,
                     urgent: false,
+                    isFirst: true,
                     showSpaceInRow: sortMode == FfiInboxSortMode.priority,
                     collapsible: false,
                     collapsed: false,
                   ),
                 ),
-              for (final section in inbox.sections)
+              for (var sIdx = 0; sIdx < inbox.sections.length; sIdx++)
                 SliverToBoxAdapter(
                   child: _buildSectionBlock(
                     context,
+                    snapshot: snapshot,
                     tokens: tokens,
                     title: sortMode == FfiInboxSortMode.priority
-                        ? _bucketTitle(context.l10n, section.bucket)
-                        : section.label,
-                    items: section.items,
+                        ? _bucketTitle(
+                            context.l10n,
+                            inbox.sections[sIdx].bucket,
+                          )
+                        : inbox.sections[sIdx].label,
+                    items: inbox.sections[sIdx].items,
                     urgent:
                         sortMode == FfiInboxSortMode.priority &&
-                        section.bucket == FfiInboxBucket.needsYou,
+                        inbox.sections[sIdx].bucket == FfiInboxBucket.needsYou,
+                    isFirst: inbox.pinned.isEmpty && sIdx == 0,
                     showSpaceInRow: sortMode == FfiInboxSortMode.priority,
                     collapsible:
                         sortMode == FfiInboxSortMode.priority &&
-                        section.bucket == FfiInboxBucket.idle,
+                        inbox.sections[sIdx].bucket == FfiInboxBucket.idle,
                     collapsed:
                         sortMode == FfiInboxSortMode.priority &&
-                        section.bucket == FfiInboxBucket.idle &&
+                        inbox.sections[sIdx].bucket == FfiInboxBucket.idle &&
                         idleCollapsed,
                     onToggleCollapse: () => unawaited(
                       controller.client.setIdleCollapsed(
@@ -250,10 +291,12 @@ class InboxView extends StatelessWidget {
 
   Widget _buildSectionBlock(
     BuildContext context, {
+    required FfiAppSnapshot? snapshot,
     required AnywhereTokens tokens,
     required String title,
     required List<FfiInboxItem> items,
     required bool urgent,
+    required bool isFirst,
     required bool showSpaceInRow,
     required bool collapsible,
     required bool collapsed,
@@ -300,7 +343,7 @@ class InboxView extends StatelessWidget {
           Padding(
             padding: EdgeInsets.fromLTRB(
               horizontalGutter,
-              24,
+              isFirst ? 16 : 24,
               horizontalGutter,
               6,
             ),
@@ -319,6 +362,7 @@ class InboxView extends StatelessWidget {
               index: i,
               child: _InboxItemRow(
                 item: items[i],
+                machineName: machineDisplayName(snapshot, items[i].machineId),
                 gutter: horizontalGutter,
                 showSpaceInRow: showSpaceInRow,
                 onTap: () => unawaited(_openItem(items[i])),
@@ -356,6 +400,7 @@ class InboxView extends StatelessWidget {
 class _InboxItemRow extends StatelessWidget {
   const _InboxItemRow({
     required this.item,
+    required this.machineName,
     required this.gutter,
     required this.showSpaceInRow,
     required this.onTap,
@@ -366,6 +411,7 @@ class _InboxItemRow extends StatelessWidget {
   });
 
   final FfiInboxItem item;
+  final String machineName;
   final double gutter;
   final bool showSpaceInRow;
   final VoidCallback onTap;
@@ -441,6 +487,11 @@ class _InboxItemRow extends StatelessWidget {
             onLongPress: onLongPress,
             child: DecoratedBox(
               decoration: BoxDecoration(
+                color: needsYou
+                    ? tokens.signalNeedsYouBg.withValues(
+                        alpha: tokens.isLight ? 0.42 : 0.30,
+                      )
+                    : Colors.transparent,
                 border: Border(
                   left: BorderSide(
                     color: needsYou
@@ -505,8 +556,8 @@ class _InboxItemRow extends StatelessWidget {
                               Expanded(
                                 child: Text(
                                   showSpaceInRow
-                                      ? '${item.spaceName} · ${item.machineId}'
-                                      : item.machineId,
+                                      ? '${item.spaceName} · $machineName'
+                                      : machineName,
                                   style: meta,
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
@@ -523,39 +574,77 @@ class _InboxItemRow extends StatelessWidget {
                             ],
                           ),
                           if (item.subAgents.isNotEmpty)
-                            GestureDetector(
-                              key: Key(
-                                'inbox-subagents-${item.qualifiedTerminal}',
-                              ),
-                              behavior: HitTestBehavior.opaque,
-                              onTap: onOpenSubAgents,
-                              child: ConstrainedBox(
-                                constraints: const BoxConstraints(
-                                  minHeight: 32,
+                            Semantics(
+                              button: true,
+                              label: _subAgentSummary(context.l10n),
+                              child: GestureDetector(
+                                key: Key(
+                                  'inbox-subagents-${item.qualifiedTerminal}',
                                 ),
-                                child: Row(
-                                  children: <Widget>[
-                                    Icon(
-                                      LucideIcons300.cornerDownRight,
-                                      size: 13,
-                                      color: subAgentNeeds
-                                          ? tokens.signalNeedsYou
-                                          : tokens.fgSecondary,
-                                    ),
-                                    const SizedBox(width: 6),
-                                    Flexible(
-                                      child: Text(
-                                        _subAgentSummary(context.l10n),
-                                        style: meta.copyWith(
+                                behavior: HitTestBehavior.opaque,
+                                onTap: onOpenSubAgents,
+                                child: ConstrainedBox(
+                                  constraints: const BoxConstraints(
+                                    minHeight: 44,
+                                  ),
+                                  child: Align(
+                                    alignment: Alignment.centerLeft,
+                                    child: Container(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 8,
+                                        vertical: 5,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color: subAgentNeeds
+                                            ? tokens.signalNeedsYouBg
+                                            : tokens.bgSurface,
+                                        borderRadius: BorderRadius.circular(8),
+                                        border: Border.all(
                                           color: subAgentNeeds
                                               ? tokens.signalNeedsYou
-                                              : tokens.fgSecondary,
+                                                    .withValues(alpha: 0.35)
+                                              : tokens.borderHairline,
                                         ),
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
+                                      ),
+                                      child: Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: <Widget>[
+                                          ExcludeSemantics(
+                                            child: Icon(
+                                              LucideIcons300.cornerDownRight,
+                                              size: 13,
+                                              color: subAgentNeeds
+                                                  ? tokens.signalNeedsYou
+                                                  : tokens.fgSecondary,
+                                            ),
+                                          ),
+                                          const SizedBox(width: 6),
+                                          Flexible(
+                                            child: Text(
+                                              _subAgentSummary(context.l10n),
+                                              style: meta.copyWith(
+                                                color: subAgentNeeds
+                                                    ? tokens.signalNeedsYou
+                                                    : tokens.fgSecondary,
+                                              ),
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                            ),
+                                          ),
+                                          const SizedBox(width: 4),
+                                          ExcludeSemantics(
+                                            child: Icon(
+                                              LucideIcons300.chevronRight,
+                                              size: 13,
+                                              color: subAgentNeeds
+                                                  ? tokens.signalNeedsYou
+                                                  : tokens.fgMuted,
+                                            ),
+                                          ),
+                                        ],
                                       ),
                                     ),
-                                  ],
+                                  ),
                                 ),
                               ),
                             ),
