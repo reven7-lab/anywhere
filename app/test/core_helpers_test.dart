@@ -6,7 +6,10 @@ import 'package:anywhere/core/snapshot_queries.dart';
 import 'package:anywhere/features/machines/ssh_validators.dart';
 import 'package:anywhere/l10n/app_localizations.dart';
 import 'package:anywhere/theme/anywhere_theme.dart';
+import 'package:anywhere/ui/status.dart';
 import 'package:flutter_test/flutter_test.dart';
+
+import 'support/fake_anywhere_client.dart';
 
 void main() {
   group('remote_path', () {
@@ -242,6 +245,44 @@ void main() {
       expect(machineDisplayNameFromList(machines, 'm-blank'), 'm-blank');
       expect(machineDisplayNameFromList(machines, 'm-unknown'), 'm-unknown');
       expect(machineDisplayName(null, 'm-unknown'), 'm-unknown');
+    });
+  });
+
+  group('machine status helpers', () {
+    test('isMachineConnecting classifies in-flight connection phases only', () {
+      const connecting = <FfiMachineConnectionState>{
+        FfiMachineConnectionState.connectingJump,
+        FfiMachineConnectionState.connectingTarget,
+        FfiMachineConnectionState.authenticating,
+        FfiMachineConnectionState.handshaking,
+      };
+      for (final state in FfiMachineConnectionState.values) {
+        expect(isMachineConnecting(state), connecting.contains(state));
+      }
+    });
+
+    test('resolveMachineStatus finds matching machine or returns null', () async {
+      final client = FakeAnywhereClient(startWithDemoData: false);
+      client.setMachineState('m-1', FfiMachineConnectionState.degraded);
+      final snapshot = await client.getSnapshot();
+      expect(resolveMachineStatus(null, 'm-1'), isNull);
+      expect(resolveMachineStatus(snapshot, 'm-missing'), isNull);
+      expect(resolveMachineStatus(snapshot, 'm-1')?.state, FfiMachineConnectionState.degraded);
+      await client.dispose();
+    });
+
+    test('machineStateLabel maps every connection state to localized copy', () {
+      final l10n = lookupAppLocalizations(const Locale('en'));
+      expect(machineStateLabel(l10n, FfiMachineConnectionState.connected), 'connected');
+      expect(machineStateLabel(l10n, FfiMachineConnectionState.degraded), 'degraded');
+      expect(machineStateLabel(l10n, FfiMachineConnectionState.authPaused), 'auth paused');
+      expect(machineStateLabel(l10n, FfiMachineConnectionState.suspended), 'suspended');
+      expect(machineStateLabel(l10n, FfiMachineConnectionState.connectingJump), 'connecting jump');
+      expect(machineStateLabel(l10n, FfiMachineConnectionState.connectingTarget), 'connecting');
+      expect(machineStateLabel(l10n, FfiMachineConnectionState.verifyingHostKey), 'verifying host key');
+      expect(machineStateLabel(l10n, FfiMachineConnectionState.authenticating), 'authenticating');
+      expect(machineStateLabel(l10n, FfiMachineConnectionState.handshaking), 'handshaking');
+      expect(machineStateLabel(l10n, FfiMachineConnectionState.disconnected), 'offline');
     });
   });
 }

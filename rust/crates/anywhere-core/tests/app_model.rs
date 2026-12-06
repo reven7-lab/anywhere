@@ -543,3 +543,118 @@ fn project_inbox_deduplicates_duplicate_terminal_references_in_doc() {
         .count();
     assert_eq!(count, 1, "inbox must not emit duplicate items for the same terminal");
 }
+
+#[test]
+fn place_terminal_reuses_preadopted_terminals_across_new_space_tab_and_split_variants() {
+    use anywhere_core::model::{TerminalPlacement, list_terminals};
+
+    let mut model = AppModel::new(Arc::new(FakeClock::new(1_000)));
+
+    // 1. Pre-adopted NewSpace: reconcile creates unnamed space & unnamed tab first.
+    let mut t1 = make_test_terminal("t1", "/work/api", vec!["sh"]);
+    t1.labels.insert(LABEL_SPACE.into(), "s1".into());
+    t1.labels.insert(LABEL_TAB.into(), "tb1".into());
+    model.apply_terminal_snapshot("m1", vec![t1.clone()]);
+    model.reconcile_machine("m1", true);
+
+    let placed_space = model
+        .place_terminal(
+            "m1/t1",
+            TerminalPlacement::NewSpace {
+                machine_id: "m1".into(),
+                space_id: "m1/s1".into(),
+                space_name: "API".into(),
+                folder: "/work/api".into(),
+                tab_id: "m1/tb1".into(),
+                tab_name: "Codex".into(),
+                pane_id: "m1/p-unused".into(),
+            },
+        )
+        .unwrap();
+    assert!(placed_space.already_adopted);
+    assert_eq!(model.spaces().len(), 1);
+    assert_eq!(model.space("m1/s1").unwrap().name, "API");
+    assert_eq!(model.tab("m1/tb1").unwrap().name, "Codex");
+    assert_eq!(model.focused_pane().as_deref(), Some(placed_space.pane_id.as_str()));
+
+    // 2. Pre-adopted TabInSpace: fills empty tab name without duplicating, and preserves non-empty names.
+    let mut t2 = make_test_terminal("t2", "/work/api", vec!["sh"]);
+    t2.labels.insert(LABEL_SPACE.into(), "s1".into());
+    t2.labels.insert(LABEL_TAB.into(), "tb2".into());
+    model.apply_terminal_snapshot("m1", vec![t1.clone(), t2.clone()]);
+    model.reconcile_machine("m1", true);
+
+    let placed_tab = model
+        .place_terminal(
+            "m1/t2",
+            TerminalPlacement::TabInSpace {
+                space_id: "m1/s1".into(),
+                tab_id: "m1/tb2".into(),
+                tab_name: "Worker".into(),
+                pane_id: "m1/p-unused-2".into(),
+            },
+        )
+        .unwrap();
+    assert!(placed_tab.already_adopted);
+    assert_eq!(model.space("m1/s1").unwrap().tabs.len(), 2);
+    assert_eq!(model.tab("m1/tb2").unwrap().name, "Worker");
+    assert_eq!(model.active_tab().unwrap().id, "m1/tb2");
+
+    // Calling again on the same already-named tab does not overwrite its non-empty name.
+    let placed_again = model
+        .place_terminal(
+            "m1/t2",
+            TerminalPlacement::TabInSpace {
+                space_id: "m1/s1".into(),
+                tab_id: "m1/tb2".into(),
+                tab_name: "Other".into(),
+                pane_id: "m1/p-unused-3".into(),
+            },
+        )
+        .unwrap();
+    assert!(placed_again.already_adopted);
+    assert_eq!(model.tab("m1/tb2").unwrap().name, "Worker");
+
+    // 3. Pre-adopted SplitPane: selects tab, focuses existing pane, leaves pane count at 2.
+    let mut t3 = make_test_terminal("t3", "/work/api", vec!["sh"]);
+    t3.labels.insert(LABEL_SPACE.into(), "s1".into());
+    t3.labels.insert(LABEL_TAB.into(), "tb1".into());
+    model.apply_terminal_snapshot("m1", vec![t1, t2, t3]);
+    model.reconcile_machine("m1", true);
+
+    let placed_split = model
+        .place_terminal(
+            "m1/t3",
+            TerminalPlacement::SplitPane {
+                target_pane_id: placed_space.pane_id.clone(),
+                pane_id: None,
+                axis: LayoutAxis::Row,
+            },
+        )
+        .unwrap();
+    assert!(placed_split.already_adopted);
+    assert_eq!(placed_split.tab_id, "m1/tb1");
+    assert_eq!(list_terminals(&model.tab("m1/tb1").unwrap().root).len(), 2);
+    assert_eq!(model.active_tab().unwrap().id, "m1/tb1");
+    assert_eq!(model.focused_pane().as_deref(), Some(placed_split.pane_id.as_str()));
+
+    // 4. Fresh SplitInTab places into existing tab without overwriting its name, and marks just_born.
+    let fresh_split = model
+        .place_terminal(
+            "m1/t4",
+            TerminalPlacement::SplitInTab {
+                space_id: "m1/s1".into(),
+                tab_id: "m1/tb2".into(),
+                pane_id: "m1/p4".into(),
+                axis: LayoutAxis::Column,
+                fallback_tab_name: "Fallback".into(),
+            },
+        )
+        .unwrap();
+    assert!(!fresh_split.already_adopted);
+    assert_eq!(model.tab("m1/tb2").unwrap().name, "Worker");
+    assert_eq!(list_terminals(&model.tab("m1/tb2").unwrap().root).len(), 2);
+    // Reconcile before t4 appears in live terminals must preserve it because it is marked just_born.
+    model.reconcile_machine("m1", true);
+    assert!(model.pane_of("m1/t4").is_some());
+}

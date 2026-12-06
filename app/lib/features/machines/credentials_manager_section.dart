@@ -55,9 +55,6 @@ class _CredentialsManagerSectionState extends State<CredentialsManagerSection> {
       builder: (BuildContext dialogContext) {
         final tokens = AnywhereTokens.of(dialogContext);
         return AlertDialog(
-          backgroundColor: tokens.bgSurfaceRaised,
-          surfaceTintColor: Colors.transparent,
-          shape: instrumentDialogShape(tokens),
           title: Row(
             children: <Widget>[
               ExcludeSemantics(
@@ -212,9 +209,6 @@ class _CredentialsManagerSectionState extends State<CredentialsManagerSection> {
         builder: (BuildContext dialogContext) {
           final tokens = AnywhereTokens.of(dialogContext);
           return AlertDialog(
-            backgroundColor: tokens.bgSurfaceRaised,
-            surfaceTintColor: Colors.transparent,
-            shape: instrumentDialogShape(tokens),
             title: Text(
               context.l10n.credentialsCertTitle,
               style: AnywhereTypography.title(tokens),
@@ -390,7 +384,6 @@ class _CredentialsManagerSectionState extends State<CredentialsManagerSection> {
           Row(
             children: <Widget>[
               SettingsBadgeIcon(
-                color: tokens.fgSecondary,
                 iconColor: expiry?.color,
                 icon: LucideIcons300.keyRound,
               ),
@@ -530,8 +523,7 @@ class _CredentialsManagerSectionState extends State<CredentialsManagerSection> {
       padding: const EdgeInsets.fromLTRB(14, 6, 6, 6),
       child: Row(
         children: <Widget>[
-          SettingsBadgeIcon(
-            color: tokens.fgSecondary,
+          const SettingsBadgeIcon(
             icon: LucideIcons300.lockKeyhole,
           ),
           const SizedBox(width: 12),
@@ -622,9 +614,6 @@ class _KeygenDialogState extends State<_KeygenDialog> {
   Widget build(BuildContext context) {
     final tokens = AnywhereTokens.of(context);
     return AlertDialog(
-      backgroundColor: tokens.bgSurfaceRaised,
-      surfaceTintColor: Colors.transparent,
-      shape: instrumentDialogShape(tokens),
       title: Text(
         context.l10n.credentialsKeygenTitle,
         style: AnywhereTypography.title(tokens),
@@ -821,9 +810,6 @@ class _ImportCredentialDialogState extends State<_ImportCredentialDialog> {
   Widget build(BuildContext context) {
     final tokens = AnywhereTokens.of(context);
     return AlertDialog(
-      backgroundColor: tokens.bgSurfaceRaised,
-      surfaceTintColor: Colors.transparent,
-      shape: instrumentDialogShape(tokens),
       title: Text(
         context.l10n.credentialsImportTitle,
         style: AnywhereTypography.title(tokens),
@@ -1027,9 +1013,6 @@ class _ReplaceCertificateDialogState extends State<_ReplaceCertificateDialog> {
   Widget build(BuildContext context) {
     final tokens = AnywhereTokens.of(context);
     return AlertDialog(
-      backgroundColor: tokens.bgSurfaceRaised,
-      surfaceTintColor: Colors.transparent,
-      shape: instrumentDialogShape(tokens),
       title: Text(
         context.l10n.credentialsReplaceTitle,
         style: AnywhereTypography.title(tokens),

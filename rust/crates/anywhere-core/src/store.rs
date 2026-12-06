@@ -304,25 +304,20 @@ impl LocalStore {
         Ok(rows > 0)
     }
 
-    pub fn list_jump_hosts(&self) -> Result<Vec<JumpHostRecord>, CoreError> {
+    pub fn get_jump_host(&self, id: &str) -> Result<Option<JumpHostRecord>, CoreError> {
         let conn = self.conn.lock().unwrap();
         let mut stmt = conn.prepare(
             "SELECT id, name, host, port, username, credential_slot_id, created_ms, updated_ms
-             FROM jump_hosts ORDER BY name ASC, id ASC;",
+             FROM jump_hosts WHERE id = ?1;",
         )?;
-        let rows = stmt.query_map([], |row| {
-            Ok(JumpHostRecord {
-                id: row.get(0)?,
-                name: row.get(1)?,
-                host: row.get(2)?,
-                port: row.get::<_, i64>(3)? as u16,
-                username: row.get(4)?,
-                credential_slot_id: row.get(5)?,
-                created_ms: row.get::<_, i64>(6)? as u64,
-                updated_ms: row.get::<_, i64>(7)? as u64,
-            })
-        })?;
-        rows.collect::<Result<Vec<_>, _>>().map_err(CoreError::from)
+        stmt.query_row(params![id], map_jump_host_row)
+            .optional()
+            .map_err(CoreError::from)
+    }
+
+    pub fn list_jump_hosts(&self) -> Result<Vec<JumpHostRecord>, CoreError> {
+        let conn = self.conn.lock().unwrap();
+        list_jump_hosts_on(&conn)
     }
 
     // ---- EasyTier Networks (app-scoped no-tun overlays; secrets stay in CredentialVault) ----
@@ -348,56 +343,14 @@ impl LocalStore {
                     encryption_algorithm, disable_p2p, stun_servers_json, created_ms, updated_ms
              FROM easytier_networks WHERE id = ?1;",
         )?;
-        stmt.query_row(params![id], |row| {
-            let peers_json: String = row.get(4)?;
-            let peers: Vec<String> = serde_json::from_str(&peers_json).unwrap_or_default();
-            let stun_json: String = row.get(8)?;
-            let stun_servers: Vec<String> = serde_json::from_str(&stun_json).unwrap_or_default();
-            Ok(EasyTierNetworkRecord {
-                id: row.get(0)?,
-                name: row.get(1)?,
-                network_name: row.get(2)?,
-                secret_slot_id: row.get(3)?,
-                peers,
-                ipv4: row.get(5)?,
-                encryption_algorithm: row.get(6)?,
-                disable_p2p: row.get::<_, i64>(7)? != 0,
-                stun_servers,
-                created_ms: row.get::<_, i64>(9)? as u64,
-                updated_ms: row.get::<_, i64>(10)? as u64,
-            })
-        })
-        .optional()
-        .map_err(CoreError::from)
+        stmt.query_row(params![id], map_easytier_row)
+            .optional()
+            .map_err(CoreError::from)
     }
 
     pub fn list_easytier_networks(&self) -> Result<Vec<EasyTierNetworkRecord>, CoreError> {
         let conn = self.conn.lock().unwrap();
-        let mut stmt = conn.prepare(
-            "SELECT id, name, network_name, secret_slot_id, peers_json, ipv4,
-                    encryption_algorithm, disable_p2p, stun_servers_json, created_ms, updated_ms
-             FROM easytier_networks ORDER BY name ASC, id ASC;",
-        )?;
-        let rows = stmt.query_map([], |row| {
-            let peers_json: String = row.get(4)?;
-            let peers: Vec<String> = serde_json::from_str(&peers_json).unwrap_or_default();
-            let stun_json: String = row.get(8)?;
-            let stun_servers: Vec<String> = serde_json::from_str(&stun_json).unwrap_or_default();
-            Ok(EasyTierNetworkRecord {
-                id: row.get(0)?,
-                name: row.get(1)?,
-                network_name: row.get(2)?,
-                secret_slot_id: row.get(3)?,
-                peers,
-                ipv4: row.get(5)?,
-                encryption_algorithm: row.get(6)?,
-                disable_p2p: row.get::<_, i64>(7)? != 0,
-                stun_servers,
-                created_ms: row.get::<_, i64>(9)? as u64,
-                updated_ms: row.get::<_, i64>(10)? as u64,
-            })
-        })?;
-        rows.collect::<Result<Vec<_>, _>>().map_err(CoreError::from)
+        list_easytier_networks_on(&conn)
     }
 
     // ---- SSH Profiles ----
@@ -413,39 +366,21 @@ impl LocalStore {
         Ok(rows > 0)
     }
 
-    pub fn list_ssh_profiles(&self) -> Result<Vec<SshProfileRecord>, CoreError> {
+    pub fn get_ssh_profile(&self, id: &str) -> Result<Option<SshProfileRecord>, CoreError> {
         let conn = self.conn.lock().unwrap();
         let mut stmt = conn.prepare(
             "SELECT id, name, host, port, username, jump_host_id, easytier_network_id, credential_slot_id,
                     hc_session, herdr_core_bin, remote_os, enabled, last_core_id, created_ms, updated_ms
-             FROM ssh_profiles ORDER BY name ASC, id ASC;",
+             FROM ssh_profiles WHERE id = ?1;",
         )?;
-        let rows = stmt.query_map([], |row| {
-            let os_raw: String = row.get(10)?;
-            let remote_os = if os_raw == "windows" {
-                RemoteOs::Windows
-            } else {
-                RemoteOs::Unix
-            };
-            Ok(SshProfileRecord {
-                id: row.get(0)?,
-                name: row.get(1)?,
-                host: row.get(2)?,
-                port: row.get::<_, i64>(3)? as u16,
-                username: row.get(4)?,
-                jump_host_id: row.get(5)?,
-                easytier_network_id: row.get(6)?,
-                credential_slot_id: row.get(7)?,
-                hc_session: row.get(8)?,
-                herdr_core_bin: row.get(9)?,
-                remote_os,
-                enabled: row.get::<_, i64>(11)? != 0,
-                last_core_id: row.get(12)?,
-                created_ms: row.get::<_, i64>(13)? as u64,
-                updated_ms: row.get::<_, i64>(14)? as u64,
-            })
-        })?;
-        rows.collect::<Result<Vec<_>, _>>().map_err(CoreError::from)
+        stmt.query_row(params![id], map_ssh_profile_row)
+            .optional()
+            .map_err(CoreError::from)
+    }
+
+    pub fn list_ssh_profiles(&self) -> Result<Vec<SshProfileRecord>, CoreError> {
+        let conn = self.conn.lock().unwrap();
+        list_ssh_profiles_on(&conn)
     }
 
     // ---- SSH Credential Metadata (strictly non-secret) ----
@@ -466,31 +401,7 @@ impl LocalStore {
 
     pub fn list_credential_meta(&self) -> Result<Vec<SshCredentialMetaRecord>, CoreError> {
         let conn = self.conn.lock().unwrap();
-        let mut stmt = conn.prepare(
-            "SELECT slot_id, label, algorithm, fingerprint_sha256, public_key_openssh,
-                    cert_key_id, cert_principals_json, cert_valid_after, cert_valid_before,
-                    cert_ca_fingerprint, created_ms
-             FROM ssh_credential_meta ORDER BY label ASC, slot_id ASC;",
-        )?;
-        let rows = stmt.query_map([], |row| {
-            let principals_raw: String = row.get(6)?;
-            let cert_principals =
-                serde_json::from_str::<Vec<String>>(&principals_raw).unwrap_or_default();
-            Ok(SshCredentialMetaRecord {
-                slot_id: row.get(0)?,
-                label: row.get(1)?,
-                algorithm: row.get(2)?,
-                fingerprint_sha256: row.get(3)?,
-                public_key_openssh: row.get(4)?,
-                cert_key_id: row.get(5)?,
-                cert_principals,
-                cert_valid_after: row.get::<_, Option<i64>>(7)?.map(|v| v as u64),
-                cert_valid_before: row.get::<_, Option<i64>>(8)?.map(|v| v as u64),
-                cert_ca_fingerprint: row.get(9)?,
-                created_ms: row.get::<_, i64>(10)? as u64,
-            })
-        })?;
-        rows.collect::<Result<Vec<_>, _>>().map_err(CoreError::from)
+        list_credential_meta_on(&conn)
     }
 
     // ---- Known Hosts ----
@@ -502,9 +413,7 @@ impl LocalStore {
 
     pub fn list_known_host_lines(&self) -> Result<Vec<String>, CoreError> {
         let conn = self.conn.lock().unwrap();
-        let mut stmt = conn.prepare("SELECT entry_line FROM known_hosts ORDER BY id ASC;")?;
-        let rows = stmt.query_map([], |row| row.get::<_, String>(0))?;
-        rows.collect::<Result<Vec<_>, _>>().map_err(CoreError::from)
+        list_known_host_lines_on(&conn)
     }
 
     pub fn delete_known_host_line(&self, line: &str) -> Result<bool, CoreError> {
@@ -716,44 +625,44 @@ impl LocalStore {
 
     pub fn load_preferences(&self) -> Result<UserPreferences, CoreError> {
         let conn = self.conn.lock().unwrap();
-        let raw: Option<String> = conn
-            .query_row(
-                "SELECT json FROM preferences WHERE singleton = 1;",
-                [],
-                |row| row.get(0),
-            )
-            .optional()?;
-        match raw {
-            Some(text) => Ok(serde_json::from_str(&text)?),
-            None => Ok(UserPreferences::default()),
-        }
+        load_preferences_on(&conn)
     }
 
     // ---- Non-Secret JSON Export / Import ----
 
-    /// Exports non-secret configuration as pretty JSON (strictly excluding private keys/tokens).
+    /// Exports non-secret configuration as pretty JSON from a single consistent read transaction.
     pub fn export_config_json(&self) -> Result<String, CoreError> {
-        let payload = ExportedConfig {
-            format_version: 1,
-            jump_hosts: self.list_jump_hosts()?,
-            easytier_networks: self.list_easytier_networks()?,
-            ssh_profiles: self.list_ssh_profiles()?,
-            credential_meta: self.list_credential_meta()?,
-            known_hosts: self.list_known_host_lines()?,
-            preferences: self.load_preferences()?,
+        let payload = {
+            let conn = self.conn.lock().unwrap();
+            let tx = conn.unchecked_transaction()?;
+            let payload = ExportedConfig {
+                format_version: 1,
+                jump_hosts: list_jump_hosts_on(&tx)?,
+                easytier_networks: list_easytier_networks_on(&tx)?,
+                ssh_profiles: list_ssh_profiles_on(&tx)?,
+                credential_meta: list_credential_meta_on(&tx)?,
+                known_hosts: list_known_host_lines_on(&tx)?,
+                preferences: load_preferences_on(&tx)?,
+            };
+            tx.finish()?;
+            payload
         };
         Ok(serde_json::to_string_pretty(&payload)?)
     }
 
-    /// Imports non-secret configuration atomically, enforcing referential integrity.
-    pub fn import_config_json(&self, json_text: &str, now_ms: u64) -> Result<(), CoreError> {
-        // Parse strictly into typed ExportedConfig so any extra secret fields are dropped.
-        let cfg: ExportedConfig = serde_json::from_str(json_text)?;
+    /// Validates and imports a parsed non-secret configuration atomically.
+    pub fn import_config(&self, cfg: &ExportedConfig, now_ms: u64) -> Result<(), CoreError> {
         if cfg.format_version == 0 || cfg.format_version > 1 {
             return Err(CoreError::InvalidConfig(format!(
                 "unsupported config export format version {}",
                 cfg.format_version
             )));
+        }
+        for net in &cfg.easytier_networks {
+            crate::easytier::validate_easytier_network(net)?;
+        }
+        for line in &cfg.known_hosts {
+            KnownHostsStore::parse(line)?;
         }
 
         let jump_ids: HashSet<&str> = cfg.jump_hosts.iter().map(|j| j.id.as_str()).collect();
@@ -803,6 +712,149 @@ impl LocalStore {
 
         tx.commit()?;
         Ok(())
+    }
+
+    /// Parses and imports non-secret configuration atomically, enforcing validation and referential integrity.
+    pub fn import_config_json(&self, json_text: &str, now_ms: u64) -> Result<(), CoreError> {
+        // Parse strictly into typed ExportedConfig so any extra secret fields are dropped.
+        let cfg: ExportedConfig = serde_json::from_str(json_text)?;
+        self.import_config(&cfg, now_ms)
+    }
+}
+
+fn map_jump_host_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<JumpHostRecord> {
+    Ok(JumpHostRecord {
+        id: row.get(0)?,
+        name: row.get(1)?,
+        host: row.get(2)?,
+        port: row.get::<_, i64>(3)? as u16,
+        username: row.get(4)?,
+        credential_slot_id: row.get(5)?,
+        created_ms: row.get::<_, i64>(6)? as u64,
+        updated_ms: row.get::<_, i64>(7)? as u64,
+    })
+}
+
+fn map_easytier_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<EasyTierNetworkRecord> {
+    let peers_json: String = row.get(4)?;
+    let peers: Vec<String> = serde_json::from_str(&peers_json).unwrap_or_default();
+    let stun_json: String = row.get(8)?;
+    let stun_servers: Vec<String> = serde_json::from_str(&stun_json).unwrap_or_default();
+    Ok(EasyTierNetworkRecord {
+        id: row.get(0)?,
+        name: row.get(1)?,
+        network_name: row.get(2)?,
+        secret_slot_id: row.get(3)?,
+        peers,
+        ipv4: row.get(5)?,
+        encryption_algorithm: row.get(6)?,
+        disable_p2p: row.get::<_, i64>(7)? != 0,
+        stun_servers,
+        created_ms: row.get::<_, i64>(9)? as u64,
+        updated_ms: row.get::<_, i64>(10)? as u64,
+    })
+}
+
+fn map_ssh_profile_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<SshProfileRecord> {
+    let os_raw: String = row.get(10)?;
+    let remote_os = if os_raw == "windows" {
+        RemoteOs::Windows
+    } else {
+        RemoteOs::Unix
+    };
+    Ok(SshProfileRecord {
+        id: row.get(0)?,
+        name: row.get(1)?,
+        host: row.get(2)?,
+        port: row.get::<_, i64>(3)? as u16,
+        username: row.get(4)?,
+        jump_host_id: row.get(5)?,
+        easytier_network_id: row.get(6)?,
+        credential_slot_id: row.get(7)?,
+        hc_session: row.get(8)?,
+        herdr_core_bin: row.get(9)?,
+        remote_os,
+        enabled: row.get::<_, i64>(11)? != 0,
+        last_core_id: row.get(12)?,
+        created_ms: row.get::<_, i64>(13)? as u64,
+        updated_ms: row.get::<_, i64>(14)? as u64,
+    })
+}
+
+fn list_jump_hosts_on(conn: &Connection) -> Result<Vec<JumpHostRecord>, CoreError> {
+    let mut stmt = conn.prepare(
+        "SELECT id, name, host, port, username, credential_slot_id, created_ms, updated_ms
+         FROM jump_hosts ORDER BY name ASC, id ASC;",
+    )?;
+    let rows = stmt.query_map([], map_jump_host_row)?;
+    rows.collect::<Result<Vec<_>, _>>().map_err(CoreError::from)
+}
+
+fn list_easytier_networks_on(conn: &Connection) -> Result<Vec<EasyTierNetworkRecord>, CoreError> {
+    let mut stmt = conn.prepare(
+        "SELECT id, name, network_name, secret_slot_id, peers_json, ipv4,
+                encryption_algorithm, disable_p2p, stun_servers_json, created_ms, updated_ms
+         FROM easytier_networks ORDER BY name ASC, id ASC;",
+    )?;
+    let rows = stmt.query_map([], map_easytier_row)?;
+    rows.collect::<Result<Vec<_>, _>>().map_err(CoreError::from)
+}
+
+fn list_ssh_profiles_on(conn: &Connection) -> Result<Vec<SshProfileRecord>, CoreError> {
+    let mut stmt = conn.prepare(
+        "SELECT id, name, host, port, username, jump_host_id, easytier_network_id, credential_slot_id,
+                hc_session, herdr_core_bin, remote_os, enabled, last_core_id, created_ms, updated_ms
+         FROM ssh_profiles ORDER BY name ASC, id ASC;",
+    )?;
+    let rows = stmt.query_map([], map_ssh_profile_row)?;
+    rows.collect::<Result<Vec<_>, _>>().map_err(CoreError::from)
+}
+
+fn list_credential_meta_on(conn: &Connection) -> Result<Vec<SshCredentialMetaRecord>, CoreError> {
+    let mut stmt = conn.prepare(
+        "SELECT slot_id, label, algorithm, fingerprint_sha256, public_key_openssh,
+                cert_key_id, cert_principals_json, cert_valid_after, cert_valid_before,
+                cert_ca_fingerprint, created_ms
+         FROM ssh_credential_meta ORDER BY label ASC, slot_id ASC;",
+    )?;
+    let rows = stmt.query_map([], |row| {
+        let principals_raw: String = row.get(6)?;
+        let cert_principals =
+            serde_json::from_str::<Vec<String>>(&principals_raw).unwrap_or_default();
+        Ok(SshCredentialMetaRecord {
+            slot_id: row.get(0)?,
+            label: row.get(1)?,
+            algorithm: row.get(2)?,
+            fingerprint_sha256: row.get(3)?,
+            public_key_openssh: row.get(4)?,
+            cert_key_id: row.get(5)?,
+            cert_principals,
+            cert_valid_after: row.get::<_, Option<i64>>(7)?.map(|v| v as u64),
+            cert_valid_before: row.get::<_, Option<i64>>(8)?.map(|v| v as u64),
+            cert_ca_fingerprint: row.get(9)?,
+            created_ms: row.get::<_, i64>(10)? as u64,
+        })
+    })?;
+    rows.collect::<Result<Vec<_>, _>>().map_err(CoreError::from)
+}
+
+fn list_known_host_lines_on(conn: &Connection) -> Result<Vec<String>, CoreError> {
+    let mut stmt = conn.prepare("SELECT entry_line FROM known_hosts ORDER BY id ASC;")?;
+    let rows = stmt.query_map([], |row| row.get::<_, String>(0))?;
+    rows.collect::<Result<Vec<_>, _>>().map_err(CoreError::from)
+}
+
+fn load_preferences_on(conn: &Connection) -> Result<UserPreferences, CoreError> {
+    let raw: Option<String> = conn
+        .query_row(
+            "SELECT json FROM preferences WHERE singleton = 1;",
+            [],
+            |row| row.get(0),
+        )
+        .optional()?;
+    match raw {
+        Some(text) => Ok(serde_json::from_str(&text)?),
+        None => Ok(UserPreferences::default()),
     }
 }
 

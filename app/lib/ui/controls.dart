@@ -341,19 +341,16 @@ class InstrumentSectionHeader extends StatelessWidget {
   }
 }
 
-/// Monochrome line icon for Settings rows. [color] is accepted for call-site
-/// compatibility; rows stay single-ink so colour keeps meaning status.
+/// Monochrome line icon for Settings rows and compact sheet tiles.
 class SettingsBadgeIcon extends StatelessWidget {
   const SettingsBadgeIcon({
     super.key,
-    required this.color,
     required this.icon,
     this.iconColor,
     this.size = 24,
     this.iconSize = 19,
   });
 
-  final Color color;
   final IconData icon;
   final Color? iconColor;
   final double size;
@@ -819,10 +816,68 @@ ButtonStyle instrumentDangerButtonStyle(
   );
 }
 
-/// Shared modal dialog shape: `16dp` radius with a hairline edge.
-RoundedRectangleBorder instrumentDialogShape(AnywhereTokens tokens) {
-  return RoundedRectangleBorder(
-    borderRadius: BorderRadius.circular(16),
-    side: BorderSide(color: tokens.borderHairline),
+/// Builds a single-ink popup menu item with a decorative leading icon.
+PopupMenuItem<T> herdrPopupMenuItem<T>(
+  AnywhereTokens tokens, {
+  required T value,
+  required IconData icon,
+  required String label,
+}) {
+  return PopupMenuItem<T>(
+    value: value,
+    child: Row(
+      children: <Widget>[
+        ExcludeSemantics(
+          child: Icon(icon, size: 16, color: tokens.fgSecondary),
+        ),
+        const SizedBox(width: 10),
+        Flexible(
+          child: Text(
+            label,
+            style: AnywhereTypography.cardSecondary(tokens).copyWith(
+              color: tokens.fgPrimary,
+            ),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
+        ),
+      ],
+    ),
   );
+}
+
+/// 48x48dp vertical-ellipsis overflow menu styled by `ThemeData.popupMenuTheme`.
+class HerdrOverflowMenuButton<T> extends StatelessWidget {
+  const HerdrOverflowMenuButton({
+    super.key,
+    required this.tooltip,
+    required this.itemBuilder,
+    required this.onSelected,
+    this.iconColor,
+  });
+
+  final String tooltip;
+  final PopupMenuItemBuilder<T> itemBuilder;
+  final PopupMenuItemSelected<T> onSelected;
+  final Color? iconColor;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = AnywhereTokens.of(context);
+    return PopupMenuButton<T>(
+      tooltip: tooltip,
+      onSelected: onSelected,
+      itemBuilder: itemBuilder,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+        child: Center(
+          child: Icon(
+            LucideIcons300.ellipsisVertical,
+            size: 20,
+            color: iconColor ?? tokens.fgSecondary,
+          ),
+        ),
+      ),
+    );
+  }
 }

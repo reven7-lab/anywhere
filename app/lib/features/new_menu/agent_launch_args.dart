@@ -53,14 +53,50 @@ List<String> splitCommandArgv(String input) {
   return result;
 }
 
+String _normalizeAgentKey(String key) => key.trim().toLowerCase();
+
 /// Extra launch arguments configured for [agentKey], empty when the user never set any.
 String agentLaunchArgsFor(FfiUserPreferences? prefs, String agentKey) {
   if (prefs == null) return '';
-  final normalized = agentKey.trim().toLowerCase();
+  final normalized = _normalizeAgentKey(agentKey);
   for (final entry in prefs.agentLaunchArgs) {
-    if (entry.key.trim().toLowerCase() == normalized) return entry.args.trim();
+    if (_normalizeAgentKey(entry.key) == normalized) return entry.args.trim();
   }
   return '';
+}
+
+/// Inserts or replaces [next] in place by case-insensitive key, removing duplicates.
+List<FfiAgentLaunchArg> upsertAgentLaunchArg(
+  List<FfiAgentLaunchArg> current,
+  FfiAgentLaunchArg next,
+) {
+  final normalized = _normalizeAgentKey(next.key);
+  var replaced = false;
+  final list = <FfiAgentLaunchArg>[];
+  for (final entry in current) {
+    if (_normalizeAgentKey(entry.key) == normalized) {
+      if (!replaced) {
+        list.add(next);
+        replaced = true;
+      }
+    } else {
+      list.add(entry);
+    }
+  }
+  if (!replaced) list.add(next);
+  return list;
+}
+
+/// Removes every entry matching [agentKey] case-insensitively while preserving order.
+List<FfiAgentLaunchArg> removeAgentLaunchArg(
+  List<FfiAgentLaunchArg> current,
+  String agentKey,
+) {
+  final normalized = _normalizeAgentKey(agentKey);
+  return <FfiAgentLaunchArg>[
+    for (final entry in current)
+      if (_normalizeAgentKey(entry.key) != normalized) entry,
+  ];
 }
 
 /// The agent's bundled launch argv with the configured extra arguments appended.

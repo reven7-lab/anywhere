@@ -31,9 +31,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
   String? _feedback;
   String? _error;
 
-  FfiUserPreferences get _prefs =>
-      widget.controller.snapshot?.preferences ?? defaultUserPreferences();
-
   @override
   void initState() {
     super.initState();
@@ -102,7 +99,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     return ValueListenableBuilder<FfiAppSnapshot?>(
       valueListenable: widget.controller.snapshotListenable,
       builder: (BuildContext context, FfiAppSnapshot? snapshot, _) {
-        final prefs = _prefs;
+        final prefs = widget.controller.preferences;
         final activePreset = AnywhereThemePresetMapping.of(context);
         final activePalette = GhosttyTerminalPalette.resolve(
           schemeIdOrConfig: prefs.ghosttyScheme,
@@ -167,8 +164,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   children: <Widget>[
                     HerdrSettingsRow(
                       key: const ValueKey<String>('settings-row-appearance'),
-                      leading: SettingsBadgeIcon(
-                        color: tokens.fgSecondary,
+                      leading: const SettingsBadgeIcon(
                         icon: LucideIcons300.contrast,
                       ),
                       label: l10n.settingsAppearance,
@@ -180,8 +176,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     ),
                     HerdrSettingsRow(
                       key: const ValueKey<String>('settings-row-language'),
-                      leading: SettingsBadgeIcon(
-                        color: tokens.fgSecondary,
+                      leading: const SettingsBadgeIcon(
                         icon: LucideIcons300.languages,
                       ),
                       label: l10n.settingsLanguage,
@@ -195,8 +190,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       key: const ValueKey<String>(
                         'settings-row-terminal-theme',
                       ),
-                      leading: SettingsBadgeIcon(
-                        color: tokens.fgSecondary,
+                      leading: const SettingsBadgeIcon(
                         icon: LucideIcons300.palette,
                       ),
                       label: l10n.settingsTerminalTheme,
@@ -209,8 +203,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     ),
                     HerdrSettingsRow(
                       key: const ValueKey<String>('settings-row-font'),
-                      leading: SettingsBadgeIcon(
-                        color: tokens.fgSecondary,
+                      leading: const SettingsBadgeIcon(
                         icon: LucideIcons300.type,
                       ),
                       label: l10n.settingsFont,
@@ -234,8 +227,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       key: const ValueKey<String>(
                         'settings-row-agent-launch-args',
                       ),
-                      leading: SettingsBadgeIcon(
-                        color: tokens.fgSecondary,
+                      leading: const SettingsBadgeIcon(
                         icon: LucideIcons300.terminal,
                       ),
                       label: l10n.settingsAgentLaunchArgs,
@@ -250,8 +242,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     ),
                     HerdrSettingsRow(
                       key: const ValueKey<String>('settings-row-dictation'),
-                      leading: SettingsBadgeIcon(
-                        color: tokens.fgSecondary,
+                      leading: const SettingsBadgeIcon(
                         icon: LucideIcons300.mic,
                       ),
                       label: l10n.settingsDictation,
@@ -278,8 +269,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   children: <Widget>[
                     HerdrSettingsRow(
                       key: const ValueKey<String>('settings-row-demo-mode'),
-                      leading: SettingsBadgeIcon(
-                        color: tokens.fgSecondary,
+                      leading: const SettingsBadgeIcon(
                         icon: LucideIcons300.sparkles,
                       ),
                       label: l10n.settingsDemoMode,
@@ -295,8 +285,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       key: const ValueKey<String>(
                         'settings-row-alerts-backup',
                       ),
-                      leading: SettingsBadgeIcon(
-                        color: tokens.fgSecondary,
+                      leading: const SettingsBadgeIcon(
                         icon: LucideIcons300.bell,
                       ),
                       label: l10n.settingsAlertsBackup,
@@ -310,8 +299,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     ),
                     HerdrSettingsRow(
                       key: const ValueKey<String>('settings-row-about'),
-                      leading: SettingsBadgeIcon(
-                        color: tokens.fgSecondary,
+                      leading: const SettingsBadgeIcon(
                         icon: LucideIcons300.info,
                       ),
                       label: l10n.settingsAbout,

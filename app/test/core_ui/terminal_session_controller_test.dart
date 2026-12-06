@@ -51,6 +51,23 @@ class _RecordingTerminalClient extends FakeAnywhereClient {
   int searchNextCalls = 0;
   int searchPrevCalls = 0;
   bool failNextAttach = false;
+  Completer<void>? holdForegroundResume;
+  Completer<void>? foregroundResumeStarted;
+
+  @override
+  Future<void> appLifecycleChanged({required FfiLifecycleInput state}) async {
+    if (state == FfiLifecycleInput.foregroundActive &&
+        holdForegroundResume != null) {
+      final gate = holdForegroundResume!;
+      holdForegroundResume = null;
+      if (foregroundResumeStarted != null &&
+          !foregroundResumeStarted!.isCompleted) {
+        foregroundResumeStarted!.complete();
+      }
+      await gate.future;
+    }
+    await super.appLifecycleChanged(state: state);
+  }
 
   @override
   Future<FfiTerminalFrame> attachTerminal({
@@ -374,6 +391,76 @@ void main() {
       );
       await Future<void>.delayed(const Duration(milliseconds: 5));
       expect(client.attaches, hasLength(2));
+    },
+  );
+
+  test(
+    'waits to reattach until foregroundActive lifecycle sync completes',
+    () async {
+      session.updateViewportSize(const Size(400, 720));
+      session.updateCellMetrics(8.0, 20.0);
+      await session.attach();
+      expect(client.attaches, hasLength(1));
+
+      platform.lifecycleBridge.handleAppLifecycleState(AppLifecycleState.paused);
+      await Future<void>.delayed(Duration.zero);
+
+      final gate = Completer<void>();
+      final started = Completer<void>();
+      client.holdForegroundResume = gate;
+      client.foregroundResumeStarted = started;
+
+      platform.lifecycleBridge.handleAppLifecycleState(
+        AppLifecycleState.resumed,
+      );
+      await started.future.timeout(const Duration(seconds: 2));
+      await Future<void>.delayed(Duration.zero);
+      expect(
+        client.attaches,
+        hasLength(1),
+        reason: 'attach must wait until appLifecycleChanged completes',
+      );
+
+      gate.complete();
+      await Future<void>.delayed(Duration.zero);
+      expect(client.attaches, hasLength(2));
+    },
+  );
+
+  test(
+    'switchTarget to a disconnected Machine tracks its state and reattaches when it connects',
+    () async {
+      session.updateViewportSize(const Size(400, 720));
+      await session.attach();
+      expect(client.attaches, hasLength(1));
+      await Future<void>.delayed(const Duration(milliseconds: 5));
+
+      client.setMachineState(
+        'machine-b',
+        FfiMachineConnectionState.disconnected,
+      );
+      await Future<void>.delayed(const Duration(milliseconds: 5));
+      expect(
+        controller.snapshot!.machines
+            .where((m) => m.machineId == 'machine-b')
+            .single
+            .state,
+        FfiMachineConnectionState.disconnected,
+      );
+
+      client.failNextAttach = true;
+      await session.switchTarget('machine-b', 't9');
+      expect(client.attaches, hasLength(2));
+      expect(client.attaches.last.machineId, 'machine-b');
+
+      client.setMachineState(
+        'machine-b',
+        FfiMachineConnectionState.connected,
+      );
+      await Future<void>.delayed(const Duration(milliseconds: 5));
+      expect(client.attaches, hasLength(3));
+      expect(client.attaches.last.machineId, 'machine-b');
+      expect(client.attaches.last.terminalAddr, 't9');
     },
   );
 

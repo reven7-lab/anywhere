@@ -175,16 +175,6 @@ impl AnywhereCore {
         Ok(out)
     }
 
-    pub async fn terminal_scroll(
-        &self,
-        key: &TerminalKey,
-        command: ScrollViewport,
-    ) -> Result<TerminalFrameDelta, CoreError> {
-        let delta = self.terminal_scroll_local(key, command).await?;
-        self.publish_local_frame(key, &delta);
-        Ok(delta)
-    }
-
     /// Scrolls the cached terminal viewport and returns the delta directly without
     /// duplicating it onto the broadcast frame stream (for callers that apply the
     /// return value synchronously in lockstep with local gesture offsets).

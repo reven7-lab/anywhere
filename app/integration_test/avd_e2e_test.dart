@@ -50,7 +50,7 @@ void main() {
     final platform = PlatformServices.live();
     final controller = AnywhereController(client: client, platform: platform);
 
-    final filesDir = await resolveAnywhereDatabasePath();
+    final filesDir = await platform.appEnvironment.getDatabasePath();
     final dbFile = File(filesDir);
     if (dbFile.existsSync()) {
       dbFile.deleteSync();

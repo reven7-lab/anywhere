@@ -1,6 +1,6 @@
 //! SSH dialing, transport attachment, event stream pumping, disconnect handling, and Demo Mode.
 
-use super::{AnywhereCore, bump_snapshot};
+use super::{AnywhereCore, MachineDocSync, SharedState, bump_snapshot};
 use crate::demo::{DEMO_MACHINE_ID, DemoTransport};
 use crate::dialer::{ConnectCredentials, DialRequest, ensure_key_unlocked};
 use crate::easytier::prepare_easytier_for_dial;
@@ -13,6 +13,22 @@ use anywhere_protocol::{
 };
 use anywhere_ssh::{BootstrapOptions, HopKind, JumpHostSpec, SshCredential, SshError, SshProfile};
 use std::sync::Arc;
+
+/// Lifecycle transition applied atomically when tearing down a Machine connection.
+pub(crate) enum TeardownMode<'a> {
+    Disconnected,
+    Rebuilt,
+    Manual,
+    Unexpected(&'a str),
+}
+
+fn detach_machine_state(guard: &mut SharedState, machine_id: &str) {
+    if let Some(task) = guard.event_tasks.remove(machine_id) {
+        task.abort();
+    }
+    guard.transports.remove(machine_id);
+    guard.doc_sync.remove(machine_id);
+}
 
 impl AnywhereCore {
     pub fn transition_machine(&self, machine_id: &str, state: MachineConnectionState) {
@@ -47,9 +63,7 @@ impl AnywhereCore {
     ) -> Result<(), CoreError> {
         let profile = self
             .store
-            .list_ssh_profiles()?
-            .into_iter()
-            .find(|p| p.id == machine_id)
+            .get_ssh_profile(machine_id)?
             .ok_or_else(|| CoreError::MachineNotFound(machine_id.to_owned()))?;
 
         let (_dial_guard, mut cancel_rx) = self.dial.begin_dial(machine_id);
@@ -230,10 +244,8 @@ impl AnywhereCore {
         };
         let jump_rec = self
             .store
-            .list_jump_hosts()
+            .get_jump_host(jump_id)
             .map_err(|e| SshError::Config(e.to_string()))?
-            .into_iter()
-            .find(|j| &j.id == jump_id)
             .ok_or_else(|| SshError::Config(format!("missing jump host '{jump_id}'")))?;
         let cred = ensure_key_unlocked(
             self.dial.broker(),
@@ -282,7 +294,11 @@ impl AnywhereCore {
                 return Ok(registration);
             }
             CoreRegistration::PromotedOverHub { replaced_hub_id } => {
-                self.detach_machine_internal(replaced_hub_id);
+                detach_machine_state(&mut self.state.lock().unwrap(), replaced_hub_id);
+                self.terminals
+                    .lock()
+                    .await
+                    .detach_machine_streams(replaced_hub_id, false);
             }
             CoreRegistration::Accepted => {}
         }
@@ -317,8 +333,7 @@ impl AnywhereCore {
                 .schedulers
                 .entry(machine_id.to_owned())
                 .or_default();
-            guard.doc_versions.insert(machine_id.to_owned(), doc_res.version);
-            guard.doc_local_gen.entry(machine_id.to_owned()).or_insert(0);
+            guard.doc_sync_mut(machine_id).reset(doc_res.version);
             guard.model.replace_machine_doc(machine_id, &doc);
             guard.model.apply_settled_tabs(&settled_saved);
             guard
@@ -349,7 +364,10 @@ impl AnywhereCore {
                             guard.lifecycle.record_inbound(&mid);
                             let alerts = guard.model.apply_event_notification(&mid, notif);
                             guard.model.reconcile_machine(&mid, true);
-                            let gen_before = guard.doc_local_gen.get(&mid).copied().unwrap_or(0);
+                            let gen_before = guard
+                                .doc_sync
+                                .get(&mid)
+                                .map_or(0, MachineDocSync::begin_remote_fetch);
                             (alerts, gen_before)
                         };
                         if is_doc_dirty
@@ -357,11 +375,13 @@ impl AnywhereCore {
                             && let Ok(parsed) = Document::parse_value(&fresh.value)
                         {
                             let mut guard = state_arc.lock().unwrap();
-                            let cur_gen = guard.doc_local_gen.get(&mid).copied().unwrap_or(0);
-                            let cur_ver = guard.doc_versions.get(&mid).copied().unwrap_or(0);
-                            if cur_gen == gen_before && fresh.version > cur_ver {
-                                guard.doc_versions.insert(mid.clone(), fresh.version);
+                            let applied = guard
+                                .doc_sync
+                                .get_mut(&mid)
+                                .is_some_and(|sync| sync.try_apply_remote(gen_before, fresh.version));
+                            if applied {
                                 guard.model.replace_machine_doc(&mid, &parsed);
+                                guard.model.reconcile_machine(&mid, true);
                             }
                         }
                         for alert in alerts {
@@ -389,21 +409,14 @@ impl AnywhereCore {
         &self,
         machine_id: &str,
     ) -> Option<(MachineConnectionState, bool)> {
-        let profile = self
-            .store
-            .list_ssh_profiles()
-            .ok()?
-            .into_iter()
-            .find(|p| p.id == machine_id)?;
+        let profile = self.store.get_ssh_profile(machine_id).ok().flatten()?;
         let non_empty = |opt: &Option<String>| opt.as_deref().is_some_and(|s| !s.trim().is_empty());
         let target_needs_vault = non_empty(&profile.credential_slot_id);
         let jump_needs_vault = profile.jump_host_id.as_deref().is_some_and(|jump_id| {
             self.store
-                .list_jump_hosts()
+                .get_jump_host(jump_id)
                 .ok()
-                .into_iter()
                 .flatten()
-                .find(|j| j.id == jump_id)
                 .is_some_and(|j| non_empty(&j.credential_slot_id))
         });
         let easytier_needs_vault = profile.easytier_network_id.as_deref().is_some_and(|net_id| {
@@ -424,6 +437,62 @@ impl AnywhereCore {
         ))
     }
 
+    /// Atomically verifies `expected_transport` (if provided), detaches in-memory transport/event/doc
+    /// state and updates lifecycle BEFORE awaiting stream/SSH teardown so a concurrent reconnect cannot
+    /// be clobbered. Caller must hold `runtime().lifecycle_lock()`.
+    pub(crate) async fn teardown_machine_unlocked(
+        &self,
+        machine_id: &str,
+        expected_transport: Option<&Arc<dyn CoreTransport>>,
+        abort_watcher: bool,
+        mode: TeardownMode<'_>,
+        remove_vt_sessions: bool,
+    ) -> bool {
+        {
+            let mut guard = self.state.lock().unwrap();
+            if let Some(expected) = expected_transport {
+                let matches_active = matches!(
+                    guard.lifecycle.state(machine_id),
+                    Some(MachineConnectionState::Connected | MachineConnectionState::Degraded)
+                ) && guard
+                    .transports
+                    .get(machine_id)
+                    .is_some_and(|cur| Arc::ptr_eq(cur, expected));
+                if !matches_active {
+                    return false;
+                }
+            }
+            detach_machine_state(&mut guard, machine_id);
+            match mode {
+                TeardownMode::Disconnected => {
+                    guard
+                        .lifecycle
+                        .transition(machine_id, MachineConnectionState::Disconnected);
+                }
+                TeardownMode::Rebuilt => {
+                    guard.lifecycle.mark_rebuilt_disconnect(machine_id);
+                }
+                TeardownMode::Manual => {
+                    guard.lifecycle.mark_manual_disconnect(machine_id);
+                }
+                TeardownMode::Unexpected(reason) => {
+                    guard.lifecycle.mark_unexpected_disconnect(machine_id, reason);
+                }
+            }
+        }
+        self.dial.abort_dial(machine_id);
+        if abort_watcher {
+            self.dial.abort_disconnect_watcher(machine_id);
+        }
+        self.terminals
+            .lock()
+            .await
+            .detach_machine_streams(machine_id, remove_vt_sessions);
+        self.dial.dialer().disconnect_machine(machine_id).await;
+        self.notify_snapshot();
+        true
+    }
+
     /// Tears down `expected_transport` only if it is still the active transport for `machine_id`,
     /// recording an unexpected disconnect with backoff retry while foregrounded.
     pub(crate) async fn handle_unexpected_disconnect(
@@ -433,73 +502,35 @@ impl AnywhereCore {
         reason: &str,
         from_watcher: bool,
     ) -> bool {
-        let matches_active = {
-            let guard = self.state.lock().unwrap();
-            matches!(
-                guard.lifecycle.state(machine_id),
-                Some(MachineConnectionState::Connected | MachineConnectionState::Degraded)
-            ) && guard
-                .transports
-                .get(machine_id)
-                .is_some_and(|cur| Arc::ptr_eq(cur, expected_transport))
-        };
-        if !matches_active {
-            return false;
-        }
-        self.dial.abort_dial(machine_id);
-        if !from_watcher {
-            self.dial.abort_disconnect_watcher(machine_id);
-        }
-        self.dial.dialer().disconnect_machine(machine_id).await;
-        self.detach_machine_internal(machine_id);
-        {
-            let mut guard = self.state.lock().unwrap();
-            guard.lifecycle.mark_unexpected_disconnect(machine_id, reason);
-        }
-        self.notify_snapshot();
-        true
+        self.teardown_machine_unlocked(
+            machine_id,
+            Some(expected_transport),
+            !from_watcher,
+            TeardownMode::Unexpected(reason),
+            false,
+        )
+        .await
     }
 
     /// Atomically aborts active dials, disconnects transport/SSH, and updates machine state.
     pub async fn disconnect_machine(&self, machine_id: &str, rebuilt: bool) {
-        self.disconnect_machine_inner(machine_id, rebuilt, false).await;
+        let _guard = self.runtime().lifecycle_lock().lock().await;
+        let mode = if rebuilt {
+            TeardownMode::Rebuilt
+        } else {
+            TeardownMode::Disconnected
+        };
+        self.teardown_machine_unlocked(machine_id, None, true, mode, false)
+            .await;
     }
 
     /// Explicit user-initiated disconnect: closes transport while keeping cached session
     /// credentials intact, and suppresses automatic foreground/network reconnect until
     /// the user connects this Machine again.
     pub async fn disconnect_machine_by_user(&self, machine_id: &str) {
-        self.disconnect_machine_inner(machine_id, false, true).await;
-    }
-
-    async fn disconnect_machine_inner(&self, machine_id: &str, rebuilt: bool, manual: bool) {
-        self.dial.abort_dial(machine_id);
-        self.dial.abort_disconnect_watcher(machine_id);
-        self.dial.dialer().disconnect_machine(machine_id).await;
-        self.detach_machine_internal(machine_id);
-        {
-            let mut guard = self.state.lock().unwrap();
-            if rebuilt {
-                guard.lifecycle.mark_rebuilt_disconnect(machine_id);
-            } else if manual {
-                guard.lifecycle.mark_manual_disconnect(machine_id);
-            } else {
-                guard
-                    .lifecycle
-                    .transition(machine_id, MachineConnectionState::Disconnected);
-            }
-        }
-        self.notify_snapshot();
-    }
-
-    pub(super) fn detach_machine_internal(&self, machine_id: &str) {
-        let mut guard = self.state.lock().unwrap();
-        if let Some(task) = guard.event_tasks.remove(machine_id) {
-            task.abort();
-        }
-        guard.transports.remove(machine_id);
-        guard.doc_versions.remove(machine_id);
-        guard.doc_local_gen.remove(machine_id);
+        let _guard = self.runtime().lifecycle_lock().lock().await;
+        self.teardown_machine_unlocked(machine_id, None, true, TeardownMode::Manual, false)
+            .await;
     }
 
     /// Brings back what the saved preferences ask for after a restart: Demo
@@ -514,6 +545,11 @@ impl AnywhereCore {
 
     /// Enables offline Demo Mode by attaching `DemoTransport` through the exact same transport path.
     pub async fn enable_demo_mode(&self) -> Result<(), CoreError> {
+        self.state
+            .lock()
+            .unwrap()
+            .lifecycle
+            .register_local_machine(DEMO_MACHINE_ID);
         let demo = Arc::new(DemoTransport::new());
         self.attach_transport(DEMO_MACHINE_ID, demo, true).await?;
         let now_ms = self.clock.now_ms();
@@ -527,10 +563,17 @@ impl AnywhereCore {
         Ok(())
     }
 
-    /// Disables offline Demo Mode and removes Demo workspace state.
+    /// Disables offline Demo Mode and removes Demo workspace state without affecting other Machines.
     pub async fn disable_demo_mode(&self) -> Result<(), CoreError> {
-        self.detach_machine_internal(DEMO_MACHINE_ID);
-        self.terminals.lock().await.detach_all_streams();
+        let _guard = self.runtime().lifecycle_lock().lock().await;
+        self.teardown_machine_unlocked(
+            DEMO_MACHINE_ID,
+            None,
+            true,
+            TeardownMode::Disconnected,
+            true,
+        )
+        .await;
         let now_ms = self.clock.now_ms();
         let prefs = {
             let mut guard = self.state.lock().unwrap();

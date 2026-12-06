@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart' show listEquals;
 import 'package:material_ui/material_ui.dart';
 
 import '../bridge/types.dart';
+import '../core/snapshot_queries.dart';
 import '../l10n/app_localizations.dart';
 import '../ui/motion.dart';
 
@@ -117,20 +118,6 @@ class AnywhereTokens extends ThemeExtension<AnywhereTokens> {
 
   bool get isLight => bgCanvas.computeLuminance() > 0.5;
 
-  /// Flat fill kept as a gradient for callers that paint with `gradient:`.
-  LinearGradient surfaceGradient({Color? base}) {
-    final fill = base ?? bgSurface;
-    return LinearGradient(colors: <Color>[fill, fill]);
-  }
-
-  LinearGradient urgentSurfaceGradient() =>
-      LinearGradient(colors: <Color>[bgSurface, bgSurface]);
-
-  LinearGradient primaryButtonGradient({Color? accent}) {
-    final base = accent ?? accentButton;
-    return LinearGradient(colors: <Color>[base, base]);
-  }
-
   /// Calibrated anodized enamel Space monogram hues.
   static const List<Color> spaceMonogramPalette = <Color>[
     Color(0xFF2BB5A0), // teal
@@ -232,20 +219,21 @@ class AnywhereTokens extends ThemeExtension<AnywhereTokens> {
   }
 
   Color colorForMachineState(FfiMachineConnectionState state) {
+    if (isMachineConnecting(state)) return signalWorking;
     return switch (state) {
       FfiMachineConnectionState.connected => signalPositive,
       FfiMachineConnectionState.degraded ||
       FfiMachineConnectionState.authPaused ||
       FfiMachineConnectionState.verifyingHostKey =>
         signalNeedsYou,
+      FfiMachineConnectionState.disconnected ||
+      FfiMachineConnectionState.suspended =>
+        fgMuted,
       FfiMachineConnectionState.connectingJump ||
       FfiMachineConnectionState.connectingTarget ||
       FfiMachineConnectionState.authenticating ||
       FfiMachineConnectionState.handshaking =>
         signalWorking,
-      FfiMachineConnectionState.disconnected ||
-      FfiMachineConnectionState.suspended =>
-        fgMuted,
     };
   }
 
@@ -886,7 +874,11 @@ ThemeData buildAnywhereTheme(AnywhereThemePreset preset) {
     popupMenuTheme: PopupMenuThemeData(
       color: tokens.bgSurfaceRaised,
       surfaceTintColor: Colors.transparent,
-      shape: raisedShape,
+      elevation: 4,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(14),
+        side: BorderSide(color: tokens.borderHairline),
+      ),
       textStyle: AnywhereTypography.cardPrimary(tokens),
     ),
     menuTheme: MenuThemeData(

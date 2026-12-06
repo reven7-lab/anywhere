@@ -26,12 +26,6 @@ class SpaceIdentityTile extends StatelessWidget {
   final double size;
   final double radius;
 
-  static String monogramFor(String name) {
-    final trimmed = name.trim();
-    if (trimmed.isEmpty) return '?';
-    return String.fromCharCode(trimmed.runes.first).toUpperCase();
-  }
-
   @override
   Widget build(BuildContext context) {
     final customEmoji = emoji?.trim();
@@ -587,33 +581,48 @@ class InstrumentStatusDot extends StatelessWidget {
   }
 }
 
-/// Maps agent/terminal status strings into semantic design tokens.
-Color statusColorFor(String? status, AnywhereTokens tokens) {
-  return switch (status) {
-    'blocked' || 'error' => tokens.signalNeedsYou,
-    'done' => tokens.signalDone,
-    'working' => tokens.signalWorking,
-    _ => tokens.fgMuted,
-  };
-}
-
-IconData machineStateIcon(FfiMachineConnectionState state) {
+/// Localized label for a Machine connection [state].
+String machineStateLabel(
+  AppLocalizations l10n,
+  FfiMachineConnectionState state,
+) {
   return switch (state) {
-    FfiMachineConnectionState.connected => LucideIcons300.monitor,
-    FfiMachineConnectionState.degraded => LucideIcons300.triangleAlert,
-    FfiMachineConnectionState.disconnected ||
-    FfiMachineConnectionState.suspended =>
-      LucideIcons300.wifiOff,
-    FfiMachineConnectionState.authPaused ||
-    FfiMachineConnectionState.verifyingHostKey ||
+    FfiMachineConnectionState.connected => l10n.machinesStateConnected,
+    FfiMachineConnectionState.degraded => l10n.machinesStateDegraded,
+    FfiMachineConnectionState.authPaused => l10n.machinesStateAuthPaused,
+    FfiMachineConnectionState.suspended => l10n.machinesStateSuspended,
+    FfiMachineConnectionState.connectingJump =>
+      l10n.machinesStateConnectingJump,
+    FfiMachineConnectionState.connectingTarget => l10n.machinesStateConnecting,
+    FfiMachineConnectionState.verifyingHostKey =>
+      l10n.machinesStateVerifyingHostKey,
     FfiMachineConnectionState.authenticating =>
-      LucideIcons300.shieldAlert,
-    FfiMachineConnectionState.connectingJump ||
-    FfiMachineConnectionState.connectingTarget ||
-    FfiMachineConnectionState.handshaking =>
-      LucideIcons300.plugZap,
+      l10n.machinesStateAuthenticating,
+    FfiMachineConnectionState.handshaking => l10n.machinesStateHandshaking,
+    FfiMachineConnectionState.disconnected => l10n.machinesStateOffline,
   };
 }
 
-Color machineStateColor(FfiMachineConnectionState state, AnywhereTokens tokens) =>
-    tokens.colorForMachineState(state);
+/// Spinning arc while a Machine is connecting; solid semantic dot otherwise.
+class MachineStateIndicator extends StatelessWidget {
+  const MachineStateIndicator({
+    super.key,
+    required this.state,
+    this.dotSize = 8,
+    this.spinnerSize = 12,
+  });
+
+  final FfiMachineConnectionState state;
+  final double dotSize;
+  final double spinnerSize;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = AnywhereTokens.of(context);
+    final color = tokens.colorForMachineState(state);
+    if (isMachineConnecting(state)) {
+      return InstrumentSpinner(size: spinnerSize, color: color);
+    }
+    return InstrumentStatusDot(color: color, size: dotSize);
+  }
+}

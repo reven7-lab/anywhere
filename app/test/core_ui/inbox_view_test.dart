@@ -153,13 +153,6 @@ class _InboxTestClient extends FakeAnywhereClient {
 }
 
 void main() {
-  test('SpaceIdentityTile computes single-letter uppercase monograms', () {
-    expect(SpaceIdentityTile.monogramFor('lumen-api'), 'L');
-    expect(SpaceIdentityTile.monogramFor('tidepool'), 'T');
-    expect(SpaceIdentityTile.monogramFor('fernweh'), 'F');
-    expect(SpaceIdentityTile.monogramFor('  '), '?');
-  });
-
   testWidgets(
     'InboxView renders uppercase sections, flat agent rows, both sort modes, long-press actions, and Sub-agent Peek sheet',
     (WidgetTester tester) async {

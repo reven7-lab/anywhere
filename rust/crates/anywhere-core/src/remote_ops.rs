@@ -1564,24 +1564,6 @@ struct CachedAgentsPayload {
     templates: Vec<TemplateInfo>,
 }
 
-/// Stale-while-revalidate cache read for `known_agents` (returns cached data immediately if present).
-pub fn read_cached_known_agents_swr(
-    store: &LocalStore,
-    clock: &dyn Clock,
-    machine_id: &str,
-) -> Result<Option<KnownAgentsBundle>, CoreError> {
-    let Some(cached) = store.load_cached_known_agents(machine_id, clock.now_ms())? else {
-        return Ok(None);
-    };
-    let payload: CachedAgentsPayload = serde_json::from_str(&cached.agents_json)?;
-    Ok(Some(KnownAgentsBundle {
-        agents: payload.agents,
-        templates: payload.templates,
-        from_cache: true,
-        stale: cached.is_stale,
-    }))
-}
-
 /// Probes installed CLI agents via a single batched `machine.exec`, merges with `templates.list`,
 /// and caches results in SQLite for 60 seconds.
 pub async fn probe_known_agents<T: CoreTransport + ?Sized>(

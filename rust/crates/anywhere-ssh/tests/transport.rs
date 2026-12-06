@@ -6,34 +6,13 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 
 use anywhere_ssh::{
-    AuthCallbacks, BootstrapOptions, ConnectPolicy, DiagnosticStage, JumpHostPool, JumpHostSpec,
+    AuthCallbacks, BootstrapOptions, ConnectPolicy, DiagnosticStage, JumpHostPool,
     KeyboardInteractiveRequest, KnownHostsStore, KnownHostsVerifier, NoopAuthCallbacks,
-    PasswordPrompt, SecretText, SshCredential, SshError, SshProfile, validate_hop_chain,
+    PasswordPrompt, SecretText, SshCredential, SshError, SshProfile,
 };
 use russh::keys::ssh_key::{self, Algorithm, PrivateKey, certificate};
 use russh::server::{self, Auth, ChannelOpenHandle, Msg, Response, Server as _, Session, VerifiedPublicKey};
 use russh::{Channel, ChannelId, MethodKind, MethodSet};
-
-fn dummy_jump(id: &str) -> JumpHostSpec {
-    JumpHostSpec {
-        id: id.into(),
-        host: "127.0.0.1".into(),
-        port: 22,
-        username: "user".into(),
-        credential: SshCredential::Interactive,
-    }
-}
-
-#[test]
-fn hop_chain_allows_zero_or_one_jump_and_rejects_multi_hop() {
-    assert!(validate_hop_chain(&[]).is_ok());
-    assert!(validate_hop_chain(&[dummy_jump("jump-1")]).is_ok());
-
-    let err = validate_hop_chain(&[dummy_jump("jump-1"), dummy_jump("jump-2")])
-        .expect_err("multi-hop chain must be rejected");
-    assert!(matches!(err, SshError::MultiHopUnsupported { .. }));
-    assert_eq!(err.stage(), DiagnosticStage::Config);
-}
 
 #[tokio::test]
 async fn unresolvable_host_reports_dns_stage_and_refused_port_reports_tcp_stage() {

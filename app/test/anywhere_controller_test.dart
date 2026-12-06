@@ -1261,7 +1261,89 @@ void main() {
         await client.dispose();
       },
     );
+
+    test(
+      'serializes network stream updates behind a slow foreground network refresh',
+      () async {
+        final refreshStarted = Completer<void>();
+        final refreshGate = Completer<NetworkStatus>();
+        final network = _GatedNetworkMonitor(
+          initial: NetworkStatus.wifi,
+          refreshStarted: refreshStarted,
+          refreshGate: refreshGate,
+        );
+        final client = _SerializedLifecycleSpyClient(
+          suspendGate: Completer<void>()..complete(),
+          suspendStarted: Completer<void>(),
+        );
+        final platform = PlatformServices(
+          credentialVault: InMemoryCredentialVault(),
+          lifecycleBridge: AppLifecycleBridge(attachObserver: false),
+          networkMonitor: network,
+          mediaAndClipboard: FakeMediaAndClipboardBridge(),
+          soundAlertPlayer: FakeSoundAlertPlayer(),
+          terminalInputDelegate: FlutterTerminalInputDelegate(),
+          speechDictation: FakeSpeechDictationBridge(),
+          appEnvironment: FakeAppEnvironmentBridge(),
+        );
+        final controller = AnywhereController(
+          client: client,
+          platform: platform,
+        );
+        await controller.initialize(dbPath: ':memory:');
+
+        platform.lifecycleBridge.handleAppLifecycleState(
+          AppLifecycleState.paused,
+        );
+        platform.lifecycleBridge.handleAppLifecycleState(
+          AppLifecycleState.resumed,
+        );
+        await refreshStarted.future.timeout(const Duration(seconds: 2));
+
+        // While foregroundActive refresh is still pending and about to return stale wifi,
+        // an offline event arrives on networkMonitor.stream.
+        network.emit(NetworkStatus.offline);
+        await Future<void>.delayed(Duration.zero);
+        expect(
+          client.events,
+          isNot(contains('network:false')),
+          reason: 'network updates must wait for the in-flight lifecycle refresh',
+        );
+
+        refreshGate.complete(NetworkStatus.wifi);
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+
+        expect(client.recordedNetworkOnline, <bool>[false]);
+        final fgEndIdx = client.events.indexOf('lifecycle:foregroundActive:end');
+        final netOfflineIdx = client.events.indexOf('network:false');
+        expect(fgEndIdx, greaterThanOrEqualTo(0));
+        expect(netOfflineIdx, greaterThan(fgEndIdx));
+
+        controller.dispose();
+        await platform.dispose();
+        await client.dispose();
+      },
+    );
   });
+}
+
+class _GatedNetworkMonitor extends FakeNetworkMonitor {
+  _GatedNetworkMonitor({
+    required super.initial,
+    required this.refreshStarted,
+    required this.refreshGate,
+  });
+
+  final Completer<void> refreshStarted;
+  final Completer<NetworkStatus> refreshGate;
+
+  @override
+  Future<NetworkStatus> refresh() {
+    if (!refreshStarted.isCompleted) {
+      refreshStarted.complete();
+    }
+    return refreshGate.future;
+  }
 }
 
 class _RefreshableFakeNetworkMonitor extends FakeNetworkMonitor {

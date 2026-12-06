@@ -4,7 +4,7 @@
 use super::{AnywhereCore, FOCUS_SEEN_DEBOUNCE_MS, PendingSeenDwell};
 use crate::error::CoreError;
 use crate::model::{
-    AppModel, KeepPlacement, LayoutAxis, PaneEdge, ReopenedTab, SpaceColor, list_panes,
+    AppModel, KeepPlacement, LayoutAxis, PaneEdge, ReopenedTab, SpaceColor, TerminalPlacement,
 };
 use crate::store::InboxSortMode;
 use crate::transport::fresh_random_id;
@@ -22,13 +22,7 @@ impl AnywhereCore {
     where
         F: FnOnce(&mut AppModel) -> Result<(String, T), CoreError>,
     {
-        let (machine_id, value) = {
-            let mut guard = self.state.lock().unwrap();
-            let res = mutate(&mut guard.model)?;
-            let local_gen = guard.doc_local_gen.entry(res.0.clone()).or_insert(0);
-            *local_gen = local_gen.wrapping_add(1);
-            res
-        };
+        let (machine_id, value) = self.mutate_machine_doc(mutate)?;
         self.flush_machine_doc(&machine_id).await?;
         if persist_view {
             let _ = self.persist_client_view();
@@ -48,6 +42,32 @@ impl AnywhereCore {
         emoji: Option<String>,
         worktree_parent_id: Option<&str>,
     ) -> Result<String, CoreError> {
+        self.create_space_inner(
+            machine_id,
+            name,
+            folder,
+            argv,
+            color,
+            emoji,
+            worktree_parent_id,
+            "",
+        )
+        .await
+        .map(|(space_id, _)| space_id)
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    async fn create_space_inner(
+        &self,
+        machine_id: &str,
+        name: &str,
+        folder: &str,
+        argv: Vec<String>,
+        color: SpaceColor,
+        emoji: Option<String>,
+        worktree_parent_id: Option<&str>,
+        initial_tab_name: &str,
+    ) -> Result<(String, String), CoreError> {
         let transport = self.transport_for(machine_id)?;
         let folder = self.resolve_remote_folder(machine_id, folder).await?;
         let local_space_id = fresh_random_id("s");
@@ -69,30 +89,21 @@ impl AnywhereCore {
         let qaddr = qualify(&run.terminal.address, Some(machine_id));
 
         self.mutate_workspace_and_flush(true, |model| {
-            model.mark_just_born(&qaddr);
-            if let Some(existing) = model.space_mut(&space_id) {
-                if !name.trim().is_empty() {
-                    existing.name = name.trim().to_owned();
-                }
-                if !folder.is_empty() {
-                    existing.folder = folder.clone();
-                }
-                model.select_space(&space_id);
-            } else {
-                model.create_space(
-                    machine_id,
-                    Some(space_id.clone()),
-                    name,
-                    &folder,
-                    &tab_id,
-                    "",
-                    &pane_id,
-                    &qaddr,
-                );
-            }
-            let _ = model.set_space_appearance(&space_id, color, emoji);
-            let _ = model.set_space_worktree_parent(&space_id, worktree_parent_id);
-            Ok((machine_id.to_owned(), space_id))
+            let placed = model.place_terminal(
+                &qaddr,
+                TerminalPlacement::NewSpace {
+                    machine_id: machine_id.to_owned(),
+                    space_id,
+                    space_name: name.to_owned(),
+                    folder,
+                    tab_id,
+                    tab_name: initial_tab_name.to_owned(),
+                    pane_id,
+                },
+            )?;
+            let _ = model.set_space_appearance(&placed.space_id, color, emoji);
+            let _ = model.set_space_worktree_parent(&placed.space_id, worktree_parent_id);
+            Ok((machine_id.to_owned(), (placed.space_id, qaddr)))
         })
         .await
     }
@@ -146,17 +157,15 @@ impl AnywhereCore {
     }
 
     pub async fn delete_space(&self, space_id: &str) -> Result<(), CoreError> {
-        let (machine_id, addrs) = {
-            let mut guard = self.state.lock().unwrap();
-            let mid = guard
-                .model
+        let (machine_id, addrs) = self.mutate_machine_doc(|model| {
+            let mid = model
                 .space(space_id)
                 .ok_or_else(|| CoreError::SpaceNotFound(space_id.to_owned()))?
                 .machine_id
                 .clone();
-            let addrs = guard.model.delete_space(space_id)?;
-            (mid, addrs)
-        };
+            let addrs = model.delete_space(space_id)?;
+            Ok((mid, addrs))
+        })?;
         if let Ok(transport) = self.transport_for(&machine_id) {
             for qaddr in addrs {
                 let raw = local(&qaddr, Some(&machine_id));
@@ -201,16 +210,16 @@ impl AnywhereCore {
         let qaddr = qualify(&run.terminal.address, Some(&machine_id));
 
         self.mutate_workspace_and_flush(true, |model| {
-            model.mark_just_born(&qaddr);
-            if model.tab(&tab_id).is_some() {
-                if !name.trim().is_empty() {
-                    let _ = model.rename_tab(&tab_id, name);
-                }
-                model.select_tab(&tab_id);
-            } else {
-                model.create_tab(space_id, Some(tab_id.clone()), name, &pane_id, &qaddr)?;
-            }
-            Ok((machine_id, tab_id))
+            let placed = model.place_terminal(
+                &qaddr,
+                TerminalPlacement::TabInSpace {
+                    space_id: space_id.to_owned(),
+                    tab_id,
+                    tab_name: name.to_owned(),
+                    pane_id,
+                },
+            )?;
+            Ok((machine_id, placed.tab_id))
         })
         .await
     }
@@ -242,17 +251,15 @@ impl AnywhereCore {
     }
 
     pub async fn close_tab(&self, tab_id: &str) -> Result<(), CoreError> {
-        let (machine_id, addrs) = {
-            let mut guard = self.state.lock().unwrap();
-            let mid = guard
-                .model
+        let (machine_id, addrs) = self.mutate_machine_doc(|model| {
+            let mid = model
                 .space_of(tab_id)
                 .ok_or_else(|| CoreError::TabNotFound(tab_id.to_owned()))?
                 .machine_id
                 .clone();
-            let (addrs, _) = guard.model.close_tab(tab_id)?;
-            (mid, addrs)
-        };
+            let (addrs, _) = model.close_tab(tab_id)?;
+            Ok((mid, addrs))
+        })?;
         if let Ok(transport) = self.transport_for(&machine_id) {
             for qaddr in addrs {
                 let raw = local(&qaddr, Some(&machine_id));
@@ -290,7 +297,6 @@ impl AnywhereCore {
         let qaddr = qualify(&run.terminal.address, Some(&peek_entry.machine_id));
 
         self.mutate_workspace_and_flush(true, |model| {
-            model.mark_just_born(&qaddr);
             let reopened = model.reopen_recent(&qaddr)?;
             Ok((reopened.machine_id.clone(), reopened))
         })
@@ -363,14 +369,15 @@ impl AnywhereCore {
         let qaddr = qualify(&run.terminal.address, Some(&machine_id));
 
         self.mutate_workspace_and_flush(true, |model| {
-            model.mark_just_born(&qaddr);
-            let pane_id = if let Some(existing_id) = model.pane_of(&qaddr) {
-                let _ = model.focus_pane(&existing_id);
-                existing_id
-            } else {
-                model.split_pane(target_pane_id, axis, None, &qaddr)?
-            };
-            Ok((machine_id, pane_id))
+            let placed = model.place_terminal(
+                &qaddr,
+                TerminalPlacement::SplitPane {
+                    target_pane_id: target_pane_id.to_owned(),
+                    pane_id: None,
+                    axis,
+                },
+            )?;
+            Ok((machine_id, placed.pane_id))
         })
         .await
     }
@@ -420,17 +427,15 @@ impl AnywhereCore {
     }
 
     pub async fn close_pane(&self, pane_id: &str) -> Result<(), CoreError> {
-        let (machine_id, addr) = {
-            let mut guard = self.state.lock().unwrap();
-            let mid = guard
-                .model
+        let (machine_id, addr) = self.mutate_machine_doc(|model| {
+            let mid = model
                 .space_of(pane_id)
                 .ok_or_else(|| CoreError::PaneNotFound(pane_id.to_owned()))?
                 .machine_id
                 .clone();
-            let (addr, _, _) = guard.model.close_pane(pane_id)?;
-            (mid, addr)
-        };
+            let (addr, _, _) = model.close_pane(pane_id)?;
+            Ok((mid, addr))
+        })?;
         if let Ok(transport) = self.transport_for(&machine_id) {
             if let Some(qaddr) = addr {
                 let raw = local(&qaddr, Some(&machine_id));
@@ -473,19 +478,19 @@ impl AnywhereCore {
         qualified_addr: &str,
         placement: KeepPlacement,
     ) -> Result<String, CoreError> {
-        let (machine_id, pane_id, space_id, tab_id) = {
-            let mut guard = self.state.lock().unwrap();
-            let pane_id = guard.model.keep_sub_agent(qualified_addr, placement)?;
-            let sp = guard
-                .model
+        let (machine_id, (pane_id, space_id, tab_id)) = self.mutate_machine_doc(|model| {
+            let pane_id = model.keep_sub_agent(qualified_addr, placement)?;
+            let sp = model
                 .space_of(&pane_id)
                 .ok_or_else(|| CoreError::PaneNotFound(pane_id.clone()))?;
-            let tb = guard
-                .model
+            let tb = model
                 .tab_of(&pane_id)
                 .ok_or_else(|| CoreError::PaneNotFound(pane_id.clone()))?;
-            (sp.machine_id.clone(), pane_id, sp.id.clone(), tb.id.clone())
-        };
+            Ok((
+                sp.machine_id.clone(),
+                (pane_id, sp.id.clone(), tb.id.clone()),
+            ))
+        })?;
         let transport = self.transport_for(&machine_id)?;
         let raw_addr = local(qualified_addr, Some(&machine_id));
         let labels = placement_labels(
@@ -513,12 +518,10 @@ impl AnywhereCore {
         ]);
         transport.terminal_label(raw_addr, clear).await?;
         transport.terminal_keep(raw_addr, false).await?;
-        let parked = self
-            .state
-            .lock()
-            .unwrap()
-            .model
-            .park_sub_agent(qualified_addr)?;
+        let (_, parked) = self.mutate_machine_doc(|model| {
+            let parked = model.park_sub_agent(qualified_addr)?;
+            Ok((machine_id.clone(), parked))
+        })?;
         if parked {
             self.flush_machine_doc(&machine_id).await?;
         }
@@ -744,47 +747,34 @@ impl AnywhereCore {
                 .await?;
             let qaddr = qualify(&run.terminal.address, Some(machine_id));
 
+            let tab_name = name.unwrap_or_default();
+            let spec = if tab_id.is_some() {
+                TerminalPlacement::SplitInTab {
+                    space_id: sid,
+                    tab_id: full_tab_id,
+                    pane_id,
+                    axis: LayoutAxis::Row,
+                    fallback_tab_name: tab_name,
+                }
+            } else {
+                TerminalPlacement::TabInSpace {
+                    space_id: sid,
+                    tab_id: full_tab_id,
+                    tab_name,
+                    pane_id,
+                }
+            };
             return self
                 .mutate_workspace_and_flush(true, |model| {
-                    model.mark_just_born(&qaddr);
-                    if let Some(existing_pane) = model.pane_of(&qaddr) {
-                        if let Some(existing_tab) =
-                            model.tab_of(&existing_pane).map(|t| t.id.clone())
-                        {
-                            if tab_id.is_none()
-                                && let Some(tab_name) = name.as_deref()
-                                && !tab_name.trim().is_empty()
-                            {
-                                let _ = model.rename_tab(&existing_tab, tab_name);
-                            }
-                            model.select_tab(&existing_tab);
-                        }
-                        let _ = model.focus_pane(&existing_pane);
-                    } else if tab_id.is_some()
-                        && let Some(existing_tab) = model.tab(&full_tab_id)
-                        && let Some(first_pane) =
-                            list_panes(&existing_tab.root).first().map(|n| n.id.clone())
-                    {
-                        let _ =
-                            model.split_pane(&first_pane, LayoutAxis::Row, Some(pane_id), &qaddr);
-                    } else if model.tab(&full_tab_id).is_some() {
-                        if let Some(tab_name) = name.as_deref()
-                            && !tab_name.trim().is_empty()
-                        {
-                            let _ = model.rename_tab(&full_tab_id, tab_name);
-                        }
-                        model.select_tab(&full_tab_id);
-                    } else {
-                        let tab_name = name.as_deref().unwrap_or("");
-                        model.create_tab(&sid, Some(full_tab_id), tab_name, &pane_id, &qaddr)?;
-                    }
+                    model.place_terminal(&qaddr, spec)?;
                     Ok((machine_id.to_owned(), qaddr))
                 })
                 .await;
         }
 
-        let new_space_id = self
-            .create_space(
+        let initial_tab_name = name.as_deref().map(str::trim).unwrap_or("");
+        let (_, qaddr) = self
+            .create_space_inner(
                 machine_id,
                 "",
                 &cwd,
@@ -792,24 +782,9 @@ impl AnywhereCore {
                 SpaceColor::Slate,
                 None,
                 None,
+                initial_tab_name,
             )
             .await?;
-        let (initial_tab_id, qaddr) = {
-            let guard = self.state.lock().unwrap();
-            let active_tab = guard.model.space(&new_space_id).and_then(|s| s.active_tab());
-            let tab_id = active_tab.map(|t| t.id.clone());
-            let qaddr = active_tab
-                .and_then(|t| t.focused_pane())
-                .and_then(|p| guard.model.address_of(&p))
-                .unwrap_or_default();
-            (tab_id, qaddr)
-        };
-        if let (Some(tab_id), Some(tab_name)) = (
-            initial_tab_id,
-            name.as_deref().map(str::trim).filter(|s| !s.is_empty()),
-        ) {
-            let _ = self.rename_tab(&tab_id, tab_name).await;
-        }
         Ok(qaddr)
     }
 }

@@ -27,10 +27,8 @@ class TerminalSessionController extends ChangeNotifier {
       handleDirectInput,
     );
     // Going to the background drops every Terminal stream, and a reconnected Machine has none,
-    // so an open Terminal attaches again or its screen freezes.
-    _lifecycleSub = controller.platform.lifecycleBridge.stream.listen((phase) {
-      if (phase == AppLifecyclePhase.foregroundActive) unawaited(_reattach());
-    });
+    // so an open Terminal attaches again once Core finishes resuming or its screen freezes.
+    controller.foregroundResumeListenable.addListener(_onForegroundResume);
     _machineState = _currentMachineState();
     controller.snapshotListenable.addListener(_onSnapshot);
   }
@@ -78,7 +76,6 @@ class TerminalSessionController extends ChangeNotifier {
   bool _composeOpen = false;
   Future<void> _directInputQueue = Future<void>.value();
   StreamSubscription<TerminalInputEvent>? _inputSub;
-  StreamSubscription<AppLifecyclePhase>? _lifecycleSub;
   FfiMachineConnectionState? _machineState;
   double _keyboardInset = 0.0;
   double _verticalScrollRemainder = 0.0;
@@ -191,15 +188,15 @@ class TerminalSessionController extends ChangeNotifier {
     }
   }
 
+  void _onForegroundResume() => unawaited(_reattach());
+
   Future<void> _reattach() async {
     if (_disposed || (!_attached && !_attachAttempted)) return;
     await attach();
   }
 
-  FfiMachineConnectionState? _currentMachineState() => controller.snapshot?.machines
-      .where((m) => m.machineId == _machineId)
-      .firstOrNull
-      ?.state;
+  FfiMachineConnectionState? _currentMachineState() =>
+      resolveMachineStatus(controller.snapshot, _machineId)?.state;
 
   void _onSnapshot() {
     final previous = _machineState;
@@ -228,6 +225,7 @@ class TerminalSessionController extends ChangeNotifier {
     if (_machineId == machineId && _terminalAddr == terminalAddr) return;
     _machineId = machineId;
     _terminalAddr = terminalAddr;
+    _machineState = _currentMachineState();
     _attachAttempted = false;
     _attached = false;
     _lastSentResize = null;
@@ -972,7 +970,7 @@ class TerminalSessionController extends ChangeNotifier {
     _flingTicker = null;
     _settleTimer?.cancel();
     _inputSub?.cancel();
-    _lifecycleSub?.cancel();
+    controller.foregroundResumeListenable.removeListener(_onForegroundResume);
     controller.snapshotListenable.removeListener(_onSnapshot);
     _viewportOffsetNotifier.dispose();
     if (_directKeyboardActive) {

@@ -101,57 +101,49 @@ class _MachinesManagerScreenState extends State<MachinesManagerScreen> {
     }
   }
 
-  Future<void> _openProfileEditor({FfiSshProfileRecord? existing}) async {
+  Future<void> _openEditor(Widget page, String savedMessage) async {
     final saved = await Navigator.of(context).push<bool>(
       MaterialPageRoute<bool>(
         fullscreenDialog: true,
-        builder: (BuildContext pageContext) => _SshProfileEditorPage(
+        builder: (_) => page,
+      ),
+    );
+    if (saved == true && mounted) {
+      setState(() => _feedback = savedMessage);
+      await _reloadAll();
+    }
+  }
+
+  Future<void> _openProfileEditor({FfiSshProfileRecord? existing}) =>
+      _openEditor(
+        _SshProfileEditorPage(
           controller: widget.controller,
           jumpHosts: _jumpHosts,
           easyTierNetworks: _easyTierNetworks,
           credentials: _credentials,
           existing: existing,
         ),
-      ),
-    );
-    if (saved == true && mounted) {
-      setState(() => _feedback = context.l10n.machinesProfileSaved);
-      await _reloadAll();
-    }
-  }
+        context.l10n.machinesProfileSaved,
+      );
 
-  Future<void> _openJumpHostEditor({FfiJumpHostRecord? existing}) async {
-    final saved = await Navigator.of(context).push<bool>(
-      MaterialPageRoute<bool>(
-        fullscreenDialog: true,
-        builder: (BuildContext pageContext) => _JumpHostEditorPage(
+  Future<void> _openJumpHostEditor({FfiJumpHostRecord? existing}) =>
+      _openEditor(
+        _JumpHostEditorPage(
           controller: widget.controller,
           credentials: _credentials,
           existing: existing,
         ),
-      ),
-    );
-    if (saved == true && mounted) {
-      setState(() => _feedback = context.l10n.machinesJumpHostSaved);
-      await _reloadAll();
-    }
-  }
+        context.l10n.machinesJumpHostSaved,
+      );
 
-  Future<void> _openEasyTierEditor({FfiEasyTierNetworkRecord? existing}) async {
-    final saved = await Navigator.of(context).push<bool>(
-      MaterialPageRoute<bool>(
-        fullscreenDialog: true,
-        builder: (BuildContext pageContext) => _EasyTierNetworkEditorPage(
+  Future<void> _openEasyTierEditor({FfiEasyTierNetworkRecord? existing}) =>
+      _openEditor(
+        _EasyTierNetworkEditorPage(
           controller: widget.controller,
           existing: existing,
         ),
-      ),
-    );
-    if (saved == true && mounted) {
-      setState(() => _feedback = context.l10n.machinesEasyTierSaved);
-      await _reloadAll();
-    }
-  }
+        context.l10n.machinesEasyTierSaved,
+      );
 
   @override
   Widget build(BuildContext context) {
@@ -179,8 +171,11 @@ class _MachinesManagerScreenState extends State<MachinesManagerScreen> {
                 child: InstrumentSegmentedControl<_MachinesTab>(
                   compact: true,
                   selected: _tab,
-                  onChanged: (_MachinesTab next) =>
-                      setState(() => _tab = next),
+                  onChanged: (_MachinesTab next) => setState(() {
+                    _tab = next;
+                    _feedback = null;
+                    _error = null;
+                  }),
                   segments: <InstrumentSegment<_MachinesTab>>[
                     InstrumentSegment<_MachinesTab>(
                       key: const ValueKey<String>('machines-tab-list'),
@@ -265,41 +260,23 @@ class _MachinesManagerScreenState extends State<MachinesManagerScreen> {
     );
   }
 
-  static bool _isConnectingState(FfiMachineConnectionState state) {
-    return state == FfiMachineConnectionState.connectingJump ||
-        state == FfiMachineConnectionState.connectingTarget ||
-        state == FfiMachineConnectionState.authenticating ||
-        state == FfiMachineConnectionState.handshaking;
-  }
-
-  Future<bool> _confirmDelete({
+  Future<void> _deleteWithConfirm({
     required String title,
     required String body,
+    required Future<void> Function() onDelete,
   }) async {
-    final tokens = AnywhereTokens.of(context);
-    final ok = await showDialog<bool>(
+    final confirmed = await showHerdrConfirmDialog(
       context: context,
-      builder: (BuildContext dialogCtx) => AlertDialog(
-        backgroundColor: tokens.bgSurfaceRaised,
-        surfaceTintColor: Colors.transparent,
-        shape: instrumentDialogShape(tokens),
-        title: Text(title, style: AnywhereTypography.title(tokens)),
-        content: Text(body, style: AnywhereTypography.cardSecondary(tokens)),
-        actions: <Widget>[
-          TextButton(
-            style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
-            onPressed: () => Navigator.of(dialogCtx).pop(false),
-            child: Text(dialogCtx.l10n.commonCancel),
-          ),
-          FilledButton(
-            style: instrumentDangerButtonStyle(dialogCtx),
-            onPressed: () => Navigator.of(dialogCtx).pop(true),
-            child: Text(dialogCtx.l10n.commonDelete),
-          ),
-        ],
-      ),
+      title: title,
+      body: body,
     );
-    return ok == true;
+    if (!confirmed || !mounted) return;
+    try {
+      await onDelete();
+      await _reloadAll();
+    } catch (err) {
+      if (mounted) setState(() => _error = '$err');
+    }
   }
 
   Widget _buildEmptyStateCard({
@@ -455,7 +432,7 @@ class _MachinesManagerScreenState extends State<MachinesManagerScreen> {
             '${jump != null ? ' · ${context.l10n.machinesVia(jump.name)}' : ''}'
             '${easyTier != null ? ' · ${context.l10n.machinesViaEasyTier(easyTier.name)}' : ''}';
 
-    final isConnecting = _isConnectingState(state);
+    final isConnecting = isMachineConnecting(state);
     final isOffline =
         state == FfiMachineConnectionState.disconnected ||
         state == FfiMachineConnectionState.suspended;
@@ -480,10 +457,7 @@ class _MachinesManagerScreenState extends State<MachinesManagerScreen> {
             padding: const EdgeInsets.only(right: 8),
             child: Row(
               children: <Widget>[
-                if (isConnecting)
-                  InstrumentSpinner(size: 12, color: stateColor)
-                else
-                  InstrumentStatusDot(color: stateColor, size: 8),
+                MachineStateIndicator(state: state),
                 const SizedBox(width: 10),
                 Expanded(
                   child: Text(
@@ -502,7 +476,7 @@ class _MachinesManagerScreenState extends State<MachinesManagerScreen> {
                     constraints: const BoxConstraints(maxWidth: 140),
                     child: InstrumentBadge(
                       key: ValueKey<String>('machine-state-$id'),
-                      label: _stateLabel(state),
+                      label: machineStateLabel(context.l10n, state),
                       foreground: isOffline ? tokens.fgSecondary : stateColor,
                       background: badgeBg,
                       borderColor: badgeBorder,
@@ -580,10 +554,9 @@ class _MachinesManagerScreenState extends State<MachinesManagerScreen> {
                           widget.controller
                               .connectMachineWithVault(id)
                               .catchError((Object err) {
-                            if (!mounted) return;
-                            ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-                              SnackBar(content: Text('$err')),
-                            );
+                            if (mounted) {
+                              showHerdrSnackBar(context, '$err', isError: true);
+                            }
                           }),
                         ),
                   icon: isConnecting
@@ -591,7 +564,7 @@ class _MachinesManagerScreenState extends State<MachinesManagerScreen> {
                       : const Icon(LucideIcons300.plugZap, size: 15),
                   label: Text(
                     isConnecting
-                        ? _stateLabel(state)
+                        ? machineStateLabel(context.l10n, state)
                         : context.l10n.commonConnect,
                   ),
                 ),
@@ -615,16 +588,12 @@ class _MachinesManagerScreenState extends State<MachinesManagerScreen> {
                   tooltip: context.l10n.machinesDeleteProfile,
                   iconSize: 18,
                   iconColor: tokens.fgMuted,
-                  onPressed: () async {
-                    final confirmed = await _confirmDelete(
-                      title: context.l10n.spacesDeleteTitle(profile.name),
-                      body: context.l10n.machinesDeleteProfileBody,
-                    );
-                    if (!confirmed || !mounted) return;
-                    await widget.controller.credentials
-                        .deleteProfile(profile.id);
-                    await _reloadAll();
-                  },
+                  onPressed: () => _deleteWithConfirm(
+                    title: context.l10n.spacesDeleteTitle(profile.name),
+                    body: context.l10n.machinesDeleteProfileBody,
+                    onDelete: () =>
+                        widget.controller.credentials.deleteProfile(profile.id),
+                  ),
                 ),
             ],
           ),
@@ -695,6 +664,7 @@ class _MachinesManagerScreenState extends State<MachinesManagerScreen> {
             label: Text(context.l10n.machinesAddJumpHost),
           ),
         ),
+        ..._buildMessages(tokens),
         InstrumentSectionHeader(
           context.l10n.machinesJumpHostsHeader,
           trailing: Text(
@@ -744,16 +714,12 @@ class _MachinesManagerScreenState extends State<MachinesManagerScreen> {
                         tooltip: context.l10n.machinesDeleteJumpHost,
                         iconSize: 18,
                         iconColor: tokens.fgMuted,
-                        onPressed: () async {
-                          final confirmed = await _confirmDelete(
-                            title: context.l10n.spacesDeleteTitle(jh.name),
-                            body: context.l10n.machinesDeleteJumpHostBody,
-                          );
-                          if (!confirmed || !mounted) return;
-                          await widget.controller.credentials
-                              .deleteJumpHost(jh.id);
-                          await _reloadAll();
-                        },
+                        onPressed: () => _deleteWithConfirm(
+                          title: context.l10n.spacesDeleteTitle(jh.name),
+                          body: context.l10n.machinesDeleteJumpHostBody,
+                          onDelete: () => widget.controller.credentials
+                              .deleteJumpHost(jh.id),
+                        ),
                       ),
                     ],
                   ),
@@ -836,20 +802,12 @@ class _MachinesManagerScreenState extends State<MachinesManagerScreen> {
                         tooltip: context.l10n.machinesDeleteEasyTier,
                         iconSize: 18,
                         iconColor: tokens.fgMuted,
-                        onPressed: () async {
-                          final confirmed = await _confirmDelete(
-                            title: context.l10n.spacesDeleteTitle(net.name),
-                            body: context.l10n.machinesDeleteEasyTierBody,
-                          );
-                          if (!confirmed || !mounted) return;
-                          try {
-                            await widget.controller.credentials
-                                .deleteEasyTierNetwork(net.id);
-                            await _reloadAll();
-                          } catch (err) {
-                            if (mounted) setState(() => _error = '$err');
-                          }
-                        },
+                        onPressed: () => _deleteWithConfirm(
+                          title: context.l10n.spacesDeleteTitle(net.name),
+                          body: context.l10n.machinesDeleteEasyTierBody,
+                          onDelete: () => widget.controller.credentials
+                              .deleteEasyTierNetwork(net.id),
+                        ),
                       ),
                     ],
                   ),
@@ -859,46 +817,51 @@ class _MachinesManagerScreenState extends State<MachinesManagerScreen> {
       ],
     );
   }
-
-  String _stateLabel(FfiMachineConnectionState state) {
-    final l10n = context.l10n;
-    return switch (state) {
-      FfiMachineConnectionState.connected => l10n.machinesStateConnected,
-      FfiMachineConnectionState.degraded => l10n.machinesStateDegraded,
-      FfiMachineConnectionState.authPaused => l10n.machinesStateAuthPaused,
-      FfiMachineConnectionState.suspended => l10n.machinesStateSuspended,
-      FfiMachineConnectionState.connectingJump =>
-        l10n.machinesStateConnectingJump,
-      FfiMachineConnectionState.connectingTarget =>
-        l10n.machinesStateConnecting,
-      FfiMachineConnectionState.verifyingHostKey =>
-        l10n.machinesStateVerifyingHostKey,
-      FfiMachineConnectionState.authenticating =>
-        l10n.machinesStateAuthenticating,
-      FfiMachineConnectionState.handshaking => l10n.machinesStateHandshaking,
-      FfiMachineConnectionState.disconnected => l10n.machinesStateOffline,
-    };
-  }
 }
 
-/// Full-screen editor scaffold: close button, titled bar, scrolling form, and
-/// a docked `Cancel` / `Save` bar.
-class _EditorPage extends StatelessWidget {
+/// Full-screen editor scaffold: close button, titled bar, scrolling form with
+/// validation, inline error callout, saving lock, and a docked `Cancel` / `Save` bar.
+class _EditorPage extends StatefulWidget {
   const _EditorPage({
     required this.title,
-    required this.formKey,
     required this.saveKey,
-    required this.saving,
-    required this.onSave,
+    required this.onSubmit,
     required this.children,
   });
 
   final String title;
-  final GlobalKey<FormState> formKey;
   final Key saveKey;
-  final bool saving;
-  final VoidCallback onSave;
+  final Future<void> Function() onSubmit;
   final List<Widget> children;
+
+  @override
+  State<_EditorPage> createState() => _EditorPageState();
+}
+
+class _EditorPageState extends State<_EditorPage> {
+  final GlobalKey<FormState> _formKey = GlobalKey<FormState>();
+  bool _saving = false;
+  String? _error;
+
+  Future<void> _handleSave() async {
+    if (_saving) return;
+    if (_formKey.currentState?.validate() != true) return;
+    setState(() {
+      _saving = true;
+      _error = null;
+    });
+    try {
+      await widget.onSubmit();
+      if (mounted) Navigator.of(context).pop(true);
+    } catch (err) {
+      if (mounted) {
+        setState(() {
+          _saving = false;
+          _error = '$err';
+        });
+      }
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -915,16 +878,28 @@ class _EditorPage extends StatelessWidget {
           icon: LucideIcons300.x,
           tooltip: context.l10n.commonClose,
           iconColor: tokens.fgPrimary,
-          onPressed: saving ? null : () => Navigator.of(context).pop(false),
+          onPressed: _saving ? null : () => Navigator.of(context).pop(false),
         ),
         titleSpacing: 4,
-        title: Text(title, style: AnywhereTypography.title(tokens)),
+        title: Text(widget.title, style: AnywhereTypography.title(tokens)),
       ),
       body: Form(
-        key: formKey,
+        key: _formKey,
         child: ListView(
           padding: EdgeInsets.fromLTRB(gutter, 0, gutter, 24),
-          children: children,
+          children: <Widget>[
+            if (_error != null) ...<Widget>[
+              const SizedBox(height: 12),
+              InstrumentCallout(
+                icon: LucideIcons300.triangleAlert,
+                title: context.l10n.machinesError,
+                body: _error,
+                accentColor: tokens.signalDanger,
+                onDismiss: () => setState(() => _error = null),
+              ),
+            ],
+            ...widget.children,
+          ],
         ),
       ),
       bottomNavigationBar: SafeArea(
@@ -940,7 +915,7 @@ class _EditorPage extends StatelessWidget {
               children: <Widget>[
                 TextButton(
                   onPressed:
-                      saving ? null : () => Navigator.of(context).pop(false),
+                      _saving ? null : () => Navigator.of(context).pop(false),
                   child: Text(context.l10n.commonCancel),
                 ),
                 const SizedBox(width: 8),
@@ -948,9 +923,9 @@ class _EditorPage extends StatelessWidget {
                   child: SizedBox(
                     height: 52,
                     child: FilledButton(
-                      key: saveKey,
+                      key: widget.saveKey,
                       style: instrumentPrimaryButtonStyle(context),
-                      onPressed: saving ? null : onSave,
+                      onPressed: _saving ? null : _handleSave,
                       child: Text(context.l10n.commonSave),
                     ),
                   ),
@@ -1032,46 +1007,127 @@ String? _validPort(String? v) {
   return null;
 }
 
-Widget _hostPortRow({
-  required AnywhereTokens tokens,
-  required AppLocalizations l10n,
-  required Key hostKey,
-  required Key portKey,
-  required TextEditingController hostCtrl,
-  required TextEditingController portCtrl,
-}) {
-  return Row(
-    crossAxisAlignment: CrossAxisAlignment.start,
-    children: <Widget>[
-      Expanded(
-        flex: 3,
-        child: TextFormField(
-          key: hostKey,
-          controller: hostCtrl,
-          keyboardType: TextInputType.url,
+class _SshEndpointFields extends StatelessWidget {
+  const _SshEndpointFields({
+    required this.nameKey,
+    required this.hostKey,
+    required this.portKey,
+    required this.userKey,
+    required this.nameCtrl,
+    required this.hostCtrl,
+    required this.portCtrl,
+    required this.userCtrl,
+    required this.nameHint,
+    this.userHint,
+  });
+
+  final Key nameKey;
+  final Key hostKey;
+  final Key portKey;
+  final Key userKey;
+  final TextEditingController nameCtrl;
+  final TextEditingController hostCtrl;
+  final TextEditingController portCtrl;
+  final TextEditingController userCtrl;
+  final String nameHint;
+  final String? userHint;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = AnywhereTokens.of(context);
+    final l10n = context.l10n;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[
+        TextFormField(
+          key: nameKey,
+          controller: nameCtrl,
+          decoration: instrumentInputDecoration(
+            tokens,
+            labelText: l10n.profileName,
+            hintText: nameHint,
+          ),
+          validator: (String? v) => _requiredField(v, l10n.profileNameRequired),
+        ),
+        const SizedBox(height: 12),
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            Expanded(
+              flex: 3,
+              child: TextFormField(
+                key: hostKey,
+                controller: hostCtrl,
+                keyboardType: TextInputType.url,
+                autocorrect: false,
+                decoration: instrumentInputDecoration(
+                  tokens,
+                  labelText: l10n.profileHost,
+                  hintText: l10n.profileHostHint,
+                ),
+                validator: (String? v) =>
+                    _requiredField(v, l10n.profileRequired),
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: TextFormField(
+                key: portKey,
+                controller: portCtrl,
+                keyboardType: TextInputType.number,
+                decoration: instrumentInputDecoration(
+                  tokens,
+                  labelText: l10n.profilePort,
+                ),
+                validator: _validPort,
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 12),
+        TextFormField(
+          key: userKey,
+          controller: userCtrl,
           autocorrect: false,
           decoration: instrumentInputDecoration(
             tokens,
-            labelText: l10n.profileHost,
-            hintText: l10n.profileHostHint,
+            labelText: l10n.profileUsername,
+            hintText: userHint,
           ),
-          validator: (String? v) => _requiredField(v, l10n.profileRequired),
+          validator: (String? v) =>
+              _requiredField(v, l10n.profileUsernameRequired),
         ),
-      ),
-      const SizedBox(width: 10),
-      Expanded(
-        child: TextFormField(
-          key: portKey,
-          controller: portCtrl,
-          keyboardType: TextInputType.number,
-          decoration: instrumentInputDecoration(
-            tokens,
-            labelText: l10n.profilePort,
-          ),
-          validator: _validPort,
-        ),
-      ),
-    ],
+      ],
+    );
+  }
+}
+
+DropdownButtonFormField<T> _editorDropdown<T>(
+  AnywhereTokens tokens, {
+  required Key fieldKey,
+  required T initialValue,
+  required String labelText,
+  String? helperText,
+  required List<DropdownMenuItem<T>> items,
+  required ValueChanged<T?> onChanged,
+}) {
+  return DropdownButtonFormField<T>(
+    key: fieldKey,
+    isExpanded: true,
+    icon: Icon(
+      LucideIcons300.chevronDown,
+      size: 18,
+      color: tokens.fgMuted,
+    ),
+    initialValue: initialValue,
+    dropdownColor: tokens.bgSurfaceRaised,
+    decoration: instrumentInputDecoration(
+      tokens,
+      labelText: labelText,
+      helperText: helperText,
+    ),
+    items: items,
+    onChanged: onChanged,
   );
 }
 
@@ -1095,7 +1151,6 @@ class _SshProfileEditorPage extends StatefulWidget {
 }
 
 class _SshProfileEditorPageState extends State<_SshProfileEditorPage> {
-  final GlobalKey<FormState> _formKey = GlobalKey<FormState>();
   late final TextEditingController _nameCtrl;
   late final TextEditingController _hostCtrl;
   late final TextEditingController _portCtrl;
@@ -1107,7 +1162,6 @@ class _SshProfileEditorPageState extends State<_SshProfileEditorPage> {
   late final SignInChoice _signIn;
   FfiRemoteOs _remoteOs = FfiRemoteOs.unix;
   bool _enabled = true;
-  bool _saving = false;
   bool _advancedOpen = false;
 
   @override
@@ -1143,43 +1197,31 @@ class _SshProfileEditorPageState extends State<_SshProfileEditorPage> {
     super.dispose();
   }
 
-  Future<void> _save() async {
-    if (_formKey.currentState?.validate() != true) return;
-    setState(() => _saving = true);
-    try {
-      final nowMs = BigInt.from(DateTime.now().millisecondsSinceEpoch);
-      final id = widget.existing?.id ?? 'm-$nowMs';
-      final session = _hcSessionCtrl.text.trim();
-      final bin = _herdrBinCtrl.text.trim();
-      await widget.controller.credentials.saveProfileWithSignIn(
-        profile: FfiSshProfileRecord(
-          id: id,
-          name: _nameCtrl.text.trim(),
-          host: _hostCtrl.text.trim(),
-          port: int.parse(_portCtrl.text.trim()),
-          username: _userCtrl.text.trim(),
-          jumpHostId: _jumpHostId,
-          easytierNetworkId: _easyTierNetworkId,
-          credentialSlotId: widget.existing?.credentialSlotId,
-          hcSession: session.isEmpty ? null : session,
-          herdrCoreBin: bin.isEmpty ? null : bin,
-          remoteOs: _remoteOs,
-          enabled: _enabled,
-          lastCoreId: widget.existing?.lastCoreId,
-          createdMs: widget.existing?.createdMs ?? nowMs,
-          updatedMs: nowMs,
-        ),
-        signIn: _signIn.toSpec(),
-      );
-      if (mounted) Navigator.of(context).pop(true);
-    } catch (err) {
-      if (mounted) {
-        setState(() => _saving = false);
-        ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-          SnackBar(content: Text('$err')),
-        );
-      }
-    }
+  Future<void> _submit() async {
+    final nowMs = BigInt.from(DateTime.now().millisecondsSinceEpoch);
+    final id = widget.existing?.id ?? 'm-$nowMs';
+    final session = _hcSessionCtrl.text.trim();
+    final bin = _herdrBinCtrl.text.trim();
+    await widget.controller.credentials.saveProfileWithSignIn(
+      profile: FfiSshProfileRecord(
+        id: id,
+        name: _nameCtrl.text.trim(),
+        host: _hostCtrl.text.trim(),
+        port: int.parse(_portCtrl.text.trim()),
+        username: _userCtrl.text.trim(),
+        jumpHostId: _jumpHostId,
+        easytierNetworkId: _easyTierNetworkId,
+        credentialSlotId: widget.existing?.credentialSlotId,
+        hcSession: session.isEmpty ? null : session,
+        herdrCoreBin: bin.isEmpty ? null : bin,
+        remoteOs: _remoteOs,
+        enabled: _enabled,
+        lastCoreId: widget.existing?.lastCoreId,
+        createdMs: widget.existing?.createdMs ?? nowMs,
+        updatedMs: nowMs,
+      ),
+      signIn: _signIn.toSpec(),
+    );
   }
 
   @override
@@ -1196,67 +1238,35 @@ class _SshProfileEditorPageState extends State<_SshProfileEditorPage> {
       title: widget.existing == null
           ? context.l10n.profileNewTitle
           : context.l10n.profileEditTitle,
-      formKey: _formKey,
       saveKey: const ValueKey<String>('profile-save-btn'),
-      saving: _saving,
-      onSave: () => _save(),
+      onSubmit: _submit,
       children: <Widget>[
         InstrumentSectionHeader(
           context.l10n.profileSectionMachine,
           padding: const EdgeInsets.fromLTRB(4, 8, 4, 10),
         ),
-        TextFormField(
-          key: const ValueKey<String>('profile-name-field'),
-          controller: _nameCtrl,
-          decoration: instrumentInputDecoration(
-            tokens,
-            labelText: context.l10n.profileName,
-            hintText: context.l10n.profileNameHint,
-          ),
-          validator: (String? v) =>
-              _requiredField(v, context.l10n.profileNameRequired),
-        ),
-        const SizedBox(height: 12),
-        _hostPortRow(
-          tokens: tokens,
-          l10n: context.l10n,
+        _SshEndpointFields(
+          nameKey: const ValueKey<String>('profile-name-field'),
           hostKey: const ValueKey<String>('profile-host-field'),
           portKey: const ValueKey<String>('profile-port-field'),
+          userKey: const ValueKey<String>('profile-user-field'),
+          nameCtrl: _nameCtrl,
           hostCtrl: _hostCtrl,
           portCtrl: _portCtrl,
-        ),
-        const SizedBox(height: 12),
-        TextFormField(
-          key: const ValueKey<String>('profile-user-field'),
-          controller: _userCtrl,
-          autocorrect: false,
-          decoration: instrumentInputDecoration(
-            tokens,
-            labelText: context.l10n.profileUsername,
-            hintText: context.l10n.profileUsernameHint,
-          ),
-          validator: (String? v) =>
-              _requiredField(v, context.l10n.profileUsernameRequired),
+          userCtrl: _userCtrl,
+          nameHint: context.l10n.profileNameHint,
+          userHint: context.l10n.profileUsernameHint,
         ),
         InstrumentSectionHeader(
           context.l10n.profileSectionRoute,
           padding: const EdgeInsets.fromLTRB(4, 24, 4, 10),
         ),
-        DropdownButtonFormField<String?>(
-          isExpanded: true,
-          icon: Icon(
-            LucideIcons300.chevronDown,
-            size: 18,
-            color: tokens.fgMuted,
-          ),
-          key: const ValueKey<String>('profile-jump-picker'),
+        _editorDropdown<String?>(
+          tokens,
+          fieldKey: const ValueKey<String>('profile-jump-picker'),
           initialValue: validJumpId,
-          dropdownColor: tokens.bgSurfaceRaised,
-          decoration: instrumentInputDecoration(
-            tokens,
-            labelText: context.l10n.profileJumpHost,
-            helperText: context.l10n.profileJumpHostHelper,
-          ),
+          labelText: context.l10n.profileJumpHost,
+          helperText: context.l10n.profileJumpHostHelper,
           items: <DropdownMenuItem<String?>>[
             DropdownMenuItem<String?>(
               value: null,
@@ -1277,21 +1287,12 @@ class _SshProfileEditorPageState extends State<_SshProfileEditorPage> {
           onChanged: (String? v) => setState(() => _jumpHostId = v),
         ),
         const SizedBox(height: 12),
-        DropdownButtonFormField<String?>(
-          isExpanded: true,
-          icon: Icon(
-            LucideIcons300.chevronDown,
-            size: 18,
-            color: tokens.fgMuted,
-          ),
-          key: const ValueKey<String>('profile-easytier-picker'),
+        _editorDropdown<String?>(
+          tokens,
+          fieldKey: const ValueKey<String>('profile-easytier-picker'),
           initialValue: validEasyTierId,
-          dropdownColor: tokens.bgSurfaceRaised,
-          decoration: instrumentInputDecoration(
-            tokens,
-            labelText: context.l10n.profileEasyTierNetwork,
-            helperText: context.l10n.profileEasyTierHelper,
-          ),
+          labelText: context.l10n.profileEasyTierNetwork,
+          helperText: context.l10n.profileEasyTierHelper,
           items: <DropdownMenuItem<String?>>[
             DropdownMenuItem<String?>(
               value: null,
@@ -1397,13 +1398,11 @@ class _JumpHostEditorPage extends StatefulWidget {
 }
 
 class _JumpHostEditorPageState extends State<_JumpHostEditorPage> {
-  final GlobalKey<FormState> _formKey = GlobalKey<FormState>();
   late final TextEditingController _nameCtrl;
   late final TextEditingController _hostCtrl;
   late final TextEditingController _portCtrl;
   late final TextEditingController _userCtrl;
   late final SignInChoice _signIn;
-  bool _saving = false;
 
   @override
   void initState() {
@@ -1430,82 +1429,46 @@ class _JumpHostEditorPageState extends State<_JumpHostEditorPage> {
     super.dispose();
   }
 
-  Future<void> _save() async {
-    if (_formKey.currentState?.validate() != true) return;
-    setState(() => _saving = true);
-    try {
-      final nowMs = BigInt.from(DateTime.now().millisecondsSinceEpoch);
-      await widget.controller.credentials.saveJumpHostWithSignIn(
-        jumpHost: FfiJumpHostRecord(
-          id: widget.existing?.id ?? 'jh-$nowMs',
-          name: _nameCtrl.text.trim(),
-          host: _hostCtrl.text.trim(),
-          port: int.parse(_portCtrl.text.trim()),
-          username: _userCtrl.text.trim(),
-          credentialSlotId: widget.existing?.credentialSlotId,
-          createdMs: widget.existing?.createdMs ?? nowMs,
-          updatedMs: nowMs,
-        ),
-        signIn: _signIn.toSpec(),
-      );
-      if (mounted) Navigator.of(context).pop(true);
-    } catch (err) {
-      if (mounted) {
-        setState(() => _saving = false);
-        ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-          SnackBar(content: Text('$err')),
-        );
-      }
-    }
+  Future<void> _submit() async {
+    final nowMs = BigInt.from(DateTime.now().millisecondsSinceEpoch);
+    await widget.controller.credentials.saveJumpHostWithSignIn(
+      jumpHost: FfiJumpHostRecord(
+        id: widget.existing?.id ?? 'jh-$nowMs',
+        name: _nameCtrl.text.trim(),
+        host: _hostCtrl.text.trim(),
+        port: int.parse(_portCtrl.text.trim()),
+        username: _userCtrl.text.trim(),
+        credentialSlotId: widget.existing?.credentialSlotId,
+        createdMs: widget.existing?.createdMs ?? nowMs,
+        updatedMs: nowMs,
+      ),
+      signIn: _signIn.toSpec(),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
-    final tokens = AnywhereTokens.of(context);
     return _EditorPage(
       title: widget.existing == null
           ? context.l10n.jumpHostNewTitle
           : context.l10n.jumpHostEditTitle,
-      formKey: _formKey,
       saveKey: const ValueKey<String>('jump-save-btn'),
-      saving: _saving,
-      onSave: () => _save(),
+      onSubmit: _submit,
       children: <Widget>[
         InstrumentSectionHeader(
           context.l10n.jumpHostSection,
           padding: const EdgeInsets.fromLTRB(4, 8, 4, 10),
         ),
-        TextFormField(
-          key: const ValueKey<String>('jump-name-field'),
-          controller: _nameCtrl,
-          decoration: instrumentInputDecoration(
-            tokens,
-            labelText: context.l10n.profileName,
-            hintText: context.l10n.jumpHostNameHint,
-          ),
-          validator: (String? v) =>
-              _requiredField(v, context.l10n.profileNameRequired),
-        ),
-        const SizedBox(height: 12),
-        _hostPortRow(
-          tokens: tokens,
-          l10n: context.l10n,
+        _SshEndpointFields(
+          nameKey: const ValueKey<String>('jump-name-field'),
           hostKey: const ValueKey<String>('jump-host-field'),
           portKey: const ValueKey<String>('jump-port-field'),
+          userKey: const ValueKey<String>('jump-user-field'),
+          nameCtrl: _nameCtrl,
           hostCtrl: _hostCtrl,
           portCtrl: _portCtrl,
-        ),
-        const SizedBox(height: 12),
-        TextFormField(
-          key: const ValueKey<String>('jump-user-field'),
-          controller: _userCtrl,
-          autocorrect: false,
-          decoration: instrumentInputDecoration(
-            tokens,
-            labelText: context.l10n.profileUsername,
-          ),
-          validator: (String? v) =>
-              _requiredField(v, context.l10n.profileUsernameRequired),
+          userCtrl: _userCtrl,
+          nameHint: context.l10n.jumpHostNameHint,
         ),
         InstrumentSectionHeader(
           context.l10n.profileSectionAuth,
@@ -1538,7 +1501,6 @@ class _EasyTierNetworkEditorPage extends StatefulWidget {
 
 class _EasyTierNetworkEditorPageState
     extends State<_EasyTierNetworkEditorPage> {
-  final GlobalKey<FormState> _formKey = GlobalKey<FormState>();
   late final TextEditingController _nameCtrl;
   late final TextEditingController _networkNameCtrl;
   late final TextEditingController _secretCtrl;
@@ -1549,8 +1511,6 @@ class _EasyTierNetworkEditorPageState
   late bool _disableP2p;
   late final String _networkId;
   bool _obscureSecret = true;
-  bool _saving = false;
-  String? _saveError;
 
   @override
   void initState() {
@@ -1582,43 +1542,28 @@ class _EasyTierNetworkEditorPageState
     super.dispose();
   }
 
-  Future<void> _save() async {
-    if (_formKey.currentState?.validate() != true) return;
-    setState(() {
-      _saving = true;
-      _saveError = null;
-    });
-    try {
-      final nowMs = BigInt.from(DateTime.now().millisecondsSinceEpoch);
-      final ipv4Text = _ipv4Ctrl.text.trim();
-      await widget.controller.credentials.saveEasyTierNetwork(
-        record: FfiEasyTierNetworkRecord(
-          id: _networkId,
-          name: _nameCtrl.text.trim(),
-          networkName: _networkNameCtrl.text.trim(),
-          secretSlotId: widget.existing?.secretSlotId,
-          peers: parsePeerUrls(_peersCtrl.text),
-          ipv4: ipv4Text.isEmpty ? null : ipv4Text,
-          encryptionAlgorithm: _encryptionAlgorithm,
-          disableP2P: _disableP2p,
-          stunServers: _disableP2p
-              ? const <String>[]
-              : parsePeerUrls(_stunCtrl.text),
-          createdMs: widget.existing?.createdMs ?? nowMs,
-          updatedMs: nowMs,
-        ),
-        secret: _secretCtrl.text,
-        previous: widget.existing,
-      );
-      if (mounted) Navigator.of(context).pop(true);
-    } catch (err) {
-      if (mounted) {
-        setState(() {
-          _saving = false;
-          _saveError = '$err';
-        });
-      }
-    }
+  Future<void> _submit() async {
+    final nowMs = BigInt.from(DateTime.now().millisecondsSinceEpoch);
+    final ipv4Text = _ipv4Ctrl.text.trim();
+    await widget.controller.credentials.saveEasyTierNetwork(
+      record: FfiEasyTierNetworkRecord(
+        id: _networkId,
+        name: _nameCtrl.text.trim(),
+        networkName: _networkNameCtrl.text.trim(),
+        secretSlotId: widget.existing?.secretSlotId,
+        peers: parsePeerUrls(_peersCtrl.text),
+        ipv4: ipv4Text.isEmpty ? null : ipv4Text,
+        encryptionAlgorithm: _encryptionAlgorithm,
+        disableP2P: _disableP2p,
+        stunServers: _disableP2p
+            ? const <String>[]
+            : parsePeerUrls(_stunCtrl.text),
+        createdMs: widget.existing?.createdMs ?? nowMs,
+        updatedMs: nowMs,
+      ),
+      secret: _secretCtrl.text,
+      previous: widget.existing,
+    );
   }
 
   @override
@@ -1632,10 +1577,8 @@ class _EasyTierNetworkEditorPageState
       title: widget.existing == null
           ? l10n.easyTierNewTitle
           : l10n.easyTierEditTitle,
-      formKey: _formKey,
       saveKey: const ValueKey<String>('easytier-save-btn'),
-      saving: _saving,
-      onSave: () => _save(),
+      onSubmit: _submit,
       children: <Widget>[
         const SizedBox(height: 8),
         InstrumentCallout(
@@ -1644,15 +1587,6 @@ class _EasyTierNetworkEditorPageState
           body: l10n.easyTierInAppNotice,
           accentColor: tokens.fgSecondary,
         ),
-        if (_saveError != null) ...<Widget>[
-          const SizedBox(height: 12),
-          InstrumentCallout(
-            icon: LucideIcons300.triangleAlert,
-            title: l10n.machinesError,
-            body: _saveError,
-            accentColor: tokens.signalDanger,
-          ),
-        ],
         InstrumentSectionHeader(
           l10n.easyTierSectionNetwork,
           padding: const EdgeInsets.fromLTRB(4, 16, 4, 10),
@@ -1734,20 +1668,11 @@ class _EasyTierNetworkEditorPageState
           l10n.easyTierSectionSecurity,
           padding: const EdgeInsets.fromLTRB(4, 24, 4, 10),
         ),
-        DropdownButtonFormField<String>(
-          isExpanded: true,
-          icon: Icon(
-            LucideIcons300.chevronDown,
-            size: 18,
-            color: tokens.fgMuted,
-          ),
-          key: const ValueKey<String>('easytier-encryption-picker'),
+        _editorDropdown<String>(
+          tokens,
+          fieldKey: const ValueKey<String>('easytier-encryption-picker'),
           initialValue: _encryptionAlgorithm,
-          dropdownColor: tokens.bgSurfaceRaised,
-          decoration: instrumentInputDecoration(
-            tokens,
-            labelText: l10n.easyTierEncryption,
-          ),
+          labelText: l10n.easyTierEncryption,
           items: <DropdownMenuItem<String>>[
             for (final alg in kEasyTierAllowedAlgorithms)
               DropdownMenuItem<String>(

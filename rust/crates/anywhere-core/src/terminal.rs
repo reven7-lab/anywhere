@@ -88,6 +88,43 @@ impl TerminalSession {
         }
     }
 
+    fn require_stream(&self) -> Result<&AttachedStreamHandle, CoreError> {
+        self.stream
+            .as_ref()
+            .ok_or_else(|| CoreError::Offline(self.key.qualified()))
+    }
+
+    fn send_if_nonempty(&self, bytes: &[u8]) -> Result<(), CoreError> {
+        if !bytes.is_empty() {
+            self.require_stream()?.send_input(bytes)?;
+        }
+        Ok(())
+    }
+
+    fn frame_output_with_delta(
+        &mut self,
+        delta: TerminalFrameDelta,
+        stream_closed: bool,
+    ) -> TerminalFrameOutput {
+        TerminalFrameOutput {
+            key: self.key.clone(),
+            is_thumbnail: self.is_thumbnail,
+            delta,
+            clipboard_writes: self.vt.drain_clipboard_writes(),
+            notifications: self.vt.drain_notifications(),
+            bell_count: self.vt.take_bell_count(),
+            stream_closed,
+        }
+    }
+
+    fn extract_frame_output(
+        &mut self,
+        stream_closed: bool,
+    ) -> Result<TerminalFrameOutput, CoreError> {
+        let delta = self.vt.extract_frame_delta()?;
+        Ok(self.frame_output_with_delta(delta, stream_closed))
+    }
+
     fn drain_stream(&mut self) -> Result<Option<TerminalFrameOutput>, CoreError> {
         let mut received_any = false;
         let mut stream_closed = false;
@@ -131,19 +168,7 @@ impl TerminalSession {
             return Ok(None);
         }
 
-        let delta = self.vt.extract_frame_delta()?;
-        let clipboard_writes = self.vt.drain_clipboard_writes();
-        let notifications = self.vt.drain_notifications();
-        let bell_count = self.vt.take_bell_count();
-        Ok(Some(TerminalFrameOutput {
-            key: self.key.clone(),
-            is_thumbnail: self.is_thumbnail,
-            delta,
-            clipboard_writes,
-            notifications,
-            bell_count,
-            stream_closed,
-        }))
+        Ok(Some(self.extract_frame_output(stream_closed)?))
     }
 }
 
@@ -226,15 +251,8 @@ impl TerminalManager {
             if let Some(out) = session.drain_stream()? {
                 return Ok(out);
             }
-            return Ok(TerminalFrameOutput {
-                key: key.clone(),
-                is_thumbnail: false,
-                delta: session.vt.extract_frame_delta()?,
-                clipboard_writes: session.vt.drain_clipboard_writes(),
-                notifications: session.vt.drain_notifications(),
-                bell_count: session.vt.take_bell_count(),
-                stream_closed: session.stream.is_none(),
-            });
+            let closed = session.stream.is_none();
+            return session.extract_frame_output(closed);
         }
 
         self.open_terminal(transport, key, AttachMode::Observer, viewport_cols, viewport_rows)
@@ -253,15 +271,6 @@ impl TerminalManager {
         viewport_cols: u16,
         viewport_rows: u16,
     ) -> Result<TerminalFrameOutput, CoreError> {
-        while self.active.len() >= self.max_active {
-            if let Some(oldest) = self.active_lru.pop_front()
-                && let Some(mut evicted) = self.active.remove(&oldest)
-            {
-                evicted.detach_stream();
-            } else {
-                break;
-            }
-        }
         let (cols, rows) = match mode {
             AttachMode::Observer => (viewport_cols.max(1), viewport_rows.max(1)),
             AttachMode::FitPhone { cols, rows } => (cols.max(1), rows.max(1)),
@@ -304,17 +313,19 @@ impl TerminalManager {
         };
         let initial = match session.drain_stream()? {
             Some(out) => out,
-            None => TerminalFrameOutput {
-                key: key.clone(),
-                is_thumbnail: false,
-                delta: session.vt.extract_frame_delta()?,
-                clipboard_writes: session.vt.drain_clipboard_writes(),
-                notifications: session.vt.drain_notifications(),
-                bell_count: session.vt.take_bell_count(),
-                stream_closed: false,
-            },
+            None => session.extract_frame_output(false)?,
         };
 
+        // Evict only after attach and local VT setup succeed so failed attaches keep warm slots.
+        while self.active.len() >= self.max_active {
+            if let Some(oldest) = self.active_lru.pop_front()
+                && let Some(mut evicted) = self.active.remove(&oldest)
+            {
+                evicted.detach_stream();
+            } else {
+                break;
+            }
+        }
         self.active.insert(key.clone(), session);
         self.active_lru.push_back(key.clone());
         Ok(initial)
@@ -329,31 +340,42 @@ impl TerminalManager {
         viewport_cols: u16,
         viewport_rows: u16,
     ) -> Result<TerminalFrameOutput, CoreError> {
-        if !self.active.contains_key(key) {
+        let Some(detached) = self.active.get(key).map(|s| s.stream.is_none()) else {
             return self
                 .open_terminal(transport, key, mode, viewport_cols, viewport_rows)
                 .await;
+        };
+        let target_mode = match mode {
+            AttachMode::Observer => AttachMode::Observer,
+            AttachMode::FitPhone { cols, rows } => AttachMode::FitPhone {
+                cols: cols.max(1),
+                rows: rows.max(1),
+            },
+        };
+        if detached {
+            self.reattach_in_mode(transport, key, target_mode, (viewport_cols, viewport_rows), true)
+                .await?;
+            self.touch_active(key);
+            let session = self.active.get_mut(key).unwrap();
+            if let Some(out) = session.drain_stream()? {
+                return Ok(out);
+            }
+            let closed = session.stream.is_none();
+            return session.extract_frame_output(closed);
         }
         let mut out = self
             .show_terminal(transport, key, viewport_cols, viewport_rows)
             .await?;
-        match mode {
-            AttachMode::Observer => {
-                if !matches!(self.session_mode(key), Some(AttachMode::Observer)) {
-                    out.delta = self
-                        .set_fit_phone(transport, key, false, viewport_cols, viewport_rows)
-                        .await?;
+        if self.session_mode(key) != Some(target_mode) {
+            out.delta = match target_mode {
+                AttachMode::Observer => {
+                    self.set_fit_phone(transport, key, false, viewport_cols, viewport_rows)
+                        .await?
                 }
-            }
-            AttachMode::FitPhone { cols, rows } => {
-                let target_cols = cols.max(1);
-                let target_rows = rows.max(1);
-                if self.session_mode(key) != Some(AttachMode::FitPhone { cols: target_cols, rows: target_rows }) {
-                    out.delta = self
-                        .set_fit_phone(transport, key, true, target_cols, target_rows)
-                        .await?;
+                AttachMode::FitPhone { cols, rows } => {
+                    self.set_fit_phone(transport, key, true, cols, rows).await?
                 }
-            }
+            };
         }
         Ok(out)
     }
@@ -403,6 +425,57 @@ impl TerminalManager {
         Ok(session.vt.extract_frame_delta()?)
     }
 
+    async fn reattach_in_mode<T: CoreTransport + ?Sized>(
+        &mut self,
+        transport: &T,
+        key: &TerminalKey,
+        mode: AttachMode,
+        viewport: (u16, u16),
+        resumed: bool,
+    ) -> Result<(), CoreError> {
+        let Some(session) = self.active.get_mut(key) else {
+            return Err(CoreError::TerminalNotFound(key.qualified()));
+        };
+        let (vp_cols, vp_rows) = (viewport.0.max(1), viewport.1.max(1));
+        let (cols, rows, normalized_mode) = match mode {
+            AttachMode::Observer => (vp_cols, vp_rows, AttachMode::Observer),
+            AttachMode::FitPhone { cols, rows } => {
+                let (c, r) = (cols.max(1), rows.max(1));
+                (c, r, AttachMode::FitPhone { cols: c, rows: r })
+            }
+        };
+        let mut params = match normalized_mode {
+            AttachMode::Observer => TerminalAttachParams::observer(&key.terminal_addr, cols, rows),
+            AttachMode::FitPhone { .. } => {
+                TerminalAttachParams::interactive(&key.terminal_addr, cols, rows)
+            }
+        };
+        params.resumed = resumed;
+        params.history = 0;
+
+        session.detach_stream();
+        let stream = transport.attach_terminal(&params).await?;
+        let auto_ok =
+            transport.capabilities().supports_automatic_input() && stream.automatic_input;
+        let (cw, ch) = session.cell_px;
+        match normalized_mode {
+            AttachMode::FitPhone { cols, rows } => {
+                stream.resize(cols, rows)?;
+                session.vt.resize(cols, rows, cw, ch)?;
+            }
+            AttachMode::Observer => {
+                let remote_cols = stream.terminal.cols.max(1);
+                let remote_rows = stream.terminal.rows.max(1);
+                session.vt.resize(remote_cols, remote_rows, cw, ch)?;
+            }
+        }
+        session.last_viewport = (vp_cols, vp_rows);
+        session.mode = normalized_mode;
+        session.automatic_input_enabled = auto_ok;
+        session.stream = Some(stream);
+        Ok(())
+    }
+
     /// Toggles between non-invasive Observer mode and active Fit Phone PTY sizing.
     pub async fn set_fit_phone<T: CoreTransport + ?Sized>(
         &mut self,
@@ -412,38 +485,13 @@ impl TerminalManager {
         cols: u16,
         rows: u16,
     ) -> Result<TerminalFrameDelta, CoreError> {
-        let cols = cols.max(1);
-        let rows = rows.max(1);
-        let Some(session) = self.active.get_mut(key) else {
-            return Err(CoreError::TerminalNotFound(key.qualified()));
-        };
-
-        session.detach_stream();
-        session.last_viewport = (cols, rows);
-
-        let params = if fit_phone {
-            TerminalAttachParams::interactive(&key.terminal_addr, cols, rows)
+        let mode = if fit_phone {
+            AttachMode::FitPhone { cols, rows }
         } else {
-            TerminalAttachParams::observer(&key.terminal_addr, cols, rows)
+            AttachMode::Observer
         };
-        let stream = transport.attach_terminal(&params).await?;
-        let auto_ok =
-            transport.capabilities().supports_automatic_input() && stream.automatic_input;
-
-        if fit_phone {
-            stream.resize(cols, rows)?;
-            let (cw, ch) = session.cell_px;
-            session.vt.resize(cols, rows, cw, ch)?;
-            session.mode = AttachMode::FitPhone { cols, rows };
-        } else {
-            let remote_cols = stream.terminal.cols.max(1);
-            let remote_rows = stream.terminal.rows.max(1);
-            let (cw, ch) = session.cell_px;
-            session.vt.resize(remote_cols, remote_rows, cw, ch)?;
-            session.mode = AttachMode::Observer;
-        }
-        session.automatic_input_enabled = auto_ok;
-        session.stream = Some(stream);
+        self.reattach_in_mode(transport, key, mode, (cols, rows), false)
+            .await?;
         self.touch_active(key);
         Ok(self
             .active
@@ -459,28 +507,13 @@ impl TerminalManager {
         transport: &T,
         key: &TerminalKey,
     ) -> Result<(), CoreError> {
-        let Some(session) = self.active.get_mut(key) else {
-            return Err(CoreError::TerminalNotFound(key.qualified()));
-        };
-        session.detach_stream();
-        let (cols, rows) = match session.mode {
-            AttachMode::Observer => session.last_viewport,
-            AttachMode::FitPhone { cols, rows } => (cols, rows),
-        };
-        let mut params = match session.mode {
-            AttachMode::Observer => TerminalAttachParams::observer(&key.terminal_addr, cols, rows),
-            AttachMode::FitPhone { .. } => {
-                TerminalAttachParams::interactive(&key.terminal_addr, cols, rows)
-            }
-        };
-        params.resumed = true;
-        params.history = 0;
-
-        let stream = transport.attach_terminal(&params).await?;
-        session.automatic_input_enabled =
-            transport.capabilities().supports_automatic_input() && stream.automatic_input;
-        session.stream = Some(stream);
-        Ok(())
+        let (mode, viewport) = self
+            .active
+            .get(key)
+            .map(|s| (s.mode, s.last_viewport))
+            .ok_or_else(|| CoreError::TerminalNotFound(key.qualified()))?;
+        self.reattach_in_mode(transport, key, mode, viewport, true)
+            .await
     }
 
     /// Attaches a lightweight `observe: true` preview session for Multi-Pane Thumbnail Overview.
@@ -545,6 +578,42 @@ impl TerminalManager {
             session.detach_stream();
         }
         self.thumbnail_lru.clear();
+    }
+
+    /// Detaches all live PTY streams belonging to `machine_id`, optionally removing its cached VT entries.
+    pub fn detach_machine_streams(&mut self, machine_id: &str, remove_cached: bool) {
+        if remove_cached {
+            let keys: Vec<TerminalKey> = self
+                .active
+                .keys()
+                .filter(|k| k.machine_id == machine_id)
+                .cloned()
+                .collect();
+            for key in keys {
+                if let Some(mut session) = self.active.remove(&key) {
+                    session.detach_stream();
+                }
+            }
+            self.active_lru.retain(|k| k.machine_id != machine_id);
+        } else {
+            for (key, session) in &mut self.active {
+                if key.machine_id == machine_id {
+                    session.detach_stream();
+                }
+            }
+        }
+        let thumb_keys: Vec<TerminalKey> = self
+            .thumbnails
+            .keys()
+            .filter(|k| k.machine_id == machine_id)
+            .cloned()
+            .collect();
+        for key in thumb_keys {
+            if let Some(mut session) = self.thumbnails.remove(&key) {
+                session.detach_stream();
+            }
+        }
+        self.thumbnail_lru.retain(|k| k.machine_id != machine_id);
     }
 
     /// Immediately detaches all live PTY streams (active + thumbnails) while keeping warm VT buffers
@@ -614,11 +683,7 @@ impl TerminalManager {
             .get(key)
             .ok_or_else(|| CoreError::TerminalNotFound(key.qualified()))?;
         let encoded = session.vt.encode_key(input)?;
-        if !encoded.is_empty()
-            && let Some(stream) = &session.stream
-        {
-            stream.send_input(&encoded)?;
-        }
+        session.send_if_nonempty(&encoded)?;
         Ok(encoded)
     }
 
@@ -628,11 +693,7 @@ impl TerminalManager {
             .active
             .get(key)
             .ok_or_else(|| CoreError::TerminalNotFound(key.qualified()))?;
-        let stream = session
-            .stream
-            .as_ref()
-            .ok_or_else(|| CoreError::Offline(key.qualified()))?;
-        stream.send_input(bytes)
+        session.send_if_nonempty(bytes)
     }
 
     /// Uploads an image/file to the remote terminal using single-shot `terminal.put` (<= 32 KiB)
@@ -811,11 +872,7 @@ impl TerminalManager {
             .get(key)
             .ok_or_else(|| CoreError::TerminalNotFound(key.qualified()))?;
         let payload = session.vt.encode_paste(text)?;
-        if !payload.is_empty()
-            && let Some(stream) = &session.stream
-        {
-            stream.send_input(&payload)?;
-        }
+        session.send_if_nonempty(&payload)?;
         Ok(payload)
     }
 
@@ -838,15 +895,8 @@ impl TerminalManager {
                     || !delta.kitty_frames.is_empty()
                     || !delta.removed_image_ids.is_empty()
                 {
-                    outputs.push(TerminalFrameOutput {
-                        key: session.key.clone(),
-                        is_thumbnail: session.is_thumbnail,
-                        delta,
-                        clipboard_writes: session.vt.drain_clipboard_writes(),
-                        notifications: session.vt.drain_notifications(),
-                        bell_count: session.vt.take_bell_count(),
-                        stream_closed: session.stream.is_none(),
-                    });
+                    let closed = session.stream.is_none();
+                    outputs.push(session.frame_output_with_delta(delta, closed));
                 }
             }
         }

@@ -23,8 +23,7 @@ class AnywhereRouter {
   });
 
   final AnywhereController controller;
-  final void Function(String machineId, String terminalAddr, String? paneId)?
-      onOpenTerminal;
+  final OpenTerminalCallback? onOpenTerminal;
   final VoidCallback? onOpenActiveTerminal;
   final void Function(FfiSpaceSnapshot space, {String? tabId})?
       onOpenSpaceOverview;

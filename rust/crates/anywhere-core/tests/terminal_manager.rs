@@ -368,3 +368,79 @@ async fn attach_terminal_enforces_max_active_lru_eviction() {
     assert!(mgr.has_active(&k2));
     assert!(mgr.has_active(&k3));
 }
+
+#[tokio::test]
+async fn attach_terminal_after_detach_with_new_fit_phone_size_issues_single_resumed_rpc() {
+    let fake = FakeCoreTransport::new("c1", "box1");
+    fake.insert_terminal(make_test_terminal("t1", "/work", vec!["sh"]));
+    let mut mgr = TerminalManager::new(3);
+    let key = TerminalKey::new("m1", "t1");
+
+    mgr.show_terminal(&fake, &key, 80, 24).await.unwrap();
+    assert_eq!(fake.recorded_attach_params().len(), 1);
+
+    mgr.detach_all_streams();
+    let frame = mgr
+        .attach_terminal(&fake, &key, AttachMode::FitPhone { cols: 48, rows: 18 }, 48, 18)
+        .await
+        .unwrap();
+    let attaches = fake.recorded_attach_params();
+    assert_eq!(
+        attaches.len(),
+        2,
+        "reattaching a detached session in a new mode must execute a single attach_terminal RPC"
+    );
+    assert!(attaches[1].resumed);
+    assert_eq!(attaches[1].history, 0);
+    assert!(!attaches[1].observe);
+    assert_eq!((attaches[1].cols, attaches[1].rows), (48, 18));
+    assert_eq!((frame.delta.cols, frame.delta.rows), (48, 18));
+    assert_eq!(
+        mgr.session_mode(&key),
+        Some(AttachMode::FitPhone { cols: 48, rows: 18 })
+    );
+}
+
+#[tokio::test]
+async fn failed_open_terminal_preserves_existing_lru_entries() {
+    let fake = FakeCoreTransport::new("c1", "box1");
+    fake.insert_terminal(make_test_terminal("t1", "/work", vec!["sh"]));
+    fake.insert_terminal(make_test_terminal("t2", "/work", vec!["sh"]));
+
+    let mut mgr = TerminalManager::new(2);
+    let k1 = TerminalKey::new("m1", "t1");
+    let k2 = TerminalKey::new("m1", "t2");
+    let missing = TerminalKey::new("m1", "t-missing");
+
+    mgr.show_terminal(&fake, &k1, 80, 24).await.unwrap();
+    mgr.show_terminal(&fake, &k2, 80, 24).await.unwrap();
+
+    assert!(mgr.show_terminal(&fake, &missing, 80, 24).await.is_err());
+    assert_eq!(mgr.active_count(), 2);
+    assert!(mgr.has_active(&k1), "failed attach must not evict cached k1");
+    assert!(mgr.has_active(&k2), "failed attach must not evict cached k2");
+}
+
+#[tokio::test]
+async fn detached_session_rejects_nonempty_input_with_offline() {
+    use anywhere_core::CoreError;
+    use anywhere_vt::{KeyCode, KeyInput};
+
+    let fake = FakeCoreTransport::new("c1", "box1");
+    fake.insert_terminal(make_test_terminal("t1", "/work", vec!["sh"]));
+    let mut mgr = TerminalManager::new(2);
+    let key = TerminalKey::new("m1", "t1");
+    mgr.show_terminal(&fake, &key, 80, 24).await.unwrap();
+    mgr.detach_all_streams();
+
+    assert!(matches!(mgr.paste_text(&key, "hello"), Err(CoreError::Offline(_))));
+    assert!(matches!(
+        mgr.send_direct_key(&key, &KeyInput::press(KeyCode::Enter)),
+        Err(CoreError::Offline(_))
+    ));
+    assert!(matches!(
+        mgr.send_direct_bytes(&key, b"x"),
+        Err(CoreError::Offline(_))
+    ));
+    assert!(mgr.send_direct_bytes(&key, b"").is_ok());
+}

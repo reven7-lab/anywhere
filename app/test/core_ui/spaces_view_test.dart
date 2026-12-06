@@ -266,6 +266,20 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('spaces-connect-m-offline-1')), findsOneWidget);
+      expect(find.text('offline'), findsOneWidget);
+
+      client.setMachineState('m-offline-1', FfiMachineConnectionState.degraded);
+      await tester.pumpAndSettle();
+      expect(find.text('degraded'), findsOneWidget);
+      expect(find.text('offline'), findsNothing);
+
+      client.setMachineState(
+        'm-offline-1',
+        FfiMachineConnectionState.authPaused,
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('auth paused'), findsOneWidget);
+      expect(find.text('offline'), findsNothing);
 
       controller.dispose();
       await platform.dispose();

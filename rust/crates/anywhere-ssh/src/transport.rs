@@ -70,19 +70,6 @@ pub struct SshProfile {
     pub bootstrap: BootstrapOptions,
 }
 
-/// Validates that a hop chain has at most one Jump Host (0-hop direct or 1-hop Jump Host).
-pub fn validate_hop_chain(jump_hosts: &[JumpHostSpec]) -> Result<(), SshError> {
-    if jump_hosts.len() > 1 {
-        let spec = jump_hosts
-            .iter()
-            .map(|j| j.id.as_str())
-            .collect::<Vec<_>>()
-            .join(",");
-        return Err(SshError::MultiHopUnsupported { spec });
-    }
-    Ok(())
-}
-
 /// Single prompt item received during `keyboard-interactive` (MFA/OTP) authentication.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct KeyboardInteractivePrompt {

@@ -11,9 +11,6 @@ import 'l10n/l10n.dart';
 import 'theme/anywhere_theme.dart';
 import 'theme/instrument_spinner.dart';
 
-Future<String> resolveAnywhereDatabasePath() =>
-    MethodChannelAppEnvironmentBridge().getDatabasePath();
-
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);

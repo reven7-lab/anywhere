@@ -36,7 +36,8 @@ pub use lifecycle::{
 pub use model::{
     AgentState, AlertEvent, AlertKind, AppModel, InboxBucket, InboxItem, InboxProjection,
     InboxSection, InboxSubAgent, KeepPlacement, LayoutAxis, MAX_RECENT_ENTRIES, PaneEdge,
-    RecentEntry, ReconcileReport, ReopenedTab, Space, SpaceColor, Tab, sync_machine_doc_cas,
+    PlacedTerminal, RecentEntry, ReconcileReport, ReopenedTab, Space, SpaceColor, Tab,
+    TerminalPlacement, sync_machine_doc_cas,
 };
 pub use programs::{KnownAgent, ProgramInfo, StartableAgent};
 pub use prompts::{
@@ -49,8 +50,8 @@ pub use remote_ops::{
     FILES_PER_DIR_CAP, FILES_TOTAL_CAP, FileDiff, FileEntry, FilePreview, HostReadinessIssue,
     KnownAgentsBundle, MAX_REMOTE_OP_CONCURRENCY, RemoteOpScheduler, RepoStatus, WorktreeInfo,
     WorktreeOpenTarget, WorktreeRemovalCheck, check_host_readiness, discover_machines, file_diff,
-    git_commit, list_directory, preview_file, probe_known_agents, read_cached_known_agents_swr,
-    repo_status, slugify_branch, validate_safe_remote_path, worktree_inspect_removal,
+    git_commit, list_directory, preview_file, probe_known_agents, repo_status, slugify_branch,
+    validate_safe_remote_path, worktree_inspect_removal,
     worktree_list, worktree_new, worktree_open_target, worktree_remove,
 };
 pub use runtime::{CancellableOpRegistry, LifecycleInput};

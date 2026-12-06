@@ -10,7 +10,6 @@
   "commonConnect": "Connect",
   "commonDisconnect": "Disconnect",
   "commonEdit": "Edit",
-  "commonAdd": "Add",
   "commonOpen": "Open",
   "commonCopy": "Copy",
   "commonApply": "Apply",
@@ -19,14 +18,6 @@
   "navInbox": "Inbox",
   "navSpaces": "Spaces",
   "navMachines": "Machines",
-  "navInboxUnread": "Inbox, {count} unread",
-  "@navInboxUnread": {
-    "placeholders": {
-      "count": {
-        "type": "int"
-      }
-    }
-  },
   "settingsLanguage": "Language",
   "languageSystem": "System",
   "languageEnglish": "English",
@@ -216,7 +207,6 @@
   "shellWelcomeBody": "See which agents need you, read what they did and answer them, over direct SSH.",
   "shellConnectMachine": "Connect a machine",
   "shellTryDemo": "Try the demo",
-  "shellSortInbox": "Sort inbox",
   "shellSelectToInspect": "Select a Space or Agent to inspect",
   "shellUnread": "{label}, {count} unread",
   "@shellUnread": {
@@ -566,8 +556,6 @@
   },
   "appStartFailed": "Unable to start anywhere core",
   "settingsError": "Settings error",
-  "settingsSectionMachines": "Machines",
-  "settingsAddMachine": "Add machine",
   "settingsSectionLook": "Look",
   "settingsAppearance": "Appearance",
   "settingsTerminalTheme": "Terminal theme",
@@ -578,13 +566,6 @@
   "settingsDemoMode": "Demo mode",
   "settingsAlertsBackup": "Alerts & backup",
   "settingsAbout": "About & licenses",
-  "settingsMachineJump": "jump",
-  "settingsMachineDirect": "direct",
-  "settingsMachineConnecting": "connecting",
-  "settingsMachineDegraded": "degraded",
-  "settingsMachineAuth": "auth",
-  "settingsMachineVerify": "verify",
-  "settingsMachineOffline": "offline",
   "dictationOnDevice": "On-device",
   "dictationSystem": "System",
   "dictationOff": "Off",
@@ -1026,7 +1007,6 @@
   "credentialsReplaceCertificate": "Replace Certificate",
   "credentialsKeygenLabelHint": "e.g. phone-ed25519",
   "credentialsImportLabelHint": "e.g. corp-id-ed25519",
-  "newMenuLaunchDirectory": "Launch directory",
   "newMenuBrowseDirectory": "Browse",
   "newMenuChooseDirectoryTitle": "Choose directory",
   "newMenuParentDirectory": "Parent folder",

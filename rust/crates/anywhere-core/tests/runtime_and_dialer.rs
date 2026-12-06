@@ -474,7 +474,8 @@ async fn alert_channel_never_drops_alerts_during_1000_terminal_frame_burst() {
         .unwrap();
 
     // Put app in background so every status transition to blocked/done fires an Alert.
-    let _ = core.on_enter_background();
+    core.handle_lifecycle_change(anywhere_core::LifecycleInput::BackgroundGrace)
+        .await;
 
     // Subscribe BEFORE bursting; do NOT drain alerts_rx until after 1,000+ frames have been sent!
     let mut alerts_rx = core.subscribe_alerts();
@@ -2254,5 +2255,348 @@ async fn concurrent_expired_grace_tick_cannot_cancel_foreground_reconnect() {
     assert_eq!(
         *dialer.events.lock().unwrap(),
         vec!["dial", "disconnect_all_start", "disconnect_all_end", "dial"]
+    );
+}
+
+#[tokio::test]
+async fn demo_mode_stays_connected_without_heartbeat_or_reconnect_after_60s() {
+    use anywhere_core::clock::FakeClock;
+    use anywhere_core::core::AnywhereCore;
+    use anywhere_core::demo::DEMO_MACHINE_ID;
+    use anywhere_core::lifecycle::MachineConnectionState;
+    use anywhere_core::store::LocalStore;
+
+    let clock = Arc::new(FakeClock::new(10_000));
+    let core = Arc::new(AnywhereCore::with_clock(LocalStore::open_in_memory().unwrap(), clock.clone()).unwrap());
+    core.enable_demo_mode().await.unwrap();
+
+    for _ in 0..4 {
+        clock.advance_ms(15_000);
+        let actions = core.tick_and_execute_lifecycle().await;
+        assert!(
+            actions.is_empty(),
+            "local demo machine must not emit heartbeat or reconnect actions: {actions:?}"
+        );
+    }
+
+    let demo_state = core
+        .snapshot()
+        .machines
+        .into_iter()
+        .find(|m| m.machine_id == DEMO_MACHINE_ID)
+        .unwrap()
+        .state;
+    assert_eq!(demo_state, MachineConnectionState::Connected);
+}
+
+#[tokio::test]
+async fn disable_demo_mode_preserves_other_machines_live_terminal_stream_and_evicts_demo_vt() {
+    use anywhere_core::core::AnywhereCore;
+    use anywhere_core::demo::DEMO_MACHINE_ID;
+    use anywhere_core::terminal::TerminalKey;
+    use anywhere_core::transport::{FakeCoreTransport, make_test_terminal};
+
+    let core = AnywhereCore::in_memory().unwrap();
+    core.enable_demo_mode().await.unwrap();
+
+    let fake = Arc::new(FakeCoreTransport::new("c-real", "real-box"));
+    fake.insert_terminal(make_test_terminal("t1", "/work", vec!["sh"]));
+    core.attach_transport("m-real", fake.clone(), true)
+        .await
+        .unwrap();
+
+    let demo_key = TerminalKey::new(DEMO_MACHINE_ID, "t1");
+    let real_key = TerminalKey::new("m-real", "t1");
+    core.terminal_show(&demo_key, 80, 24).await.unwrap();
+    core.terminal_show(&real_key, 80, 24).await.unwrap();
+
+    core.disable_demo_mode().await.unwrap();
+
+    assert_eq!(
+        core.terminal_mode(&demo_key),
+        None,
+        "demo VT cache entries must be evicted on disable"
+    );
+    core.terminal_send_bytes(&real_key, b"ls\n")
+        .await
+        .expect("real machine terminal stream must stay attached after disabling demo mode");
+    assert!(
+        fake.recorded_inputs()
+            .iter()
+            .any(|i| i.terminal == "t1" && i.bytes == b"ls\n")
+    );
+}
+
+#[tokio::test]
+async fn stale_disconnect_watcher_and_slow_teardown_do_not_clobber_newer_transport() {
+    use anywhere_core::clock::FakeClock;
+    use anywhere_core::core::AnywhereCore;
+    use anywhere_core::dialer::{DialRequest, DialedMachine, MachineDialer};
+    use anywhere_core::lifecycle::MachineConnectionState;
+    use anywhere_core::store::{LocalStore, SshProfileRecord};
+    use anywhere_core::transport::{BoxFuture, FakeCoreTransport, make_test_terminal};
+    use anywhere_ssh::{DisconnectEvent, HopKind, RemoteOs};
+    use tokio::sync::{Notify, watch};
+
+    struct SlowMachineDisconnectDialer {
+        tx: std::sync::Mutex<Option<watch::Sender<Option<DisconnectEvent>>>>,
+        disconnect_started: Notify,
+        release_disconnect: Notify,
+    }
+
+    impl MachineDialer for SlowMachineDisconnectDialer {
+        fn dial<'a>(
+            &'a self,
+            _req: DialRequest,
+            on_handshaking: Box<dyn FnOnce() + Send + 'a>,
+        ) -> BoxFuture<'a, Result<DialedMachine, anywhere_core::CoreError>> {
+            Box::pin(async move {
+                on_handshaking();
+                let (tx, rx) = watch::channel(None);
+                *self.tx.lock().unwrap() = Some(tx);
+                Ok(DialedMachine {
+                    transport: Arc::new(FakeCoreTransport::new("c-old", "old-box")),
+                    disconnect_rx: rx,
+                })
+            })
+        }
+        fn disconnect_machine<'a>(&'a self, _machine_id: &'a str) -> BoxFuture<'a, ()> {
+            Box::pin(async move {
+                self.disconnect_started.notify_one();
+                self.release_disconnect.notified().await;
+            })
+        }
+        fn disconnect_jump_host<'a>(&'a self, _jump_host_id: &'a str) -> BoxFuture<'a, ()> {
+            Box::pin(async {})
+        }
+        fn stop_easytier_network<'a>(&'a self, _network_id: &'a str) -> BoxFuture<'a, ()> {
+            Box::pin(async {})
+        }
+        fn disconnect_all(&self) -> BoxFuture<'_, ()> {
+            Box::pin(async {})
+        }
+    }
+
+    let clock = Arc::new(FakeClock::new(10_000));
+    let dialer = Arc::new(SlowMachineDisconnectDialer {
+        tx: std::sync::Mutex::new(None),
+        disconnect_started: Notify::new(),
+        release_disconnect: Notify::new(),
+    });
+    let core = Arc::new(
+        AnywhereCore::with_clock_and_dialer(
+            LocalStore::open_in_memory().unwrap(),
+            clock,
+            dialer.clone(),
+        )
+        .unwrap(),
+    );
+    core.upsert_ssh_profile(&SshProfileRecord {
+        id: "m-toctou".into(),
+        name: "Box".into(),
+        host: "10.0.0.14".into(),
+        port: 22,
+        username: "dev".into(),
+        jump_host_id: None,
+        easytier_network_id: None,
+        credential_slot_id: None,
+        hc_session: None,
+        herdr_core_bin: None,
+        remote_os: RemoteOs::Unix,
+        enabled: true,
+        last_core_id: None,
+        created_ms: 1,
+        updated_ms: 1,
+    })
+    .unwrap();
+
+    // 1. Stale disconnect after a newer transport replaced the old one is ignored.
+    core.connect_machine_with_secrets("m-toctou", None)
+        .await
+        .unwrap();
+    let old_tx = dialer.tx.lock().unwrap().take().unwrap();
+    let replacement = Arc::new(FakeCoreTransport::new("c-new-1", "new-box"));
+    core.attach_transport("m-toctou", replacement, true)
+        .await
+        .unwrap();
+    old_tx
+        .send(Some(DisconnectEvent {
+            hop: HopKind::Target,
+            reason: "stale drop".into(),
+        }))
+        .unwrap();
+    tokio::time::sleep(std::time::Duration::from_millis(25)).await;
+    assert_eq!(
+        core.snapshot()
+            .machines
+            .iter()
+            .find(|m| m.machine_id == "m-toctou")
+            .unwrap()
+            .state,
+        MachineConnectionState::Connected
+    );
+
+    // 2. A newer transport attached while an unexpected disconnect awaits dialer.disconnect_machine survives.
+    core.connect_machine_with_secrets("m-toctou", None)
+        .await
+        .unwrap();
+    let active_tx = dialer.tx.lock().unwrap().take().unwrap();
+    active_tx
+        .send(Some(DisconnectEvent {
+            hop: HopKind::Target,
+            reason: "real drop".into(),
+        }))
+        .unwrap();
+    dialer.disconnect_started.notified().await;
+
+    let newer = Arc::new(FakeCoreTransport::new("c-new-2", "newer-box"));
+    newer.insert_terminal(make_test_terminal("t9", "/work", vec!["sh"]));
+    core.attach_transport("m-toctou", newer, true)
+        .await
+        .unwrap();
+    dialer.release_disconnect.notify_one();
+    tokio::time::sleep(std::time::Duration::from_millis(25)).await;
+
+    assert_eq!(
+        core.snapshot()
+            .machines
+            .iter()
+            .find(|m| m.machine_id == "m-toctou")
+            .unwrap()
+            .state,
+        MachineConnectionState::Connected,
+        "slow teardown of old transport must not clobber newly attached transport"
+    );
+    core.send_heartbeat_probe("m-toctou")
+        .await
+        .expect("newly attached transport must remain installed");
+}
+
+#[tokio::test]
+async fn delete_ssh_profile_evicts_cached_vt_sessions() {
+    use anywhere_core::core::AnywhereCore;
+    use anywhere_core::store::SshProfileRecord;
+    use anywhere_core::terminal::TerminalKey;
+    use anywhere_core::transport::{FakeCoreTransport, make_test_terminal};
+    use anywhere_ssh::RemoteOs;
+
+    let core = AnywhereCore::in_memory().unwrap();
+    core.upsert_ssh_profile(&SshProfileRecord {
+        id: "m-del-vt".into(),
+        name: "Del".into(),
+        host: "10.0.0.15".into(),
+        port: 22,
+        username: "dev".into(),
+        jump_host_id: None,
+        easytier_network_id: None,
+        credential_slot_id: None,
+        hc_session: None,
+        herdr_core_bin: None,
+        remote_os: RemoteOs::Unix,
+        enabled: true,
+        last_core_id: None,
+        created_ms: 1,
+        updated_ms: 1,
+    })
+    .unwrap();
+    let fake = Arc::new(FakeCoreTransport::new("c-del-vt", "del-box"));
+    fake.insert_terminal(make_test_terminal("t1", "/work", vec!["sh"]));
+    core.attach_transport("m-del-vt", fake, true).await.unwrap();
+
+    let key = TerminalKey::new("m-del-vt", "t1");
+    core.terminal_show(&key, 80, 24).await.unwrap();
+    assert!(core.terminal_mode(&key).is_some());
+
+    assert!(core.delete_ssh_profile("m-del-vt").await.unwrap());
+    assert_eq!(
+        core.terminal_mode(&key),
+        None,
+        "deleting a profile must evict its cached VT session"
+    );
+}
+
+#[tokio::test]
+async fn upsert_ssh_profile_invalidates_session_creds_on_endpoint_or_slot_change_only() {
+    use anywhere_core::clock::FakeClock;
+    use anywhere_core::core::AnywhereCore;
+    use anywhere_core::dialer::{ConnectCredentials, DialedMachine, FakeMachineDialer};
+    use anywhere_core::store::{LocalStore, SshProfileRecord};
+    use anywhere_core::transport::FakeCoreTransport;
+    use anywhere_ssh::{RemoteOs, SecretText, SshCredential};
+    use tokio::sync::watch;
+
+    let dialer = Arc::new(FakeMachineDialer::new(|_req| async {
+        let (_tx, rx) = watch::channel(None);
+        Ok(DialedMachine {
+            transport: Arc::new(FakeCoreTransport::new("c-inv", "inv-box")),
+            disconnect_rx: rx,
+        })
+    }));
+    let core = Arc::new(
+        AnywhereCore::with_clock_and_dialer(
+            LocalStore::open_in_memory().unwrap(),
+            Arc::new(FakeClock::new(1_000)),
+            dialer,
+        )
+        .unwrap(),
+    );
+    let mut profile = SshProfileRecord {
+        id: "m-inv".into(),
+        name: "Initial".into(),
+        host: "10.0.0.20".into(),
+        port: 22,
+        username: "dev".into(),
+        jump_host_id: None,
+        easytier_network_id: None,
+        credential_slot_id: Some("slot-a".into()),
+        hc_session: None,
+        herdr_core_bin: None,
+        remote_os: RemoteOs::Unix,
+        enabled: true,
+        last_core_id: None,
+        created_ms: 1,
+        updated_ms: 1,
+    };
+    core.upsert_ssh_profile(&profile).unwrap();
+
+    let creds = || ConnectCredentials {
+        target: SshCredential::Password {
+            password: SecretText::new("pw"),
+        },
+        jump_host: None,
+        easytier_network_secret: None,
+    };
+    core.connect_machine_with_secrets("m-inv", Some(creds()))
+        .await
+        .unwrap();
+    assert!(core.has_session_credentials("m-inv"));
+
+    // Rename and enabled toggle keep cached session credentials.
+    profile.name = "Renamed".into();
+    profile.enabled = false;
+    core.upsert_ssh_profile(&profile).unwrap();
+    assert!(
+        core.has_session_credentials("m-inv"),
+        "rename and enabled toggle must keep cached credentials"
+    );
+
+    // Changing host invalidates cached session credentials.
+    profile.host = "10.0.0.21".into();
+    core.upsert_ssh_profile(&profile).unwrap();
+    assert!(
+        !core.has_session_credentials("m-inv"),
+        "changing host must clear cached credentials"
+    );
+
+    // Re-seed and change credential_slot_id -> must invalidate.
+    core.connect_machine_with_secrets("m-inv", Some(creds()))
+        .await
+        .unwrap();
+    assert!(core.has_session_credentials("m-inv"));
+    profile.credential_slot_id = Some("slot-b".into());
+    core.upsert_ssh_profile(&profile).unwrap();
+    assert!(
+        !core.has_session_credentials("m-inv"),
+        "changing credential_slot_id must clear cached credentials"
     );
 }

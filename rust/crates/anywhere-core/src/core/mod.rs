@@ -8,12 +8,13 @@ mod snapshot;
 mod terminal;
 mod workspace;
 
+pub(crate) use dial::TeardownMode;
 pub use snapshot::{AppSnapshot, PaneSnapshot, SpaceSnapshot, TabSnapshot};
 
 use crate::clock::{Clock, SystemClock};
 use crate::dialer::{DialManager, MachineDialer, RusshDialer};
 use crate::error::CoreError;
-use crate::lifecycle::{LifecycleAction, MachineConnectionManager};
+use crate::lifecycle::{AppLifecycleState, LifecycleAction, MachineConnectionManager};
 use crate::model::{AlertEvent, AppModel, RecentEntry, sync_machine_doc_cas};
 use crate::prompts::{AuthPrompt, AuthResponse, HostKeyDecision, HostKeyPrompt, PromptBroker};
 use crate::remote_ops::{RemoteOpScheduler, expand_remote_tilde};
@@ -50,6 +51,47 @@ pub(super) struct PendingSeenDwell {
     pub(super) focused_at_ms: u64,
 }
 
+#[derive(Debug, Default)]
+pub(super) struct MachineDocSync {
+    version: u64,
+    local_gen: u64,
+    flush_gate: Arc<AsyncMutex<()>>,
+}
+
+impl MachineDocSync {
+    pub(super) fn reset(&mut self, version: u64) {
+        self.version = version;
+        self.local_gen = self.local_gen.wrapping_add(1);
+    }
+
+    pub(super) fn mark_local_mutation(&mut self) {
+        self.local_gen = self.local_gen.wrapping_add(1);
+    }
+
+    pub(super) fn begin_remote_fetch(&self) -> u64 {
+        self.local_gen
+    }
+
+    pub(super) fn try_apply_remote(&mut self, gen_before: u64, remote_version: u64) -> bool {
+        if self.local_gen == gen_before && remote_version > self.version {
+            self.version = remote_version;
+            true
+        } else {
+            false
+        }
+    }
+
+    pub(super) fn record_flushed(&mut self, version: u64) {
+        if version > self.version {
+            self.version = version;
+        }
+    }
+
+    pub(super) fn flush_gate(&self) -> Arc<AsyncMutex<()>> {
+        Arc::clone(&self.flush_gate)
+    }
+}
+
 pub(super) struct SharedState {
     pub(super) model: AppModel,
     pub(super) lifecycle: MachineConnectionManager,
@@ -59,10 +101,15 @@ pub(super) struct SharedState {
     pub(super) transports: HashMap<String, Arc<dyn CoreTransport>>,
     pub(super) schedulers: HashMap<String, RemoteOpScheduler>,
     pub(super) event_tasks: HashMap<String, JoinHandle<()>>,
-    pub(super) doc_versions: HashMap<String, u64>,
-    pub(super) doc_local_gen: HashMap<String, u64>,
+    pub(super) doc_sync: HashMap<String, MachineDocSync>,
     pub(super) repo_git_cache: HashMap<(String, String), CachedRepoGit>,
     pub(super) pending_seen_dwell: Option<PendingSeenDwell>,
+}
+
+impl SharedState {
+    pub(super) fn doc_sync_mut(&mut self, machine_id: &str) -> &mut MachineDocSync {
+        self.doc_sync.entry(machine_id.to_owned()).or_default()
+    }
 }
 
 /// Unified client core facade combining model, persistence, SSH dialing, terminal manager,
@@ -138,8 +185,7 @@ impl AnywhereCore {
                 transports: HashMap::new(),
                 schedulers: HashMap::new(),
                 event_tasks: HashMap::new(),
-                doc_versions: HashMap::new(),
-                doc_local_gen: HashMap::new(),
+                doc_sync: HashMap::new(),
                 repo_git_cache: HashMap::new(),
                 pending_seen_dwell: None,
             })),
@@ -216,6 +262,7 @@ impl AnywhereCore {
                 task.abort();
             }
             guard.transports.clear();
+            guard.doc_sync.clear();
         }
         self.dial.dialer().disconnect_all().await;
     }
@@ -226,10 +273,6 @@ impl AnywhereCore {
 
     pub fn store(&self) -> &LocalStore {
         &self.store
-    }
-
-    pub fn store_arc(&self) -> Arc<LocalStore> {
-        Arc::clone(&self.store)
     }
 
     pub(crate) fn transport_for(
@@ -269,23 +312,46 @@ impl AnywhereCore {
             .clone()
     }
 
+    /// Mutates `AppModel` and bumps the affected machine's local doc generation in the same lock.
+    pub(super) fn mutate_machine_doc<T, F>(&self, mutate: F) -> Result<(String, T), CoreError>
+    where
+        F: FnOnce(&mut AppModel) -> Result<(String, T), CoreError>,
+    {
+        let mut guard = self.state.lock().unwrap();
+        let res = mutate(&mut guard.model)?;
+        guard.doc_sync_mut(&res.0).mark_local_mutation();
+        Ok(res)
+    }
+
     pub(super) async fn flush_machine_doc(&self, machine_id: &str) -> Result<(), CoreError> {
-        let transport = self.transport_for(machine_id)?;
-        let desired = {
+        let gate = {
             let mut guard = self.state.lock().unwrap();
-            let local_gen = guard.doc_local_gen.entry(machine_id.to_owned()).or_insert(0);
-            *local_gen = local_gen.wrapping_add(1);
-            guard.model.capture_machine_doc(machine_id)
+            if !guard.transports.contains_key(machine_id) {
+                return Err(CoreError::Offline(machine_id.to_owned()));
+            }
+            guard.doc_sync_mut(machine_id).flush_gate()
         };
+        // Serialize per-machine CAS flushes before capturing so older retries cannot overwrite newer edits.
+        let _flush_guard = gate.lock().await;
+        let transport = self.transport_for(machine_id)?;
+        let desired = self
+            .state
+            .lock()
+            .unwrap()
+            .model
+            .capture_machine_doc(machine_id);
         let (_, new_version) = sync_machine_doc_cas(transport.as_ref(), None, 5, |doc| {
             doc.spaces = desired.spaces.clone();
             CasDecision::Commit
         })
         .await?;
         let mut guard = self.state.lock().unwrap();
-        let entry = guard.doc_versions.entry(machine_id.to_owned()).or_insert(0);
-        if new_version > *entry {
-            *entry = new_version;
+        if guard
+            .transports
+            .get(machine_id)
+            .is_some_and(|t| Arc::ptr_eq(t, &transport))
+        {
+            guard.doc_sync_mut(machine_id).record_flushed(new_version);
         }
         Ok(())
     }
@@ -312,7 +378,19 @@ impl AnywhereCore {
 
     // ---- Lifecycle Commands (pure state transitions; side effects executed solely by `execute_lifecycle_actions`) ----
 
-    pub fn on_enter_background(&self) -> Vec<LifecycleAction> {
+    pub(crate) fn lifecycle_state(&self) -> AppLifecycleState {
+        self.state.lock().unwrap().lifecycle.lifecycle_state()
+    }
+
+    pub(crate) fn collect_parallel_reconnect_targets(&self) -> Vec<String> {
+        self.state
+            .lock()
+            .unwrap()
+            .lifecycle
+            .collect_parallel_reconnect_targets()
+    }
+
+    pub(crate) fn on_enter_background(&self) -> Vec<LifecycleAction> {
         let actions = {
             let mut guard = self.state.lock().unwrap();
             guard.pending_seen_dwell = None;
@@ -323,7 +401,7 @@ impl AnywhereCore {
         actions
     }
 
-    pub fn on_enter_suspended(&self) -> Vec<LifecycleAction> {
+    pub(crate) fn on_enter_suspended(&self) -> Vec<LifecycleAction> {
         let actions = {
             let mut guard = self.state.lock().unwrap();
             guard.pending_seen_dwell = None;
@@ -334,7 +412,7 @@ impl AnywhereCore {
         actions
     }
 
-    pub fn on_enter_foreground(&self) -> Vec<LifecycleAction> {
+    pub(crate) fn on_enter_foreground(&self) -> Vec<LifecycleAction> {
         let actions = {
             let mut guard = self.state.lock().unwrap();
             guard.model.set_app_foreground(true);
@@ -344,11 +422,12 @@ impl AnywhereCore {
         actions
     }
 
-    pub fn on_network_changed(&self) -> Vec<LifecycleAction> {
+    pub(crate) fn on_network_changed(&self) -> Vec<LifecycleAction> {
         self.state.lock().unwrap().lifecycle.on_network_changed()
     }
 
-    pub fn resume_after_auth(&self, machine_id: &str) -> Vec<LifecycleAction> {
+    #[allow(dead_code)]
+    pub(crate) fn resume_after_auth(&self, machine_id: &str) -> Vec<LifecycleAction> {
         let actions = self
             .state
             .lock()
@@ -360,7 +439,7 @@ impl AnywhereCore {
     }
 
     /// Advances background grace / heartbeat / backoff timers and returns resulting actions.
-    pub async fn tick_lifecycle(&self) -> Vec<LifecycleAction> {
+    pub(crate) async fn tick_lifecycle(&self) -> Vec<LifecycleAction> {
         let _ = self.flush_pending_seen_dwell().await;
         let actions = self.state.lock().unwrap().lifecycle.tick();
         if !actions.is_empty() {

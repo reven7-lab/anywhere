@@ -7,7 +7,7 @@ use crate::remote_ops::{
     CommitResult, DirectoryListing, DiscoveredMachine, FileDiff, FilePreview, HostReadinessIssue,
     KnownAgentsBundle, RepoStatus, WorktreeInfo, WorktreeOpenTarget, WorktreeRemovalCheck,
     check_host_readiness, discover_machines, execute_worktree_remove, file_diff, git_commit,
-    list_directory, preview_file, probe_known_agents, read_cached_known_agents_swr, repo_status,
+    list_directory, preview_file, probe_known_agents, repo_status,
     validate_worktree_removal, worktree_inspect_removal, worktree_list, worktree_new,
     worktree_open_target,
 };
@@ -186,27 +186,26 @@ impl AnywhereCore {
         // Close any open Space referencing this worktree and drain/prune its terminals before removing the directory.
         let req_norm = worktree_path.trim_end_matches('/');
         let top_norm = check.worktree_top.trim_end_matches('/');
-        let (closed_any, doomed_addrs): (bool, Vec<String>) = {
-            let mut guard = self.state.lock().unwrap();
-            let space_ids: Vec<String> = guard
-                .model
-                .spaces()
-                .iter()
-                .filter(|s| {
-                    let folder = s.folder.trim_end_matches('/');
-                    s.machine_id == machine_id && (folder == req_norm || folder == top_norm)
-                })
-                .map(|s| s.id.clone())
-                .collect();
-            let mut addrs = Vec::new();
-            let closed = !space_ids.is_empty();
-            for space_id in space_ids {
-                if let Ok(space_addrs) = guard.model.delete_space(&space_id) {
-                    addrs.extend(space_addrs);
+        let (_, (closed_any, doomed_addrs)): (String, (bool, Vec<String>)) =
+            self.mutate_machine_doc(|model| {
+                let space_ids: Vec<String> = model
+                    .spaces()
+                    .iter()
+                    .filter(|s| {
+                        let folder = s.folder.trim_end_matches('/');
+                        s.machine_id == machine_id && (folder == req_norm || folder == top_norm)
+                    })
+                    .map(|s| s.id.clone())
+                    .collect();
+                let mut addrs = Vec::new();
+                let closed = !space_ids.is_empty();
+                for space_id in space_ids {
+                    if let Ok(space_addrs) = model.delete_space(&space_id) {
+                        addrs.extend(space_addrs);
+                    }
                 }
-            }
-            (closed, addrs)
-        };
+                Ok((machine_id.to_owned(), (closed, addrs)))
+            })?;
 
         if closed_any {
             for qaddr in doomed_addrs {
@@ -231,13 +230,6 @@ impl AnywhereCore {
         }
 
         execute_worktree_remove(&sched, transport.as_ref(), &check, force).await
-    }
-
-    pub fn read_cached_known_agents(
-        &self,
-        machine_id: &str,
-    ) -> Result<Option<KnownAgentsBundle>, CoreError> {
-        read_cached_known_agents_swr(&self.store, self.clock.as_ref(), machine_id)
     }
 
     pub async fn probe_known_agents(

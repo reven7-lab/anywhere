@@ -280,9 +280,6 @@ class _HerdrRenameDialogState extends State<HerdrRenameDialog> {
   Widget build(BuildContext context) {
     final tokens = AnywhereTokens.of(context);
     return AlertDialog(
-      backgroundColor: tokens.bgSurfaceRaised,
-      surfaceTintColor: Colors.transparent,
-      shape: instrumentDialogShape(tokens),
       title: Text(widget.title, style: AnywhereTypography.title(tokens)),
       content: TextField(
         controller: _ctrl,
@@ -303,4 +300,89 @@ class _HerdrRenameDialogState extends State<HerdrRenameDialog> {
       ],
     );
   }
+}
+
+/// Shows a Signal-styled confirmation dialog, returning `true` when confirmed.
+Future<bool> showHerdrConfirmDialog({
+  required BuildContext context,
+  required String title,
+  required String body,
+  String? confirmLabel,
+  String? cancelLabel,
+  bool danger = true,
+}) async {
+  final tokens = AnywhereTokens.of(context);
+  final ok = await showDialog<bool>(
+    context: context,
+    builder: (BuildContext dialogCtx) => AlertDialog(
+      title: Text(title, style: AnywhereTypography.title(tokens)),
+      content: Text(body, style: AnywhereTypography.cardSecondary(tokens)),
+      actions: <Widget>[
+        TextButton(
+          style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
+          onPressed: () => Navigator.of(dialogCtx).pop(false),
+          child: Text(cancelLabel ?? dialogCtx.l10n.commonCancel),
+        ),
+        FilledButton(
+          style: danger
+              ? instrumentDangerButtonStyle(dialogCtx)
+              : instrumentPrimaryButtonStyle(dialogCtx),
+          onPressed: () => Navigator.of(dialogCtx).pop(true),
+          child: Text(confirmLabel ?? dialogCtx.l10n.commonDelete),
+        ),
+      ],
+    ),
+  );
+  return ok == true;
+}
+
+/// Shows [HerdrRenameDialog] and returns the trimmed non-empty name, or `null`.
+Future<String?> showHerdrRenameDialog({
+  required BuildContext context,
+  required String title,
+  required String label,
+  required String initialName,
+}) async {
+  final updated = await showDialog<String>(
+    context: context,
+    builder: (_) => HerdrRenameDialog(
+      title: title,
+      label: label,
+      initialName: initialName,
+    ),
+  );
+  final trimmed = updated?.trim();
+  return (trimmed == null || trimmed.isEmpty) ? null : trimmed;
+}
+
+/// Displays a floating SnackBar when [context] is mounted inside a [Scaffold].
+void showHerdrSnackBar(
+  BuildContext context,
+  String message, {
+  bool isError = false,
+  Duration duration = const Duration(seconds: 3),
+}) {
+  if (!context.mounted || Scaffold.maybeOf(context) == null) return;
+  final messenger = ScaffoldMessenger.maybeOf(context);
+  if (messenger == null) return;
+  final tokens = AnywhereTokens.of(context);
+  messenger
+    ..hideCurrentSnackBar()
+    ..showSnackBar(
+      SnackBar(
+        duration: duration,
+        behavior: SnackBarBehavior.floating,
+        backgroundColor: isError ? tokens.bgSurfaceRaised : null,
+        content: isError
+            ? Text(
+                message,
+                style: AnywhereTypography.microMeta(tokens).copyWith(
+                  color: tokens.signalDanger,
+                ),
+                maxLines: 3,
+                overflow: TextOverflow.ellipsis,
+              )
+            : Text(message),
+      ),
+    );
 }

@@ -398,28 +398,6 @@ class AnswerStrip extends StatelessWidget {
   final String terminalAddr;
   final VoidCallback onReply;
 
-  void _showError(BuildContext context, Object err) {
-    if (!context.mounted) return;
-    final messenger = ScaffoldMessenger.maybeOf(context);
-    if (messenger == null) return;
-    final tokens = AnywhereTokens.of(context);
-    messenger
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(
-          backgroundColor: tokens.bgSurfaceRaised,
-          content: Text(
-            '$err',
-            style: AnywhereTypography.microMeta(tokens).copyWith(
-              color: tokens.signalDanger,
-            ),
-            maxLines: 3,
-            overflow: TextOverflow.ellipsis,
-          ),
-        ),
-      );
-  }
-
   Future<void> _sendText(BuildContext context, String text) async {
     HapticFeedback.lightImpact();
     try {
@@ -430,7 +408,7 @@ class AnswerStrip extends StatelessWidget {
         force: true,
       );
     } catch (err) {
-      if (context.mounted) _showError(context, err);
+      if (context.mounted) showHerdrSnackBar(context, '$err', isError: true);
     }
   }
 
@@ -443,7 +421,7 @@ class AnswerStrip extends StatelessWidget {
         keys: const <String>['escape'],
       );
     } catch (err) {
-      if (context.mounted) _showError(context, err);
+      if (context.mounted) showHerdrSnackBar(context, '$err', isError: true);
     }
   }
 
@@ -576,6 +554,446 @@ class AnswerStrip extends StatelessWidget {
   }
 }
 
+/// Headless controller owning Compose draft loading/saving, idempotent
+/// attachment uploads, voice dictation state, command suggestions, and
+/// monotonic target-generation isolation across Terminal switches.
+class ComposeSessionController extends ChangeNotifier {
+  ComposeSessionController({
+    required this.controller,
+    required this._machineId,
+    required this._terminalAddr,
+    ComposeCommandCatalog? commandCatalog,
+    this.onRequestFocus,
+  }) : _catalog = commandCatalog ?? ComposeCommandCatalog.shared {
+    textController.addListener(_refreshActiveSuggestions);
+    _speechSub = controller.platform.speechDictation.events.listen(
+      _onSpeechEvent,
+    );
+    unawaited(loadDraft());
+    _initCommands();
+  }
+
+  final AnywhereController controller;
+  final VoidCallback? onRequestFocus;
+  final TextEditingController textController = TextEditingController();
+
+  String _machineId;
+  String _terminalAddr;
+  ComposeCommandCatalog _catalog;
+  int _targetGeneration = 0;
+  bool _disposed = false;
+
+  final List<PickedFile> _attachments = <PickedFile>[];
+  final Map<PickedFile, String> _uploadedPaths =
+      Map<PickedFile, String>.identity();
+
+  Timer? _draftDebounce;
+  bool _draftSaved = false;
+  bool _sending = false;
+  bool _loadingDraft = true;
+
+  StreamSubscription<SpeechDictationEvent>? _speechSub;
+  SpeechDictationState _speechState = SpeechDictationState.idle;
+  String _partialTranscript = '';
+  String? _speechError;
+  String? _sendError;
+
+  List<ComposeCommandSuggestion> _commands = const <ComposeCommandSuggestion>[];
+  List<ComposeCommandSuggestion> _filteredCommands =
+      const <ComposeCommandSuggestion>[];
+  CommandTrigger? _activeTrigger;
+  bool _syncingCommands = false;
+
+  String get machineId => _machineId;
+  String get terminalAddr => _terminalAddr;
+  List<PickedFile> get attachments =>
+      List<PickedFile>.unmodifiable(_attachments);
+  bool get draftSaved => _draftSaved;
+  bool get sending => _sending;
+  bool get loadingDraft => _loadingDraft;
+  SpeechDictationState get speechState => _speechState;
+  String get partialTranscript => _partialTranscript;
+  String? get speechError => _speechError;
+  String? get sendError => _sendError;
+  List<ComposeCommandSuggestion> get filteredCommands => _filteredCommands;
+  CommandTrigger? get activeTrigger => _activeTrigger;
+  bool get syncingCommands => _syncingCommands;
+
+  void _notify() {
+    if (!_disposed) {
+      notifyListeners();
+    }
+  }
+
+  ({String? spaceFolder, String agentKey}) _resolveTerminalContext() {
+    final snapshot = controller.snapshot;
+    final paneCtx = resolvePaneByTerminal(snapshot, _machineId, _terminalAddr);
+    final inbox =
+        paneCtx != null ? inboxItemsByPane(snapshot)[paneCtx.pane.id] : null;
+    final agentKey = normalizeAgentKey(inbox?.program.key, paneCtx?.pane.name);
+    return (spaceFolder: paneCtx?.space.folder, agentKey: agentKey);
+  }
+
+  /// Retargets this compose session to `(machineId, terminalAddr)`, cancelling
+  /// pending draft debounces and clearing target-scoped attachments and errors.
+  void switchTarget(
+    String machineId,
+    String terminalAddr, {
+    ComposeCommandCatalog? commandCatalog,
+  }) {
+    final nextCatalog = commandCatalog ?? ComposeCommandCatalog.shared;
+    final targetChanged =
+        _machineId != machineId || _terminalAddr != terminalAddr;
+    final catalogChanged = !identical(_catalog, nextCatalog);
+    if (!targetChanged && !catalogChanged) return;
+
+    _catalog = nextCatalog;
+    if (targetChanged) {
+      _targetGeneration++;
+      _draftDebounce?.cancel();
+      _draftDebounce = null;
+      _machineId = machineId;
+      _terminalAddr = terminalAddr;
+      _attachments.clear();
+      _uploadedPaths.clear();
+      _sendError = null;
+      _draftSaved = false;
+      _sending = false;
+      textController.clear();
+    }
+    unawaited(loadDraft());
+    _initCommands();
+    _notify();
+  }
+
+  void _initCommands() {
+    final ctx = _resolveTerminalContext();
+    _commands = _catalog.peek(
+      machineId: _machineId,
+      spaceFolder: ctx.spaceFolder,
+      agentKey: ctx.agentKey,
+    );
+    _recomputeFiltered();
+    unawaited(syncCommands(forceRefresh: false));
+  }
+
+  Future<void> syncCommands({required bool forceRefresh}) async {
+    final ctx = _resolveTerminalContext();
+    final generation = _targetGeneration;
+    final targetMachine = _machineId;
+    _syncingCommands = true;
+    _notify();
+    try {
+      final synced = await _catalog.sync(
+        client: controller.client,
+        machineId: targetMachine,
+        spaceFolder: ctx.spaceFolder,
+        agentKey: ctx.agentKey,
+        forceRefresh: forceRefresh,
+      );
+      if (_disposed || generation != _targetGeneration) return;
+      _commands = synced;
+      _syncingCommands = false;
+      _recomputeFiltered();
+      _notify();
+    } catch (_) {
+      if (!_disposed && generation == _targetGeneration) {
+        _syncingCommands = false;
+        _notify();
+      }
+    }
+  }
+
+  void _recomputeFiltered() {
+    final sel = textController.selection;
+    final cursor = sel.isValid && sel.isCollapsed
+        ? sel.baseOffset
+        : textController.text.length;
+    final trigger = detectCommandTrigger(textController.text, cursor);
+    _activeTrigger = trigger;
+    _filteredCommands = trigger == null
+        ? const <ComposeCommandSuggestion>[]
+        : filterCommandSuggestions(_commands, trigger);
+  }
+
+  void _refreshActiveSuggestions() {
+    final prevTrigger = _activeTrigger;
+    final prevCount = _filteredCommands.length;
+    final prevFirst =
+        _filteredCommands.isEmpty ? null : _filteredCommands.first.insertText;
+    _recomputeFiltered();
+    final nextFirst =
+        _filteredCommands.isEmpty ? null : _filteredCommands.first.insertText;
+    if (prevTrigger?.prefix != _activeTrigger?.prefix ||
+        prevTrigger?.query != _activeTrigger?.query ||
+        prevCount != _filteredCommands.length ||
+        prevFirst != nextFirst) {
+      _notify();
+    }
+  }
+
+  void selectSuggestion(ComposeCommandSuggestion item) {
+    final trigger = _activeTrigger;
+    if (trigger == null) return;
+    final updated = applyCommandSuggestion(textController.value, trigger, item);
+    textController.value = updated;
+    onTextChanged(updated.text);
+    onRequestFocus?.call();
+  }
+
+  Future<void> loadDraft() async {
+    final generation = _targetGeneration;
+    final targetMachine = _machineId;
+    final targetAddr = _terminalAddr;
+    _loadingDraft = true;
+    final saved = await controller.client.getComposeDraft(
+      machineId: targetMachine,
+      terminalAddr: targetAddr,
+    );
+    if (_disposed || generation != _targetGeneration) return;
+    _loadingDraft = false;
+    if (saved != null && saved.isNotEmpty) {
+      textController.value = TextEditingValue(
+        text: saved,
+        selection: TextSelection.collapsed(offset: saved.length),
+        composing: TextRange.empty,
+      );
+      _draftSaved = true;
+    } else {
+      textController.clear();
+      _draftSaved = false;
+    }
+    _notify();
+  }
+
+  void onTextChanged(String value) {
+    if (_loadingDraft) return;
+    if (_draftSaved || _sendError != null) {
+      _draftSaved = false;
+      _sendError = null;
+      _notify();
+    }
+    _draftDebounce?.cancel();
+    final generation = _targetGeneration;
+    final targetMachine = _machineId;
+    final targetAddr = _terminalAddr;
+    _draftDebounce = Timer(const Duration(milliseconds: 350), () async {
+      await controller.client.saveComposeDraft(
+        machineId: targetMachine,
+        terminalAddr: targetAddr,
+        text: value,
+      );
+      if (!_disposed && generation == _targetGeneration) {
+        _draftSaved = value.isNotEmpty;
+        _notify();
+      }
+    });
+  }
+
+  void _onSpeechEvent(SpeechDictationEvent event) {
+    if (_disposed) return;
+    _speechState = event.state;
+    _partialTranscript = event.partialText;
+    _speechError = event.errorMessage;
+    _notify();
+    if (event.finalText.trim().isNotEmpty) {
+      appendText(event.finalText.trim());
+    }
+  }
+
+  void appendText(String snippet) {
+    final current = textController.text;
+    final spacer =
+        current.isEmpty || current.endsWith(' ') || current.endsWith('\n')
+            ? ''
+            : ' ';
+    final updated = '$current$spacer$snippet';
+    textController.value = TextEditingValue(
+      text: updated,
+      selection: TextSelection.collapsed(offset: updated.length),
+      composing: TextRange.empty,
+    );
+    onTextChanged(updated);
+    onRequestFocus?.call();
+  }
+
+  Future<void> pasteClipboard() async {
+    final generation = _targetGeneration;
+    final clip = await controller.platform.mediaAndClipboard
+        .readClipboardText();
+    if (_disposed || generation != _targetGeneration) return;
+    if (clip != null && clip.isNotEmpty) {
+      appendText(clip);
+    }
+  }
+
+  Future<void> toggleVoiceDictation({
+    required String voiceDisabledMessage,
+    required String micPermissionMessage,
+  }) async {
+    final speech = controller.platform.speechDictation;
+    if (_speechState == SpeechDictationState.listening ||
+        _speechState == SpeechDictationState.processing) {
+      await speech.stopListening();
+      return;
+    }
+    final prefs = controller.snapshot?.preferences;
+    if (prefs?.voiceEngine == FfiVoiceEngine.disabled) {
+      _speechError = voiceDisabledMessage;
+      _notify();
+      return;
+    }
+    var granted = await speech.hasMicrophonePermission();
+    if (!granted) {
+      granted = await speech.requestMicrophonePermission();
+    }
+    if (!granted) {
+      if (!_disposed) {
+        _speechState = SpeechDictationState.permissionDenied;
+        _speechError = micPermissionMessage;
+        _notify();
+      }
+      return;
+    }
+    final mode = prefs?.voiceEngine == FfiVoiceEngine.offlineWhisper
+        ? SpeechDictationMode.offline
+        : SpeechDictationMode.system;
+    await speech.startListening(mode: mode);
+  }
+
+  void addAttachment(PickedFile file) {
+    _attachments.add(file);
+    _sendError = null;
+    _notify();
+  }
+
+  void removeAttachmentAt(int index) {
+    final removed = _attachments.removeAt(index);
+    _uploadedPaths.remove(removed);
+    _sendError = null;
+    _notify();
+  }
+
+  Future<void> pickPhoto() async {
+    final generation = _targetGeneration;
+    final picked = await controller.platform.mediaAndClipboard
+        .pickImage(source: ImagePickSource.gallery);
+    if (_disposed || generation != _targetGeneration || picked == null) return;
+    addAttachment(picked);
+  }
+
+  static String _formatAttachmentPath(String path) {
+    if (!RegExp(r'\s').hasMatch(path)) return path;
+    return "'${path.replaceAll("'", r"'\''")}'";
+  }
+
+  /// Uploads pending attachments idempotently and sends them with the typed
+  /// prompt to the Terminal snapshotted at call time. Returns `true` when sent
+  /// while still targeting the same Terminal.
+  Future<bool> submit() async {
+    if (_sending) return false;
+    final text = textController.text.trim();
+    if (text.isEmpty && _attachments.isEmpty) return false;
+
+    final generation = _targetGeneration;
+    final targetMachine = _machineId;
+    final targetAddr = _terminalAddr;
+    final files = List<PickedFile>.of(_attachments);
+    final cachedPaths = Map<PickedFile, String>.identity()
+      ..addAll(_uploadedPaths);
+
+    _sending = true;
+    _sendError = null;
+    _notify();
+    _draftDebounce?.cancel();
+    _draftDebounce = null;
+    if (_speechState == SpeechDictationState.listening) {
+      await controller.platform.speechDictation.stopListening();
+    }
+    if (_disposed || generation != _targetGeneration) return false;
+
+    try {
+      final paths = <String>[];
+      for (final file in files) {
+        var remotePath = cachedPaths[file];
+        if (remotePath == null) {
+          final put = await controller.client.pasteTerminalImage(
+            machineId: targetMachine,
+            terminalAddr: targetAddr,
+            filename: file.filename,
+            bytes: file.bytes,
+            pastePath: false,
+          );
+          if (_disposed || generation != _targetGeneration) return false;
+          if (put.path.isEmpty) {
+            throw StateError(
+              'Attachment upload returned an empty path for ${file.filename}',
+            );
+          }
+          remotePath = put.path;
+          cachedPaths[file] = remotePath;
+          _uploadedPaths[file] = remotePath;
+        }
+        paths.add(_formatAttachmentPath(remotePath));
+      }
+      if (_disposed || generation != _targetGeneration) return false;
+
+      // One send carries the attachment paths and the typed text together so the
+      // uploaded path is not treated as an unsent human draft in the terminal.
+      final message = <String>[...paths, if (text.isNotEmpty) text].join(' ');
+      if (message.isNotEmpty) {
+        await controller.client.sendTerminalText(
+          machineId: targetMachine,
+          terminalAddr: targetAddr,
+          text: message,
+          force: true,
+        );
+      }
+      // Draft deletion is already performed on send; keep best-effort so a local
+      // store error never tricks the user into resending a delivered message.
+      try {
+        await controller.client.saveComposeDraft(
+          machineId: targetMachine,
+          terminalAddr: targetAddr,
+          text: '',
+        );
+      } catch (_) {}
+      if (_disposed || generation != _targetGeneration) return false;
+      textController.clear();
+      _attachments.clear();
+      _uploadedPaths.clear();
+      _draftSaved = false;
+      _notify();
+      return true;
+    } catch (err) {
+      if (!_disposed && generation == _targetGeneration) {
+        _sendError = '$err';
+        _notify();
+      }
+      return false;
+    } finally {
+      if (!_disposed && generation == _targetGeneration) {
+        _sending = false;
+        _notify();
+      }
+    }
+  }
+
+  @override
+  void dispose() {
+    if (_disposed) return;
+    _disposed = true;
+    _draftDebounce?.cancel();
+    _speechSub?.cancel();
+    if (_speechState == SpeechDictationState.listening) {
+      unawaited(controller.platform.speechDictation.cancelListening());
+    }
+    textController.removeListener(_refreshActiveSuggestions);
+    textController.dispose();
+    super.dispose();
+  }
+}
+
 /// Raised compose panel above the Key Bar: attachment thumbnails, borderless
 /// editor, clipboard paste, image attach, dictation, and an inverted Send circle.
 class FloatingComposeCard extends StatefulWidget {
@@ -599,359 +1017,52 @@ class FloatingComposeCard extends StatefulWidget {
 }
 
 class _FloatingComposeCardState extends State<FloatingComposeCard> {
-  final TextEditingController _textCtrl = TextEditingController();
   final FocusNode _focusNode = FocusNode();
-  final List<PickedFile> _attachments = <PickedFile>[];
-  final Map<PickedFile, String> _uploadedPaths =
-      Map<PickedFile, String>.identity();
+  late ComposeSessionController _session;
 
-  Timer? _draftDebounce;
-  bool _draftSaved = false;
-  bool _sending = false;
-  bool _loadingDraft = true;
-
-  StreamSubscription<SpeechDictationEvent>? _speechSub;
-  SpeechDictationState _speechState = SpeechDictationState.idle;
-  String _partialTranscript = '';
-  String? _speechError;
-  String? _sendError;
-
-  List<ComposeCommandSuggestion> _commands = const <ComposeCommandSuggestion>[];
-  List<ComposeCommandSuggestion> _filteredCommands =
-      const <ComposeCommandSuggestion>[];
-  CommandTrigger? _activeTrigger;
-  bool _syncingCommands = false;
-
-  ComposeCommandCatalog get _catalog =>
-      widget.commandCatalog ?? ComposeCommandCatalog.shared;
-
-  ({String? spaceFolder, String agentKey}) _resolveTerminalContext() {
-    final snapshot = widget.controller.snapshot;
-    final paneCtx = resolvePaneByTerminal(
-      snapshot,
-      widget.machineId,
-      widget.terminalAddr,
-    );
-    final inbox =
-        paneCtx != null ? inboxItemsByPane(snapshot)[paneCtx.pane.id] : null;
-    final agentKey = normalizeAgentKey(
-      inbox?.program.key,
-      paneCtx?.pane.name,
-    );
-    return (spaceFolder: paneCtx?.space.folder, agentKey: agentKey);
-  }
+  ComposeSessionController _createSession() => ComposeSessionController(
+    controller: widget.controller,
+    machineId: widget.machineId,
+    terminalAddr: widget.terminalAddr,
+    commandCatalog: widget.commandCatalog,
+    onRequestFocus: () {
+      if (mounted) _focusNode.requestFocus();
+    },
+  );
 
   @override
   void initState() {
     super.initState();
-    _textCtrl.addListener(_refreshActiveSuggestions);
-    _loadDraft();
-    _initCommands();
-    _speechSub = widget.controller.platform.speechDictation.events.listen(
-      _onSpeechEvent,
-    );
+    _session = _createSession();
   }
 
   @override
   void didUpdateWidget(covariant FloatingComposeCard oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.machineId != widget.machineId ||
+    if (oldWidget.controller != widget.controller) {
+      _session.dispose();
+      _session = _createSession();
+    } else if (oldWidget.machineId != widget.machineId ||
         oldWidget.terminalAddr != widget.terminalAddr ||
         oldWidget.commandCatalog != widget.commandCatalog) {
-      if (oldWidget.machineId != widget.machineId ||
-          oldWidget.terminalAddr != widget.terminalAddr) {
-        _uploadedPaths.clear();
-        _sendError = null;
-      }
-      _loadDraft();
-      _initCommands();
-    }
-  }
-
-  void _initCommands() {
-    final ctx = _resolveTerminalContext();
-    _commands = _catalog.peek(
-      machineId: widget.machineId,
-      spaceFolder: ctx.spaceFolder,
-      agentKey: ctx.agentKey,
-    );
-    _recomputeFiltered();
-    unawaited(_syncCommands(forceRefresh: false));
-  }
-
-  Future<void> _syncCommands({required bool forceRefresh}) async {
-    final ctx = _resolveTerminalContext();
-    final targetMachine = widget.machineId;
-    final targetAddr = widget.terminalAddr;
-    if (mounted) {
-      setState(() => _syncingCommands = true);
-    }
-    try {
-      final synced = await _catalog.sync(
-        client: widget.controller.client,
-        machineId: targetMachine,
-        spaceFolder: ctx.spaceFolder,
-        agentKey: ctx.agentKey,
-        forceRefresh: forceRefresh,
+      _session.switchTarget(
+        widget.machineId,
+        widget.terminalAddr,
+        commandCatalog: widget.commandCatalog,
       );
-      if (!mounted ||
-          widget.machineId != targetMachine ||
-          widget.terminalAddr != targetAddr) {
-        return;
-      }
-      setState(() {
-        _commands = synced;
-        _syncingCommands = false;
-        _recomputeFiltered();
-      });
-    } catch (_) {
-      if (mounted) {
-        setState(() => _syncingCommands = false);
-      }
     }
-  }
-
-  void _recomputeFiltered() {
-    final sel = _textCtrl.selection;
-    final cursor = sel.isValid && sel.isCollapsed
-        ? sel.baseOffset
-        : _textCtrl.text.length;
-    final trigger = detectCommandTrigger(_textCtrl.text, cursor);
-    _activeTrigger = trigger;
-    _filteredCommands = trigger == null
-        ? const <ComposeCommandSuggestion>[]
-        : filterCommandSuggestions(_commands, trigger);
-  }
-
-  void _refreshActiveSuggestions() {
-    final prevTrigger = _activeTrigger;
-    final prevCount = _filteredCommands.length;
-    final prevFirst =
-        _filteredCommands.isEmpty ? null : _filteredCommands.first.insertText;
-    _recomputeFiltered();
-    final nextFirst =
-        _filteredCommands.isEmpty ? null : _filteredCommands.first.insertText;
-    if (mounted &&
-        (prevTrigger?.prefix != _activeTrigger?.prefix ||
-            prevTrigger?.query != _activeTrigger?.query ||
-            prevCount != _filteredCommands.length ||
-            prevFirst != nextFirst)) {
-      setState(() {});
-    }
-  }
-
-  void _selectSuggestion(ComposeCommandSuggestion item) {
-    final trigger = _activeTrigger;
-    if (trigger == null) return;
-    HapticFeedback.selectionClick();
-    final updated = applyCommandSuggestion(_textCtrl.value, trigger, item);
-    _textCtrl.value = updated;
-    _onTextChanged(updated.text);
-    _focusNode.requestFocus();
-  }
-
-  Future<void> _loadDraft() async {
-    _loadingDraft = true;
-    final saved = await widget.controller.client.getComposeDraft(
-      machineId: widget.machineId,
-      terminalAddr: widget.terminalAddr,
-    );
-    if (!mounted) return;
-    _loadingDraft = false;
-    if (saved != null && saved.isNotEmpty) {
-      _textCtrl.text = saved;
-      _textCtrl.selection = TextSelection.collapsed(offset: saved.length);
-      setState(() => _draftSaved = true);
-    }
-  }
-
-  void _onTextChanged(String value) {
-    if (_loadingDraft) return;
-    if (_draftSaved || _sendError != null) {
-      setState(() {
-        _draftSaved = false;
-        _sendError = null;
-      });
-    }
-    _draftDebounce?.cancel();
-    _draftDebounce = Timer(const Duration(milliseconds: 350), () async {
-      await widget.controller.client.saveComposeDraft(
-        machineId: widget.machineId,
-        terminalAddr: widget.terminalAddr,
-        text: value,
-      );
-      if (mounted) {
-        setState(() => _draftSaved = value.isNotEmpty);
-      }
-    });
-  }
-
-  void _onSpeechEvent(SpeechDictationEvent event) {
-    if (!mounted) return;
-    setState(() {
-      _speechState = event.state;
-      _partialTranscript = event.partialText;
-      _speechError = event.errorMessage;
-    });
-    if (event.finalText.trim().isNotEmpty) {
-      _appendText(event.finalText.trim());
-    }
-  }
-
-  void _appendText(String snippet) {
-    final current = _textCtrl.text;
-    final spacer =
-        current.isEmpty || current.endsWith(' ') || current.endsWith('\n')
-            ? ''
-            : ' ';
-    final updated = '$current$spacer$snippet';
-    _textCtrl.value = TextEditingValue(
-      text: updated,
-      selection: TextSelection.collapsed(offset: updated.length),
-      composing: TextRange.empty,
-    );
-    _onTextChanged(updated);
-    _focusNode.requestFocus();
-  }
-
-  Future<void> _pasteClipboard() async {
-    HapticFeedback.selectionClick();
-    final clip = await widget.controller.platform.mediaAndClipboard
-        .readClipboardText();
-    if (clip != null && clip.isNotEmpty && mounted) {
-      _appendText(clip);
-    }
-  }
-
-  Future<void> _toggleVoiceDictation() async {
-    final speech = widget.controller.platform.speechDictation;
-    if (_speechState == SpeechDictationState.listening ||
-        _speechState == SpeechDictationState.processing) {
-      await speech.stopListening();
-      return;
-    }
-    final prefs = widget.controller.snapshot?.preferences;
-    if (prefs?.voiceEngine == FfiVoiceEngine.disabled) {
-      setState(
-        () => _speechError = context.l10n.composeVoiceDisabled,
-      );
-      return;
-    }
-    var granted = await speech.hasMicrophonePermission();
-    if (!granted) {
-      granted = await speech.requestMicrophonePermission();
-    }
-    if (!granted) {
-      if (mounted) {
-        setState(() {
-          _speechState = SpeechDictationState.permissionDenied;
-          _speechError = context.l10n.composeMicPermission;
-        });
-      }
-      return;
-    }
-    final mode = prefs?.voiceEngine == FfiVoiceEngine.offlineWhisper
-        ? SpeechDictationMode.offline
-        : SpeechDictationMode.system;
-    await speech.startListening(mode: mode);
-  }
-
-  Future<void> _pickPhoto() async {
-    final picked = await widget.controller.platform.mediaAndClipboard
-        .pickImage(source: ImagePickSource.gallery);
-    if (picked != null && mounted) {
-      setState(() {
-        _attachments.add(picked);
-        _sendError = null;
-      });
-    }
-  }
-
-  static String _formatAttachmentPath(String path) {
-    if (!RegExp(r'\s').hasMatch(path)) return path;
-    return "'${path.replaceAll("'", r"'\''")}'";
   }
 
   Future<void> _submit() async {
-    if (_sending) return;
-    final text = _textCtrl.text.trim();
-    if (text.isEmpty && _attachments.isEmpty) return;
-
-    setState(() {
-      _sending = true;
-      _sendError = null;
-    });
-    _draftDebounce?.cancel();
-    if (_speechState == SpeechDictationState.listening) {
-      await widget.controller.platform.speechDictation.stopListening();
-    }
-    try {
-      final paths = <String>[];
-      for (final file in _attachments) {
-        var remotePath = _uploadedPaths[file];
-        if (remotePath == null) {
-          final put = await widget.controller.client.pasteTerminalImage(
-            machineId: widget.machineId,
-            terminalAddr: widget.terminalAddr,
-            filename: file.filename,
-            bytes: file.bytes,
-            pastePath: false,
-          );
-          if (put.path.isEmpty) {
-            throw StateError(
-              'Attachment upload returned an empty path for ${file.filename}',
-            );
-          }
-          remotePath = put.path;
-          _uploadedPaths[file] = remotePath;
-        }
-        paths.add(_formatAttachmentPath(remotePath));
-      }
-      // One send carries the attachment paths and the typed text together so the
-      // uploaded path is not treated as an unsent human draft in the terminal.
-      final message = <String>[...paths, if (text.isNotEmpty) text].join(' ');
-      if (message.isNotEmpty) {
-        await widget.controller.client.sendTerminalText(
-          machineId: widget.machineId,
-          terminalAddr: widget.terminalAddr,
-          text: message,
-          force: true,
-        );
-      }
-      // Draft deletion is already performed on send; keep best-effort so a local
-      // store error never tricks the user into resending a delivered message.
-      try {
-        await widget.controller.client.saveComposeDraft(
-          machineId: widget.machineId,
-          terminalAddr: widget.terminalAddr,
-          text: '',
-        );
-      } catch (_) {}
-      if (!mounted) return;
-      _textCtrl.clear();
-      _attachments.clear();
-      _uploadedPaths.clear();
+    final sent = await _session.submit();
+    if (sent && mounted) {
       widget.onClose();
-    } catch (err) {
-      if (mounted) {
-        setState(() => _sendError = '$err');
-      }
-    } finally {
-      if (mounted) {
-        setState(() => _sending = false);
-      }
     }
   }
 
   @override
   void dispose() {
-    _draftDebounce?.cancel();
-    _speechSub?.cancel();
-    if (_speechState == SpeechDictationState.listening) {
-      unawaited(widget.controller.platform.speechDictation.cancelListening());
-    }
-    _textCtrl.removeListener(_refreshActiveSuggestions);
-    _textCtrl.dispose();
+    _session.dispose();
     _focusNode.dispose();
     super.dispose();
   }
@@ -968,9 +1079,11 @@ class _FloatingComposeCardState extends State<FloatingComposeCard> {
       };
 
   Widget _buildCommandSuggestions(BuildContext context, AnywhereTokens tokens) {
-    final trigger = _activeTrigger;
+    final trigger = _session.activeTrigger;
+    final filtered = _session.filteredCommands;
+    final syncing = _session.syncingCommands;
     if (trigger == null) return const SizedBox.shrink();
-    if (_filteredCommands.isEmpty && !_syncingCommands) {
+    if (filtered.isEmpty && !syncing) {
       return const SizedBox.shrink();
     }
     final title = trigger.prefix == r'$'
@@ -997,7 +1110,7 @@ class _FloatingComposeCardState extends State<FloatingComposeCard> {
                   title.toUpperCase(),
                   style: AnywhereTypography.sectionKicker(tokens),
                 ),
-                if (_syncingCommands) ...<Widget>[
+                if (syncing) ...<Widget>[
                   const SizedBox(width: 8),
                   InstrumentSpinner(size: 11, color: tokens.fgMuted),
                   const SizedBox(width: 5),
@@ -1016,21 +1129,23 @@ class _FloatingComposeCardState extends State<FloatingComposeCard> {
                   visualSize: 32,
                   iconSize: 14,
                   iconColor: tokens.fgMuted,
-                  onPressed: _syncingCommands
+                  onPressed: syncing
                       ? null
-                      : () => unawaited(_syncCommands(forceRefresh: true)),
+                      : () => unawaited(
+                            _session.syncCommands(forceRefresh: true),
+                          ),
                 ),
               ],
             ),
           ),
-          if (_filteredCommands.isNotEmpty) ...<Widget>[
+          if (filtered.isNotEmpty) ...<Widget>[
             Divider(height: 1, color: tokens.borderHairline),
             ConstrainedBox(
               constraints: const BoxConstraints(maxHeight: 160),
               child: ListView.separated(
                 shrinkWrap: true,
                 padding: EdgeInsets.zero,
-                itemCount: _filteredCommands.length,
+                itemCount: filtered.length,
                 separatorBuilder: (_, _) => Divider(
                   height: 1,
                   indent: 10,
@@ -1038,9 +1153,12 @@ class _FloatingComposeCardState extends State<FloatingComposeCard> {
                   color: tokens.borderHairline,
                 ),
                 itemBuilder: (context, index) {
-                  final item = _filteredCommands[index];
+                  final item = filtered[index];
                   return InkWell(
-                    onTap: () => _selectSuggestion(item),
+                    onTap: () {
+                      HapticFeedback.selectionClick();
+                      _session.selectSuggestion(item);
+                    },
                     child: ConstrainedBox(
                       constraints: const BoxConstraints(minHeight: 44),
                       child: Padding(
@@ -1100,10 +1218,19 @@ class _FloatingComposeCardState extends State<FloatingComposeCard> {
 
   @override
   Widget build(BuildContext context) {
+    return ListenableBuilder(
+      listenable: _session,
+      builder: (context, _) => _buildCard(context),
+    );
+  }
+
+  Widget _buildCard(BuildContext context) {
     final tokens = AnywhereTokens.of(context);
     final screenH = MediaQuery.sizeOf(context).height;
     final maxCardHeight = math.max(176.0, screenH * 0.54);
-    final isListening = _speechState == SpeechDictationState.listening;
+    final attachments = _session.attachments;
+    final sendError = _session.sendError;
+    final isListening = _session.speechState == SpeechDictationState.listening;
     final listeningColor = tokens.signalNeedsYou;
 
     return ConstrainedBox(
@@ -1125,15 +1252,15 @@ class _FloatingComposeCardState extends State<FloatingComposeCard> {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[
-                if (_attachments.isNotEmpty) ...<Widget>[
+                if (attachments.isNotEmpty) ...<Widget>[
                   SizedBox(
                     height: 60,
                     child: ListView.separated(
                       scrollDirection: Axis.horizontal,
-                      itemCount: _attachments.length,
+                      itemCount: attachments.length,
                       separatorBuilder: (_, _) => const SizedBox(width: 8),
                       itemBuilder: (context, index) {
-                        final item = _attachments[index];
+                        final item = attachments[index];
                         return SizedBox(
                           width: 56,
                           height: 56,
@@ -1174,12 +1301,7 @@ class _FloatingComposeCardState extends State<FloatingComposeCard> {
                                       behavior: HitTestBehavior.opaque,
                                       onTap: () {
                                         HapticFeedback.selectionClick();
-                                        setState(() {
-                                          final removed =
-                                              _attachments.removeAt(index);
-                                          _uploadedPaths.remove(removed);
-                                          _sendError = null;
-                                        });
+                                        _session.removeAttachmentAt(index);
                                       },
                                       child: SizedBox(
                                         width: 36,
@@ -1219,7 +1341,7 @@ class _FloatingComposeCardState extends State<FloatingComposeCard> {
                 ],
                 _buildCommandSuggestions(context, tokens),
                 TextField(
-                  controller: _textCtrl,
+                  controller: _session.textController,
                   focusNode: _focusNode,
                   minLines: 1,
                   maxLines: 5,
@@ -1237,16 +1359,16 @@ class _FloatingComposeCardState extends State<FloatingComposeCard> {
                     isDense: true,
                     contentPadding: const EdgeInsets.symmetric(vertical: 6),
                   ),
-                  onChanged: _onTextChanged,
+                  onChanged: _session.onTextChanged,
                 ),
-                if (_sendError != null) ...<Widget>[
+                if (sendError != null) ...<Widget>[
                   const SizedBox(height: 6),
                   SizedBox(
                     width: double.infinity,
                     child: Semantics(
                       liveRegion: true,
                       child: Text(
-                        _sendError!,
+                        sendError,
                         key: const Key('compose-send-error'),
                         style: AnywhereTypography.microMeta(tokens).copyWith(
                           color: tokens.signalDanger,
@@ -1263,14 +1385,14 @@ class _FloatingComposeCardState extends State<FloatingComposeCard> {
                     InstrumentIconButton(
                       icon: LucideIcons300.clipboard,
                       tooltip: context.l10n.composePaste,
-                      onPressed: () => unawaited(_pasteClipboard()),
+                      onPressed: () => unawaited(_session.pasteClipboard()),
                       iconColor: tokens.fgSecondary,
                       iconSize: 19,
                     ),
                     InstrumentIconButton(
                       icon: LucideIcons300.paperclip,
                       tooltip: context.l10n.composeAttachImage,
-                      onPressed: () => unawaited(_pickPhoto()),
+                      onPressed: () => unawaited(_session.pickPhoto()),
                       iconColor: tokens.fgSecondary,
                       iconSize: 19,
                     ),
@@ -1284,25 +1406,41 @@ class _FloatingComposeCardState extends State<FloatingComposeCard> {
                         ),
                       ),
                     ),
-                    _CircleActionButton(
+                    InstrumentIconButton(
                       key: const Key('compose-mic-btn'),
                       icon: LucideIcons300.mic,
                       tooltip: context.l10n.composeVoice,
-                      backgroundColor: isListening
+                      filled: true,
+                      circular: true,
+                      visualSize: 40,
+                      iconSize: 18,
+                      fillColor: isListening
                           ? tokens.badgeFill
                           : Colors.transparent,
-                      foregroundColor: isListening
+                      iconColor: isListening
                           ? tokens.badgeForeground
                           : tokens.fgSecondary,
-                      onTap: () => unawaited(_toggleVoiceDictation()),
+                      onPressed: () => unawaited(
+                        _session.toggleVoiceDictation(
+                          voiceDisabledMessage:
+                              context.l10n.composeVoiceDisabled,
+                          micPermissionMessage:
+                              context.l10n.composeMicPermission,
+                        ),
+                      ),
                     ),
-                    _CircleActionButton(
+                    InstrumentIconButton(
                       key: const Key('compose-send-btn'),
                       icon: LucideIcons300.arrowUp,
                       tooltip: context.l10n.composeSend,
-                      backgroundColor: tokens.accentButton,
-                      foregroundColor: tokens.onAccent,
-                      onTap: _sending ? null : () => unawaited(_submit()),
+                      filled: true,
+                      circular: true,
+                      visualSize: 40,
+                      iconSize: 18,
+                      fillColor: tokens.accentButton,
+                      iconColor: tokens.onAccent,
+                      onPressed:
+                          _session.sending ? null : () => unawaited(_submit()),
                     ),
                   ],
                 ),
@@ -1319,11 +1457,11 @@ class _FloatingComposeCardState extends State<FloatingComposeCard> {
     required bool isListening,
     required Color listeningColor,
   }) {
-    if (isListening || _partialTranscript.isNotEmpty) {
+    final partial = _session.partialTranscript;
+    final speechError = _session.speechError;
+    if (isListening || partial.isNotEmpty) {
       return Text(
-        _partialTranscript.isNotEmpty
-            ? _partialTranscript
-            : context.l10n.composeListening,
+        partial.isNotEmpty ? partial : context.l10n.composeListening,
         style: AnywhereTypography.microMeta(tokens).copyWith(
           fontSize: 13.5,
           fontWeight: FontWeight.w500,
@@ -1333,9 +1471,9 @@ class _FloatingComposeCardState extends State<FloatingComposeCard> {
         overflow: TextOverflow.ellipsis,
       );
     }
-    if (_speechError != null) {
+    if (speechError != null) {
       return Text(
-        _speechError!,
+        speechError,
         style: AnywhereTypography.microMeta(tokens).copyWith(
           color: tokens.signalDanger,
         ),
@@ -1343,7 +1481,7 @@ class _FloatingComposeCardState extends State<FloatingComposeCard> {
         overflow: TextOverflow.ellipsis,
       );
     }
-    if (_draftSaved) {
+    if (_session.draftSaved) {
       return Row(
         mainAxisSize: MainAxisSize.min,
         children: <Widget>[
@@ -1362,66 +1500,5 @@ class _FloatingComposeCardState extends State<FloatingComposeCard> {
       );
     }
     return const SizedBox.shrink();
-  }
-}
-
-class _CircleActionButton extends StatelessWidget {
-  const _CircleActionButton({
-    super.key,
-    required this.icon,
-    required this.tooltip,
-    required this.backgroundColor,
-    required this.foregroundColor,
-    required this.onTap,
-  });
-
-  final IconData icon;
-  final String tooltip;
-  final Color backgroundColor;
-  final Color foregroundColor;
-  final VoidCallback? onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return Semantics(
-      button: true,
-      enabled: onTap != null,
-      label: tooltip,
-      child: Tooltip(
-        message: tooltip,
-        child: Material(
-          color: Colors.transparent,
-          child: InkWell(
-            onTap: onTap != null
-                ? () {
-                    HapticFeedback.selectionClick();
-                    onTap?.call();
-                  }
-                : null,
-            borderRadius: BorderRadius.circular(999),
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
-              child: Center(
-                child: Container(
-                  width: 40,
-                  height: 40,
-                  decoration: BoxDecoration(
-                    color: backgroundColor,
-                    shape: BoxShape.circle,
-                  ),
-                  alignment: Alignment.center,
-                  child: Icon(
-                    icon,
-                    size: 18,
-                    color: foregroundColor,
-                    semanticLabel: '',
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
   }
 }

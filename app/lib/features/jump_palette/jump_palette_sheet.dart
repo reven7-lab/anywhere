@@ -408,18 +408,19 @@ class _JumpPaletteSheetState extends State<JumpPaletteSheet> {
 
     // Machine entries
     for (final machine in snapshot.machines) {
+      final stateLabel = machineStateLabel(context.l10n, machine.state);
       final machineEntry = _JumpEntry(
         key: ValueKey<String>('jump-machine-${machine.machineId}'),
         kind: _JumpKind.machine,
         title: machine.name,
-        subtitle: machine.state.name,
+        subtitle: stateLabel,
         spaceName: context.l10n.jumpMachineKind,
         machineId: machine.machineId,
         status: machine.state == FfiMachineConnectionState.connected
             ? 'connected'
             : 'idle',
         indentLevel: 0,
-        searchText: '${machine.name} ${machine.state.name} machine',
+        searchText: '${machine.name} $stateLabel ${machine.state.name} machine',
         onTap: () async {
           if (AnywhereRouter.maybeOf(context) != null) {
             await _runWithRouterContext(
@@ -656,7 +657,7 @@ class _JumpPaletteSheetState extends State<JumpPaletteSheet> {
   }
 
   List<_PaletteCommand> _buildCommands(FfiAppSnapshot? snapshot) {
-    final prefs = snapshot?.preferences ?? defaultUserPreferences();
+    final prefs = widget.controller.preferences;
     final activeSpace = resolveActiveSpace(snapshot);
     final demoMode = snapshot?.demoMode ?? false;
 

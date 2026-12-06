@@ -10,6 +10,27 @@ class _FaultyAnywhereClient extends FakeAnywhereClient {
   bool failUpsertJumpHost = false;
   bool failUpsertCredentialMeta = false;
   bool failUpsertEasyTier = false;
+  int listProfilesCalls = 0;
+  int listJumpHostsCalls = 0;
+  int listEasyTierCalls = 0;
+
+  @override
+  Future<List<FfiSshProfileRecord>> listSshProfiles() {
+    listProfilesCalls++;
+    return super.listSshProfiles();
+  }
+
+  @override
+  Future<List<FfiJumpHostRecord>> listJumpHosts() {
+    listJumpHostsCalls++;
+    return super.listJumpHosts();
+  }
+
+  @override
+  Future<List<FfiEasyTierNetworkRecord>> listEasyTierNetworks() {
+    listEasyTierCalls++;
+    return super.listEasyTierNetworks();
+  }
 
   @override
   Future<void> upsertSshProfile({required FfiSshProfileRecord record}) async {
@@ -402,5 +423,72 @@ void main() {
     );
     expect(client.recordedConnectCredentials['m-paused']?.target.kind,
         FfiCredentialKind.certificate);
+  });
+
+  test('restoreVaultMachines queries profiles, jump hosts, and EasyTier networks once per batch',
+      () async {
+    await vault.writeSecret(
+      'slot-target',
+      const CredentialSecretPayload(privateKeyPem: 'KEY_TARGET'),
+    );
+    await vault.writeSecret(
+      'slot-jump',
+      const CredentialSecretPayload(privateKeyPem: 'KEY_JUMP'),
+    );
+    await vault.writeSecret(
+      'slot-et',
+      const CredentialSecretPayload.password('mesh-secret'),
+    );
+
+    await client.upsertJumpHost(record: _jump('jh-1', slotId: 'slot-jump'));
+    await client.upsertEasyTierNetwork(
+      record: _easyTier('et-1', secretSlotId: 'slot-et'),
+    );
+    await client.upsertSshProfile(
+      record: _profile('m-direct', slotId: 'slot-target'),
+    );
+    await client.upsertSshProfile(
+      record: _profile('m-jump', jumpHostId: 'jh-1'),
+    );
+    await client.upsertSshProfile(
+      record: FfiSshProfileRecord(
+        id: 'm-et',
+        name: 'Box m-et',
+        host: '10.144.0.2',
+        port: 22,
+        username: 'dev',
+        easytierNetworkId: 'et-1',
+        remoteOs: FfiRemoteOs.unix,
+        enabled: true,
+        createdMs: BigInt.one,
+        updatedMs: BigInt.one,
+      ),
+    );
+    await client.upsertSshProfile(record: _profile('m-ask'));
+
+    client.listProfilesCalls = 0;
+    client.listJumpHostsCalls = 0;
+    client.listEasyTierCalls = 0;
+
+    await controller.credentials.restoreVaultMachines(
+      <String>{'m-direct', 'm-jump', 'm-et', 'm-ask'},
+    );
+
+    expect(client.listProfilesCalls, 1);
+    expect(client.listJumpHostsCalls, 1);
+    expect(client.listEasyTierCalls, 1);
+    expect(
+      client.recordedConnectCredentials['m-direct']?.target.privateKeyPem,
+      'KEY_TARGET',
+    );
+    expect(
+      client.recordedConnectCredentials['m-jump']?.jumpHost?.privateKeyPem,
+      'KEY_JUMP',
+    );
+    expect(
+      client.recordedConnectCredentials['m-et']?.easytierNetworkSecret,
+      'mesh-secret',
+    );
+    expect(client.recordedConnectCredentials.containsKey('m-ask'), isFalse);
   });
 }

@@ -40,9 +40,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get commonEdit => '编辑';
 
   @override
-  String get commonAdd => '添加';
-
-  @override
   String get commonOpen => '打开';
 
   @override
@@ -65,11 +62,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get navMachines => '机器';
-
-  @override
-  String navInboxUnread(int count) {
-    return '收件箱，$count 条未读';
-  }
 
   @override
   String get settingsLanguage => '语言';
@@ -428,9 +420,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get shellTryDemo => '试用演示';
-
-  @override
-  String get shellSortInbox => '收件箱排序';
 
   @override
   String get shellSelectToInspect => '选择一个空间或 Agent 查看';
@@ -1073,12 +1062,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get settingsError => '设置出错';
 
   @override
-  String get settingsSectionMachines => '机器';
-
-  @override
-  String get settingsAddMachine => '添加机器';
-
-  @override
   String get settingsSectionLook => '显示';
 
   @override
@@ -1107,27 +1090,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get settingsAbout => '关于与许可';
-
-  @override
-  String get settingsMachineJump => '跳板';
-
-  @override
-  String get settingsMachineDirect => '直连';
-
-  @override
-  String get settingsMachineConnecting => '连接中';
-
-  @override
-  String get settingsMachineDegraded => '不稳定';
-
-  @override
-  String get settingsMachineAuth => '待认证';
-
-  @override
-  String get settingsMachineVerify => '待验证';
-
-  @override
-  String get settingsMachineOffline => '离线';
 
   @override
   String get dictationOnDevice => '本机';
@@ -2033,9 +1995,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get credentialsImportLabelHint => '例如 corp-id-ed25519';
-
-  @override
-  String get newMenuLaunchDirectory => '启动目录';
 
   @override
   String get newMenuBrowseDirectory => '浏览';

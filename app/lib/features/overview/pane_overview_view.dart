@@ -41,27 +41,22 @@ class PaneOverviewView extends StatefulWidget {
 class _PaneOverviewViewState extends State<PaneOverviewView> {
   String? _selectedTabId;
   String? _lastAttachedSignature;
-  StreamSubscription<AppLifecyclePhase>? _lifecycleSub;
 
   @override
   void initState() {
     super.initState();
     _selectedTabId = widget.tabId;
     widget.controller.snapshotListenable.addListener(_syncThumbnails);
-    _bindLifecycle();
+    widget.controller.foregroundResumeListenable.addListener(
+      _onForegroundResume,
+    );
     _syncThumbnails();
   }
 
-  void _bindLifecycle() {
-    _lifecycleSub?.cancel();
-    _lifecycleSub = widget.controller.platform.lifecycleBridge.stream.listen((
-      phase,
-    ) {
-      if (phase == AppLifecyclePhase.foregroundActive && mounted) {
-        _lastAttachedSignature = null;
-        _syncThumbnails();
-      }
-    });
+  void _onForegroundResume() {
+    if (!mounted) return;
+    _lastAttachedSignature = null;
+    _syncThumbnails();
   }
 
   @override
@@ -69,8 +64,13 @@ class _PaneOverviewViewState extends State<PaneOverviewView> {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.controller != widget.controller) {
       oldWidget.controller.snapshotListenable.removeListener(_syncThumbnails);
+      oldWidget.controller.foregroundResumeListenable.removeListener(
+        _onForegroundResume,
+      );
       widget.controller.snapshotListenable.addListener(_syncThumbnails);
-      _bindLifecycle();
+      widget.controller.foregroundResumeListenable.addListener(
+        _onForegroundResume,
+      );
       _lastAttachedSignature = null;
     }
     if (oldWidget.spaceId != widget.spaceId || oldWidget.tabId != widget.tabId) {
@@ -82,8 +82,9 @@ class _PaneOverviewViewState extends State<PaneOverviewView> {
 
   @override
   void dispose() {
-    _lifecycleSub?.cancel();
-    _lifecycleSub = null;
+    widget.controller.foregroundResumeListenable.removeListener(
+      _onForegroundResume,
+    );
     widget.controller.snapshotListenable.removeListener(_syncThumbnails);
     unawaited(widget.controller.clearOverviewThumbnails());
     super.dispose();
@@ -113,9 +114,10 @@ class _PaneOverviewViewState extends State<PaneOverviewView> {
   void _syncThumbnails() {
     final resolved = _resolveCurrent();
     if (resolved == null) return;
-    final machineStatus = widget.controller.snapshot?.machines
-        .where((m) => m.machineId == resolved.space.machineId)
-        .firstOrNull;
+    final machineStatus = resolveMachineStatus(
+      widget.controller.snapshot,
+      resolved.space.machineId,
+    );
     if (machineStatus != null &&
         machineStatus.state != FfiMachineConnectionState.connected) {
       _lastAttachedSignature = null;
@@ -138,7 +140,12 @@ class _PaneOverviewViewState extends State<PaneOverviewView> {
             cols: 60,
             rows: 18,
           )
-          .catchError((_) => const <FfiTerminalFrame>[]),
+          .catchError((_) {
+            if (_lastAttachedSignature == signature) {
+              _lastAttachedSignature = null;
+            }
+            return const <FfiTerminalFrame>[];
+          }),
     );
   }
 
@@ -203,36 +210,26 @@ class _PaneOverviewViewState extends State<PaneOverviewView> {
   }
 
   Future<void> _renamePane(BuildContext context, FfiPaneSnapshot pane) async {
-    final updated = await showDialog<String>(
+    final updated = await showHerdrRenameDialog(
       context: context,
-      builder: (_) => HerdrRenameDialog(
-        title: context.l10n.overviewRenamePane,
-        label: context.l10n.overviewPaneName,
-        initialName: pane.name ?? '',
-      ),
+      title: context.l10n.overviewRenamePane,
+      label: context.l10n.overviewPaneName,
+      initialName: pane.name ?? '',
     );
-    if (updated != null && updated.trim().isNotEmpty) {
-      await widget.controller.client.paneRename(
-        paneId: pane.id,
-        name: updated.trim(),
-      );
+    if (updated != null) {
+      await widget.controller.client.paneRename(paneId: pane.id, name: updated);
     }
   }
 
   Future<void> _renameTab(BuildContext context, FfiTabSnapshot tab) async {
-    final updated = await showDialog<String>(
+    final updated = await showHerdrRenameDialog(
       context: context,
-      builder: (_) => HerdrRenameDialog(
-        title: context.l10n.overviewRenameTab,
-        label: context.l10n.overviewTabName,
-        initialName: tab.name,
-      ),
+      title: context.l10n.overviewRenameTab,
+      label: context.l10n.overviewTabName,
+      initialName: tab.name,
     );
-    if (updated != null && updated.trim().isNotEmpty) {
-      await widget.controller.client.tabRename(
-        tabId: tab.id,
-        newName: updated.trim(),
-      );
+    if (updated != null) {
+      await widget.controller.client.tabRename(tabId: tab.id, newName: updated);
     }
   }
 
@@ -240,18 +237,16 @@ class _PaneOverviewViewState extends State<PaneOverviewView> {
     BuildContext context,
     FfiSpaceSnapshot space,
   ) async {
-    final updated = await showDialog<String>(
+    final updated = await showHerdrRenameDialog(
       context: context,
-      builder: (_) => HerdrRenameDialog(
-        title: context.l10n.overviewRenameSpace,
-        label: context.l10n.overviewSpaceName,
-        initialName: space.name,
-      ),
+      title: context.l10n.overviewRenameSpace,
+      label: context.l10n.overviewSpaceName,
+      initialName: space.name,
     );
-    if (updated != null && updated.trim().isNotEmpty) {
+    if (updated != null) {
       await widget.controller.client.spaceRename(
         spaceId: space.id,
-        newName: updated.trim(),
+        newName: updated,
       );
     }
   }
@@ -345,6 +340,7 @@ class _PaneOverviewViewState extends State<PaneOverviewView> {
         final tab = resolved?.tab;
         final panes = tab?.panes ?? const <FfiPaneSnapshot>[];
         final focusedPane = resolved?.focusedPane;
+        final inboxByPane = inboxItemsByPane(snapshot);
 
         final prefs = snapshot?.preferences;
         final preset = AnywhereThemePresetMapping.of(context);
@@ -363,7 +359,13 @@ class _PaneOverviewViewState extends State<PaneOverviewView> {
               children: <Widget>[
                 _buildHeader(context, tokens, space: space, focusedPane: focusedPane),
                 if (space != null && tab != null)
-                  _buildTabStrip(context, tokens, space: space, activeTab: tab),
+                  _buildTabStrip(
+                    context,
+                    tokens,
+                    space: space,
+                    activeTab: tab,
+                    inboxByPane: inboxByPane,
+                  ),
                 Expanded(
                   child: space == null || tab == null || panes.isEmpty
                       ? Center(
@@ -380,6 +382,7 @@ class _PaneOverviewViewState extends State<PaneOverviewView> {
                               space: space,
                               tab: tab,
                               terminalBg: terminalBg,
+                              inboxByPane: inboxByPane,
                             );
                             final content = Padding(
                               padding: const EdgeInsets.symmetric(
@@ -491,15 +494,8 @@ class _PaneOverviewViewState extends State<PaneOverviewView> {
                   : () => unawaited(_createTab(space)),
             ),
           if (space != null)
-            PopupMenuButton<String>(
+            HerdrOverflowMenuButton<String>(
               tooltip: context.l10n.overviewSpaceActions,
-              color: tokens.bgSurfaceRaised,
-              surfaceTintColor: Colors.transparent,
-              elevation: 4,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(14),
-                side: BorderSide(color: tokens.borderHairline),
-              ),
               onSelected: (value) {
                 switch (value) {
                   case 'split_h':
@@ -544,89 +540,47 @@ class _PaneOverviewViewState extends State<PaneOverviewView> {
               },
               itemBuilder: (menuContext) => <PopupMenuEntry<String>>[
                 if (focusedPane != null) ...<PopupMenuEntry<String>>[
-                  _overviewMenuItem(
+                  herdrPopupMenuItem(
                     tokens,
-                    'split_h',
-                    LucideIcons300.squareSplitHorizontal,
-                    menuContext.l10n.overviewSplitHorizontal,
+                    value: 'split_h',
+                    icon: LucideIcons300.squareSplitHorizontal,
+                    label: menuContext.l10n.overviewSplitHorizontal,
                   ),
-                  _overviewMenuItem(
+                  herdrPopupMenuItem(
                     tokens,
-                    'split_v',
-                    LucideIcons300.squareSplitVertical,
-                    menuContext.l10n.overviewSplitVertical,
+                    value: 'split_v',
+                    icon: LucideIcons300.squareSplitVertical,
+                    label: menuContext.l10n.overviewSplitVertical,
                   ),
                   const PopupMenuDivider(height: 8),
                 ],
-                _overviewMenuItem(
+                herdrPopupMenuItem(
                   tokens,
-                  'files',
-                  LucideIcons300.folder,
-                  menuContext.l10n.terminalFiles,
+                  value: 'files',
+                  icon: LucideIcons300.folder,
+                  label: menuContext.l10n.terminalFiles,
                 ),
-                _overviewMenuItem(
+                herdrPopupMenuItem(
                   tokens,
-                  'changes',
-                  LucideIcons300.fileDiff,
-                  menuContext.l10n.terminalChanges,
+                  value: 'changes',
+                  icon: LucideIcons300.fileDiff,
+                  label: menuContext.l10n.terminalChanges,
                 ),
-                _overviewMenuItem(
+                herdrPopupMenuItem(
                   tokens,
-                  'worktrees',
-                  LucideIcons300.gitBranch,
-                  menuContext.l10n.terminalWorktrees,
+                  value: 'worktrees',
+                  icon: LucideIcons300.gitBranch,
+                  label: menuContext.l10n.terminalWorktrees,
                 ),
                 const PopupMenuDivider(height: 8),
-                _overviewMenuItem(
+                herdrPopupMenuItem(
                   tokens,
-                  'rename_space',
-                  LucideIcons300.pencil,
-                  menuContext.l10n.overviewRenameSpace,
+                  value: 'rename_space',
+                  icon: LucideIcons300.pencil,
+                  label: menuContext.l10n.overviewRenameSpace,
                 ),
               ],
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(
-                  minWidth: 48,
-                  minHeight: 48,
-                ),
-                child: Center(
-                  child: Icon(
-                    LucideIcons300.ellipsisVertical,
-                    size: 20,
-                    color: tokens.fgSecondary,
-                  ),
-                ),
-              ),
             ),
-        ],
-      ),
-    );
-  }
-
-  PopupMenuItem<String> _overviewMenuItem(
-    AnywhereTokens tokens,
-    String value,
-    IconData icon,
-    String label,
-  ) {
-    return PopupMenuItem<String>(
-      value: value,
-      child: Row(
-        children: <Widget>[
-          ExcludeSemantics(
-            child: Icon(icon, size: 16, color: tokens.fgSecondary),
-          ),
-          const SizedBox(width: 10),
-          Flexible(
-            child: Text(
-              label,
-              style: AnywhereTypography.cardSecondary(tokens).copyWith(
-                color: tokens.fgPrimary,
-              ),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-            ),
-          ),
         ],
       ),
     );
@@ -637,6 +591,7 @@ class _PaneOverviewViewState extends State<PaneOverviewView> {
     AnywhereTokens tokens, {
     required FfiSpaceSnapshot space,
     required FfiTabSnapshot activeTab,
+    required Map<String, FfiInboxItem> inboxByPane,
   }) {
     return Container(
       margin: const EdgeInsets.only(bottom: 12),
@@ -654,6 +609,7 @@ class _PaneOverviewViewState extends State<PaneOverviewView> {
                 tokens,
                 tab: tab,
                 selected: tab.id == activeTab.id,
+                inboxByPane: inboxByPane,
               ),
             InstrumentIconButton(
               key: const Key('overview-new-tab-btn'),
@@ -673,12 +629,10 @@ class _PaneOverviewViewState extends State<PaneOverviewView> {
     AnywhereTokens tokens, {
     required FfiTabSnapshot tab,
     required bool selected,
+    required Map<String, FfiInboxItem> inboxByPane,
   }) {
     final needs = tab.panes.any(paneNeedsAttention);
-    final label = spaceTabDisplayLabel(
-      tab,
-      inboxByPane: inboxItemsByPane(widget.controller.snapshot),
-    );
+    final label = spaceTabDisplayLabel(tab, inboxByPane: inboxByPane);
     return Semantics(
       button: true,
       selected: selected,
@@ -737,6 +691,7 @@ class _PaneOverviewViewState extends State<PaneOverviewView> {
     required FfiSpaceSnapshot space,
     required FfiTabSnapshot tab,
     required Color terminalBg,
+    required Map<String, FfiInboxItem> inboxByPane,
   }) {
     final paneById = <String, FfiPaneSnapshot>{
       for (final p in tab.panes) p.id: p,
@@ -753,6 +708,7 @@ class _PaneOverviewViewState extends State<PaneOverviewView> {
       paneById: paneById,
       indexById: indexById,
       terminalBg: terminalBg,
+      inboxByPane: inboxByPane,
     );
     if (built != null) return built;
 
@@ -772,6 +728,7 @@ class _PaneOverviewViewState extends State<PaneOverviewView> {
         pane: tab.panes[index],
         paneIndex: index,
         terminalBg: terminalBg,
+        inboxByPane: inboxByPane,
       ),
     );
   }
@@ -785,6 +742,7 @@ class _PaneOverviewViewState extends State<PaneOverviewView> {
     required Map<String, FfiPaneSnapshot> paneById,
     required Map<String, int> indexById,
     required Color terminalBg,
+    required Map<String, FfiInboxItem> inboxByPane,
   }) {
     if (node.kind == FfiLayoutNodeKind.block || node.children.isEmpty) {
       final pane = paneById[node.id];
@@ -797,6 +755,7 @@ class _PaneOverviewViewState extends State<PaneOverviewView> {
         pane: pane,
         paneIndex: indexById[pane.id] ?? 0,
         terminalBg: terminalBg,
+        inboxByPane: inboxByPane,
       );
     }
 
@@ -813,6 +772,7 @@ class _PaneOverviewViewState extends State<PaneOverviewView> {
         paneById: paneById,
         indexById: indexById,
         terminalBg: terminalBg,
+        inboxByPane: inboxByPane,
       );
     }
 
@@ -827,6 +787,7 @@ class _PaneOverviewViewState extends State<PaneOverviewView> {
         paneById: paneById,
         indexById: indexById,
         terminalBg: terminalBg,
+        inboxByPane: inboxByPane,
       );
       if (built != null) {
         childWidgets.add(built);
@@ -866,11 +827,9 @@ class _PaneOverviewViewState extends State<PaneOverviewView> {
     required FfiPaneSnapshot pane,
     required int paneIndex,
     required Color terminalBg,
+    required Map<String, FfiInboxItem> inboxByPane,
   }) {
-    final label = paneDisplayLabel(
-      pane,
-      inboxItemsByPane(widget.controller.snapshot)[pane.id],
-    );
+    final label = paneDisplayLabel(pane, inboxByPane[pane.id]);
     final bucket = StatusGlyph.bucketForStatus(pane.status);
     final needs = bucket == FfiInboxBucket.needsYou;
     final isFocused = pane.id == tab.focusedPane || pane.focused;

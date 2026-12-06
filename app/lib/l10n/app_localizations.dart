@@ -158,12 +158,6 @@ abstract class AppLocalizations {
   /// **'Edit'**
   String get commonEdit;
 
-  /// No description provided for @commonAdd.
-  ///
-  /// In en, this message translates to:
-  /// **'Add'**
-  String get commonAdd;
-
   /// No description provided for @commonOpen.
   ///
   /// In en, this message translates to:
@@ -211,12 +205,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Machines'**
   String get navMachines;
-
-  /// No description provided for @navInboxUnread.
-  ///
-  /// In en, this message translates to:
-  /// **'Inbox, {count} unread'**
-  String navInboxUnread(int count);
 
   /// No description provided for @settingsLanguage.
   ///
@@ -889,12 +877,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Try the demo'**
   String get shellTryDemo;
-
-  /// No description provided for @shellSortInbox.
-  ///
-  /// In en, this message translates to:
-  /// **'Sort inbox'**
-  String get shellSortInbox;
 
   /// No description provided for @shellSelectToInspect.
   ///
@@ -2096,18 +2078,6 @@ abstract class AppLocalizations {
   /// **'Settings error'**
   String get settingsError;
 
-  /// No description provided for @settingsSectionMachines.
-  ///
-  /// In en, this message translates to:
-  /// **'Machines'**
-  String get settingsSectionMachines;
-
-  /// No description provided for @settingsAddMachine.
-  ///
-  /// In en, this message translates to:
-  /// **'Add machine'**
-  String get settingsAddMachine;
-
   /// No description provided for @settingsSectionLook.
   ///
   /// In en, this message translates to:
@@ -2167,48 +2137,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'About & licenses'**
   String get settingsAbout;
-
-  /// No description provided for @settingsMachineJump.
-  ///
-  /// In en, this message translates to:
-  /// **'jump'**
-  String get settingsMachineJump;
-
-  /// No description provided for @settingsMachineDirect.
-  ///
-  /// In en, this message translates to:
-  /// **'direct'**
-  String get settingsMachineDirect;
-
-  /// No description provided for @settingsMachineConnecting.
-  ///
-  /// In en, this message translates to:
-  /// **'connecting'**
-  String get settingsMachineConnecting;
-
-  /// No description provided for @settingsMachineDegraded.
-  ///
-  /// In en, this message translates to:
-  /// **'degraded'**
-  String get settingsMachineDegraded;
-
-  /// No description provided for @settingsMachineAuth.
-  ///
-  /// In en, this message translates to:
-  /// **'auth'**
-  String get settingsMachineAuth;
-
-  /// No description provided for @settingsMachineVerify.
-  ///
-  /// In en, this message translates to:
-  /// **'verify'**
-  String get settingsMachineVerify;
-
-  /// No description provided for @settingsMachineOffline.
-  ///
-  /// In en, this message translates to:
-  /// **'offline'**
-  String get settingsMachineOffline;
 
   /// No description provided for @dictationOnDevice.
   ///
@@ -3919,12 +3847,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'e.g. corp-id-ed25519'**
   String get credentialsImportLabelHint;
-
-  /// No description provided for @newMenuLaunchDirectory.
-  ///
-  /// In en, this message translates to:
-  /// **'Launch directory'**
-  String get newMenuLaunchDirectory;
 
   /// No description provided for @newMenuBrowseDirectory.
   ///

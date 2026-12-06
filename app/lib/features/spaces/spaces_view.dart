@@ -334,18 +334,16 @@ class _SpacesViewState extends State<SpacesView> {
     BuildContext context,
     FfiSpaceSnapshot space,
   ) async {
-    final result = await showDialog<String>(
+    final result = await showHerdrRenameDialog(
       context: context,
-      builder: (_) => HerdrRenameDialog(
-        title: context.l10n.overviewRenameSpace,
-        label: context.l10n.overviewSpaceName,
-        initialName: space.name,
-      ),
+      title: context.l10n.overviewRenameSpace,
+      label: context.l10n.overviewSpaceName,
+      initialName: space.name,
     );
-    if (result != null && result.trim().isNotEmpty) {
+    if (result != null) {
       await widget.controller.client.spaceRename(
         spaceId: space.id,
-        newName: result.trim(),
+        newName: result,
       );
     }
   }
@@ -375,36 +373,12 @@ class _SpacesViewState extends State<SpacesView> {
     BuildContext context,
     FfiSpaceSnapshot space,
   ) async {
-    final tokens = AnywhereTokens.of(context);
-    final ok = await showDialog<bool>(
+    final ok = await showHerdrConfirmDialog(
       context: context,
-      builder: (dialogCtx) => AlertDialog(
-        backgroundColor: tokens.bgSurfaceRaised,
-        surfaceTintColor: Colors.transparent,
-        shape: instrumentDialogShape(tokens),
-        title: Text(
-          dialogCtx.l10n.spacesDeleteTitle(space.name),
-          style: AnywhereTypography.title(tokens),
-        ),
-        content: Text(
-          dialogCtx.l10n.spacesDeleteBody,
-          style: AnywhereTypography.cardSecondary(tokens),
-        ),
-        actions: <Widget>[
-          TextButton(
-            style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
-            onPressed: () => Navigator.of(dialogCtx).pop(false),
-            child: Text(dialogCtx.l10n.commonCancel),
-          ),
-          FilledButton(
-            style: instrumentDangerButtonStyle(dialogCtx),
-            onPressed: () => Navigator.of(dialogCtx).pop(true),
-            child: Text(dialogCtx.l10n.commonDelete),
-          ),
-        ],
-      ),
+      title: context.l10n.spacesDeleteTitle(space.name),
+      body: context.l10n.spacesDeleteBody,
     );
-    if (ok == true) {
+    if (ok) {
       await widget.controller.client.spaceDelete(spaceId: space.id);
     }
   }
@@ -464,7 +438,7 @@ class _SpacesViewState extends State<SpacesView> {
         return _buildSpacesRootLevel(
           context,
           tokens: tokens,
-          machines: machines,
+          snapshot: snapshot,
           machineIds: machineIds,
           spacesByMachine: spacesByMachine,
           spacesById: spacesById,
@@ -477,7 +451,7 @@ class _SpacesViewState extends State<SpacesView> {
   Widget _buildSpacesRootLevel(
     BuildContext context, {
     required AnywhereTokens tokens,
-    required List<FfiMachineStatus> machines,
+    required FfiAppSnapshot? snapshot,
     required List<String> machineIds,
     required Map<String, List<FfiSpaceSnapshot>> spacesByMachine,
     required Map<String, FfiSpaceSnapshot> spacesById,
@@ -490,11 +464,10 @@ class _SpacesViewState extends State<SpacesView> {
             child: _buildMachineGroup(
               context,
               tokens: tokens,
+              snapshot: snapshot,
               machineId: machineIds[idx],
               isFirst: idx == 0,
-              status: machines
-                  .where((m) => m.machineId == machineIds[idx])
-                  .firstOrNull,
+              status: resolveMachineStatus(snapshot, machineIds[idx]),
               spaces: _orderWithWorktrees(
                 spacesByMachine[machineIds[idx]] ?? const <FfiSpaceSnapshot>[],
               ),
@@ -568,6 +541,7 @@ class _SpacesViewState extends State<SpacesView> {
   Widget _buildMachineGroup(
     BuildContext context, {
     required AnywhereTokens tokens,
+    required FfiAppSnapshot? snapshot,
     required String machineId,
     required bool isFirst,
     required FfiMachineStatus? status,
@@ -578,16 +552,9 @@ class _SpacesViewState extends State<SpacesView> {
     final readiness = widget.controller.hostReadinessFor(machineId);
 
     final label = AnywhereTypography.sectionKicker(tokens);
-    final machineName = (status?.name.trim().isNotEmpty ?? false)
-        ? status!.name.trim()
-        : machineId;
+    final machineName = machineDisplayName(snapshot, machineId);
     final machineState =
         status?.state ?? FfiMachineConnectionState.disconnected;
-    final isConnecting =
-        machineState == FfiMachineConnectionState.connectingJump ||
-        machineState == FfiMachineConnectionState.connectingTarget ||
-        machineState == FfiMachineConnectionState.authenticating ||
-        machineState == FfiMachineConnectionState.handshaking;
     final canQuickConnect =
         machineState == FfiMachineConnectionState.disconnected ||
         machineState == FfiMachineConnectionState.suspended ||
@@ -606,13 +573,11 @@ class _SpacesViewState extends State<SpacesView> {
           ),
           child: Row(
             children: <Widget>[
-              if (isConnecting)
-                InstrumentSpinner(size: 10, color: tokens.signalWorking)
-              else
-                InstrumentStatusDot(
-                  color: tokens.colorForMachineState(machineState),
-                  size: 7,
-                ),
+              MachineStateIndicator(
+                state: machineState,
+                dotSize: 7,
+                spinnerSize: 10,
+              ),
               const SizedBox(width: 8),
               Flexible(
                 child: Semantics(
@@ -740,7 +705,7 @@ class _SpacesViewState extends State<SpacesView> {
                 children: <Widget>[
                   Expanded(
                     child: Text(
-                      context.l10n.machinesStateOffline,
+                      machineStateLabel(context.l10n, machineState),
                       style: AnywhereTypography.cardSecondary(tokens).copyWith(
                         color: tokens.fgMuted,
                       ),

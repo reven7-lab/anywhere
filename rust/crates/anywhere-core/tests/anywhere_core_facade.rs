@@ -121,7 +121,7 @@ async fn anywhere_core_demo_mode_works_end_to_end_offline_with_zero_special_casi
 async fn anywhere_core_deduplicates_core_id_and_coordinates_space_pane_sub_agent_and_lifecycle() {
     let clock = Arc::new(FakeClock::new(20_000));
     let store = LocalStore::open_in_memory().unwrap();
-    let core = AnywhereCore::with_clock(store, clock.clone()).unwrap();
+    let core = Arc::new(AnywhereCore::with_clock(store, clock.clone()).unwrap());
 
     let fake1 = Arc::new(FakeCoreTransport::new("shared-core-42", "box"));
     let mut t1 = make_test_terminal("t1", "/work/app", vec!["pi"]);
@@ -201,10 +201,10 @@ async fn anywhere_core_deduplicates_core_id_and_coordinates_space_pane_sub_agent
     // Background detaches PTY immediately; 15s later suspends cleanly.
     let k = TerminalKey::new("direct-box", "t1");
     core.terminal_show(&k, 60, 20).await.unwrap();
-    let bg = core.on_enter_background();
-    assert!(!bg.is_empty());
+    core.handle_lifecycle_change(anywhere_core::LifecycleInput::BackgroundGrace)
+        .await;
     clock.advance_ms(15_000);
-    let susp = core.tick_lifecycle().await;
+    let susp = core.tick_and_execute_lifecycle().await;
     assert!(!susp.is_empty());
     assert_eq!(
         core.snapshot().machines[0].state,
@@ -526,10 +526,11 @@ async fn scrolling_a_terminal_shows_the_scrolled_screen_right_away() {
     core.terminal_poll(&key).await.unwrap();
 
     let mut frames = core.subscribe_terminal_frames();
-    core.terminal_scroll(&key, ScrollViewport::Delta(-5)).await.unwrap();
-    let frame = frames.try_recv().expect("the scrolled screen is published");
-    assert_eq!(frame.key, key);
-    assert!(!frame.delta.dirty_rows.is_empty());
+    let scrolled_up = core
+        .terminal_scroll_local(&key, ScrollViewport::Delta(-5))
+        .await
+        .unwrap();
+    assert!(!scrolled_up.dirty_rows.is_empty());
 
     // terminal_scroll_local returns the delta directly without a duplicate broadcast frame.
     let local_delta = core
@@ -664,4 +665,534 @@ async fn terminal_paste_image_fallback_send_forces_delivery_to_blocked_agent() {
         .await
         .expect("user-initiated image paste fallback must succeed on a blocked terminal");
     assert!(put.path.ends_with("shot.png"));
+}
+
+struct GatedTransport {
+    inner: Arc<FakeCoreTransport>,
+    pause_doc_get_call: std::sync::atomic::AtomicUsize,
+    doc_get_calls: std::sync::atomic::AtomicUsize,
+    doc_get_started: Arc<tokio::sync::Notify>,
+    doc_get_release: Arc<tokio::sync::Notify>,
+    pause_kill: std::sync::atomic::AtomicBool,
+    kill_started: Arc<tokio::sync::Notify>,
+    kill_release: Arc<tokio::sync::Notify>,
+    pause_first_doc_set: std::sync::atomic::AtomicBool,
+    doc_set_started: Arc<tokio::sync::Notify>,
+    doc_set_release: Arc<tokio::sync::Notify>,
+}
+
+impl GatedTransport {
+    fn new(inner: Arc<FakeCoreTransport>) -> Self {
+        Self {
+            inner,
+            pause_doc_get_call: std::sync::atomic::AtomicUsize::new(0),
+            doc_get_calls: std::sync::atomic::AtomicUsize::new(0),
+            doc_get_started: Arc::new(tokio::sync::Notify::new()),
+            doc_get_release: Arc::new(tokio::sync::Notify::new()),
+            pause_kill: std::sync::atomic::AtomicBool::new(false),
+            kill_started: Arc::new(tokio::sync::Notify::new()),
+            kill_release: Arc::new(tokio::sync::Notify::new()),
+            pause_first_doc_set: std::sync::atomic::AtomicBool::new(false),
+            doc_set_started: Arc::new(tokio::sync::Notify::new()),
+            doc_set_release: Arc::new(tokio::sync::Notify::new()),
+        }
+    }
+}
+
+impl anywhere_core::transport::CoreTransport for GatedTransport {
+    fn hello(&self) -> &anywhere_protocol::HelloResult {
+        self.inner.hello()
+    }
+    fn capabilities(&self) -> &anywhere_protocol::Capabilities {
+        self.inner.capabilities()
+    }
+    fn is_closed(&self) -> bool {
+        self.inner.is_closed()
+    }
+    fn last_inbound_elapsed_ms(&self) -> u64 {
+        self.inner.last_inbound_elapsed_ms()
+    }
+    fn open_events(
+        &self,
+        params: anywhere_protocol::EventsSubscribeParams,
+    ) -> anywhere_core::transport::BoxFuture<
+        '_,
+        Result<anywhere_core::transport::EventStreamHandle, anywhere_core::CoreError>,
+    > {
+        self.inner.open_events(params)
+    }
+    fn attach_terminal(
+        &self,
+        params: &anywhere_protocol::TerminalAttachParams,
+    ) -> anywhere_core::transport::BoxFuture<
+        '_,
+        Result<anywhere_core::transport::AttachedStreamHandle, anywhere_core::CoreError>,
+    > {
+        self.inner.attach_terminal(params)
+    }
+    fn terminal_run(
+        &self,
+        params: &anywhere_protocol::TerminalRunParams,
+    ) -> anywhere_core::transport::BoxFuture<
+        '_,
+        Result<anywhere_protocol::RunResult, anywhere_core::CoreError>,
+    > {
+        self.inner.terminal_run(params)
+    }
+    fn terminal_send(
+        &self,
+        params: &anywhere_protocol::TerminalSendParams,
+    ) -> anywhere_core::transport::BoxFuture<
+        '_,
+        Result<anywhere_protocol::SendResult, anywhere_core::CoreError>,
+    > {
+        self.inner.terminal_send(params)
+    }
+    fn terminal_keys(
+        &self,
+        terminal: &str,
+        keys: Vec<String>,
+    ) -> anywhere_core::transport::BoxFuture<
+        '_,
+        Result<anywhere_protocol::KeysResult, anywhere_core::CoreError>,
+    > {
+        self.inner.terminal_keys(terminal, keys)
+    }
+    fn terminal_interrupt(
+        &self,
+        terminal: &str,
+        timeout: Option<f64>,
+    ) -> anywhere_core::transport::BoxFuture<
+        '_,
+        Result<anywhere_protocol::InterruptResult, anywhere_core::CoreError>,
+    > {
+        self.inner.terminal_interrupt(terminal, timeout)
+    }
+    fn terminal_kill(
+        &self,
+        terminal: &str,
+    ) -> anywhere_core::transport::BoxFuture<
+        '_,
+        Result<anywhere_protocol::Terminal, anywhere_core::CoreError>,
+    > {
+        let should_pause = self.pause_kill.swap(false, std::sync::atomic::Ordering::SeqCst);
+        let started = Arc::clone(&self.kill_started);
+        let release = Arc::clone(&self.kill_release);
+        let inner = Arc::clone(&self.inner);
+        let terminal = terminal.to_owned();
+        Box::pin(async move {
+            if should_pause {
+                started.notify_one();
+                release.notified().await;
+            }
+            inner.terminal_kill(&terminal).await
+        })
+    }
+    fn terminal_remove(
+        &self,
+        terminal: &str,
+    ) -> anywhere_core::transport::BoxFuture<
+        '_,
+        Result<anywhere_protocol::RemoveResult, anywhere_core::CoreError>,
+    > {
+        self.inner.terminal_remove(terminal)
+    }
+    fn terminal_keep(
+        &self,
+        terminal: &str,
+        keep: bool,
+    ) -> anywhere_core::transport::BoxFuture<
+        '_,
+        Result<anywhere_protocol::Terminal, anywhere_core::CoreError>,
+    > {
+        self.inner.terminal_keep(terminal, keep)
+    }
+    fn terminal_wait(
+        &self,
+        params: &anywhere_protocol::TerminalWaitParams,
+    ) -> anywhere_core::transport::BoxFuture<
+        '_,
+        Result<anywhere_protocol::WaitResult, anywhere_core::CoreError>,
+    > {
+        self.inner.terminal_wait(params)
+    }
+    fn terminal_put(
+        &self,
+        params: &anywhere_protocol::TerminalPutParams,
+    ) -> anywhere_core::transport::BoxFuture<
+        '_,
+        Result<anywhere_protocol::PutResult, anywhere_core::CoreError>,
+    > {
+        self.inner.terminal_put(params)
+    }
+    fn terminal_put_begin(
+        &self,
+        params: &anywhere_protocol::TerminalPutBeginParams,
+    ) -> anywhere_core::transport::BoxFuture<
+        '_,
+        Result<anywhere_protocol::PutBeginResult, anywhere_core::CoreError>,
+    > {
+        self.inner.terminal_put_begin(params)
+    }
+    fn terminal_put_chunk(
+        &self,
+        params: &anywhere_protocol::TerminalPutChunkParams,
+    ) -> anywhere_core::transport::BoxFuture<
+        '_,
+        Result<anywhere_protocol::PutPieceResult, anywhere_core::CoreError>,
+    > {
+        self.inner.terminal_put_chunk(params)
+    }
+    fn terminal_put_finish(
+        &self,
+        transfer: &str,
+    ) -> anywhere_core::transport::BoxFuture<
+        '_,
+        Result<anywhere_protocol::PutResult, anywhere_core::CoreError>,
+    > {
+        self.inner.terminal_put_finish(transfer)
+    }
+    fn terminal_put_abort(
+        &self,
+        transfer: &str,
+    ) -> anywhere_core::transport::BoxFuture<'_, Result<(), anywhere_core::CoreError>> {
+        self.inner.terminal_put_abort(transfer)
+    }
+    fn terminal_label(
+        &self,
+        terminal: &str,
+        labels: std::collections::BTreeMap<String, String>,
+    ) -> anywhere_core::transport::BoxFuture<
+        '_,
+        Result<anywhere_protocol::Terminal, anywhere_core::CoreError>,
+    > {
+        self.inner.terminal_label(terminal, labels)
+    }
+    fn doc_get(
+        &self,
+        name: &str,
+        on: Option<&str>,
+    ) -> anywhere_core::transport::BoxFuture<
+        '_,
+        Result<anywhere_protocol::DocGetResult, anywhere_core::CoreError>,
+    > {
+        let call_idx = self.doc_get_calls.fetch_add(1, std::sync::atomic::Ordering::SeqCst) + 1;
+        let pause_idx = self.pause_doc_get_call.load(std::sync::atomic::Ordering::SeqCst);
+        let started = Arc::clone(&self.doc_get_started);
+        let release = Arc::clone(&self.doc_get_release);
+        let inner = Arc::clone(&self.inner);
+        let name = name.to_owned();
+        let on = on.map(str::to_owned);
+        Box::pin(async move {
+            if pause_idx != 0 && call_idx == pause_idx {
+                started.notify_one();
+                release.notified().await;
+            }
+            inner.doc_get(&name, on.as_deref()).await
+        })
+    }
+    fn doc_set(
+        &self,
+        name: &str,
+        value: serde_json::Value,
+        version: u64,
+        on: Option<&str>,
+    ) -> anywhere_core::transport::BoxFuture<
+        '_,
+        Result<anywhere_protocol::DocSetResult, anywhere_core::CoreError>,
+    > {
+        let should_pause = self
+            .pause_first_doc_set
+            .swap(false, std::sync::atomic::Ordering::SeqCst);
+        let started = Arc::clone(&self.doc_set_started);
+        let release = Arc::clone(&self.doc_set_release);
+        let inner = Arc::clone(&self.inner);
+        let name = name.to_owned();
+        let on = on.map(str::to_owned);
+        Box::pin(async move {
+            if should_pause {
+                started.notify_one();
+                release.notified().await;
+            }
+            inner.doc_set(&name, value, version, on.as_deref()).await
+        })
+    }
+    fn machine_list(
+        &self,
+    ) -> anywhere_core::transport::BoxFuture<
+        '_,
+        Result<anywhere_protocol::MachineListResult, anywhere_core::CoreError>,
+    > {
+        self.inner.machine_list()
+    }
+    fn machine_exec_cancellable(
+        &self,
+        params: &anywhere_protocol::MachineExecParams,
+    ) -> Result<
+        anywhere_core::transport::CancellableCall<anywhere_protocol::ExecResult>,
+        anywhere_core::CoreError,
+    > {
+        self.inner.machine_exec_cancellable(params)
+    }
+    fn file_read_cancellable(
+        &self,
+        params: &anywhere_protocol::FileReadParams,
+    ) -> Result<
+        anywhere_core::transport::CancellableCall<anywhere_protocol::FileReadResult>,
+        anywhere_core::CoreError,
+    > {
+        self.inner.file_read_cancellable(params)
+    }
+    fn templates_list(
+        &self,
+    ) -> anywhere_core::transport::BoxFuture<
+        '_,
+        Result<anywhere_protocol::TemplatesResult, anywhere_core::CoreError>,
+    > {
+        self.inner.templates_list()
+    }
+    fn server_status(
+        &self,
+    ) -> anywhere_core::transport::BoxFuture<
+        '_,
+        Result<anywhere_protocol::StatusResult, anywhere_core::CoreError>,
+    > {
+        self.inner.server_status()
+    }
+}
+
+#[tokio::test]
+async fn stale_doc_event_during_delete_space_does_not_resurrect_space() {
+    use anywhere_core::transport::CoreTransport;
+    use anywhere_protocol::{CoreEvent, EventKind, EventNotification};
+    use std::sync::atomic::Ordering;
+
+    let core = Arc::new(AnywhereCore::in_memory().unwrap());
+    let fake = Arc::new(FakeCoreTransport::new("c-doc-race", "box"));
+    fake.insert_terminal(make_test_terminal("t1", "/work/app", vec!["sh"]));
+    let doc = Document {
+        spaces: vec![SharedSpace {
+            id: "s1".into(),
+            name: "app".into(),
+            folder: "/work/app".into(),
+            tabs: vec![SharedTab {
+                id: "tb1".into(),
+                name: "main".into(),
+                root: LayoutNode::row("tb1", vec![LayoutNode::terminal("p1", "t1")]),
+                rest: Map::new(),
+            }],
+            rest: Map::new(),
+        }],
+        rest: Map::new(),
+    };
+    fake.set_doc(HERDR_APP_DOC, serde_json::to_value(&doc).unwrap(), 1);
+
+    let gated = Arc::new(GatedTransport::new(fake.clone()));
+    // Call 1 is attach_transport's doc_get; pause call 2 triggered by EventKind::Doc.
+    gated.pause_doc_get_call.store(2, Ordering::SeqCst);
+    gated.pause_kill.store(true, Ordering::SeqCst);
+
+    core.attach_transport("m1", gated.clone(), true).await.unwrap();
+    assert_eq!(core.snapshot().spaces.len(), 1);
+
+    // Remote writes v2 still containing s1 and emits EventKind::Doc.
+    let mut doc_v2 = doc.clone();
+    doc_v2.spaces[0].name = "app-remote".into();
+    fake.set_doc(HERDR_APP_DOC, serde_json::to_value(&doc_v2).unwrap(), 2);
+    fake.push_event(EventNotification::Event(CoreEvent {
+        seq: 10,
+        terminal: None,
+        machine: None,
+        kind: EventKind::Doc {
+            name: HERDR_APP_DOC.into(),
+            version: 2,
+        },
+    }));
+    gated.doc_get_started.notified().await;
+
+    // Begin deleting s1; it removes s1 locally and blocks on terminal_kill before flushing.
+    let core_del = Arc::clone(&core);
+    let del_task = tokio::spawn(async move { core_del.delete_space("m1/s1").await });
+    gated.kill_started.notified().await;
+
+    // Release the stale in-flight doc_get while delete_space is still awaiting terminal_kill.
+    let mut revs = core.subscribe_snapshots();
+    revs.borrow_and_update();
+    gated.doc_get_release.notify_one();
+    let _ = tokio::time::timeout(std::time::Duration::from_secs(2), revs.changed()).await;
+
+    assert!(
+        core.snapshot().spaces.is_empty(),
+        "stale doc fetch must not resurrect deleted space"
+    );
+
+    gated.kill_release.notify_one();
+    del_task.await.unwrap().unwrap();
+    assert!(core.snapshot().spaces.is_empty());
+    let final_doc = Document::parse_value(&fake.doc_get(HERDR_APP_DOC, None).await.unwrap().value)
+        .unwrap();
+    assert!(final_doc.spaces.is_empty());
+}
+
+#[tokio::test]
+async fn remote_doc_update_reconciles_live_terminals() {
+    use anywhere_protocol::{CoreEvent, EventKind, EventNotification};
+
+    let core = AnywhereCore::in_memory().unwrap();
+    let fake = Arc::new(FakeCoreTransport::new("c-doc-rec", "box"));
+    fake.insert_terminal(make_test_terminal("t1", "/work/app", vec!["sh"]));
+    let doc_v1 = Document {
+        spaces: vec![SharedSpace {
+            id: "s1".into(),
+            name: "app".into(),
+            folder: "/work/app".into(),
+            tabs: vec![SharedTab {
+                id: "tb1".into(),
+                name: "main".into(),
+                root: LayoutNode::row("tb1", vec![LayoutNode::terminal("p1", "t1")]),
+                rest: Map::new(),
+            }],
+            rest: Map::new(),
+        }],
+        rest: Map::new(),
+    };
+    fake.set_doc(HERDR_APP_DOC, serde_json::to_value(&doc_v1).unwrap(), 1);
+    core.attach_transport("m1", fake.clone(), true).await.unwrap();
+
+    // Remote doc v2 introduces a tab referencing a non-existent terminal t_dead.
+    let mut doc_v2 = doc_v1;
+    doc_v2.spaces[0].tabs.push(SharedTab {
+        id: "tb_dead".into(),
+        name: "ghost".into(),
+        root: LayoutNode::row("tb_dead", vec![LayoutNode::terminal("p_dead", "t_dead")]),
+        rest: Map::new(),
+    });
+    fake.set_doc(HERDR_APP_DOC, serde_json::to_value(&doc_v2).unwrap(), 2);
+
+    let mut revs = core.subscribe_snapshots();
+    revs.borrow_and_update();
+    fake.push_event(EventNotification::Event(CoreEvent {
+        seq: 11,
+        terminal: None,
+        machine: None,
+        kind: EventKind::Doc {
+            name: HERDR_APP_DOC.into(),
+            version: 2,
+        },
+    }));
+    tokio::time::timeout(std::time::Duration::from_secs(2), revs.changed())
+        .await
+        .unwrap()
+        .unwrap();
+
+    let tabs = &core.snapshot().spaces[0].tabs;
+    assert_eq!(tabs.len(), 1, "dead pane in remote doc must be pruned immediately");
+    assert_eq!(tabs[0].id, "m1/tb1");
+}
+
+#[tokio::test]
+async fn concurrent_doc_flushes_preserve_both_mutations() {
+    use anywhere_core::transport::CoreTransport;
+    use std::sync::atomic::Ordering;
+
+    let core = Arc::new(AnywhereCore::in_memory().unwrap());
+    let fake = Arc::new(FakeCoreTransport::new("c-doc-ser", "box"));
+    fake.insert_terminal(make_test_terminal("t1", "/work/app", vec!["sh"]));
+    let doc = Document {
+        spaces: vec![SharedSpace {
+            id: "s1".into(),
+            name: "old-space".into(),
+            folder: "/work/app".into(),
+            tabs: vec![SharedTab {
+                id: "tb1".into(),
+                name: "old-tab".into(),
+                root: LayoutNode::row("tb1", vec![LayoutNode::terminal("p1", "t1")]),
+                rest: Map::new(),
+            }],
+            rest: Map::new(),
+        }],
+        rest: Map::new(),
+    };
+    fake.set_doc(HERDR_APP_DOC, serde_json::to_value(&doc).unwrap(), 1);
+    let gated = Arc::new(GatedTransport::new(fake.clone()));
+    gated.pause_first_doc_set.store(true, Ordering::SeqCst);
+    core.attach_transport("m1", gated.clone(), true).await.unwrap();
+
+    let c1 = Arc::clone(&core);
+    let t1 = tokio::spawn(async move { c1.rename_space("m1/s1", "new-space").await });
+    gated.doc_set_started.notified().await;
+
+    // Second mutation runs while the first flush is in flight on doc_set.
+    let c2 = Arc::clone(&core);
+    let t2 = tokio::spawn(async move { c2.rename_tab("m1/tb1", "new-tab").await });
+    tokio::task::yield_now().await;
+
+    gated.doc_set_release.notify_one();
+    t1.await.unwrap().unwrap();
+    t2.await.unwrap().unwrap();
+
+    let remote = Document::parse_value(&fake.doc_get(HERDR_APP_DOC, None).await.unwrap().value)
+        .unwrap();
+    assert_eq!(remote.spaces[0].name, "new-space");
+    assert_eq!(remote.spaces[0].tabs[0].name, "new-tab");
+}
+
+#[tokio::test]
+async fn run_new_terminal_in_new_space_commits_named_tab_in_single_cas_flush() {
+    use anywhere_core::transport::CoreTransport;
+
+    let core = AnywhereCore::in_memory().unwrap();
+    let fake = Arc::new(FakeCoreTransport::new("c-single-cas", "box"));
+    fake.set_doc(
+        HERDR_APP_DOC,
+        serde_json::to_value(Document::default()).unwrap(),
+        1,
+    );
+    core.attach_transport("m1", fake.clone(), true).await.unwrap();
+
+    core.run_new_terminal_or_agent(
+        "m1",
+        "/work/new-proj",
+        vec!["codex".into()],
+        Some("Codex".into()),
+        None,
+        None,
+    )
+    .await
+    .unwrap();
+
+    let doc_res = fake.doc_get(HERDR_APP_DOC, None).await.unwrap();
+    assert_eq!(
+        doc_res.version, 2,
+        "creating a new space with a named initial tab must take one doc_set"
+    );
+    let parsed = Document::parse_value(&doc_res.value).unwrap();
+    assert_eq!(parsed.spaces.len(), 1);
+    assert_eq!(parsed.spaces[0].tabs[0].name, "Codex");
+}
+
+#[tokio::test]
+async fn terminal_paste_image_falls_back_to_terminal_send_when_cached_session_stream_is_detached() {
+    let core = Arc::new(AnywhereCore::in_memory().unwrap());
+    let fake = Arc::new(FakeCoreTransport::new("c-paste-detached", "box"));
+    fake.insert_terminal(make_test_terminal("t1", "/work", vec!["sh"]));
+    core.attach_transport("m1", fake.clone(), true)
+        .await
+        .unwrap();
+
+    let key = TerminalKey::new("m1", "t1");
+    core.terminal_show(&key, 80, 24).await.unwrap();
+    // BackgroundGrace detaches the PTY stream while keeping the VT warm-cached.
+    core.handle_lifecycle_change(anywhere_core::LifecycleInput::BackgroundGrace)
+        .await;
+    assert!(core.terminal_mode(&key).is_some());
+
+    let put = core
+        .terminal_paste_image(&key, "shot.png", b"\x89PNG", true)
+        .await
+        .unwrap();
+    let sends = fake.recorded_sends();
+    assert_eq!(sends.len(), 1, "detached warm session must fall back to terminal.send");
+    assert_eq!(sends[0].text, put.path);
+    assert!(sends[0].force);
 }

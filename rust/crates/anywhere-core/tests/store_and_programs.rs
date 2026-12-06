@@ -142,10 +142,12 @@ fn sqlite_wal_store_migrations_crud_drafts_cache_and_non_secret_export_import() 
     assert_eq!(store.list_ssh_profiles().unwrap(), vec![profile.clone()]);
 
     // Known hosts persistence round-trip.
-    let kh_line = "jump.example.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAITest";
-    store.add_known_host_line(kh_line, 100).unwrap();
-    store.add_known_host_line(kh_line, 101).unwrap(); // idempotent
-    assert_eq!(store.list_known_host_lines().unwrap(), vec![kh_line.to_owned()]);
+    let kp = anywhere_ssh::generate_keypair(anywhere_ssh::KeyAlgorithm::Ed25519, "kh-test", None)
+        .unwrap();
+    let kh_line = format!("jump.example.com {}", kp.public_key_openssh);
+    store.add_known_host_line(&kh_line, 100).unwrap();
+    store.add_known_host_line(&kh_line, 101).unwrap(); // idempotent
+    assert_eq!(store.list_known_host_lines().unwrap(), vec![kh_line.clone()]);
 
     // Client view persistence.
     let view = ClientViewRecord {
@@ -404,5 +406,41 @@ fn default_agent_launch_args_bypass_permission_prompts_for_the_known_agents() {
             .agent_launch_args
             .iter()
             .any(|a| a.key == "codex" && a.args.contains("dangerously-bypass"))
+    );
+}
+
+#[test]
+fn import_config_json_rejects_invalid_known_hosts_and_easytier_networks() {
+    let base = LocalStore::open_in_memory().unwrap();
+    let exported = base.export_config_json().unwrap();
+
+    // Malformed known_hosts line is rejected directly at LocalStore seam.
+    let mut bad_kh: serde_json::Value = serde_json::from_str(&exported).unwrap();
+    bad_kh["known_hosts"] = serde_json::json!(["not-a-valid-known-host-line"]);
+    let target1 = LocalStore::open_in_memory().unwrap();
+    assert!(
+        target1.import_config_json(&bad_kh.to_string(), 100).is_err(),
+        "invalid known_hosts entry must be rejected"
+    );
+
+    // Disallowed EasyTier peer scheme / cipher is rejected directly at LocalStore seam.
+    let mut bad_et: serde_json::Value = serde_json::from_str(&exported).unwrap();
+    bad_et["easytier_networks"] = serde_json::json!([{
+        "id": "et-bad",
+        "name": "Bad",
+        "network_name": "bad-net",
+        "secret_slot_id": null,
+        "peers": ["http://example.com:80"],
+        "ipv4": null,
+        "encryption_algorithm": "aes-gcm",
+        "disable_p2p": false,
+        "stun_servers": [],
+        "created_ms": 1,
+        "updated_ms": 1
+    }]);
+    let target2 = LocalStore::open_in_memory().unwrap();
+    assert!(
+        target2.import_config_json(&bad_et.to_string(), 100).is_err(),
+        "invalid EasyTier network must be rejected"
     );
 }

@@ -8,9 +8,6 @@ import '../../l10n/l10n.dart';
 import '../../theme/anywhere_theme.dart';
 import '../../ui/anywhere_ui.dart';
 
-FfiUserPreferences _prefsOf(AnywhereController controller) =>
-    controller.snapshot?.preferences ?? defaultUserPreferences();
-
 /// Opens the Alerts, default Worktree directory, and Config JSON export/import sheet.
 Future<void> showAlertsAndBackupSheet({
   required BuildContext context,
@@ -20,7 +17,7 @@ Future<void> showAlertsAndBackupSheet({
   required ValueChanged<String> onError,
 }) {
   final worktreeCtrl = TextEditingController(
-    text: _prefsOf(controller).defaultWorktreeDir,
+    text: controller.preferences.defaultWorktreeDir,
   );
 
   Future<void> exportConfigJson(BuildContext hostCtx) async {
@@ -32,9 +29,6 @@ Future<void> showAlertsAndBackupSheet({
         builder: (BuildContext ctx) {
           final dTokens = AnywhereTokens.of(ctx);
           return AlertDialog(
-            backgroundColor: dTokens.bgSurfaceRaised,
-            surfaceTintColor: Colors.transparent,
-            shape: instrumentDialogShape(dTokens),
             title: Text(
               ctx.l10n.backupExportTitle,
               style: AnywhereTypography.title(dTokens),
@@ -112,7 +106,7 @@ Future<void> showAlertsAndBackupSheet({
         builder: (BuildContext ctx, _, _) {
           final tokens = AnywhereTokens.of(ctx);
           final gutter = instrumentGutter(ctx);
-          final prefs = _prefsOf(controller);
+          final prefs = controller.preferences;
 
           return HerdrSheetFrame(
             title: ctx.l10n.settingsAlertsBackup,
@@ -285,13 +279,9 @@ Future<void> showAboutAnywhereDialog(
     builder: (BuildContext dialogContext) {
       final tokens = AnywhereTokens.of(dialogContext);
       return AlertDialog(
-        backgroundColor: tokens.bgSurfaceRaised,
-        surfaceTintColor: Colors.transparent,
-        shape: instrumentDialogShape(tokens),
         title: Row(
           children: <Widget>[
-            SettingsBadgeIcon(
-              color: tokens.fgSecondary,
+            const SettingsBadgeIcon(
               icon: LucideIcons300.info,
             ),
             const SizedBox(width: 10),
@@ -370,9 +360,6 @@ class _ImportConfigJsonDialogState extends State<_ImportConfigJsonDialog> {
   Widget build(BuildContext context) {
     final dTokens = AnywhereTokens.of(context);
     return AlertDialog(
-      backgroundColor: dTokens.bgSurfaceRaised,
-      surfaceTintColor: Colors.transparent,
-      shape: instrumentDialogShape(dTokens),
       title: Text(
         context.l10n.backupImportTitle,
         style: AnywhereTypography.title(dTokens),

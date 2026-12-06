@@ -38,8 +38,7 @@ class TerminalScreen extends StatefulWidget {
   final bool compactMode;
   final VoidCallback? onBack;
   final VoidCallback? onOpenOverview;
-  final void Function(String machineId, String terminalAddr, String? paneId)?
-      onSwitchTerminal;
+  final OpenTerminalCallback? onSwitchTerminal;
   final VoidCallback? onToggleSidebar;
   final bool sidebarVisible;
 
@@ -160,18 +159,11 @@ class _TerminalScreenState extends State<TerminalScreen>
   }
 
   void _showCopiedSnackBar() {
-    if (!mounted || Scaffold.maybeOf(context) == null) return;
-    final messenger = ScaffoldMessenger.maybeOf(context);
-    if (messenger == null) return;
-    messenger
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(
-          content: Text(context.l10n.terminalCopied),
-          duration: const Duration(milliseconds: 1600),
-          behavior: SnackBarBehavior.floating,
-        ),
-      );
+    showHerdrSnackBar(
+      context,
+      context.l10n.terminalCopied,
+      duration: const Duration(milliseconds: 1600),
+    );
   }
 
   static bool _isScrolledUp(FfiTerminalFrame? frame) {
@@ -179,33 +171,6 @@ class _TerminalScreenState extends State<TerminalScreen>
     if (d == null || d.isAltScreen) return false;
     final maxOffset = math.max(0, d.totalLines.toInt() - d.rows);
     return maxOffset > 0 && d.scrollOffset.toInt() < maxOffset;
-  }
-
-  static bool _isConnectingState(FfiMachineConnectionState state) {
-    return state == FfiMachineConnectionState.connectingJump ||
-        state == FfiMachineConnectionState.connectingTarget ||
-        state == FfiMachineConnectionState.authenticating ||
-        state == FfiMachineConnectionState.handshaking;
-  }
-
-  String _machineStateLabel(FfiMachineConnectionState state) {
-    final l10n = context.l10n;
-    return switch (state) {
-      FfiMachineConnectionState.connected => l10n.machinesStateConnected,
-      FfiMachineConnectionState.degraded => l10n.machinesStateDegraded,
-      FfiMachineConnectionState.authPaused => l10n.machinesStateAuthPaused,
-      FfiMachineConnectionState.suspended => l10n.machinesStateSuspended,
-      FfiMachineConnectionState.connectingJump =>
-        l10n.machinesStateConnectingJump,
-      FfiMachineConnectionState.connectingTarget =>
-        l10n.machinesStateConnecting,
-      FfiMachineConnectionState.verifyingHostKey =>
-        l10n.machinesStateVerifyingHostKey,
-      FfiMachineConnectionState.authenticating =>
-        l10n.machinesStateAuthenticating,
-      FfiMachineConnectionState.handshaking => l10n.machinesStateHandshaking,
-      FfiMachineConnectionState.disconnected => l10n.machinesStateOffline,
-    };
   }
 
   Future<void> _showLinkConfirmationSheet(String url) async {
@@ -348,7 +313,11 @@ class _TerminalScreenState extends State<TerminalScreen>
       case 'paste_image':
         await _session.pastePickedImage();
       case 'reconnect':
-        await widget.controller.connectMachineWithVault(widget.machineId);
+        try {
+          await widget.controller.connectMachineWithVault(widget.machineId);
+        } catch (err) {
+          if (mounted) showHerdrSnackBar(context, '$err', isError: true);
+        }
       case 'scroll_bottom':
         await _session.scrollToBottom();
     }
@@ -390,9 +359,7 @@ class _TerminalScreenState extends State<TerminalScreen>
         : title != agentLabel
             ? '$agentLabel · ${paneCtx.space.name}'
             : '${paneCtx.space.name} · $machineName';
-    final machineStatus = snapshot?.machines
-        .where((m) => m.machineId == widget.machineId)
-        .firstOrNull;
+    final machineStatus = resolveMachineStatus(snapshot, widget.machineId);
     final showConnectionBanner =
         machineStatus != null &&
         machineStatus.state != FfiMachineConnectionState.connected;
@@ -737,132 +704,88 @@ class _TerminalScreenState extends State<TerminalScreen>
                 ),
               ),
             ),
-            PopupMenuButton<String>(
+            HerdrOverflowMenuButton<String>(
               tooltip: context.l10n.terminalActions,
-              color: tokens.bgSurfaceRaised,
-              surfaceTintColor: Colors.transparent,
-              elevation: 4,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(14),
-                side: BorderSide(color: tokens.borderHairline),
-              ),
+              iconColor: headerFg,
               onSelected: (value) =>
                   unawaited(_handleOverflowAction(value, paneCtx)),
               itemBuilder: (context) => <PopupMenuEntry<String>>[
-                _menuItem(
+                herdrPopupMenuItem(
                   tokens,
-                  'attach_mode',
-                  isFitPhone ? LucideIcons300.monitor : LucideIcons300.smartphone,
-                  isFitPhone
+                  value: 'attach_mode',
+                  icon: isFitPhone
+                      ? LucideIcons300.monitor
+                      : LucideIcons300.smartphone,
+                  label: isFitPhone
                       ? context.l10n.terminalSwitchObserve
                       : context.l10n.terminalSwitchFitPhone,
                 ),
-                _menuItem(
+                herdrPopupMenuItem(
                   tokens,
-                  'search',
-                  LucideIcons300.search,
-                  context.l10n.terminalSearch,
+                  value: 'search',
+                  icon: LucideIcons300.search,
+                  label: context.l10n.terminalSearch,
                 ),
-                _menuItem(
+                herdrPopupMenuItem(
                   tokens,
-                  'copy_mode',
-                  LucideIcons300.copy,
-                  context.l10n.terminalCopyMode,
+                  value: 'copy_mode',
+                  icon: LucideIcons300.copy,
+                  label: context.l10n.terminalCopyMode,
                 ),
-                _menuItem(
+                herdrPopupMenuItem(
                   tokens,
-                  'reset_layout',
-                  LucideIcons300.rotateCcw,
-                  context.l10n.terminalResetLayout,
+                  value: 'reset_layout',
+                  icon: LucideIcons300.rotateCcw,
+                  label: context.l10n.terminalResetLayout,
                 ),
-                _menuItem(
+                herdrPopupMenuItem(
                   tokens,
-                  'scroll_bottom',
-                  LucideIcons300.arrowDownToLine,
-                  context.l10n.terminalScrollToBottom,
-                ),
-                const PopupMenuDivider(height: 8),
-                _menuItem(
-                  tokens,
-                  'files',
-                  LucideIcons300.folder,
-                  context.l10n.terminalFiles,
-                ),
-                _menuItem(
-                  tokens,
-                  'changes',
-                  LucideIcons300.fileDiff,
-                  context.l10n.terminalChanges,
-                ),
-                _menuItem(
-                  tokens,
-                  'worktrees',
-                  LucideIcons300.gitBranch,
-                  context.l10n.terminalWorktrees,
-                ),
-                _menuItem(
-                  tokens,
-                  'palette',
-                  LucideIcons300.command,
-                  context.l10n.terminalCommandPalette,
+                  value: 'scroll_bottom',
+                  icon: LucideIcons300.arrowDownToLine,
+                  label: context.l10n.terminalScrollToBottom,
                 ),
                 const PopupMenuDivider(height: 8),
-                _menuItem(
+                herdrPopupMenuItem(
                   tokens,
-                  'paste_image',
-                  LucideIcons300.image,
-                  context.l10n.terminalPasteImage,
+                  value: 'files',
+                  icon: LucideIcons300.folder,
+                  label: context.l10n.terminalFiles,
                 ),
-                _menuItem(
+                herdrPopupMenuItem(
                   tokens,
-                  'reconnect',
-                  LucideIcons300.refreshCw,
-                  context.l10n.terminalReconnect,
+                  value: 'changes',
+                  icon: LucideIcons300.fileDiff,
+                  label: context.l10n.terminalChanges,
+                ),
+                herdrPopupMenuItem(
+                  tokens,
+                  value: 'worktrees',
+                  icon: LucideIcons300.gitBranch,
+                  label: context.l10n.terminalWorktrees,
+                ),
+                herdrPopupMenuItem(
+                  tokens,
+                  value: 'palette',
+                  icon: LucideIcons300.command,
+                  label: context.l10n.terminalCommandPalette,
+                ),
+                const PopupMenuDivider(height: 8),
+                herdrPopupMenuItem(
+                  tokens,
+                  value: 'paste_image',
+                  icon: LucideIcons300.image,
+                  label: context.l10n.terminalPasteImage,
+                ),
+                herdrPopupMenuItem(
+                  tokens,
+                  value: 'reconnect',
+                  icon: LucideIcons300.refreshCw,
+                  label: context.l10n.terminalReconnect,
                 ),
               ],
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(
-                  minWidth: 48,
-                  minHeight: 48,
-                ),
-                child: Center(
-                  child: Icon(
-                    LucideIcons300.ellipsisVertical,
-                    size: 20,
-                    color: headerFg,
-                  ),
-                ),
-              ),
             ),
           ],
         ),
-      ),
-    );
-  }
-
-  PopupMenuItem<String> _menuItem(
-    AnywhereTokens tokens,
-    String value,
-    IconData icon,
-    String label,
-  ) {
-    return PopupMenuItem<String>(
-      value: value,
-      child: Row(
-        children: <Widget>[
-          Icon(icon, size: 16, color: tokens.fgSecondary),
-          const SizedBox(width: 10),
-          Flexible(
-            child: Text(
-              label,
-              style: AnywhereTypography.cardSecondary(tokens).copyWith(
-                color: tokens.fgPrimary,
-              ),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-            ),
-          ),
-        ],
       ),
     );
   }
@@ -874,11 +797,11 @@ class _TerminalScreenState extends State<TerminalScreen>
   ) {
     final state = status.state;
     final stateColor = tokens.colorForMachineState(state);
-    final connecting = _isConnectingState(state);
+    final connecting = isMachineConnecting(state);
     final hint = status.hintLabel?.trim();
     final label = (hint != null && hint.isNotEmpty)
         ? hint
-        : _machineStateLabel(state);
+        : machineStateLabel(context.l10n, state);
 
     return Container(
       key: const Key('terminal-connection-banner'),
@@ -892,10 +815,7 @@ class _TerminalScreenState extends State<TerminalScreen>
       ),
       child: Row(
         children: <Widget>[
-          if (connecting)
-            InstrumentSpinner(size: 12, color: stateColor)
-          else
-            InstrumentStatusDot(color: stateColor, size: 7),
+          MachineStateIndicator(state: state, dotSize: 7, spinnerSize: 12),
           const SizedBox(width: 8),
           Expanded(
             child: Text(
@@ -924,12 +844,9 @@ class _TerminalScreenState extends State<TerminalScreen>
                   widget.controller
                       .connectMachineWithVault(widget.machineId)
                       .catchError((Object err) {
-                    if (!context.mounted || Scaffold.maybeOf(context) == null) {
-                      return;
+                    if (context.mounted) {
+                      showHerdrSnackBar(context, '$err', isError: true);
                     }
-                    ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-                      SnackBar(content: Text('$err')),
-                    );
                   }),
                 );
               },

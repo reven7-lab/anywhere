@@ -226,8 +226,7 @@ class _NewTerminalMenuSheetState extends State<NewTerminalMenuSheet> {
     final gutter = instrumentGutter(context);
     final machineId = _effectiveMachineId;
     final bundle = _bundle;
-    final prefs =
-        widget.controller.snapshot?.preferences ?? defaultUserPreferences();
+    final prefs = widget.controller.preferences;
 
     final installedAgents =
         bundle?.agents.where((a) => a.installed).toList(growable: false) ??
@@ -241,7 +240,7 @@ class _NewTerminalMenuSheetState extends State<NewTerminalMenuSheet> {
       title: context.l10n.newMenuTitle,
       subtitle: machineId == null
           ? context.l10n.newMenuNoMachine
-          : '$machineId · $_selectedCwd',
+          : '${machineDisplayName(widget.controller.snapshot, machineId)} · $_selectedCwd',
       leading: _pickingProgram
           ? InstrumentIconButton(
               key: const ValueKey<String>('new-menu-back-btn'),
@@ -407,8 +406,7 @@ class _NewTerminalMenuSheetState extends State<NewTerminalMenuSheet> {
                       ),
                       child: Row(
                         children: <Widget>[
-                          SettingsBadgeIcon(
-                            color: tokens.fgSecondary,
+                          const SettingsBadgeIcon(
                             icon: LucideIcons300.terminal,
                           ),
                           const SizedBox(width: 12),
@@ -533,7 +531,6 @@ class _NewTerminalMenuSheetState extends State<NewTerminalMenuSheet> {
                           child: Row(
                             children: <Widget>[
                               SettingsBadgeIcon(
-                                color: tokens.fgSecondary,
                                 iconColor: tpl.error != null
                                     ? tokens.signalDanger
                                     : null,
@@ -763,7 +760,6 @@ class _AgentLaunchTile extends StatelessWidget {
             child: Row(
               children: <Widget>[
                 SettingsBadgeIcon(
-                  color: tokens.fgSecondary,
                   icon: LucideIcons300.bot,
                   iconColor:
                       agent.installed ? tokens.fgSecondary : tokens.fgMuted,
@@ -908,9 +904,6 @@ class _NewSpaceDialogState extends State<_NewSpaceDialog> {
               : 'S');
 
     return AlertDialog(
-      backgroundColor: tokens.bgSurfaceRaised,
-      surfaceTintColor: Colors.transparent,
-      shape: instrumentDialogShape(tokens),
       title: Row(
         children: <Widget>[
           Container(

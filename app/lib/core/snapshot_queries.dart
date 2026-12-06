@@ -262,6 +262,28 @@ String machineDisplayNameFromList(
   return machineId;
 }
 
+/// Whether [state] represents an in-flight connection/handshake phase.
+bool isMachineConnecting(FfiMachineConnectionState state) => switch (state) {
+  FfiMachineConnectionState.connectingJump ||
+  FfiMachineConnectionState.connectingTarget ||
+  FfiMachineConnectionState.authenticating ||
+  FfiMachineConnectionState.handshaking => true,
+  _ => false,
+};
+
+/// Looks up the runtime [FfiMachineStatus] for [machineId] inside [snapshot].
+FfiMachineStatus? resolveMachineStatus(
+  FfiAppSnapshot? snapshot,
+  String machineId,
+) {
+  final machines = snapshot?.machines;
+  if (machines == null) return null;
+  for (final m in machines) {
+    if (m.machineId == machineId) return m;
+  }
+  return null;
+}
+
 /// Resolves a Machine's user-facing display name from [snapshot], falling back
 /// to [machineId].
 String machineDisplayName(FfiAppSnapshot? snapshot, String machineId) {

@@ -2,7 +2,6 @@ import 'package:anywhere/core/anywhere_client.dart';
 import 'package:anywhere/core/anywhere_router.dart';
 import 'package:anywhere/features/jump_palette/jump_palette_sheet.dart';
 import 'package:anywhere/theme/anywhere_theme.dart';
-import 'package:anywhere/ui/anywhere_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -81,13 +80,29 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('MATCHES'), findsOneWidget);
 
-      // Machine state color mapping is unified on AnywhereTokens.
-      for (final state in FfiMachineConnectionState.values) {
-        expect(
-          machineStateColor(state, AnywhereTokens.graphite),
-          AnywhereTokens.graphite.colorForMachineState(state),
-        );
-      }
+      // Machine entries show localized state labels rather than raw enum names.
+      client.setMachineState('m-auth', FfiMachineConnectionState.authPaused);
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byKey(const ValueKey<String>('jump-search-field')),
+        'm-auth',
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('auth paused'), findsOneWidget);
+      expect(find.text('authPaused'), findsNothing);
+      await tester.enterText(
+        find.byKey(const ValueKey<String>('jump-search-field')),
+        '',
+      );
+      await tester.pumpAndSettle();
+
+      // Machine state color mapping lives directly on AnywhereTokens.
+      expect(
+        AnywhereTokens.graphite.colorForMachineState(
+          FfiMachineConnectionState.connectingTarget,
+        ),
+        AnywhereTokens.graphite.signalWorking,
+      );
 
       // Tree indentation: sub-agent row sits strictly to the right of its parent pane row
       final parentRect = tester.getRect(

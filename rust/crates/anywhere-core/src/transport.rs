@@ -17,7 +17,7 @@ use anywhere_protocol::{
 use anywhere_ssh::{BootstrapOptions, SshConnection};
 use base64::Engine;
 use serde::de::DeserializeOwned;
-use serde_json::{Value, json};
+use serde_json::Value;
 use std::collections::{BTreeMap, HashMap};
 use std::future::Future;
 use std::path::Path;
@@ -1355,30 +1355,10 @@ impl CoreTransport for FakeCoreTransport {
         let current = inner.docs.get(name).map(|(_, v)| *v).unwrap_or(0);
         if inner.inject_doc_conflict_once {
             inner.inject_doc_conflict_once = false;
-            return Box::pin(async {
-                Err(CoreError::Protocol(ProtocolError::Rpc(RpcError {
-                    code: -32000,
-                    message: "document version conflict".into(),
-                    data: Some(RpcErrorData {
-                        kind: Some("conflict".into()),
-                        hint: None,
-                        extra: serde_json::Map::new(),
-                    }),
-                })))
-            });
+            return Box::pin(async { Err(conflict_rpc_error()) });
         }
         if version != current {
-            return Box::pin(async {
-                Err(CoreError::Protocol(ProtocolError::Rpc(RpcError {
-                    code: -32000,
-                    message: "document version conflict".into(),
-                    data: Some(RpcErrorData {
-                        kind: Some("conflict".into()),
-                        hint: None,
-                        extra: serde_json::Map::new(),
-                    }),
-                })))
-            });
+            return Box::pin(async { Err(conflict_rpc_error()) });
         }
         let next_ver = current + 1;
         inner.docs.insert(name.to_owned(), (value, next_ver));
@@ -1515,7 +1495,6 @@ pub(crate) fn fresh_random_id(prefix: &str) -> String {
     format!("{prefix}{r:012x}{c:04x}")
 }
 
-#[allow(dead_code)]
 pub(crate) fn conflict_rpc_error() -> CoreError {
     CoreError::Protocol(ProtocolError::Rpc(RpcError {
         code: -32000,
@@ -1526,9 +1505,4 @@ pub(crate) fn conflict_rpc_error() -> CoreError {
             extra: serde_json::Map::new(),
         }),
     }))
-}
-
-#[allow(dead_code)]
-pub(crate) fn ok_json_value() -> Value {
-    json!({})
 }

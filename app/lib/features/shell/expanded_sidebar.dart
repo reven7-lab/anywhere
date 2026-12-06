@@ -306,11 +306,7 @@ class _ExpandedSpacesZoneState extends State<_ExpandedSpacesZone> {
     for (final s in spaces) {
       byMachine.putIfAbsent(s.machineId, () => <FfiSpaceSnapshot>[]).add(s);
     }
-    final names = <String, String>{
-      for (final m in widget.controller.snapshot?.machines ??
-          const <FfiMachineStatus>[])
-        m.machineId: m.name,
-    };
+    final snapshot = widget.controller.snapshot;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -335,7 +331,7 @@ class _ExpandedSpacesZoneState extends State<_ExpandedSpacesZone> {
                 Padding(
                   padding: const EdgeInsets.fromLTRB(8, 6, 8, 4),
                   child: Text(
-                    names[entry.key] ?? entry.key,
+                    machineDisplayName(snapshot, entry.key),
                     style: AnywhereTypography.microMeta(tokens),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,

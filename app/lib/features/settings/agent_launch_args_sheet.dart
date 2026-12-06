@@ -5,9 +5,7 @@ import '../../core/anywhere_client.dart';
 import '../../l10n/l10n.dart';
 import '../../theme/anywhere_theme.dart';
 import '../../ui/anywhere_ui.dart';
-
-FfiUserPreferences _prefsOf(AnywhereController controller) =>
-    controller.snapshot?.preferences ?? defaultUserPreferences();
+import '../new_menu/agent_launch_args.dart';
 
 /// Opens the per-Agent launch argument editor: one row per Agent, edited in place.
 Future<void> showAgentLaunchArgsSheet({
@@ -15,72 +13,45 @@ Future<void> showAgentLaunchArgsSheet({
   required AnywhereController controller,
   required Future<void> Function(FfiUserPreferences next) onSavePrefs,
 }) {
-  List<FfiAgentLaunchArg> upsertInPlace(
-    List<FfiAgentLaunchArg> current,
-    FfiAgentLaunchArg next,
-  ) {
-    final normalized = next.key.trim().toLowerCase();
-    var replaced = false;
-    final list = <FfiAgentLaunchArg>[];
-    for (final entry in current) {
-      if (entry.key.trim().toLowerCase() == normalized) {
-        if (!replaced) {
-          list.add(next);
-          replaced = true;
-        }
-      } else {
-        list.add(entry);
-      }
-    }
-    if (!replaced) list.add(next);
-    return list;
-  }
-
   Future<void> editEntry(BuildContext hostCtx, String key) async {
-    final prefs = _prefsOf(controller);
-    final normalized = key.trim().toLowerCase();
-    var existingArgs = '';
-    for (final entry in prefs.agentLaunchArgs) {
-      if (entry.key.trim().toLowerCase() == normalized) {
-        existingArgs = entry.args;
-        break;
-      }
-    }
-    final saved = await showDialog<String>(
+    final existingArgs = agentLaunchArgsFor(controller.preferences, key);
+    final saved = await showDialog<FfiAgentLaunchArg>(
       context: hostCtx,
-      builder: (BuildContext ctx) => _AgentLaunchArgsDialog(
-        agentKey: key,
+      builder: (BuildContext ctx) => _AgentLaunchArgDialog(
+        fixedKey: key,
         initialArgs: existingArgs,
       ),
     );
     if (saved == null) return;
-    final latest = _prefsOf(controller);
-    final list = upsertInPlace(
-      latest.agentLaunchArgs,
-      FfiAgentLaunchArg(key: key, args: saved.trim()),
+    final latest = controller.preferences;
+    await onSavePrefs(
+      latest.copyWith(
+        agentLaunchArgs: upsertAgentLaunchArg(latest.agentLaunchArgs, saved),
+      ),
     );
-    await onSavePrefs(latest.copyWith(agentLaunchArgs: list));
   }
 
   Future<void> addEntry(BuildContext hostCtx) async {
     final added = await showDialog<FfiAgentLaunchArg>(
       context: hostCtx,
-      builder: (BuildContext ctx) => const _AgentPickDialog(),
+      builder: (BuildContext ctx) => const _AgentLaunchArgDialog(),
     );
     if (added == null) return;
-    final latest = _prefsOf(controller);
-    final list = upsertInPlace(latest.agentLaunchArgs, added);
-    await onSavePrefs(latest.copyWith(agentLaunchArgs: list));
+    final latest = controller.preferences;
+    await onSavePrefs(
+      latest.copyWith(
+        agentLaunchArgs: upsertAgentLaunchArg(latest.agentLaunchArgs, added),
+      ),
+    );
   }
 
   Future<void> removeEntry(String key) async {
-    final latest = _prefsOf(controller);
-    final normalized = key.trim().toLowerCase();
-    final list = <FfiAgentLaunchArg>[
-      for (final entry in latest.agentLaunchArgs)
-        if (entry.key.trim().toLowerCase() != normalized) entry,
-    ];
-    await onSavePrefs(latest.copyWith(agentLaunchArgs: list));
+    final latest = controller.preferences;
+    await onSavePrefs(
+      latest.copyWith(
+        agentLaunchArgs: removeAgentLaunchArg(latest.agentLaunchArgs, key),
+      ),
+    );
   }
 
   return showHerdrSheet<void>(
@@ -91,7 +62,7 @@ Future<void> showAgentLaunchArgsSheet({
         builder: (BuildContext ctx, _, _) {
           final tokens = AnywhereTokens.of(ctx);
           final gutter = instrumentGutter(ctx);
-          final prefs = _prefsOf(controller);
+          final prefs = controller.preferences;
 
           return HerdrSheetFrame(
             title: ctx.l10n.agentLaunchArgsTitle,
@@ -223,85 +194,24 @@ Future<void> showAgentLaunchArgsSheet({
   );
 }
 
-class _AgentLaunchArgsDialog extends StatefulWidget {
-  const _AgentLaunchArgsDialog({
-    required this.agentKey,
-    required this.initialArgs,
-  });
+class _AgentLaunchArgDialog extends StatefulWidget {
+  const _AgentLaunchArgDialog({this.fixedKey, this.initialArgs = ''});
 
-  final String agentKey;
+  final String? fixedKey;
   final String initialArgs;
 
   @override
-  State<_AgentLaunchArgsDialog> createState() => _AgentLaunchArgsDialogState();
+  State<_AgentLaunchArgDialog> createState() => _AgentLaunchArgDialogState();
 }
 
-class _AgentLaunchArgsDialogState extends State<_AgentLaunchArgsDialog> {
-  late final TextEditingController _ctrl = TextEditingController(
+class _AgentLaunchArgDialogState extends State<_AgentLaunchArgDialog> {
+  final GlobalKey<FormState> _formKey = GlobalKey<FormState>();
+  final TextEditingController _keyCtrl = TextEditingController();
+  late final TextEditingController _argsCtrl = TextEditingController(
     text: widget.initialArgs,
   );
 
-  @override
-  void dispose() {
-    _ctrl.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final tokens = AnywhereTokens.of(context);
-    return AlertDialog(
-      backgroundColor: tokens.bgSurfaceRaised,
-      surfaceTintColor: Colors.transparent,
-      shape: instrumentDialogShape(tokens),
-      title: Text(
-        context.l10n.agentLaunchArgsEditTitle(widget.agentKey),
-        style: AnywhereTypography.title(tokens),
-      ),
-      content: SingleChildScrollView(
-        child: TextField(
-          key: const ValueKey<String>('agent-args-args-field'),
-          controller: _ctrl,
-          autofocus: true,
-          style: AnywhereTypography.terminalMono(
-            color: tokens.fgPrimary,
-            fontSize: 13,
-          ),
-          decoration: instrumentInputDecoration(
-            tokens,
-            labelText: context.l10n.agentLaunchArgsArgsLabel,
-            hintText: '--dangerously-skip-permissions',
-          ),
-        ),
-      ),
-      actions: <Widget>[
-        TextButton(
-          onPressed: () => Navigator.of(context).pop(),
-          style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
-          child: Text(context.l10n.commonCancel),
-        ),
-        FilledButton(
-          key: const ValueKey<String>('agent-args-save'),
-          style: instrumentPrimaryButtonStyle(context),
-          onPressed: () => Navigator.of(context).pop(_ctrl.text),
-          child: Text(context.l10n.commonSave),
-        ),
-      ],
-    );
-  }
-}
-
-class _AgentPickDialog extends StatefulWidget {
-  const _AgentPickDialog();
-
-  @override
-  State<_AgentPickDialog> createState() => _AgentPickDialogState();
-}
-
-class _AgentPickDialogState extends State<_AgentPickDialog> {
-  final GlobalKey<FormState> _formKey = GlobalKey<FormState>();
-  final TextEditingController _keyCtrl = TextEditingController();
-  final TextEditingController _argsCtrl = TextEditingController();
+  bool get _isEditing => widget.fixedKey != null;
 
   @override
   void dispose() {
@@ -310,15 +220,23 @@ class _AgentPickDialogState extends State<_AgentPickDialog> {
     super.dispose();
   }
 
+  void _save() {
+    if (!_isEditing && _formKey.currentState?.validate() != true) return;
+    final key = widget.fixedKey ?? _keyCtrl.text.trim().toLowerCase();
+    Navigator.of(
+      context,
+    ).pop(FfiAgentLaunchArg(key: key, args: _argsCtrl.text.trim()));
+  }
+
   @override
   Widget build(BuildContext context) {
     final tokens = AnywhereTokens.of(context);
+    final fixedKey = widget.fixedKey;
     return AlertDialog(
-      backgroundColor: tokens.bgSurfaceRaised,
-      surfaceTintColor: Colors.transparent,
-      shape: instrumentDialogShape(tokens),
       title: Text(
-        context.l10n.agentLaunchArgsAdd,
+        fixedKey != null
+            ? context.l10n.agentLaunchArgsEditTitle(fixedKey)
+            : context.l10n.agentLaunchArgsAdd,
         style: AnywhereTypography.title(tokens),
       ),
       content: SingleChildScrollView(
@@ -327,28 +245,35 @@ class _AgentPickDialogState extends State<_AgentPickDialog> {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: <Widget>[
-              TextFormField(
-                key: const ValueKey<String>('agent-args-key-field'),
-                controller: _keyCtrl,
-                autofocus: true,
-                style: AnywhereTypography.terminalMono(
-                  color: tokens.fgPrimary,
-                  fontSize: 13,
+              if (!_isEditing) ...<Widget>[
+                TextFormField(
+                  key: const ValueKey<String>('agent-args-key-field'),
+                  controller: _keyCtrl,
+                  autofocus: true,
+                  style: AnywhereTypography.terminalMono(
+                    color: tokens.fgPrimary,
+                    fontSize: 13,
+                  ),
+                  decoration: instrumentInputDecoration(
+                    tokens,
+                    labelText: context.l10n.agentLaunchArgsKeyLabel,
+                    hintText: 'codex',
+                  ),
+                  validator: (String? value) =>
+                      (value == null || value.trim().isEmpty)
+                          ? context.l10n.newMenuRequired
+                          : null,
                 ),
-                decoration: instrumentInputDecoration(
-                  tokens,
-                  labelText: context.l10n.agentLaunchArgsKeyLabel,
-                  hintText: 'codex',
-                ),
-                validator: (String? value) =>
-                    (value == null || value.trim().isEmpty)
-                        ? context.l10n.newMenuRequired
-                        : null,
-              ),
-              const SizedBox(height: 10),
+                const SizedBox(height: 10),
+              ],
               TextFormField(
-                key: const ValueKey<String>('agent-args-new-args-field'),
+                key: ValueKey<String>(
+                  _isEditing
+                      ? 'agent-args-args-field'
+                      : 'agent-args-new-args-field',
+                ),
                 controller: _argsCtrl,
+                autofocus: _isEditing,
                 style: AnywhereTypography.terminalMono(
                   color: tokens.fgPrimary,
                   fontSize: 13,
@@ -370,15 +295,11 @@ class _AgentPickDialogState extends State<_AgentPickDialog> {
           child: Text(context.l10n.commonCancel),
         ),
         FilledButton(
-          key: const ValueKey<String>('agent-args-add-save'),
+          key: ValueKey<String>(
+            _isEditing ? 'agent-args-save' : 'agent-args-add-save',
+          ),
           style: instrumentPrimaryButtonStyle(context),
-          onPressed: () {
-            if (_formKey.currentState?.validate() != true) return;
-            final key = _keyCtrl.text.trim().toLowerCase();
-            Navigator.of(
-              context,
-            ).pop(FfiAgentLaunchArg(key: key, args: _argsCtrl.text.trim()));
-          },
+          onPressed: _save,
           child: Text(context.l10n.commonSave),
         ),
       ],

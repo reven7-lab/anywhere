@@ -564,7 +564,7 @@ async fn live_core_opens_at_phone_size_with_scrollback_and_swipes_reach_full_scr
     if !opened_tui.delta.is_alt_screen {
         poll_until(&core, &tui_key, |f| f.delta.is_alt_screen).await;
     }
-    core.terminal_scroll(&tui_key, ScrollViewport::Delta(-1))
+    core.terminal_scroll_local(&tui_key, ScrollViewport::Delta(-1))
         .await
         .unwrap();
     tokio::time::sleep(Duration::from_millis(300)).await;

@@ -27,5 +27,5 @@ pub use transport::{
     AsyncStream, AuthCallbacks, AuthFuture, BoxAsyncStream, ConnectPolicy, DisconnectEvent,
     ExecBridge, ExecDiagnostics, ExecOutput, JumpHostPool, JumpHostSpec, KeyboardInteractivePrompt,
     KeyboardInteractiveRequest, NoopAuthCallbacks, PasswordPrompt, SshConnection, SshProfile,
-    StreamDialer, validate_hop_chain,
+    StreamDialer,
 };

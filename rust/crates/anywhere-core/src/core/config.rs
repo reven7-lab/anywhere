@@ -1,5 +1,6 @@
 //! Drafts, preferences, SSH profiles, Jump Hosts, EasyTier networks, known hosts, and JSON import/export.
 
+use super::dial::TeardownMode;
 use super::AnywhereCore;
 use crate::error::CoreError;
 use crate::store::{
@@ -50,7 +51,7 @@ impl AnywhereCore {
     pub async fn upsert_jump_host(&self, record: &JumpHostRecord) -> Result<(), CoreError> {
         self.store.upsert_jump_host(record)?;
         self.dial.dialer().disconnect_jump_host(&record.id).await;
-        self.clear_session_creds_for_jump_host(&record.id);
+        self.clear_session_creds_matching(|p| p.jump_host_id.as_deref() == Some(&record.id));
         Ok(())
     }
 
@@ -60,14 +61,14 @@ impl AnywhereCore {
 
     pub async fn delete_jump_host(&self, id: &str) -> Result<bool, CoreError> {
         self.dial.dialer().disconnect_jump_host(id).await;
-        self.clear_session_creds_for_jump_host(id);
+        self.clear_session_creds_matching(|p| p.jump_host_id.as_deref() == Some(id));
         self.store.delete_jump_host(id)
     }
 
-    fn clear_session_creds_for_jump_host(&self, jump_host_id: &str) {
+    fn clear_session_creds_matching(&self, predicate: impl Fn(&SshProfileRecord) -> bool) {
         if let Ok(profiles) = self.store.list_ssh_profiles() {
             for p in profiles {
-                if p.jump_host_id.as_deref() == Some(jump_host_id) {
+                if predicate(&p) {
                     self.dial.clear_session_credentials(&p.id);
                 }
             }
@@ -81,13 +82,9 @@ impl AnywhereCore {
         crate::easytier::validate_easytier_network(record)?;
         self.store.upsert_easytier_network(record)?;
         self.dial.dialer().stop_easytier_network(&record.id).await;
-        if let Ok(profiles) = self.store.list_ssh_profiles() {
-            for p in profiles {
-                if p.easytier_network_id.as_deref() == Some(record.id.as_str()) {
-                    self.dial.clear_session_credentials(&p.id);
-                }
-            }
-        }
+        self.clear_session_creds_matching(|p| {
+            p.easytier_network_id.as_deref() == Some(record.id.as_str())
+        });
         Ok(())
     }
 
@@ -97,18 +94,23 @@ impl AnywhereCore {
 
     pub async fn delete_easytier_network(&self, id: &str) -> Result<bool, CoreError> {
         self.dial.dialer().stop_easytier_network(id).await;
-        if let Ok(profiles) = self.store.list_ssh_profiles() {
-            for p in profiles {
-                if p.easytier_network_id.as_deref() == Some(id) {
-                    self.dial.clear_session_credentials(&p.id);
-                }
-            }
-        }
+        self.clear_session_creds_matching(|p| p.easytier_network_id.as_deref() == Some(id));
         self.store.delete_easytier_network(id)
     }
 
     pub fn upsert_ssh_profile(&self, record: &SshProfileRecord) -> Result<(), CoreError> {
+        let prev = self.store.get_ssh_profile(&record.id)?;
         self.store.upsert_ssh_profile(record)?;
+        if let Some(old) = prev
+            && (old.credential_slot_id != record.credential_slot_id
+                || old.jump_host_id != record.jump_host_id
+                || old.easytier_network_id != record.easytier_network_id
+                || old.host != record.host
+                || old.port != record.port
+                || old.username != record.username)
+        {
+            self.dial.clear_session_credentials(&record.id);
+        }
         {
             let lifecycle = &mut self.state.lock().unwrap().lifecycle;
             lifecycle.register_machine(&record.id, true, record.enabled);
@@ -125,11 +127,10 @@ impl AnywhereCore {
     /// Atomically aborts active dials, disconnects the machine, wipes session credentials,
     /// deletes the SSH Profile from `LocalStore`, and removes in-memory machine state.
     pub async fn delete_ssh_profile(&self, id: &str) -> Result<bool, CoreError> {
-        self.dial.abort_dial(id);
+        let _guard = self.runtime().lifecycle_lock().lock().await;
         self.dial.clear_session_credentials(id);
-        self.dial.abort_disconnect_watcher(id);
-        self.dial.dialer().disconnect_machine(id).await;
-        self.detach_machine_internal(id);
+        self.teardown_machine_unlocked(id, None, true, TeardownMode::Disconnected, true)
+            .await;
         let removed = self.store.delete_ssh_profile(id)?;
         {
             let mut guard = self.state.lock().unwrap();
@@ -181,12 +182,6 @@ impl AnywhereCore {
 
     pub async fn import_config_json(&self, json: &str) -> Result<(), CoreError> {
         let exported: ExportedConfig = serde_json::from_str(json)?;
-        for net in &exported.easytier_networks {
-            crate::easytier::validate_easytier_network(net)?;
-        }
-        for line in &exported.known_hosts {
-            KnownHostsStore::parse(line)?;
-        }
 
         // Capture previously configured overlays and Jump Hosts before overwriting SQLite so
         // removed or mutated instances are torn down atomically alongside the import.
@@ -209,7 +204,7 @@ impl AnywhereCore {
             jump_host_ids.insert(jump.id.clone());
         }
 
-        self.store.import_config_json(json, self.clock.now_ms())?;
+        self.store.import_config(&exported, self.clock.now_ms())?;
 
         for net_id in easytier_ids {
             self.dial.dialer().stop_easytier_network(&net_id).await;

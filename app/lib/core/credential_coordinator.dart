@@ -54,6 +54,9 @@ class CredentialCoordinator {
 
   final AnywhereController _controller;
   int _slotSeq = 0;
+  final Set<String> _restoreInFlight = <String>{};
+
+  static bool _hasSlot(String? id) => id != null && id.trim().isNotEmpty;
 
   AnywhereClient get _client => _controller.client;
   CredentialVault get _vault => _controller.platform.credentialVault;
@@ -405,50 +408,121 @@ class CredentialCoordinator {
       await _client.connectMachine(machineId: machineId);
       return;
     }
+    final jumpsById = profile.jumpHostId != null
+        ? <String, FfiJumpHostRecord>{
+            for (final j in await _client.listJumpHosts()) j.id: j,
+          }
+        : const <String, FfiJumpHostRecord>{};
+    final networksById = profile.easytierNetworkId != null
+        ? <String, FfiEasyTierNetworkRecord>{
+            for (final n in await _client.listEasyTierNetworks()) n.id: n,
+          }
+        : const <String, FfiEasyTierNetworkRecord>{};
+    await _connectProfile(
+      profile,
+      jumpsById: jumpsById,
+      networksById: networksById,
+    );
+  }
 
+  /// Connects every enabled profile in [candidateIds] backed by at least one
+  /// `CredentialVault` slot (target, Jump Host, or EasyTier secret), querying
+  /// the profile, jump host, and EasyTier tables once for the entire batch.
+  Future<void> restoreVaultMachines(
+    Set<String> candidateIds, {
+    bool Function(String machineId)? shouldConnect,
+  }) async {
+    final pending = candidateIds.difference(_restoreInFlight);
+    if (pending.isEmpty) return;
+
+    final profiles = await _client.listSshProfiles();
+    final jumps = await _client.listJumpHosts();
+    final networks = await _client.listEasyTierNetworks();
+
+    final jumpsById = <String, FfiJumpHostRecord>{
+      for (final j in jumps) j.id: j,
+    };
+    final networksById = <String, FfiEasyTierNetworkRecord>{
+      for (final n in networks) n.id: n,
+    };
+
+    final targets = <FfiSshProfileRecord>[];
+    for (final profile in profiles) {
+      if (!profile.enabled || !pending.contains(profile.id)) continue;
+      final jump =
+          profile.jumpHostId == null ? null : jumpsById[profile.jumpHostId!];
+      final network = profile.easytierNetworkId == null
+          ? null
+          : networksById[profile.easytierNetworkId!];
+      final usesVault = _hasSlot(profile.credentialSlotId) ||
+          _hasSlot(jump?.credentialSlotId) ||
+          _hasSlot(network?.secretSlotId);
+      if (usesVault) {
+        targets.add(profile);
+      }
+    }
+    if (targets.isEmpty) return;
+
+    await Future.wait(
+      targets.map((profile) async {
+        if (shouldConnect != null && !shouldConnect(profile.id)) return;
+        if (!_restoreInFlight.add(profile.id)) return;
+        try {
+          await _connectProfile(
+            profile,
+            jumpsById: jumpsById,
+            networksById: networksById,
+          );
+        } catch (_) {
+          // Leave per-machine status diagnostics updated by the bridge; one failure must not block peers.
+        } finally {
+          _restoreInFlight.remove(profile.id);
+        }
+      }),
+    );
+  }
+
+  Future<void> _connectProfile(
+    FfiSshProfileRecord profile, {
+    required Map<String, FfiJumpHostRecord> jumpsById,
+    required Map<String, FfiEasyTierNetworkRecord> networksById,
+  }) async {
     final l10n = _controller.systemLocalizations;
     final targetInput = await _loadCredentialInput(
       profile.credentialSlotId,
       promptTitle: l10n.appUnlockKeyFor(profile.name),
     );
     FfiCredentialInput? jumpInput;
-    if (profile.jumpHostId != null) {
-      final jumps = await _client.listJumpHosts();
-      final jump = jumps.where((j) => j.id == profile.jumpHostId).firstOrNull;
-      if (jump != null) {
-        jumpInput = await _loadCredentialInput(
-          jump.credentialSlotId,
-          promptTitle: l10n.appUnlockKeyFor(jump.name),
-        );
-      }
+    final jump =
+        profile.jumpHostId == null ? null : jumpsById[profile.jumpHostId!];
+    if (jump != null) {
+      jumpInput = await _loadCredentialInput(
+        jump.credentialSlotId,
+        promptTitle: l10n.appUnlockKeyFor(jump.name),
+      );
     }
     String? easytierNetworkSecret;
-    if (profile.easytierNetworkId != null) {
-      final networks = await _client.listEasyTierNetworks();
-      final network = networks
-          .where((n) => n.id == profile.easytierNetworkId)
-          .firstOrNull;
-      final secretSlotId = network?.secretSlotId;
-      if (network != null &&
-          secretSlotId != null &&
-          secretSlotId.isNotEmpty) {
-        final payload = await _vault.readSecret(
-          secretSlotId,
-          biometricPromptTitle: l10n.appUnlockKeyFor(network.name),
+    final network = profile.easytierNetworkId == null
+        ? null
+        : networksById[profile.easytierNetworkId!];
+    final secretSlotId = network?.secretSlotId;
+    if (network != null && secretSlotId != null && secretSlotId.isNotEmpty) {
+      final payload = await _vault.readSecret(
+        secretSlotId,
+        biometricPromptTitle: l10n.appUnlockKeyFor(network.name),
+      );
+      final secret = payload?.password;
+      if (secret == null || secret.isEmpty) {
+        throw StateError(
+          'EasyTier network "${network.name}" secret is missing from the device vault; '
+          'open EasyTier settings and re-enter the network secret.',
         );
-        final secret = payload?.password;
-        if (secret == null || secret.isEmpty) {
-          throw StateError(
-            'EasyTier network "${network.name}" secret is missing from the device vault; '
-            'open EasyTier settings and re-enter the network secret.',
-          );
-        }
-        easytierNetworkSecret = secret;
       }
+      easytierNetworkSecret = secret;
     }
 
     await _client.connectMachine(
-      machineId: machineId,
+      machineId: profile.id,
       credentials: FfiConnectCredentials(
         target: targetInput,
         jumpHost: jumpInput,
@@ -575,20 +649,36 @@ class CredentialCoordinator {
 
     final profiles = await _client.listSshProfiles();
     final jumps = await _client.listJumpHosts();
+    final jumpsById = <String, FfiJumpHostRecord>{
+      for (final j in jumps) j.id: j,
+    };
     final matchingJumpIds = jumps
         .where((j) => j.credentialSlotId == slotId)
         .map((j) => j.id)
         .toSet();
 
-    var triggered = 0;
-    for (final profile in profiles) {
-      if (!authPausedIds.contains(profile.id)) continue;
-      final usesSlot = profile.credentialSlotId == slotId ||
+    final matching = profiles.where((profile) {
+      if (!authPausedIds.contains(profile.id)) return false;
+      return profile.credentialSlotId == slotId ||
           (profile.jumpHostId != null &&
               matchingJumpIds.contains(profile.jumpHostId));
-      if (!usesSlot) continue;
+    }).toList(growable: false);
+    if (matching.isEmpty) return 0;
+
+    final networksById = matching.any((p) => p.easytierNetworkId != null)
+        ? <String, FfiEasyTierNetworkRecord>{
+            for (final n in await _client.listEasyTierNetworks()) n.id: n,
+          }
+        : const <String, FfiEasyTierNetworkRecord>{};
+
+    var triggered = 0;
+    for (final profile in matching) {
       try {
-        await connectMachine(profile.id);
+        await _connectProfile(
+          profile,
+          jumpsById: jumpsById,
+          networksById: networksById,
+        );
         triggered++;
       } catch (_) {
         // Leave machine diagnostics updated by connectMachine.

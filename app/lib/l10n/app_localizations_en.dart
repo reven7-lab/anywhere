@@ -40,9 +40,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get commonEdit => 'Edit';
 
   @override
-  String get commonAdd => 'Add';
-
-  @override
   String get commonOpen => 'Open';
 
   @override
@@ -65,11 +62,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get navMachines => 'Machines';
-
-  @override
-  String navInboxUnread(int count) {
-    return 'Inbox, $count unread';
-  }
 
   @override
   String get settingsLanguage => 'Language';
@@ -443,9 +435,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get shellTryDemo => 'Try the demo';
-
-  @override
-  String get shellSortInbox => 'Sort inbox';
 
   @override
   String get shellSelectToInspect => 'Select a Space or Agent to inspect';
@@ -1116,12 +1105,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get settingsError => 'Settings error';
 
   @override
-  String get settingsSectionMachines => 'Machines';
-
-  @override
-  String get settingsAddMachine => 'Add machine';
-
-  @override
   String get settingsSectionLook => 'Look';
 
   @override
@@ -1150,27 +1133,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get settingsAbout => 'About & licenses';
-
-  @override
-  String get settingsMachineJump => 'jump';
-
-  @override
-  String get settingsMachineDirect => 'direct';
-
-  @override
-  String get settingsMachineConnecting => 'connecting';
-
-  @override
-  String get settingsMachineDegraded => 'degraded';
-
-  @override
-  String get settingsMachineAuth => 'auth';
-
-  @override
-  String get settingsMachineVerify => 'verify';
-
-  @override
-  String get settingsMachineOffline => 'offline';
 
   @override
   String get dictationOnDevice => 'On-device';
@@ -2148,9 +2110,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get credentialsImportLabelHint => 'e.g. corp-id-ed25519';
-
-  @override
-  String get newMenuLaunchDirectory => 'Launch directory';
 
   @override
   String get newMenuBrowseDirectory => 'Browse';

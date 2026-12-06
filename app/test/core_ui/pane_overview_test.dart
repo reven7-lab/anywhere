@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:anywhere/core/anywhere_client.dart';
 import '../support/fake_anywhere_client.dart';
 import 'package:anywhere/features/overview/pane_overview_view.dart';
@@ -18,6 +20,24 @@ class _OverviewTestClient extends FakeAnywhereClient {
   final List<(String, String)> renamedTabs = <(String, String)>[];
   final List<String> createdTabs = <String>[];
   final List<String> closedPanes = <String>[];
+  bool failNextThumbnails = false;
+  Completer<void>? holdForegroundResume;
+  Completer<void>? foregroundResumeStarted;
+
+  @override
+  Future<void> appLifecycleChanged({required FfiLifecycleInput state}) async {
+    if (state == FfiLifecycleInput.foregroundActive &&
+        holdForegroundResume != null) {
+      final gate = holdForegroundResume!;
+      holdForegroundResume = null;
+      if (foregroundResumeStarted != null &&
+          !foregroundResumeStarted!.isCompleted) {
+        foregroundResumeStarted!.complete();
+      }
+      await gate.future;
+    }
+    await super.appLifecycleChanged(state: state);
+  }
 
   @override
   Future<List<FfiTerminalFrame>> attachOverviewThumbnails({
@@ -27,6 +47,10 @@ class _OverviewTestClient extends FakeAnywhereClient {
     required int rows,
   }) async {
     attachedThumbnailSets.add(List<String>.from(terminalAddrs));
+    if (failNextThumbnails) {
+      failNextThumbnails = false;
+      throw StateError('transient thumbnail attach failure');
+    }
     return super.attachOverviewThumbnails(
       machineId: machineId,
       terminalAddrs: terminalAddrs,
@@ -439,6 +463,66 @@ void main() {
       );
       Navigator.of(tester.element(find.text('Files'))).pop();
       await tester.pumpAndSettle();
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      controller.dispose();
+      await platform.dispose();
+      await client.dispose();
+    },
+  );
+
+  testWidgets(
+    'PaneOverviewView waits for foregroundActive lifecycle sync and retries after thumbnail attach error',
+    (WidgetTester tester) async {
+      final client = _OverviewTestClient()..failNextThumbnails = true;
+      final platform = PlatformServices.fake();
+      final controller = AnywhereController(client: client, platform: platform);
+      await controller.initialize(dbPath: ':memory:');
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: buildAnywhereTheme(AnywhereThemePreset.graphite),
+          home: Scaffold(
+            body: PaneOverviewView(
+              controller: controller,
+              onSelectPane: (_, _, _) {},
+              onClose: () {},
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      expect(client.attachedThumbnailSets, hasLength(1));
+
+      // Next snapshot while still connected must retry because the prior attach failed.
+      client.setMachineState(
+        FakeAnywhereClient.demoMachineId,
+        FfiMachineConnectionState.connected,
+      );
+      await tester.pump();
+      expect(client.attachedThumbnailSets, hasLength(2));
+
+      // Resume thumbnail attach waits until appLifecycleChanged(foregroundActive) finishes.
+      platform.lifecycleBridge.handleAppLifecycleState(
+        AppLifecycleState.paused,
+      );
+      await tester.pump();
+
+      final gate = Completer<void>();
+      final started = Completer<void>();
+      client.holdForegroundResume = gate;
+      client.foregroundResumeStarted = started;
+
+      platform.lifecycleBridge.handleAppLifecycleState(
+        AppLifecycleState.resumed,
+      );
+      await tester.pump();
+      expect(started.isCompleted, isTrue);
+      expect(client.attachedThumbnailSets, hasLength(2));
+
+      gate.complete();
+      await tester.pump();
+      expect(client.attachedThumbnailSets, hasLength(3));
 
       await tester.pumpWidget(const SizedBox.shrink());
       controller.dispose();

@@ -282,9 +282,6 @@ class _WorktreeManagerSheetState extends State<WorktreeManagerSheet> {
           else
             ..._worktrees.map((wt) {
               final isLocked = wt.locked != null && wt.locked!.isNotEmpty;
-              final accent = isLocked
-                  ? tokens.signalNeedsYou
-                  : tokens.fgSecondary;
               return Padding(
                 padding: const EdgeInsets.only(bottom: 10),
                 child: HerdrGroupCard(
@@ -297,8 +294,7 @@ class _WorktreeManagerSheetState extends State<WorktreeManagerSheet> {
                     children: <Widget>[
                       Row(
                         children: <Widget>[
-                          SettingsBadgeIcon(
-                            color: accent,
+                          const SettingsBadgeIcon(
                             icon: LucideIcons300.gitBranch,
                           ),
                           const SizedBox(width: 10),
@@ -429,9 +425,6 @@ class _OpenWorktreePathDialogState extends State<_OpenWorktreePathDialog> {
   Widget build(BuildContext context) {
     final tokens = AnywhereTokens.of(context);
     return AlertDialog(
-      backgroundColor: tokens.bgSurfaceRaised,
-      surfaceTintColor: Colors.transparent,
-      shape: instrumentDialogShape(tokens),
       title: Text(
         context.l10n.worktreeOpenExisting,
         style: AnywhereTypography.title(tokens),
@@ -535,9 +528,6 @@ class _CreateWorktreeDialogState extends State<_CreateWorktreeDialog> {
   Widget build(BuildContext context) {
     final tokens = AnywhereTokens.of(context);
     return AlertDialog(
-      backgroundColor: tokens.bgSurfaceRaised,
-      surfaceTintColor: Colors.transparent,
-      shape: instrumentDialogShape(tokens),
       title: Text(
         context.l10n.worktreeNew,
         style: AnywhereTypography.title(tokens),
@@ -740,9 +730,6 @@ class _RemoveWorktreeDialogState extends State<_RemoveWorktreeDialog> {
     final check = widget.check;
 
     return AlertDialog(
-      backgroundColor: tokens.bgSurfaceRaised,
-      surfaceTintColor: Colors.transparent,
-      shape: instrumentDialogShape(tokens),
       title: Row(
         children: <Widget>[
           ExcludeSemantics(

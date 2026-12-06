@@ -2,9 +2,9 @@
 //! owned directly by `AnywhereCore`.
 
 use crate::core::AnywhereCore;
-use crate::demo::DEMO_MACHINE_ID;
+use crate::core::TeardownMode;
 use crate::error::CoreError;
-use crate::lifecycle::{AppLifecycleState, LifecycleAction, MachineConnectionState};
+use crate::lifecycle::{AppLifecycleState, LifecycleAction};
 use std::collections::HashMap;
 use std::future::Future;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -270,29 +270,13 @@ impl AnywhereCore {
         }
     }
 
-    /// Reconnects all eligible enabled non-demo Machines in parallel when online.
+    /// Reconnects all eligible enabled managed Machines in parallel when online.
     pub async fn reconnect_all(self: &Arc<Self>) {
         let _guard = self.runtime().lifecycle_lock().lock().await;
         if !self.runtime().is_network_online() {
             return;
         }
-        let targets: Vec<String> = self
-            .snapshot()
-            .machines
-            .into_iter()
-            .filter(|m| {
-                m.enabled
-                    && m.deduplicated_by.is_none()
-                    && m.machine_id != DEMO_MACHINE_ID
-                    && matches!(
-                        m.state,
-                        MachineConnectionState::Disconnected
-                            | MachineConnectionState::Degraded
-                            | MachineConnectionState::Suspended
-                    )
-            })
-            .map(|m| m.machine_id)
-            .collect();
+        let targets = self.collect_parallel_reconnect_targets();
         self.spawn_parallel_connects(targets);
     }
 
@@ -305,7 +289,8 @@ impl AnywhereCore {
     }
 
     /// Executes lifecycle side effects internally (detach PTY, close SSH, reconnect, heartbeat probe).
-    pub async fn execute_lifecycle_actions(self: &Arc<Self>, actions: Vec<LifecycleAction>) {
+    /// Caller must hold `runtime().lifecycle_lock()`.
+    pub(crate) async fn execute_lifecycle_actions(self: &Arc<Self>, actions: Vec<LifecycleAction>) {
         for action in actions {
             match action {
                 LifecycleAction::DetachAllPtyStreams => {
@@ -320,9 +305,6 @@ impl AnywhereCore {
                     }
                 }
                 LifecycleAction::SendHeartbeatProbe(machine_id) => {
-                    if machine_id == DEMO_MACHINE_ID {
-                        continue;
-                    }
                     let Ok(expected_transport) = self.transport_for(&machine_id) else {
                         continue;
                     };
@@ -347,7 +329,7 @@ impl AnywhereCore {
                                 )
                                 .await;
                             if dropped
-                                && core.snapshot().lifecycle == AppLifecycleState::ForegroundActive
+                                && core.lifecycle_state() == AppLifecycleState::ForegroundActive
                                 && core.runtime().is_network_online()
                             {
                                 core.spawn_parallel_connects(vec![machine_id]);
@@ -356,10 +338,14 @@ impl AnywhereCore {
                     });
                 }
                 LifecycleAction::DisconnectAndReconnect(machine_id) => {
-                    if machine_id == DEMO_MACHINE_ID {
-                        continue;
-                    }
-                    self.disconnect_machine(&machine_id, false).await;
+                    self.teardown_machine_unlocked(
+                        &machine_id,
+                        None,
+                        true,
+                        TeardownMode::Disconnected,
+                        false,
+                    )
+                    .await;
                     if self.runtime().is_network_online() {
                         self.spawn_parallel_connects(vec![machine_id]);
                     }
@@ -370,9 +356,6 @@ impl AnywhereCore {
 
     fn spawn_parallel_connects(self: &Arc<Self>, machine_ids: Vec<String>) {
         for mid in machine_ids {
-            if mid == DEMO_MACHINE_ID {
-                continue;
-            }
             let Some((initial_state, requires_vault_secret)) = self.auto_connect_plan(&mid) else {
                 continue;
             };

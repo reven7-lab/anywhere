@@ -60,13 +60,9 @@ class _HostKeyPromptDialogState extends State<HostKeyPromptDialog> {
     final reasonColor = _reasonColor(prompt.failureReason, tokens);
 
     return AlertDialog(
-      backgroundColor: tokens.bgSurfaceRaised,
-      surfaceTintColor: Colors.transparent,
-      shape: instrumentDialogShape(tokens),
       title: Row(
         children: <Widget>[
           SettingsBadgeIcon(
-            color: reasonColor,
             iconColor: reasonColor,
             icon: _isRevoked
                 ? LucideIcons300.shieldX

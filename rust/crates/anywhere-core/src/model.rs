@@ -253,6 +253,47 @@ impl Space {
     }
 }
 
+/// Result of idempotently placing a terminal into `AppModel`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PlacedTerminal {
+    pub space_id: String,
+    pub tab_id: String,
+    pub pane_id: String,
+    pub already_adopted: bool,
+}
+
+/// Target layout destination for [`AppModel::place_terminal`].
+#[derive(Debug, Clone)]
+pub enum TerminalPlacement {
+    NewSpace {
+        machine_id: String,
+        space_id: String,
+        space_name: String,
+        folder: String,
+        tab_id: String,
+        tab_name: String,
+        pane_id: String,
+    },
+    TabInSpace {
+        space_id: String,
+        tab_id: String,
+        tab_name: String,
+        pane_id: String,
+    },
+    SplitInTab {
+        space_id: String,
+        tab_id: String,
+        pane_id: String,
+        axis: LayoutAxis,
+        fallback_tab_name: String,
+    },
+    SplitPane {
+        target_pane_id: String,
+        pane_id: Option<String>,
+        axis: LayoutAxis,
+    },
+}
+
 /// Recently closed Tab or Space record restorable via `reopen_recent` (bounded to 20).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RecentEntry {
@@ -574,6 +615,167 @@ impl AppModel {
 
     pub fn clear_just_born(&mut self, qualified_addr: &str) {
         self.just_born.remove(qualified_addr);
+    }
+
+    /// Marks `qualified_addr` as just-born and places it idempotently: if event-stream
+    /// reconciliation already adopted the terminal into a pane, fills empty names as needed,
+    /// selects its Tab, and focuses that Pane instead of creating a duplicate.
+    pub fn place_terminal(
+        &mut self,
+        qualified_addr: &str,
+        spec: TerminalPlacement,
+    ) -> Result<PlacedTerminal, CoreError> {
+        self.mark_just_born(qualified_addr);
+
+        if let Some(existing_pane) = self.pane_of(qualified_addr)
+            && let Some(existing_space_id) = self.space_of(&existing_pane).map(|s| s.id.clone())
+            && let Some(existing_tab_id) = self.tab_of(&existing_pane).map(|t| t.id.clone())
+        {
+            match spec {
+                TerminalPlacement::NewSpace {
+                    space_name,
+                    folder,
+                    tab_name,
+                    ..
+                } => {
+                    if let Some(space) = self.space_mut(&existing_space_id) {
+                        if space.name.trim().is_empty() && !space_name.trim().is_empty() {
+                            space.name = space_name.trim().to_owned();
+                        }
+                        if space.folder.is_empty() && !folder.is_empty() {
+                            space.folder = folder;
+                        }
+                    }
+                    self.fill_empty_tab_name(&existing_tab_id, &tab_name);
+                }
+                TerminalPlacement::TabInSpace { tab_name, .. } => {
+                    self.fill_empty_tab_name(&existing_tab_id, &tab_name);
+                }
+                TerminalPlacement::SplitInTab { .. } | TerminalPlacement::SplitPane { .. } => {}
+            }
+            self.focus_pane(&existing_pane);
+            return Ok(PlacedTerminal {
+                space_id: existing_space_id,
+                tab_id: existing_tab_id,
+                pane_id: existing_pane,
+                already_adopted: true,
+            });
+        }
+
+        let (space_id, tab_id, pane_id) = match spec {
+            TerminalPlacement::NewSpace {
+                machine_id,
+                space_id,
+                space_name,
+                folder,
+                tab_id,
+                tab_name,
+                pane_id,
+            } => {
+                if let Some(existing) = self.space_mut(&space_id) {
+                    if existing.name.trim().is_empty() && !space_name.trim().is_empty() {
+                        existing.name = space_name.trim().to_owned();
+                    }
+                    if existing.folder.is_empty() && !folder.is_empty() {
+                        existing.folder = folder;
+                    }
+                    let req_tab = self.tab(&tab_id).is_none().then_some(tab_id);
+                    let actual_tab =
+                        self.create_tab(&space_id, req_tab, &tab_name, &pane_id, qualified_addr)?;
+                    (space_id, actual_tab, pane_id)
+                } else {
+                    let actual_space = self.create_space(
+                        &machine_id,
+                        Some(space_id),
+                        space_name.trim(),
+                        &folder,
+                        &tab_id,
+                        &tab_name,
+                        &pane_id,
+                        qualified_addr,
+                    );
+                    (actual_space, tab_id, pane_id)
+                }
+            }
+            TerminalPlacement::TabInSpace {
+                space_id,
+                tab_id,
+                tab_name,
+                pane_id,
+            } => {
+                let req_tab = self.tab(&tab_id).is_none().then_some(tab_id);
+                let actual_tab =
+                    self.create_tab(&space_id, req_tab, &tab_name, &pane_id, qualified_addr)?;
+                (space_id, actual_tab, pane_id)
+            }
+            TerminalPlacement::SplitInTab {
+                space_id,
+                tab_id,
+                pane_id,
+                axis,
+                fallback_tab_name,
+            } => {
+                if let Some(first_pane) = self
+                    .tab(&tab_id)
+                    .and_then(|t| list_panes(&t.root).first().map(|n| n.id.clone()))
+                {
+                    let actual_pane =
+                        self.split_pane(&first_pane, axis, Some(pane_id), qualified_addr)?;
+                    let actual_space = self
+                        .space_of(&actual_pane)
+                        .map(|s| s.id.clone())
+                        .unwrap_or(space_id);
+                    (actual_space, tab_id, actual_pane)
+                } else {
+                    let req_tab = self.tab(&tab_id).is_none().then_some(tab_id);
+                    let actual_tab = self.create_tab(
+                        &space_id,
+                        req_tab,
+                        &fallback_tab_name,
+                        &pane_id,
+                        qualified_addr,
+                    )?;
+                    (space_id, actual_tab, pane_id)
+                }
+            }
+            TerminalPlacement::SplitPane {
+                target_pane_id,
+                pane_id,
+                axis,
+            } => {
+                let actual_pane =
+                    self.split_pane(&target_pane_id, axis, pane_id, qualified_addr)?;
+                let actual_space = self
+                    .space_of(&actual_pane)
+                    .ok_or_else(|| CoreError::PaneNotFound(actual_pane.clone()))?
+                    .id
+                    .clone();
+                let actual_tab = self
+                    .tab_of(&actual_pane)
+                    .ok_or_else(|| CoreError::PaneNotFound(actual_pane.clone()))?
+                    .id
+                    .clone();
+                (actual_space, actual_tab, actual_pane)
+            }
+        };
+
+        self.focus_pane(&pane_id);
+        Ok(PlacedTerminal {
+            space_id,
+            tab_id,
+            pane_id,
+            already_adopted: false,
+        })
+    }
+
+    fn fill_empty_tab_name(&mut self, tab_id: &str, name: &str) {
+        if !name.trim().is_empty()
+            && self
+                .tab(tab_id)
+                .is_some_and(|t| t.name.trim().is_empty())
+        {
+            let _ = self.rename_tab(tab_id, name);
+        }
     }
 
     // ---- Space CRUD ----
@@ -922,55 +1124,32 @@ impl AppModel {
             ));
         }
         let entry = self.recent.remove(0);
-        if let Some(existing_pane) = self.pane_of(qualified_addr)
-            && let Some(existing_space_id) = self.space_of(&existing_pane).map(|s| s.id.clone())
-            && let Some(existing_tab_id) = self.tab_of(&existing_pane).map(|t| t.id.clone())
-        {
-            if !entry.tab_name.trim().is_empty() {
-                let _ = self.rename_tab(&existing_tab_id, &entry.tab_name);
-            }
-            self.select_tab(&existing_tab_id);
-            let _ = self.focus_pane(&existing_pane);
-            return Ok(ReopenedTab {
-                machine_id: entry.machine_id,
-                space_id: existing_space_id,
-                tab_id: existing_tab_id,
-                pane_id: existing_pane,
-                tab_name: entry.tab_name,
-                folder: entry.folder,
-            });
-        }
         let pane_id = qualify(&fresh_random_id("p"), Some(&entry.machine_id));
         let tab_id = qualify(&fresh_random_id("tb"), Some(&entry.machine_id));
-
-        let space_id = if self.space(&entry.space_id).is_some() {
-            self.create_tab(
-                &entry.space_id,
-                Some(tab_id.clone()),
-                &entry.tab_name,
-                &pane_id,
-                qualified_addr,
-            )?;
-            self.select_tab(&tab_id);
-            entry.space_id.clone()
+        let spec = if self.space(&entry.space_id).is_some() {
+            TerminalPlacement::TabInSpace {
+                space_id: entry.space_id.clone(),
+                tab_id,
+                tab_name: entry.tab_name.clone(),
+                pane_id,
+            }
         } else {
-            self.create_space(
-                &entry.machine_id,
-                Some(entry.space_id.clone()),
-                &entry.space_name,
-                &entry.folder,
-                &tab_id,
-                &entry.tab_name,
-                &pane_id,
-                qualified_addr,
-            )
+            TerminalPlacement::NewSpace {
+                machine_id: entry.machine_id.clone(),
+                space_id: entry.space_id.clone(),
+                space_name: entry.space_name.clone(),
+                folder: entry.folder.clone(),
+                tab_id,
+                tab_name: entry.tab_name.clone(),
+                pane_id,
+            }
         };
-
+        let placed = self.place_terminal(qualified_addr, spec)?;
         Ok(ReopenedTab {
             machine_id: entry.machine_id,
-            space_id,
-            tab_id,
-            pane_id,
+            space_id: placed.space_id,
+            tab_id: placed.tab_id,
+            pane_id: placed.pane_id,
             tab_name: entry.tab_name,
             folder: entry.folder,
         })

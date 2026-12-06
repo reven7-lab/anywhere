@@ -133,6 +133,7 @@ struct MachineSlot {
     name: String,
     is_direct: bool,
     enabled: bool,
+    managed: bool,
     state: MachineConnectionState,
     hint: DisconnectHint,
     core_id: Option<String>,
@@ -189,6 +190,7 @@ impl MachineConnectionManager {
                 name: machine_id.to_owned(),
                 is_direct,
                 enabled,
+                managed: true,
                 state: MachineConnectionState::Disconnected,
                 hint: DisconnectHint::None,
                 core_id: None,
@@ -199,6 +201,15 @@ impl MachineConnectionManager {
                 last_probe_ms: now,
                 manually_disconnected: false,
             });
+    }
+
+    /// Registers an unmanaged in-process local Machine (e.g. Demo Mode) exempt from
+    /// heartbeat probing, silence timeouts, and automatic reconnect scheduling.
+    pub fn register_local_machine(&mut self, machine_id: &str) {
+        self.register_machine(machine_id, true, true);
+        if let Some(slot) = self.machines.get_mut(machine_id) {
+            slot.managed = false;
+        }
     }
 
     /// Names a registered Machine after its SSH Profile.
@@ -389,12 +400,14 @@ impl MachineConnectionManager {
                 message: reason.to_owned(),
             };
             slot.retry_attempt = slot.retry_attempt.saturating_add(1);
-            slot.next_retry_at_ms =
-                if slot.enabled && self.lifecycle == AppLifecycleState::ForegroundActive {
-                    Some(now.saturating_add(delay))
-                } else {
-                    None
-                };
+            slot.next_retry_at_ms = if slot.managed
+                && slot.enabled
+                && self.lifecycle == AppLifecycleState::ForegroundActive
+            {
+                Some(now.saturating_add(delay))
+            } else {
+                None
+            };
         }
     }
 
@@ -429,7 +442,10 @@ impl MachineConnectionManager {
                     message: err.to_string(),
                 };
                 slot.retry_attempt = slot.retry_attempt.saturating_add(1);
-                if slot.enabled && self.lifecycle == AppLifecycleState::ForegroundActive {
+                if slot.managed
+                    && slot.enabled
+                    && self.lifecycle == AppLifecycleState::ForegroundActive
+                {
                     slot.next_retry_at_ms = Some(now.saturating_add(delay));
                 }
             }
@@ -446,7 +462,7 @@ impl MachineConnectionManager {
         slot.retry_attempt = 0;
         slot.next_retry_at_ms = None;
         slot.manually_disconnected = false;
-        if slot.enabled && slot.deduplicated_by.is_none() {
+        if slot.managed && slot.enabled && slot.deduplicated_by.is_none() {
             vec![LifecycleAction::ConnectMachines(vec![machine_id.to_owned()])]
         } else {
             Vec::new()
@@ -511,7 +527,11 @@ impl MachineConnectionManager {
         let mut actions = Vec::new();
         let mut to_connect = Vec::new();
         for slot in self.machines.values_mut() {
-            if !slot.enabled || slot.deduplicated_by.is_some() || slot.manually_disconnected {
+            if !slot.managed
+                || !slot.enabled
+                || slot.deduplicated_by.is_some()
+                || slot.manually_disconnected
+            {
                 continue;
             }
             match slot.state {
@@ -581,10 +601,14 @@ impl MachineConnectionManager {
         }
     }
 
-    fn collect_parallel_reconnect_targets(&mut self) -> Vec<String> {
+    pub fn collect_parallel_reconnect_targets(&mut self) -> Vec<String> {
         let mut targets = Vec::new();
         for slot in self.machines.values_mut() {
-            if !slot.enabled || slot.deduplicated_by.is_some() || slot.manually_disconnected {
+            if !slot.managed
+                || !slot.enabled
+                || slot.deduplicated_by.is_some()
+                || slot.manually_disconnected
+            {
                 continue;
             }
             if matches!(
@@ -622,7 +646,11 @@ impl MachineConnectionManager {
         // 2. ForegroundActive: evaluate backoff retries and dual 15s heartbeat dead-link checks.
         let mut due_connect = Vec::new();
         for slot in self.machines.values_mut() {
-            if !slot.enabled || slot.deduplicated_by.is_some() || slot.manually_disconnected {
+            if !slot.managed
+                || !slot.enabled
+                || slot.deduplicated_by.is_some()
+                || slot.manually_disconnected
+            {
                 continue;
             }
             match slot.state {

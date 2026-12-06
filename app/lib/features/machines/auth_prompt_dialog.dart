@@ -95,9 +95,6 @@ class _AuthPromptDialogState extends State<AuthPromptDialog> {
     };
 
     return AlertDialog(
-      backgroundColor: tokens.bgSurfaceRaised,
-      surfaceTintColor: Colors.transparent,
-      shape: instrumentDialogShape(tokens),
       title: Row(
         children: <Widget>[
           Expanded(

@@ -189,7 +189,6 @@ void main() {
                           HerdrSettingsRow(
                             key: const ValueKey<String>('row-appearance'),
                             leading: const SettingsBadgeIcon(
-                              color: Color(0xFF5856D6),
                               icon: LucideIcons300.contrast,
                             ),
                             label: 'Appearance',
@@ -198,7 +197,6 @@ void main() {
                           ),
                           const HerdrSettingsRow(
                             leading: SettingsBadgeIcon(
-                              color: Color(0xFF5E606B),
                               icon: LucideIcons300.palette,
                             ),
                             label: 'Terminal theme',
@@ -354,5 +352,99 @@ void main() {
     await tester.tap(closeBtn);
     await tester.pumpAndSettle();
     expect(dismissed, isTrue);
+  });
+
+  testWidgets('showHerdrConfirmDialog, showHerdrRenameDialog, and showHerdrSnackBar handle dialogs and no-Scaffold contexts safely', (
+    WidgetTester tester,
+  ) async {
+    // Calling showHerdrSnackBar outside a Scaffold must not throw.
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildAnywhereTheme(AnywhereThemePreset.graphite),
+        home: Builder(
+          builder: (context) => GestureDetector(
+            onTap: () => showHerdrSnackBar(context, 'no scaffold', isError: true),
+            child: const Text('Bare'),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Bare'));
+    await tester.pump();
+    expect(tester.takeException(), isNull);
+    expect(find.byType(SnackBar), findsNothing);
+
+    bool? confirmed;
+    String? renamed;
+    await tester.pumpWidget(
+      _wrapWithTheme(
+        AnywhereThemePreset.graphite,
+        Builder(
+          builder: (context) => Column(
+            children: <Widget>[
+              TextButton(
+                onPressed: () async {
+                  confirmed = await showHerdrConfirmDialog(
+                    context: context,
+                    title: 'Delete item?',
+                    body: 'Cannot be undone.',
+                  );
+                },
+                child: const Text('Confirm'),
+              ),
+              TextButton(
+                onPressed: () async {
+                  renamed = await showHerdrRenameDialog(
+                    context: context,
+                    title: 'Rename',
+                    label: 'Name',
+                    initialName: 'old',
+                  );
+                },
+                child: const Text('Rename'),
+              ),
+              TextButton(
+                onPressed: () => showHerdrSnackBar(
+                  context,
+                  'boom',
+                  isError: true,
+                ),
+                child: const Text('Snack'),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+
+    await tester.tap(find.text('Confirm'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    expect(confirmed, isFalse);
+
+    await tester.tap(find.text('Confirm'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Delete'));
+    await tester.pumpAndSettle();
+    expect(confirmed, isTrue);
+
+    await tester.tap(find.text('Rename'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), '   ');
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+    expect(renamed, isNull);
+
+    await tester.tap(find.text('Rename'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), '  trimmed  ');
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+    expect(renamed, 'trimmed');
+
+    await tester.tap(find.text('Snack'));
+    await tester.pumpAndSettle();
+    expect(find.text('boom'), findsOneWidget);
   });
 }

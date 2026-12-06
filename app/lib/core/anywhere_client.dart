@@ -706,6 +706,7 @@ class AnywhereController {
       _ObservableValueNotifier<Map<String, List<FfiHostReadinessIssue>>>(
     const <String, List<FfiHostReadinessIssue>>{},
   );
+  final ValueNotifier<int> _foregroundResumeNotifier = ValueNotifier<int>(0);
 
   final Map<String, List<FfiHostReadinessIssue>> _readinessByMachine =
       <String, List<FfiHostReadinessIssue>>{};
@@ -737,11 +738,14 @@ class AnywhereController {
   Future<void> _lifecycleQueue = Future<void>.value();
   bool _lastReportedNetworkOnline = true;
   final Set<String> _userDisconnectedMachines = <String>{};
-  final Set<String> _vaultReconnectInFlight = <String>{};
 
   bool get isInitialized => _initialized;
 
   FfiAppSnapshot? get snapshot => _snapshot;
+
+  /// Current user preferences, falling back to canonical defaults before init.
+  FfiUserPreferences get preferences =>
+      _snapshot?.preferences ?? defaultUserPreferences();
 
   ValueListenable<FfiAppSnapshot?> get snapshotListenable => _snapshotNotifier;
 
@@ -761,6 +765,10 @@ class AnywhereController {
 
   ValueListenable<Map<String, List<FfiHostReadinessIssue>>>
       get hostReadinessListenable => _hostReadinessNotifier;
+
+  /// Incremented after each `foregroundActive` lifecycle sync with Rust Core completes.
+  ValueListenable<int> get foregroundResumeListenable =>
+      _foregroundResumeNotifier;
 
   Map<String, List<FfiHostReadinessIssue>> get readinessByMachine =>
       _hostReadinessNotifier.value;
@@ -1040,28 +1048,33 @@ class AnywhereController {
     );
 
     _subs.add(
-      platform.lifecycleBridge.stream.listen((phase) {
-        _lifecycleQueue = _lifecycleQueue
-            .then((_) => _handleLifecyclePhase(phase))
-            .catchError((_) {});
-      }),
+      platform.lifecycleBridge.stream.listen(
+        (phase) => _enqueueLifecycle(() => _handleLifecyclePhase(phase)),
+      ),
     );
 
     _subs.add(
-      platform.networkMonitor.stream.listen((status) {
-        _lastReportedNetworkOnline = status.online;
-        unawaited(
-          client.networkConnectivityChanged(online: status.online).then((_) {
-            if (status.online &&
-                !_disposed &&
-                platform.lifecycleBridge.current ==
-                    AppLifecyclePhase.foregroundActive) {
-              unawaited(_restoreUncachedVaultMachines());
-            }
-          }).catchError((_) {}),
-        );
-      }),
+      platform.networkMonitor.stream.listen(
+        (status) => _enqueueLifecycle(() => _handleNetworkStatus(status)),
+      ),
     );
+  }
+
+  void _enqueueLifecycle(Future<void> Function() task) {
+    _lifecycleQueue = _lifecycleQueue.then((_) => task()).catchError((_) {});
+  }
+
+  Future<void> _handleNetworkStatus(NetworkStatus status) async {
+    if (_disposed || !_initialized) return;
+    _lastReportedNetworkOnline = status.online;
+    await client.networkConnectivityChanged(online: status.online);
+    if (status.online &&
+        !_disposed &&
+        _initialized &&
+        platform.lifecycleBridge.current ==
+            AppLifecyclePhase.foregroundActive) {
+      unawaited(_restoreUncachedVaultMachines());
+    }
   }
 
   Future<void> _handleLifecyclePhase(AppLifecyclePhase phase) async {
@@ -1072,9 +1085,9 @@ class AnywhereController {
       await client.appLifecycleChanged(
         state: FfiLifecycleInput.foregroundActive,
       );
+      if (_disposed || !_initialized) return;
+      _foregroundResumeNotifier.value++;
       if (online &&
-          !_disposed &&
-          _initialized &&
           platform.lifecycleBridge.current ==
               AppLifecyclePhase.foregroundActive) {
         unawaited(_restoreUncachedVaultMachines());
@@ -1119,7 +1132,6 @@ class AnywhereController {
               m.enabled &&
               m.deduplicatedBy == null &&
               !_userDisconnectedMachines.contains(m.machineId) &&
-              !_vaultReconnectInFlight.contains(m.machineId) &&
               (m.state == FfiMachineConnectionState.disconnected ||
                   m.state == FfiMachineConnectionState.suspended ||
                   m.state == FfiMachineConnectionState.degraded),
@@ -1128,52 +1140,14 @@ class AnywhereController {
         .toSet();
     if (candidates.isEmpty) return;
 
-    final profiles = await client.listSshProfiles();
-    final jumps = await client.listJumpHosts();
-    final networks = await client.listEasyTierNetworks();
-    if (_disposed || !_initialized) return;
-
-    bool hasSlot(String? id) => id != null && id.trim().isNotEmpty;
-    final jumpsWithVault = <String>{
-      for (final j in jumps)
-        if (hasSlot(j.credentialSlotId)) j.id,
-    };
-    final networksWithVault = <String>{
-      for (final n in networks)
-        if (hasSlot(n.secretSlotId)) n.id,
-    };
-
-    final targets = <String>[];
-    for (final profile in profiles) {
-      if (!profile.enabled || !candidates.contains(profile.id)) continue;
-      final usesVault = hasSlot(profile.credentialSlotId) ||
-          (profile.jumpHostId != null &&
-              jumpsWithVault.contains(profile.jumpHostId)) ||
-          (profile.easytierNetworkId != null &&
-              networksWithVault.contains(profile.easytierNetworkId));
-      if (!usesVault) continue;
-      targets.add(profile.id);
-    }
-    if (targets.isEmpty) return;
-
-    await Future.wait(
-      targets.map((machineId) async {
-        if (_disposed ||
-            !_initialized ||
-            _userDisconnectedMachines.contains(machineId) ||
-            platform.lifecycleBridge.current !=
-                AppLifecyclePhase.foregroundActive) {
-          return;
-        }
-        if (!_vaultReconnectInFlight.add(machineId)) return;
-        try {
-          await credentials.connectMachine(machineId);
-        } catch (_) {
-          // Leave per-machine status diagnostics updated by the bridge; one failure must not block peers.
-        } finally {
-          _vaultReconnectInFlight.remove(machineId);
-        }
-      }),
+    await credentials.restoreVaultMachines(
+      candidates,
+      shouldConnect: (machineId) =>
+          !_disposed &&
+          _initialized &&
+          !_userDisconnectedMachines.contains(machineId) &&
+          platform.lifecycleBridge.current ==
+              AppLifecyclePhase.foregroundActive,
     );
   }
 
@@ -1412,8 +1386,7 @@ class AnywhereController {
 
   /// Persists the UI language (`''` follows the device, else `en` / `zh`).
   Future<void> updateLocale(String code) async {
-    final current = _snapshot?.preferences ?? defaultUserPreferences();
-    await client.updatePreferences(prefs: current.copyWith(locale: code));
+    await client.updatePreferences(prefs: preferences.copyWith(locale: code));
   }
 
   /// Persists appearance preferences and immediately pushes the resolved
@@ -1422,7 +1395,7 @@ class AnywhereController {
     FfiThemePreset? preset,
     String? ghosttyScheme,
   }) async {
-    final current = _snapshot?.preferences ?? defaultUserPreferences();
+    final current = preferences;
     final nextPreference = preset ?? current.themePreset;
     final nextScheme = ghosttyScheme ?? current.ghosttyScheme;
     final updated = current.copyWith(
@@ -1580,6 +1553,7 @@ class AnywhereController {
     _hostKeyPromptNotifier.dispose();
     _authPromptNotifier.dispose();
     _hostReadinessNotifier.dispose();
+    _foregroundResumeNotifier.dispose();
     for (final notifier in _activeFrameNotifiers.values) {
       notifier.dispose();
     }

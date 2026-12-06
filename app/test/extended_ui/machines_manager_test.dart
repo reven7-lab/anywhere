@@ -728,4 +728,61 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  testWidgets(
+    'surfaces deleteProfile failure in inline error callout instead of throwing uncaught',
+    (WidgetTester tester) async {
+      final failingClient = _FailingDeleteClient();
+      final localPlatform = PlatformServices.fake();
+      final localController = AnywhereController(
+        client: failingClient,
+        platform: localPlatform,
+      );
+      await localController.initialize(dbPath: ':memory:');
+      await failingClient.upsertSshProfile(
+        record: FfiSshProfileRecord(
+          id: 'm-del-fail',
+          name: 'Locked Box',
+          host: '10.0.0.8',
+          port: 22,
+          username: 'dev',
+          remoteOs: FfiRemoteOs.unix,
+          enabled: true,
+          createdMs: BigInt.one,
+          updatedMs: BigInt.one,
+        ),
+      );
+
+      await tester.pumpWidget(
+        buildTestHost(
+          controller: localController,
+          child: MachinesManagerScreen(controller: localController),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(
+        find.byKey(const ValueKey<String>('machine-delete-m-del-fail')),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(FilledButton, 'Delete'));
+      await tester.pumpAndSettle();
+
+      expect(tester.takeException(), isNull);
+      expect(find.textContaining('disk locked'), findsOneWidget);
+
+      localController.dispose();
+      await localPlatform.dispose();
+      await failingClient.dispose();
+    },
+  );
+}
+
+class _FailingDeleteClient extends FakeAnywhereClient {
+  _FailingDeleteClient() : super(startWithDemoData: false);
+
+  @override
+  Future<bool> deleteSshProfile({required String id}) async {
+    throw StateError('disk locked');
+  }
 }

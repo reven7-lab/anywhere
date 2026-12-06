@@ -6,9 +6,6 @@ import '../../l10n/l10n.dart';
 import '../../theme/anywhere_theme.dart';
 import '../../ui/anywhere_ui.dart';
 
-FfiUserPreferences _prefsOf(AnywhereController controller) =>
-    controller.snapshot?.preferences ?? defaultUserPreferences();
-
 /// Opens the voice dictation settings sheet (engine, offline model, Wi-Fi policy).
 Future<void> showDictationSettingsSheet({
   required BuildContext context,
@@ -29,7 +26,7 @@ Future<void> showDictationSettingsSheet({
             builder: (BuildContext bCtx, _, _) {
               final tokens = AnywhereTokens.of(bCtx);
               final gutter = instrumentGutter(bCtx);
-              final prefs = _prefsOf(controller);
+              final prefs = controller.preferences;
 
               Future<void> prepareOffline() async {
                 setSheetState(
@@ -38,7 +35,7 @@ Future<void> showDictationSettingsSheet({
                 onStatusChanged(OfflineModelStatus.downloading);
                 final status = await controller.platform.speechDictation
                     .prepareOfflineModel(
-                  wifiOnly: _prefsOf(controller).voiceOfflineWifiOnly,
+                  wifiOnly: controller.preferences.voiceOfflineWifiOnly,
                   networkMonitor: controller.platform.networkMonitor,
                 );
                 onStatusChanged(status);

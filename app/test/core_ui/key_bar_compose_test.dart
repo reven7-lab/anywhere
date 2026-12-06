@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:anywhere/core/anywhere_client.dart';
@@ -678,6 +679,197 @@ void main() {
       await client.dispose();
     },
   );
+
+  group('ComposeSessionController target isolation', () {
+    test(
+      'cancels pending debounce save on switch, ignores stale draft loads, and clears empty target text and attachments',
+      () async {
+        final draftAGate = Completer<String?>();
+        final client = _LeakTestComposeClient(draftGates: <String, Completer<String?>>{
+          'm1/t1': draftAGate,
+        });
+        final platform = PlatformServices.fake();
+        final controller = AnywhereController(client: client, platform: platform);
+        await controller.initialize(dbPath: ':memory:');
+
+        final session = ComposeSessionController(
+          controller: controller,
+          machineId: 'm1',
+          terminalAddr: 't1',
+          commandCatalog: ComposeCommandCatalog(),
+        );
+
+        // Slow getComposeDraft for t1 finishes AFTER switching to empty t2 -> ignored.
+        session.switchTarget('m1', 't2');
+        await Future<void>.delayed(Duration.zero);
+        expect(session.textController.text, isEmpty);
+
+        draftAGate.complete('stale draft for t1');
+        await Future<void>.delayed(Duration.zero);
+        expect(session.textController.text, isEmpty);
+
+        // Edit t2 and attach an image, then switch to empty t3 BEFORE the 350ms debounce fires.
+        session.textController.text = 'draft for t2';
+        session.onTextChanged('draft for t2');
+        session.addAttachment(
+          PickedFile(
+            filename: 'shot.png',
+            bytes: Uint8List.fromList(const <int>[1, 2, 3]),
+            mimeType: 'image/png',
+          ),
+        );
+        expect(session.attachments, hasLength(1));
+
+        session.switchTarget('m1', 't3');
+        await Future<void>.delayed(const Duration(milliseconds: 420));
+
+        expect(session.textController.text, isEmpty);
+        expect(session.attachments, isEmpty);
+        expect(client.savedDraftCalls.where((c) => c.addr == 't3'), isEmpty);
+
+        session.dispose();
+        controller.dispose();
+        await platform.dispose();
+        await client.dispose();
+      },
+    );
+
+    test(
+      'mid-upload switchTarget prevents delivering prior terminal attachment to the new terminal',
+      () async {
+        final uploadStarted = Completer<void>();
+        final uploadGate = Completer<FfiPutResult>();
+        final client = _LeakTestComposeClient(
+          uploadStarted: uploadStarted,
+          uploadGate: uploadGate,
+        );
+        final platform = PlatformServices.fake();
+        final controller = AnywhereController(client: client, platform: platform);
+        await controller.initialize(dbPath: ':memory:');
+
+        final session = ComposeSessionController(
+          controller: controller,
+          machineId: 'm1',
+          terminalAddr: 't1',
+          commandCatalog: ComposeCommandCatalog(),
+        );
+        await Future<void>.delayed(Duration.zero);
+
+        session.textController.text = 'secret for t1';
+        session.addAttachment(
+          PickedFile(
+            filename: 'a.png',
+            bytes: Uint8List.fromList(const <int>[9, 8, 7]),
+            mimeType: 'image/png',
+          ),
+        );
+
+        final submitFuture = session.submit();
+        await uploadStarted.future.timeout(const Duration(seconds: 2));
+
+        // Switch to t2 while t1's image upload is still in flight.
+        session.switchTarget('m1', 't2');
+        await Future<void>.delayed(Duration.zero);
+        expect(session.attachments, isEmpty);
+        expect(session.sending, isFalse);
+
+        uploadGate.complete(
+          FfiPutResult(path: '/tmp/a.png', bytes: BigInt.from(3)),
+        );
+        final sent = await submitFuture;
+        expect(sent, isFalse);
+        expect(client.sentTargets, isEmpty);
+        expect(client.savedDraftCalls.where((c) => c.addr == 't2'), isEmpty);
+
+        session.dispose();
+        controller.dispose();
+        await platform.dispose();
+        await client.dispose();
+      },
+    );
+  });
+}
+
+class _LeakTestComposeClient extends FakeAnywhereClient {
+  _LeakTestComposeClient({
+    this.draftGates = const <String, Completer<String?>>{},
+    this.uploadStarted,
+    this.uploadGate,
+  }) : super(startWithDemoData: false);
+
+  final Map<String, Completer<String?>> draftGates;
+  final Completer<void>? uploadStarted;
+  final Completer<FfiPutResult>? uploadGate;
+  final List<({String machineId, String addr, String text})> savedDraftCalls =
+      <({String machineId, String addr, String text})>[];
+  final List<({String machineId, String addr, String text})> sentTargets =
+      <({String machineId, String addr, String text})>[];
+
+  @override
+  Future<String?> getComposeDraft({
+    required String machineId,
+    required String terminalAddr,
+  }) {
+    final gate = draftGates['$machineId/$terminalAddr'];
+    if (gate != null) return gate.future;
+    return super.getComposeDraft(
+      machineId: machineId,
+      terminalAddr: terminalAddr,
+    );
+  }
+
+  @override
+  Future<void> saveComposeDraft({
+    required String machineId,
+    required String terminalAddr,
+    required String text,
+  }) {
+    savedDraftCalls.add((machineId: machineId, addr: terminalAddr, text: text));
+    return super.saveComposeDraft(
+      machineId: machineId,
+      terminalAddr: terminalAddr,
+      text: text,
+    );
+  }
+
+  @override
+  Future<FfiPutResult> pasteTerminalImage({
+    required String machineId,
+    required String terminalAddr,
+    required String filename,
+    required List<int> bytes,
+    required bool pastePath,
+  }) {
+    if (uploadGate != null) {
+      if (uploadStarted != null && !uploadStarted!.isCompleted) {
+        uploadStarted!.complete();
+      }
+      return uploadGate!.future;
+    }
+    return super.pasteTerminalImage(
+      machineId: machineId,
+      terminalAddr: terminalAddr,
+      filename: filename,
+      bytes: bytes,
+      pastePath: pastePath,
+    );
+  }
+
+  @override
+  Future<FfiSendResult> sendTerminalText({
+    required String machineId,
+    required String terminalAddr,
+    required String text,
+    bool force = false,
+  }) {
+    sentTargets.add((machineId: machineId, addr: terminalAddr, text: text));
+    return super.sendTerminalText(
+      machineId: machineId,
+      terminalAddr: terminalAddr,
+      text: text,
+      force: force,
+    );
+  }
 }
 
 class _FlakyComposeClient extends FakeAnywhereClient {

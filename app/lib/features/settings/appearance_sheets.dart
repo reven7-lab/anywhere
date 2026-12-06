@@ -15,9 +15,6 @@ const List<String> _kFontFamilies = <String>[
   'Roboto Mono',
 ];
 
-FfiUserPreferences _prefsOf(AnywhereController controller) =>
-    controller.snapshot?.preferences ?? defaultUserPreferences();
-
 /// Opens the Appearance theme-preset picker bottom sheet.
 Future<void> showAppearancePickerSheet({
   required BuildContext context,
@@ -31,7 +28,7 @@ Future<void> showAppearancePickerSheet({
         builder: (BuildContext ctx, _, _) {
           final tokens = AnywhereTokens.of(ctx);
           final gutter = instrumentGutter(ctx);
-          final prefs = _prefsOf(controller);
+          final prefs = controller.preferences;
           final activePreference = prefs.themePreset;
 
           return HerdrSheetFrame(
@@ -101,7 +98,7 @@ Future<void> showLanguagePickerSheet({
         builder: (BuildContext ctx, _, _) {
           final tokens = AnywhereTokens.of(ctx);
           final gutter = instrumentGutter(ctx);
-          final current = _prefsOf(controller).locale;
+          final current = controller.preferences.locale;
           return HerdrSheetFrame(
             title: ctx.l10n.settingsLanguage,
             maxHeightFactor: 0.6,
@@ -147,7 +144,7 @@ Future<void> showTerminalThemeSheet({
     BuildContext hostCtx,
     AnywhereThemePreset preset,
   ) async {
-    final prefs = _prefsOf(controller);
+    final prefs = controller.preferences;
     final appliedMessage = hostCtx.l10n.appearanceGhosttyApplied;
     final applied = await showDialog<String>(
       context: hostCtx,
@@ -172,7 +169,7 @@ Future<void> showTerminalThemeSheet({
         builder: (BuildContext ctx, _, _) {
           final tokens = AnywhereTokens.of(ctx);
           final gutter = instrumentGutter(ctx);
-          final prefs = _prefsOf(controller);
+          final prefs = controller.preferences;
           final activePreset = AnywhereThemePresetMapping.of(ctx);
           final schemes = <GhosttyTerminalPalette>[
             GhosttyTerminalPalette.forThemeTokens(tokens, activePreset),
@@ -248,7 +245,7 @@ Future<void> showFontSettingsSheet({
         builder: (BuildContext ctx, _, _) {
           final tokens = AnywhereTokens.of(ctx);
           final gutter = instrumentGutter(ctx);
-          final prefs = _prefsOf(controller);
+          final prefs = controller.preferences;
           final fontChoices = <String>{
             ..._kFontFamilies,
             if (prefs.fontFamily.trim().isNotEmpty) prefs.fontFamily.trim(),
@@ -593,9 +590,6 @@ class _GhosttyConfigDialogState extends State<_GhosttyConfigDialog> {
       fallback: fallback,
     );
     return AlertDialog(
-      backgroundColor: dTokens.bgSurfaceRaised,
-      surfaceTintColor: Colors.transparent,
-      shape: instrumentDialogShape(dTokens),
       title: Text(
         context.l10n.appearanceGhosttyDialogTitle,
         style: AnywhereTypography.title(dTokens),
