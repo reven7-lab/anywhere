@@ -12,17 +12,19 @@ import '../../terminal/terminal_screen.dart';
 import '../../theme/anywhere_theme.dart';
 import '../../ui/anywhere_ui.dart';
 import '../inbox/inbox_view.dart';
+import '../machines/machines_manager_screen.dart';
 import '../overview/pane_overview_view.dart';
 import '../spaces/spaces_view.dart';
 import 'expanded_sidebar.dart';
 import 'floating_alert_banner.dart';
 
-enum _CompactTab { inbox, spaces }
+enum _CompactTab { inbox, spaces, machines }
 
-/// Root responsive shell. Compact (<720dp): a typographic `Inbox  Spaces`
-/// switcher over two pages, a floating Jump pill, and full-bleed
-/// Overview / Terminal. Expanded (>=720dp): toggleable sidebar beside the
-/// Terminal or Overview. Also hosts the floating alert banner.
+/// Root responsive shell. Compact (<720dp): a typographic
+/// `Inbox  Spaces  Machines` switcher over three pages, a floating Jump pill
+/// on Inbox and Spaces, and full-bleed Overview / Terminal. Expanded (>=720dp):
+/// toggleable sidebar beside the Terminal or Overview. Also hosts the floating
+/// alert banner.
 class AnywhereShell extends StatefulWidget {
   const AnywhereShell({super.key, required this.controller});
 
@@ -47,6 +49,7 @@ class _AnywhereShellState extends State<AnywhereShell> {
   String? _overviewTabId;
   bool _sidebarVisible = true;
   final PageController _pageController = PageController();
+  final ValueNotifier<int> _machinesRefreshTrigger = ValueNotifier<int>(0);
 
   AnywhereRouter _createRouter() {
     return AnywhereRouter(
@@ -55,6 +58,7 @@ class _AnywhereShellState extends State<AnywhereShell> {
       onOpenActiveTerminal: _openActiveTerminal,
       onOpenSpaceOverview: (space, {tabId}) =>
           _openSpaceOverview(space, tabId: tabId, fromTerminal: false),
+      onOpenMachines: _handleOpenMachines,
     );
   }
 
@@ -67,7 +71,27 @@ class _AnywhereShellState extends State<AnywhereShell> {
   @override
   void dispose() {
     _pageController.dispose();
+    _machinesRefreshTrigger.dispose();
     super.dispose();
+  }
+
+  bool _handleOpenMachines() {
+    if (!mounted) return false;
+    final snapshot = widget.controller.snapshot;
+    final isEmpty =
+        snapshot != null && snapshot.machines.isEmpty && snapshot.spaces.isEmpty;
+    if (isEmpty || MediaQuery.sizeOf(context).width >= _expandedBreakpoint) {
+      return false;
+    }
+    setState(() {
+      _openMachineId = null;
+      _openTerminalAddr = null;
+      _overviewOpen = false;
+      _overviewFromTerminal = false;
+      _terminalFromOverview = false;
+    });
+    _selectTab(_CompactTab.machines);
+    return true;
   }
 
   void _selectTab(_CompactTab tab) {
@@ -528,13 +552,22 @@ class _AnywhereShellState extends State<AnywhereShell> {
                         ),
                       ),
                     )
-                  else
+                  else if (_compactTab == _CompactTab.spaces)
                     InstrumentIconButton(
                       icon: LucideIcons300.plus,
                       tooltip: context.l10n.commonNew,
                       iconSize: 20,
                       iconColor: tokens.fgSecondary,
                       onPressed: () => unawaited(_router.openNewMenu(context)),
+                    )
+                  else
+                    InstrumentIconButton(
+                      key: const Key('machines-tab-refresh'),
+                      icon: LucideIcons300.refreshCw,
+                      tooltip: context.l10n.machinesRefresh,
+                      iconSize: 19,
+                      iconColor: tokens.fgSecondary,
+                      onPressed: () => _machinesRefreshTrigger.value++,
                     ),
                   InstrumentIconButton(
                     icon: LucideIcons300.settings,
@@ -568,20 +601,26 @@ class _AnywhereShellState extends State<AnywhereShell> {
                             fromTerminal: false,
                           ),
                     ),
+                    MachinesManagerScreen(
+                      controller: widget.controller,
+                      embedded: true,
+                      refreshListenable: _machinesRefreshTrigger,
+                    ),
                   ],
                 ),
               ),
             ],
           ),
         ),
-        Positioned(
-          left: 16,
-          right: 16,
-          bottom: bottomSafe + 12,
-          child: _JumpPill(
-            onTap: () => unawaited(_router.openJumpAndPalette(context)),
+        if (_compactTab != _CompactTab.machines)
+          Positioned(
+            left: 16,
+            right: 16,
+            bottom: bottomSafe + 12,
+            child: _JumpPill(
+              onTap: () => unawaited(_router.openJumpAndPalette(context)),
+            ),
           ),
-        ),
       ],
     );
   }
@@ -675,7 +714,7 @@ class _AnywhereShellState extends State<AnywhereShell> {
   }
 }
 
-/// Large typographic page switcher: the two destinations are the title.
+/// Large typographic page switcher: the three destinations are the title.
 class _CompactHeader extends StatelessWidget {
   const _CompactHeader({
     super.key,
@@ -692,9 +731,62 @@ class _CompactHeader extends StatelessWidget {
   final List<Widget> actions;
   final Widget? demoChip;
 
+  static double _measureTextWidth(
+    String text,
+    TextStyle style,
+    TextScaler textScaler,
+    TextDirection textDirection,
+  ) {
+    final painter = TextPainter(
+      text: TextSpan(text: text, style: style),
+      maxLines: 1,
+      textDirection: textDirection,
+      textScaler: textScaler,
+    )..layout();
+    final width = painter.width;
+    painter.dispose();
+    return width;
+  }
+
   @override
   Widget build(BuildContext context) {
     final tokens = AnywhereTokens.of(context);
+    final baseStyle = AnywhereTypography.screenTitle(tokens);
+    final textScaler = MediaQuery.textScalerOf(context);
+    final textDirection = Directionality.of(context);
+    final inboxLabel = context.l10n.navInbox;
+    final spacesLabel = context.l10n.navSpaces;
+    final machinesLabel = context.l10n.navMachines;
+    final wInbox = _measureTextWidth(
+      inboxLabel,
+      baseStyle,
+      textScaler,
+      textDirection,
+    );
+    final wSpaces = _measureTextWidth(
+      spacesLabel,
+      baseStyle,
+      textScaler,
+      textDirection,
+    );
+    final wMachines = _measureTextWidth(
+      machinesLabel,
+      baseStyle,
+      textScaler,
+      textDirection,
+    );
+    final badgeWidth = inboxCount > 0
+        ? 6.0 +
+              (_measureTextWidth(
+                        '$inboxCount',
+                        AnywhereTypography.microMeta(tokens),
+                        textScaler,
+                        textDirection,
+                      ) +
+                      12.0)
+                  .clamp(20.0, 80.0)
+        : 0.0;
+
     return Padding(
       padding: const EdgeInsets.fromLTRB(20, 6, 8, 0),
       child: Column(
@@ -703,30 +795,75 @@ class _CompactHeader extends StatelessWidget {
           Row(
             children: <Widget>[
               Expanded(
-                // Both destinations must stay visible, so the pair shrinks
-                // rather than scrolls on narrow screens or large text.
-                child: FittedBox(
-                  fit: BoxFit.scaleDown,
-                  alignment: Alignment.centerLeft,
-                  child: Row(
-                    children: <Widget>[
-                      _SwitcherWord(
-                        key: const Key('nav-tab-inbox'),
-                        label: context.l10n.navInbox,
-                        selected: activeTab == _CompactTab.inbox,
-                        count: inboxCount,
-                        onTap: () => onSelectTab(_CompactTab.inbox),
-                      ),
-                      const SizedBox(width: 18),
-                      _SwitcherWord(
-                        key: const Key('nav-tab-spaces'),
-                        label: context.l10n.navSpaces,
-                        selected: activeTab == _CompactTab.spaces,
-                        count: 0,
-                        onTap: () => onSelectTab(_CompactTab.spaces),
-                      ),
-                    ],
-                  ),
+                // Keep all three destinations visible with uniform typography
+                // on narrow screens / large text while preserving 56dp tap height.
+                child: LayoutBuilder(
+                  builder: (context, constraints) {
+                    const baseGap = 14.0;
+                    final scalableWidth =
+                        wInbox + wSpaces + wMachines + baseGap * 2;
+                    final naturalTotal = scalableWidth + badgeWidth;
+                    final scale = naturalTotal <= constraints.maxWidth
+                        ? 1.0
+                        : ((constraints.maxWidth - badgeWidth - 2.0) /
+                                  scalableWidth)
+                              .clamp(0.25, 1.0);
+                    final wordStyle = scale < 1.0
+                        ? baseStyle.copyWith(
+                            fontSize: baseStyle.fontSize! * scale,
+                            letterSpacing:
+                                (baseStyle.letterSpacing ?? 0) * scale,
+                          )
+                        : baseStyle;
+                    final gap = baseGap * scale;
+                    final flexInbox =
+                        (wInbox * scale + badgeWidth).ceil().clamp(1, 10000);
+                    final flexSpaces = (wSpaces * scale).ceil().clamp(1, 10000);
+                    final flexMachines =
+                        (wMachines * scale).ceil().clamp(1, 10000);
+                    return Row(
+                      children: <Widget>[
+                        Flexible(
+                          flex: flexInbox,
+                          child: _SwitcherWord(
+                            key: const Key('nav-tab-inbox'),
+                            label: inboxLabel,
+                            style: wordStyle,
+                            badgeLift: 14 * scale,
+                            selected: activeTab == _CompactTab.inbox,
+                            count: inboxCount,
+                            onTap: () => onSelectTab(_CompactTab.inbox),
+                          ),
+                        ),
+                        SizedBox(width: gap),
+                        Flexible(
+                          flex: flexSpaces,
+                          child: _SwitcherWord(
+                            key: const Key('nav-tab-spaces'),
+                            label: spacesLabel,
+                            style: wordStyle,
+                            badgeLift: 14 * scale,
+                            selected: activeTab == _CompactTab.spaces,
+                            count: 0,
+                            onTap: () => onSelectTab(_CompactTab.spaces),
+                          ),
+                        ),
+                        SizedBox(width: gap),
+                        Flexible(
+                          flex: flexMachines,
+                          child: _SwitcherWord(
+                            key: const Key('nav-tab-machines'),
+                            label: machinesLabel,
+                            style: wordStyle,
+                            badgeLift: 14 * scale,
+                            selected: activeTab == _CompactTab.machines,
+                            count: 0,
+                            onTap: () => onSelectTab(_CompactTab.machines),
+                          ),
+                        ),
+                      ],
+                    );
+                  },
                 ),
               ),
               ...actions,
@@ -751,12 +888,16 @@ class _SwitcherWord extends StatelessWidget {
   const _SwitcherWord({
     super.key,
     required this.label,
+    required this.style,
+    required this.badgeLift,
     required this.selected,
     required this.count,
     required this.onTap,
   });
 
   final String label;
+  final TextStyle style;
+  final double badgeLift;
   final bool selected;
   final int count;
   final VoidCallback onTap;
@@ -774,30 +915,41 @@ class _SwitcherWord extends StatelessWidget {
         onTap: onTap,
         child: ConstrainedBox(
           constraints: const BoxConstraints(minHeight: 56),
-          child: ExcludeSemantics(
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.center,
-              children: <Widget>[
-                AnimatedDefaultTextStyle(
-                  duration: Motion.of(context).medium,
-                  curve: Motion.change,
-                  style: AnywhereTypography.screenTitle(tokens).copyWith(
-                    color: selected ? tokens.fgPrimary : tokens.fgMuted,
-                  ),
-                  child: Text(label),
+          child: Align(
+            alignment: Alignment.centerLeft,
+            widthFactor: 1.0,
+            child: ExcludeSemantics(
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.centerLeft,
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.center,
+                  children: <Widget>[
+                    AnimatedDefaultTextStyle(
+                      duration: Motion.of(context).medium,
+                      curve: Motion.change,
+                      style: style.copyWith(
+                        color: selected ? tokens.fgPrimary : tokens.fgMuted,
+                      ),
+                      child: Text(label, maxLines: 1, softWrap: false),
+                    ),
+                    AnimatedSwitcher(
+                      duration: Motion.of(context).short,
+                      child: count > 0
+                          ? Padding(
+                              key: ValueKey<int>(count),
+                              padding: EdgeInsets.only(
+                                left: 6,
+                                bottom: badgeLift,
+                              ),
+                              child: AttentionCountPill(count: count),
+                            )
+                          : const SizedBox.shrink(),
+                    ),
+                  ],
                 ),
-                AnimatedSwitcher(
-                  duration: Motion.of(context).short,
-                  child: count > 0
-                      ? Padding(
-                          key: ValueKey<int>(count),
-                          padding: const EdgeInsets.only(left: 6, bottom: 14),
-                          child: AttentionCountPill(count: count),
-                        )
-                      : const SizedBox.shrink(),
-                ),
-              ],
+              ),
             ),
           ),
         ),

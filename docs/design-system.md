@@ -55,7 +55,7 @@ Space swatches: teal `#2BB5A0`, amber `#E0894A`, indigo `#6E8BF5`, slate `#9A93A
 
 | Style | Use | Spec |
 | --- | --- | --- |
-| `screenTitle` | Screen titles, the `Inbox  Spaces` switcher | Inter 30/36 w600, -0.6 |
+| `screenTitle` | Screen titles, the `Inbox  Spaces  Machines` switcher | Inter 30/36 w600, -0.6 |
 | `title` | Bars, sheets, dialogs | Inter 17 w600 |
 | `cardPrimary` | Row primary line | Inter 15 w500 |
 | `cardSecondary` | Prose | Inter 13 |
@@ -99,10 +99,10 @@ Space swatches: teal `#2BB5A0`, amber `#E0894A`, indigo `#6E8BF5`, slate `#9A93A
    - Left-aligned editorial page: mono `anywhere` wordmark with a small ink emblem, then the headline `Your agents, wherever you are.` and one line of value.
    - Primary ink `Connect a machine` and text `Try the demo` at the bottom.
 2. **Shell (compact)**:
-   - There is no bottom navigation. The header title is the switcher: `Inbox  Spaces` in display type (selected `fg.primary`, other `fg.muted`), with Inbox's amber unread count superscripted.
+   - There is no bottom navigation. The header title is the switcher: `Inbox  Spaces  Machines` in display type (selected `fg.primary`, others `fg.muted`), with Inbox's amber unread count superscripted.
    - Pages change from the header only. Inbox rows own horizontal swipes for pin and interrupt.
-   - Right actions: sort (Inbox) or `+` (Spaces), and Settings. In demo mode a `DEMO ×` chip sits under the switcher.
-   - A floating **Jump pill** (`Jump to a terminal…  >`) is docked at thumb height.
+   - Right actions: sort (Inbox), `+` (Spaces), or Refresh (Machines), plus Settings. In demo mode a `DEMO ×` chip sits under the switcher.
+   - A floating **Jump pill** (`Jump to a terminal…  >`) is docked at thumb height on Inbox and Spaces (hidden on Machines).
    - The home pages stay mounted under Overview and Terminal.
 3. **Inbox**:
    - Uppercase mono section labels with counts.
@@ -125,7 +125,7 @@ Space swatches: teal `#2BB5A0`, amber `#E0894A`, indigo `#6E8BF5`, slate `#9A93A
    - **Compose** is a raised panel with a hairline edge and an inverted round send button.
 7. **Jump & Command palette, sheets, dialogs**: sheets are raised, with a left-aligned `title` and a drag handle; rows are flat, metadata is mono, and agent state uses `StatusGlyph`.
 8. **Settings / Machines & SSH**:
-   - Settings is a flat grouped list with monochrome icons and uppercase group labels; machines are listed once.
+   - Settings is a flat grouped list (`Look`, `Input`, `More`) with monochrome icons and uppercase group labels; machines live in the top-level `Machines` tab (or sidebar footer on expanded screens) rather than inside Settings.
    - Machines & SSH uses a typographic segmented control (`Machines / Jump hosts / Credentials / Import`).
    - Add and Edit open full-screen forms with persistent labels: required fields first, an `Advanced` section collapsed by default.
    - Authentication is a `Sign in with  Password | Key | Ask each time` segmented control. `Password` (the default for new entries) shows a masked field with a show/hide toggle and saves a `user@host` password credential; an edit leaves it unchanged unless retyped. `Key` picks a key credential; `Ask each time` saves nothing.
@@ -150,7 +150,7 @@ The UI ships in English and Simplified Chinese. Settings → **Language** offers
 
 | English | 中文 |
 | --- | --- |
-| Inbox / Spaces | 收件箱 / 空间 |
+| Inbox / Spaces / Machines | 收件箱 / 空间 / 机器 |
 | Needs you · Working · Done · Idle | 待你处理 · 进行中 · 已完成 · 空闲 |
 | Space · Tab · Pane | 空间 · 标签页 · 窗格 |
 | Pane Overview | 分屏总览 |
@@ -173,13 +173,13 @@ Motion only says where something came from, where it went, or what changed. All 
 | --- | --- | --- |
 | `micro` | 120ms | Press feedback, toggles |
 | `short` | 200ms | Status changes, fades, the Answer strip, the demo chip, counts, row entrances |
-| `medium` | 280ms | Page pushes and back, Inbox ↔ Spaces |
+| `medium` | 280ms | Page pushes and back, Inbox ↔ Spaces ↔ Machines |
 | `long` | 360ms | Sheets |
 
 - **Curves:** `Motion.enter` (emphasized decelerate) for arrivals; `Motion.exit` (emphasized accelerate) for departures, at 0.75× the arrival duration; `Motion.change` (ease-in-out cubic) for changes in place.
 - **Only opacity and transform animate.** A change in size goes through `AnimatedSize`.
 - **Pages:** routes and the shell's in-place pages (Space overview, Terminal, pane map) share an X-axis shared-axis fade-through. The new page arrives from 24dp to the right while the old one leaves 24dp to the left; back reverses it. The home pages stay mounted underneath (`SharedAxisStack`).
-- **Inbox ↔ Spaces:** tapping the header moves the pages over 280ms, and the two words cross-fade. Inbox rows own horizontal swipes, so there is no swipe paging.
+- **Inbox ↔ Spaces ↔ Machines:** tapping the header moves the pages over 280ms, and the words cross-fade. Inbox rows own horizontal swipes, so there is no swipe paging.
 - **Sheets:** rise in 360ms and leave in 270ms.
 - **Status glyphs:** cross-fade with a 0.8→1 scale. The `Needs you` halo breathes three times when it appears, then rests. It is the only repeating motion besides the working spinner.
 - **Rows:** a newly appearing Inbox or Space row (by key) rises 6dp while it fades in. Rows in one batch start 30ms apart, staggering at most six.

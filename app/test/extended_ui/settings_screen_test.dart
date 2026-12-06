@@ -30,7 +30,7 @@ void main() {
   }
 
   testWidgets(
-    'renders grouped Machines, Look, Input, and More sections and switches Appearance, Terminal theme, and Font via picker sheets',
+    'renders grouped Look, Input, and More sections without Machines and switches Appearance, Terminal theme, and Font via picker sheets',
     (WidgetTester tester) async {
       await initController(tester);
       tester.view.physicalSize = const Size(800, 1100);
@@ -45,16 +45,18 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      // Uppercase mono group labels
-      expect(find.text('MACHINES'), findsOneWidget);
+      // Uppercase mono group labels (Machines moved to top-level tab)
+      expect(find.text('MACHINES'), findsNothing);
+      expect(find.text('demo-studio'), findsNothing);
+      expect(find.text('direct'), findsNothing);
+      expect(find.text('Add machine'), findsNothing);
+      expect(
+        find.byKey(const ValueKey<String>('settings-add-machine')),
+        findsNothing,
+      );
       expect(find.text('LOOK'), findsOneWidget);
       expect(find.text('INPUT'), findsOneWidget);
       expect(find.text('MORE'), findsOneWidget);
-
-      // Machines list shows active machine with direct route and + Add machine
-      expect(find.text('demo-studio'), findsOneWidget);
-      expect(find.text('direct'), findsOneWidget);
-      expect(find.text('Add machine'), findsOneWidget);
 
       // Look rows show current values and rounded icon badges
       expect(find.text('Appearance'), findsOneWidget);
@@ -174,15 +176,11 @@ void main() {
       await initController(tester);
       final soundPlayer = platform.soundAlertPlayer as FakeSoundAlertPlayer;
       final netMonitor = platform.networkMonitor as FakeNetworkMonitor;
-      var openedMachines = 0;
 
       await tester.pumpWidget(
         buildTestHost(
           controller: controller,
-          child: SettingsScreen(
-            controller: controller,
-            onOpenMachines: () => openedMachines++,
-          ),
+          child: SettingsScreen(controller: controller),
         ),
       );
       await tester.pumpAndSettle();
@@ -289,15 +287,6 @@ void main() {
       await tester.tap(demoSwitch);
       await tester.pumpAndSettle();
       expect(controller.snapshot!.demoMode, isTrue);
-
-      // Add machine row invokes callback
-      final machinesRow = find.byKey(
-        const ValueKey<String>('settings-add-machine'),
-      );
-      await tester.scrollUntilVisible(machinesRow, -200);
-      tester.widget<HerdrSettingsRow>(machinesRow).onTap!();
-      await tester.pumpAndSettle();
-      expect(openedMachines, 1);
 
       // Alerts & backup sheet: sound previews and JSON export/import
       final alertsRow = find.byKey(
@@ -417,7 +406,7 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        expect(find.byType(HerdrGroupCard), findsNWidgets(4));
+        expect(find.byType(HerdrGroupCard), findsNWidgets(3));
         expect(find.byType(BackdropFilter), findsNothing);
 
         // Open Font sheet and verify single-row 3-segment stepper fits 360dp width

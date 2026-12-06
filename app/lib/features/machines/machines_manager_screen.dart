@@ -22,9 +22,19 @@ class MachinesManagerScreen extends StatefulWidget {
   const MachinesManagerScreen({
     super.key,
     required this.controller,
+    this.embedded = false,
+    this.refreshListenable,
   });
 
   final AnywhereController controller;
+
+  /// When true, renders only the body inside the host shell tab without a
+  /// nested [Scaffold] or duplicate [AppBar].
+  final bool embedded;
+
+  /// Optional external trigger (e.g. a shell header Refresh action) that
+  /// reloads profiles, jump hosts, credentials, and host readiness.
+  final Listenable? refreshListenable;
 
   @override
   State<MachinesManagerScreen> createState() => _MachinesManagerScreenState();
@@ -44,15 +54,30 @@ class _MachinesManagerScreenState extends State<MachinesManagerScreen> {
   @override
   void initState() {
     super.initState();
+    widget.refreshListenable?.addListener(_onRefreshRequested);
     _reloadAll();
   }
 
   @override
   void didUpdateWidget(covariant MachinesManagerScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (oldWidget.refreshListenable != widget.refreshListenable) {
+      oldWidget.refreshListenable?.removeListener(_onRefreshRequested);
+      widget.refreshListenable?.addListener(_onRefreshRequested);
+    }
     if (oldWidget.controller != widget.controller) {
       _reloadAll();
     }
+  }
+
+  @override
+  void dispose() {
+    widget.refreshListenable?.removeListener(_onRefreshRequested);
+    super.dispose();
+  }
+
+  void _onRefreshRequested() {
+    unawaited(_reloadAll());
   }
 
   Future<void> _reloadAll() async {
@@ -140,6 +165,70 @@ class _MachinesManagerScreenState extends State<MachinesManagerScreen> {
       ]),
       builder: (BuildContext context, _) {
         final snapshot = widget.controller.snapshot;
+        final body = SafeArea(
+          top: false,
+          child: Column(
+            children: <Widget>[
+              Padding(
+                padding: EdgeInsets.fromLTRB(
+                  gutter,
+                  widget.embedded ? 12 : 4,
+                  gutter,
+                  8,
+                ),
+                child: InstrumentSegmentedControl<_MachinesTab>(
+                  compact: true,
+                  selected: _tab,
+                  onChanged: (_MachinesTab next) =>
+                      setState(() => _tab = next),
+                  segments: <InstrumentSegment<_MachinesTab>>[
+                    InstrumentSegment<_MachinesTab>(
+                      key: const ValueKey<String>('machines-tab-list'),
+                      value: _MachinesTab.machines,
+                      label: context.l10n.machinesTabMachines,
+                    ),
+                    InstrumentSegment<_MachinesTab>(
+                      key: const ValueKey<String>('machines-tab-jumps'),
+                      value: _MachinesTab.jumpHosts,
+                      label: context.l10n.machinesTabJumpHosts,
+                      semanticsLabel:
+                          context.l10n.machinesTabJumpHostsSemantics,
+                    ),
+                    InstrumentSegment<_MachinesTab>(
+                      key: const ValueKey<String>('machines-tab-creds'),
+                      value: _MachinesTab.credentials,
+                      label: context.l10n.machinesTabCredentials,
+                    ),
+                    InstrumentSegment<_MachinesTab>(
+                      key: const ValueKey<String>('machines-tab-discover'),
+                      value: _MachinesTab.discover,
+                      label: context.l10n.machinesTabImport,
+                      semanticsLabel: context.l10n.machinesTabImportSemantics,
+                    ),
+                  ],
+                ),
+              ),
+              Expanded(
+                child: switch (_tab) {
+                  _MachinesTab.machines =>
+                    _buildMachinesTab(snapshot, tokens, gutter),
+                  _MachinesTab.jumpHosts =>
+                    _buildJumpHostsTab(tokens, gutter),
+                  _MachinesTab.credentials => CredentialsManagerSection(
+                      controller: widget.controller,
+                      credentials: _credentials,
+                      onChanged: _reloadAll,
+                    ),
+                  _MachinesTab.discover => SshImportDiscoverSection(
+                      controller: widget.controller,
+                      onImported: _reloadAll,
+                    ),
+                },
+              ),
+            ],
+          ),
+        );
+        if (widget.embedded) return body;
         return Scaffold(
           backgroundColor: tokens.bgCanvas,
           appBar: AppBar(
@@ -170,64 +259,7 @@ class _MachinesManagerScreenState extends State<MachinesManagerScreen> {
               ),
             ],
           ),
-          body: SafeArea(
-            top: false,
-            child: Column(
-              children: <Widget>[
-                Padding(
-                  padding: EdgeInsets.fromLTRB(gutter, 4, gutter, 8),
-                  child: InstrumentSegmentedControl<_MachinesTab>(
-                    compact: true,
-                    selected: _tab,
-                    onChanged: (_MachinesTab next) =>
-                        setState(() => _tab = next),
-                    segments: <InstrumentSegment<_MachinesTab>>[
-                      InstrumentSegment<_MachinesTab>(
-                        key: const ValueKey<String>('machines-tab-list'),
-                        value: _MachinesTab.machines,
-                        label: context.l10n.machinesTabMachines,
-                      ),
-                      InstrumentSegment<_MachinesTab>(
-                        key: const ValueKey<String>('machines-tab-jumps'),
-                        value: _MachinesTab.jumpHosts,
-                        label: context.l10n.machinesTabJumpHosts,
-                        semanticsLabel:
-                            context.l10n.machinesTabJumpHostsSemantics,
-                      ),
-                      InstrumentSegment<_MachinesTab>(
-                        key: const ValueKey<String>('machines-tab-creds'),
-                        value: _MachinesTab.credentials,
-                        label: context.l10n.machinesTabCredentials,
-                      ),
-                      InstrumentSegment<_MachinesTab>(
-                        key: const ValueKey<String>('machines-tab-discover'),
-                        value: _MachinesTab.discover,
-                        label: context.l10n.machinesTabImport,
-                        semanticsLabel: context.l10n.machinesTabImportSemantics,
-                      ),
-                    ],
-                  ),
-                ),
-                Expanded(
-                  child: switch (_tab) {
-                    _MachinesTab.machines =>
-                      _buildMachinesTab(snapshot, tokens, gutter),
-                    _MachinesTab.jumpHosts =>
-                      _buildJumpHostsTab(tokens, gutter),
-                    _MachinesTab.credentials => CredentialsManagerSection(
-                        controller: widget.controller,
-                        credentials: _credentials,
-                        onChanged: _reloadAll,
-                      ),
-                    _MachinesTab.discover => SshImportDiscoverSection(
-                        controller: widget.controller,
-                        onImported: _reloadAll,
-                      ),
-                  },
-                ),
-              ],
-            ),
-          ),
+          body: body,
         );
       },
     );

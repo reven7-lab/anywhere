@@ -393,6 +393,135 @@ void main() {
       await delegate.dispose();
     });
 
+    test(
+      'FlutterTerminalInputDelegate recovers backspace after voice cursor drift, sentinel-only composing, out-of-range composing, and KEYCODE_DEL',
+      () async {
+        final setEditingStates = <Map<Object?, Object?>>[];
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+            .setMockMethodCallHandler(SystemChannels.textInput, (call) async {
+          if (call.method == 'TextInput.setEditingState' &&
+              call.arguments is Map<Object?, Object?>) {
+            setEditingStates.add(call.arguments as Map<Object?, Object?>);
+          }
+          return null;
+        });
+        addTearDown(() {
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+              .setMockMethodCallHandler(SystemChannels.textInput, null);
+        });
+
+        final delegate = FlutterTerminalInputDelegate();
+        final events = <TerminalInputEvent>[];
+        final sub = delegate.events.listen(events.add);
+        await delegate.focus();
+        setEditingStates.clear();
+
+        // 1. Voice cancel leaves sentinel with cursor moved before it (offset 0) -> must reset to offset 1.
+        delegate.updateEditingValue(
+          const TextEditingValue(
+            text: '\u200B',
+            selection: TextSelection.collapsed(offset: 0),
+          ),
+        );
+        expect(
+          delegate.currentTextEditingValue,
+          const TextEditingValue(
+            text: '\u200B',
+            selection: TextSelection.collapsed(offset: 1),
+          ),
+        );
+        expect(setEditingStates, hasLength(1));
+
+        // 2. Voice IME leaves composing span wrapping only the sentinel -> clears composing and resets sentinel.
+        setEditingStates.clear();
+        delegate.updateEditingValue(
+          const TextEditingValue(
+            text: '\u200B',
+            selection: TextSelection.collapsed(offset: 1),
+            composing: TextRange(start: 0, end: 1),
+          ),
+        );
+        expect(delegate.currentTextEditingValue!.composing.isValid, isFalse);
+        expect(setEditingStates, hasLength(1));
+
+        // 3. Hardware / IME-dispatched Backspace (KEYCODE_DEL) works while focused and not composing.
+        final handledDown = delegate.handleHardwareKeyEvent(
+          const KeyDownEvent(
+            physicalKey: PhysicalKeyboardKey.backspace,
+            logicalKey: LogicalKeyboardKey.backspace,
+            timeStamp: Duration.zero,
+          ),
+        );
+        final handledRepeat = delegate.handleHardwareKeyEvent(
+          const KeyRepeatEvent(
+            physicalKey: PhysicalKeyboardKey.backspace,
+            logicalKey: LogicalKeyboardKey.backspace,
+            timeStamp: Duration(milliseconds: 50),
+          ),
+        );
+        final handledUp = delegate.handleHardwareKeyEvent(
+          const KeyUpEvent(
+            physicalKey: PhysicalKeyboardKey.backspace,
+            logicalKey: LogicalKeyboardKey.backspace,
+            timeStamp: Duration(milliseconds: 80),
+          ),
+        );
+        expect(handledDown, isTrue);
+        expect(handledRepeat, isTrue);
+        expect(handledUp, isTrue);
+
+        // 4. Out-of-range composing span from a buggy voice IME does not throw RangeError.
+        delegate.updateEditingValue(
+          const TextEditingValue(
+            text: '\u200B你好',
+            selection: TextSelection.collapsed(offset: 3),
+            composing: TextRange(start: 1, end: 10),
+          ),
+        );
+        // While real non-sentinel composing is active, Backspace stays with the IME.
+        final handledMidComposing = delegate.handleHardwareKeyEvent(
+          const KeyDownEvent(
+            physicalKey: PhysicalKeyboardKey.backspace,
+            logicalKey: LogicalKeyboardKey.backspace,
+            timeStamp: Duration(milliseconds: 100),
+          ),
+        );
+        expect(handledMidComposing, isFalse);
+
+        // 5. Cancelling uncommitted voice text (no sentinel) directly to empty resets sentinel without deleting terminal output.
+        delegate.updateEditingValue(
+          const TextEditingValue(
+            text: '语音草稿',
+            selection: TextSelection.collapsed(offset: 4),
+            composing: TextRange(start: 0, end: 4),
+          ),
+        );
+        delegate.updateEditingValue(TextEditingValue.empty);
+        expect(
+          delegate.currentTextEditingValue,
+          const TextEditingValue(
+            text: '\u200B',
+            selection: TextSelection.collapsed(offset: 1),
+          ),
+        );
+
+        // Next backspace on the clean sentinel deletes normally.
+        delegate.updateEditingValue(TextEditingValue.empty);
+
+        await Future<void>.delayed(Duration.zero);
+        expect(events, <TerminalInputEvent>[
+          const TerminalInputEvent.deleteBackward(1),
+          const TerminalInputEvent.deleteBackward(1),
+          const TerminalInputEvent.composingText('你好'),
+          const TerminalInputEvent.composingText('语音草稿'),
+          const TerminalInputEvent.deleteBackward(1),
+        ]);
+
+        await sub.cancel();
+        await delegate.dispose();
+      },
+    );
+
     test('AndroidPlatformTerminalInputDelegate relays native callbacks over MethodChannel',
         () async {
       const channel =

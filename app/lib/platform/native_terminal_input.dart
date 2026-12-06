@@ -91,15 +91,16 @@ class FlutterTerminalInputDelegate
     with TextInputClient
     implements NativeTerminalInputDelegate {
   static const String _sentinel = '\u200B';
+  static const TextEditingValue _sentinelValue = TextEditingValue(
+    text: _sentinel,
+    selection: TextSelection.collapsed(offset: 1),
+  );
 
   final StreamController<TerminalInputEvent> _controller =
       StreamController<TerminalInputEvent>.broadcast();
   TextInputConnection? _connection;
   bool _hardwareHandlerAttached = false;
-  TextEditingValue _currentValue = const TextEditingValue(
-    text: _sentinel,
-    selection: TextSelection.collapsed(offset: 1),
-  );
+  TextEditingValue _currentValue = _sentinelValue;
 
   @override
   TerminalInputBackend get backend => TerminalInputBackend.flutter;
@@ -151,22 +152,44 @@ class FlutterTerminalInputDelegate
     _hardwareHandlerAttached = false;
   }
 
-  bool get _isComposing =>
-      _currentValue.composing.isValid && !_currentValue.composing.isCollapsed;
+  static bool _hasNonSentinelComposing(TextEditingValue value) {
+    final composing = value.composing;
+    if (!composing.isValid || composing.isCollapsed) return false;
+    final start = composing.start.clamp(0, value.text.length);
+    final end = composing.end.clamp(start, value.text.length);
+    return value.text.substring(start, end).replaceAll(_sentinel, '').isNotEmpty;
+  }
 
-  /// Handles hardware or OEM-dispatched Enter key events while focused so Enter
-  /// is neither dropped nor double-emitted by the platform text input adaptor.
+  static bool _needsSentinelReset(TextEditingValue value) =>
+      value.text != _sentinel ||
+      value.selection != _sentinelValue.selection ||
+      value.composing.isValid;
+
+  bool get _isComposing => _hasNonSentinelComposing(_currentValue);
+
+  /// Handles hardware or IME-dispatched Enter and Backspace key events while
+  /// focused so neither is dropped when the sentinel buffer is empty or desynced,
+  /// and returning `true` prevents double dispatch through `InputConnectionAdaptor`.
   bool handleHardwareKeyEvent(KeyEvent event) {
     if (_connection == null || !_connection!.attached || _isComposing) {
       return false;
     }
     final key = event.logicalKey;
-    if (key != LogicalKeyboardKey.enter &&
-        key != LogicalKeyboardKey.numpadEnter) {
+    final isEnter =
+        key == LogicalKeyboardKey.enter || key == LogicalKeyboardKey.numpadEnter;
+    final isBackspace = key == LogicalKeyboardKey.backspace;
+    if (!isEnter && !isBackspace) {
       return false;
     }
     if (event is KeyDownEvent || event is KeyRepeatEvent) {
-      _emit(const TerminalInputEvent.keyEvent(key: 'enter'));
+      if (isEnter) {
+        _emit(const TerminalInputEvent.keyEvent(key: 'enter'));
+      } else {
+        _emit(const TerminalInputEvent.deleteBackward(1));
+        if (_needsSentinelReset(_currentValue)) {
+          _resetSentinel();
+        }
+      }
       return true;
     }
     if (event is KeyUpEvent) {
@@ -176,27 +199,38 @@ class FlutterTerminalInputDelegate
   }
 
   void _resetSentinel() {
-    _currentValue = const TextEditingValue(
-      text: _sentinel,
-      selection: TextSelection.collapsed(offset: 1),
-    );
+    _currentValue = _sentinelValue;
     _connection?.setEditingState(_currentValue);
   }
 
   @override
   void updateEditingValue(TextEditingValue value) {
+    final prev = _currentValue;
+    final prevHadRealComposing = _hasNonSentinelComposing(prev);
     _currentValue = value;
     final text = value.text;
     final hasLineBreak = text.contains('\n') || text.contains('\r');
     final composing = value.composing;
     if (!hasLineBreak && composing.isValid && !composing.isCollapsed) {
-      final raw = text.substring(composing.start, composing.end);
-      _emit(TerminalInputEvent.composingText(raw.replaceAll(_sentinel, '')));
-      return;
+      final start = composing.start.clamp(0, text.length);
+      final end = composing.end.clamp(start, text.length);
+      final raw = text.substring(start, end).replaceAll(_sentinel, '');
+      if (raw.isNotEmpty) {
+        _emit(TerminalInputEvent.composingText(raw));
+        return;
+      }
+      // Some voice IMEs wrap only the sentinel in a composing span on stop/cancel;
+      // clear it immediately so subsequent backspaces are not trapped.
+      if (text.replaceAll(_sentinel, '').isEmpty) {
+        _resetSentinel();
+        return;
+      }
     }
 
     if (text.isEmpty) {
-      _emit(const TerminalInputEvent.deleteBackward(1));
+      if (!prevHadRealComposing || prev.text.contains(_sentinel)) {
+        _emit(const TerminalInputEvent.deleteBackward(1));
+      }
       _resetSentinel();
       return;
     }
@@ -204,6 +238,13 @@ class FlutterTerminalInputDelegate
     final committed = text.replaceAll(_sentinel, '');
     if (committed.isNotEmpty) {
       _emitCommittedText(committed, _emit);
+      _resetSentinel();
+      return;
+    }
+
+    // Only sentinel characters remain: restore cursor behind the single sentinel
+    // if a voice IME drifted selection to offset 0, selected it, or left composing valid.
+    if (_needsSentinelReset(value)) {
       _resetSentinel();
     }
   }

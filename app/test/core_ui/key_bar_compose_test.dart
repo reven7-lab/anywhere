@@ -252,6 +252,11 @@ void main() {
       await tester.pump();
       expect(find.text('with jitter'), findsOneWidget);
 
+      // Simulate focus lost to microphone permission prompt or system speech dialog.
+      FocusManager.instance.primaryFocus?.unfocus();
+      await tester.pump();
+      expect(tester.widget<TextField>(find.byType(TextField)).focusNode!.hasFocus, isFalse);
+
       fakeSpeech.emitEvent(
         const SpeechDictationEvent(
           state: SpeechDictationState.idle,
@@ -260,6 +265,13 @@ void main() {
         ),
       );
       await tester.pump();
+      final composeField = tester.widget<TextField>(find.byType(TextField));
+      expect(composeField.focusNode!.hasFocus, isTrue);
+      expect(composeField.controller!.value.composing, TextRange.empty);
+      expect(
+        composeField.controller!.selection,
+        TextSelection.collapsed(offset: composeField.controller!.text.length),
+      );
 
       // Submit delivers the attachment path and the text in one forced send.
       await tester.tap(find.byTooltip('Send prompt'));

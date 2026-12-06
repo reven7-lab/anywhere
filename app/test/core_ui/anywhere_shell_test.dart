@@ -1,4 +1,5 @@
 import 'package:anywhere/core/anywhere_client.dart';
+import 'package:anywhere/core/anywhere_router.dart';
 import '../support/fake_anywhere_client.dart';
 import 'package:anywhere/features/jump_palette/jump_palette_sheet.dart';
 import 'package:anywhere/features/machines/host_key_prompt_dialog.dart';
@@ -96,8 +97,21 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      // Typographic Inbox / Spaces header and a floating Jump pill; no bottom nav.
+      // Typographic Inbox / Spaces / Machines header and a floating Jump pill; no bottom nav.
       expect(find.byKey(const Key('compact-header')), findsOneWidget);
+      expect(find.byKey(const Key('nav-tab-machines')), findsOneWidget);
+      expect(
+        tester.getRect(find.byKey(const Key('nav-tab-inbox'))).height,
+        greaterThanOrEqualTo(48),
+      );
+      expect(
+        tester.getRect(find.byKey(const Key('nav-tab-spaces'))).height,
+        greaterThanOrEqualTo(48),
+      );
+      expect(
+        tester.getRect(find.byKey(const Key('nav-tab-machines'))).height,
+        greaterThanOrEqualTo(48),
+      );
       expect(find.byKey(const Key('bottom-nav-bar')), findsNothing);
       final pill = tester.getRect(find.byKey(const Key('jump-pill')));
       expect(pill.height, greaterThanOrEqualTo(48));
@@ -108,6 +122,48 @@ void main() {
       await tester.fling(find.byType(PageView), const Offset(-300, 0), 1200);
       await tester.pumpAndSettle();
       expect(find.text('lumen-api'), findsNothing);
+
+      // Tapping Machines shows the embedded manager with header Refresh and hides Jump pill.
+      await tester.tap(find.byKey(const Key('nav-tab-machines')));
+      await tester.pumpAndSettle();
+      expect(find.byType(MachinesManagerScreen), findsOneWidget);
+      expect(find.byTooltip('Back'), findsNothing);
+      expect(find.byKey(const Key('machines-tab-refresh')), findsOneWidget);
+      expect(find.byTooltip('Refresh machines and readiness'), findsOneWidget);
+      expect(find.byKey(const Key('jump-pill')), findsNothing);
+      expect(find.text('demo-studio'), findsOneWidget);
+
+      await client.upsertSshProfile(
+        record: FfiSshProfileRecord(
+          id: 'p-refresh-check',
+          name: 'fresh-box',
+          host: 'fresh.internal',
+          port: 22,
+          username: 'dev',
+          hcSession: 'default',
+          remoteOs: FfiRemoteOs.unix,
+          enabled: true,
+          createdMs: BigInt.from(1),
+          updatedMs: BigInt.from(1),
+        ),
+      );
+      await tester.tap(find.byKey(const Key('machines-tab-refresh')));
+      await tester.pumpAndSettle();
+      expect(find.text('fresh-box'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+
+      await tester.tap(find.byKey(const Key('nav-tab-spaces')));
+      await tester.pumpAndSettle();
+      expect(find.text('lumen-api'), findsOneWidget);
+      expect(find.byKey(const Key('jump-pill')), findsOneWidget);
+
+      // AnywhereRouter.openMachines switches directly to the Machines tab in compact mode.
+      final shellCtx = tester.element(find.byKey(const Key('compact-header')));
+      await AnywhereRouter.of(shellCtx).openMachines(shellCtx);
+      await tester.pumpAndSettle();
+      expect(find.byType(MachinesManagerScreen), findsOneWidget);
+      expect(find.byTooltip('Back'), findsNothing);
+      expect(find.byKey(const Key('jump-pill')), findsNothing);
 
       await tester.tap(find.byKey(const Key('nav-tab-spaces')));
       await tester.pumpAndSettle();
@@ -420,6 +476,15 @@ void main() {
         await tester.tap(find.text('Try the demo'));
         await tester.pumpAndSettle();
         expect(find.byKey(const Key('compact-header')), findsOneWidget);
+        expect(tester.takeException(), isNull);
+
+        await tester.tap(find.byKey(const Key('nav-tab-machines')));
+        await tester.pumpAndSettle();
+        expect(find.byType(MachinesManagerScreen), findsOneWidget);
+        expect(
+          tester.getRect(find.byKey(const Key('nav-tab-machines'))).height,
+          greaterThanOrEqualTo(48),
+        );
         expect(tester.takeException(), isNull);
 
         await tester.tap(find.byKey(const Key('nav-tab-spaces')));

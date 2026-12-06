@@ -56,6 +56,7 @@ void main() {
 
     expect(find.text('收件箱'), findsOneWidget);
     expect(find.text('空间'), findsOneWidget);
+    expect(find.text('机器'), findsOneWidget);
     expect(find.textContaining('待你处理'), findsWidgets);
     expect(find.text('跳转到终端…'), findsOneWidget);
     expect(find.text('Approve edit to src/retry.py'), findsOneWidget);
@@ -92,6 +93,16 @@ void main() {
       textScale: 1.3,
     );
     expect(find.text('收件箱'), findsOneWidget);
+    expect(find.text('机器'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+
+    await tester.tap(find.byKey(const Key('nav-tab-machines')));
+    await tester.pumpAndSettle();
+    expect(find.text('添加 SSH 配置'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+
+    await tester.tap(find.byKey(const Key('nav-tab-inbox')));
+    await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
 
     await tester.tap(find.text('Approve edit to src/retry.py'));

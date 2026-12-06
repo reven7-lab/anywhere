@@ -64,6 +64,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get navSpaces => '空间';
 
   @override
+  String get navMachines => '机器';
+
+  @override
   String navInboxUnread(int count) {
     return '收件箱，$count 条未读';
   }

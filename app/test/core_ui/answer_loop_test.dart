@@ -180,12 +180,20 @@ void main() {
     await _teardown(h);
   });
 
-  testWidgets('settings lists machines once', (tester) async {
+  testWidgets('machines live in a top-level tab rather than inside settings', (
+    tester,
+  ) async {
     final h = await _pumpShell(tester);
+    expect(find.byKey(const Key('nav-tab-machines')), findsOneWidget);
     await tester.tap(find.byTooltip('Settings').first);
     await tester.pumpAndSettle();
     expect(find.byType(SettingsScreen), findsOneWidget);
+    expect(find.text('MACHINES'), findsNothing);
     expect(find.text('Machines & SSH'), findsNothing);
+    expect(
+      find.byKey(const ValueKey<String>('settings-add-machine')),
+      findsNothing,
+    );
     await _teardown(h);
   });
 }

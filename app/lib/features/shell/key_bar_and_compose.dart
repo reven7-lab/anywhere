@@ -792,8 +792,10 @@ class _FloatingComposeCardState extends State<FloatingComposeCard> {
     _textCtrl.value = TextEditingValue(
       text: updated,
       selection: TextSelection.collapsed(offset: updated.length),
+      composing: TextRange.empty,
     );
     _onTextChanged(updated);
+    _focusNode.requestFocus();
   }
 
   Future<void> _pasteClipboard() async {

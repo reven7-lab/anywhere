@@ -60,8 +60,8 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('设置'), findsOneWidget);
-      expect(find.text('机器'), findsWidgets);
-      expect(find.text('添加机器'), findsOneWidget);
+      expect(find.text('机器'), findsNothing);
+      expect(find.text('添加机器'), findsNothing);
       expect(find.text('外观'), findsOneWidget);
       expect(find.text('语言'), findsOneWidget);
       expect(find.text('Settings'), findsNothing);

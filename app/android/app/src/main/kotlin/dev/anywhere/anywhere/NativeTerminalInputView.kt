@@ -114,8 +114,16 @@ private class NativeTerminalInputPlatformView(
     private inner class TerminalInputConnection(target: InputConnection) :
         InputConnectionWrapper(target, true) {
 
+        private fun clearBackingEditable() {
+            super.finishComposingText()
+            if (editText.text?.isNotEmpty() == true) {
+                editText.text?.clear()
+            }
+        }
+
         override fun commitText(text: CharSequence?, newCursorPosition: Int): Boolean {
             val committed = text?.toString().orEmpty()
+            clearBackingEditable()
             if (committed.isNotEmpty()) {
                 mainHandler.post {
                     channel.invokeMethod("onCommitText", mapOf("text" to committed))
@@ -133,12 +141,20 @@ private class NativeTerminalInputPlatformView(
         }
 
         override fun deleteSurroundingText(beforeLength: Int, afterLength: Int): Boolean {
+            clearBackingEditable()
             if (beforeLength > 0) {
                 mainHandler.post {
                     channel.invokeMethod("onDeleteBackward", mapOf("count" to beforeLength))
                 }
             }
             return true
+        }
+
+        override fun deleteSurroundingTextInCodePoints(
+            beforeLength: Int,
+            afterLength: Int,
+        ): Boolean {
+            return deleteSurroundingText(beforeLength, afterLength)
         }
 
         override fun sendKeyEvent(event: KeyEvent): Boolean {

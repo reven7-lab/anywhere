@@ -19,6 +19,7 @@ class AnywhereRouter {
     this.onOpenTerminal,
     this.onOpenActiveTerminal,
     this.onOpenSpaceOverview,
+    this.onOpenMachines,
   });
 
   final AnywhereController controller;
@@ -27,6 +28,10 @@ class AnywhereRouter {
   final VoidCallback? onOpenActiveTerminal;
   final void Function(FfiSpaceSnapshot space, {String? tabId})?
       onOpenSpaceOverview;
+
+  /// Optional in-place handler for switching to the top-level Machines tab.
+  /// Returning `true` skips pushing a standalone [MachinesManagerScreen].
+  final bool Function()? onOpenMachines;
 
   static AnywhereRouter of(BuildContext context) {
     final router = maybeOf(context);
@@ -181,6 +186,9 @@ class AnywhereRouter {
   }
 
   Future<void> openMachines(BuildContext context) {
+    if (onOpenMachines?.call() == true) {
+      return Future<void>.value();
+    }
     return Navigator.of(context).push<void>(
       MaterialPageRoute<void>(
         builder: (_) => AnywhereRouterScope(

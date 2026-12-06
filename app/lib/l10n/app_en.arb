@@ -18,6 +18,7 @@
   "commonNew": "New",
   "navInbox": "Inbox",
   "navSpaces": "Spaces",
+  "navMachines": "Machines",
   "navInboxUnread": "Inbox, {count} unread",
   "@navInboxUnread": {
     "placeholders": {

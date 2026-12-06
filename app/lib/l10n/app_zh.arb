@@ -18,6 +18,7 @@
   "commonNew": "新建",
   "navInbox": "收件箱",
   "navSpaces": "空间",
+  "navMachines": "机器",
   "navInboxUnread": "收件箱，{count} 条未读",
   "settingsLanguage": "语言",
   "languageSystem": "跟随系统",

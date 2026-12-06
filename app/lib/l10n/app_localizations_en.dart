@@ -64,6 +64,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get navSpaces => 'Spaces';
 
   @override
+  String get navMachines => 'Machines';
+
+  @override
   String navInboxUnread(int count) {
     return 'Inbox, $count unread';
   }

@@ -206,6 +206,12 @@ abstract class AppLocalizations {
   /// **'Spaces'**
   String get navSpaces;
 
+  /// No description provided for @navMachines.
+  ///
+  /// In en, this message translates to:
+  /// **'Machines'**
+  String get navMachines;
+
   /// No description provided for @navInboxUnread.
   ///
   /// In en, this message translates to:

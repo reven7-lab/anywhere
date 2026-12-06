@@ -2,36 +2,30 @@ import 'package:lucide_icons_flutter/lucide_icons_300.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/anywhere_client.dart';
-import '../../core/anywhere_router.dart';
-import '../../core/snapshot_queries.dart';
 import '../../l10n/l10n.dart';
 import '../../theme/anywhere_theme.dart';
 import '../../ui/anywhere_ui.dart';
-import '../machines/machines_manager_screen.dart';
 import 'agent_launch_args_sheet.dart';
 import 'alerts_backup_sheet.dart';
 import 'appearance_sheets.dart';
 import 'dictation_settings_sheet.dart';
 
-/// Grouped native Settings hub organizing Machines, Look (Appearance,
+/// Grouped native Settings hub organizing Look (Appearance, Language,
 /// Ghostty terminal theme, Font & rendering), Input (Agent launch args,
 /// Dictation), and More (Demo mode, Alerts & backup, About).
 class SettingsScreen extends StatefulWidget {
   const SettingsScreen({
     super.key,
     required this.controller,
-    this.onOpenMachines,
   });
 
   final AnywhereController controller;
-  final VoidCallback? onOpenMachines;
 
   @override
   State<SettingsScreen> createState() => _SettingsScreenState();
 }
 
 class _SettingsScreenState extends State<SettingsScreen> {
-  List<FfiSshProfileRecord> _profiles = const <FfiSshProfileRecord>[];
   OfflineModelStatus _offlineModelStatus = OfflineModelStatus.notInstalled;
   String _appVersion = kFallbackAppVersion;
   String? _feedback;
@@ -43,7 +37,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
   @override
   void initState() {
     super.initState();
-    _loadProfiles();
     _loadOfflineModelStatus();
     _loadAppVersion();
   }
@@ -55,13 +48,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
       if (mounted && version.isNotEmpty) {
         setState(() => _appVersion = version);
       }
-    } catch (_) {}
-  }
-
-  Future<void> _loadProfiles() async {
-    try {
-      final list = await widget.controller.client.listSshProfiles();
-      if (mounted) setState(() => _profiles = list);
     } catch (_) {}
   }
 
@@ -94,72 +80,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
       } else {
         await widget.controller.disableDemoMode();
       }
-      await _loadProfiles();
     } catch (err) {
       _setError('$err');
     }
-  }
-
-  Future<void> _openMachines() async {
-    if (widget.onOpenMachines != null) {
-      widget.onOpenMachines!();
-      return;
-    }
-    final router = AnywhereRouter.maybeOf(context);
-    if (router != null) {
-      await router.openMachines(context);
-    } else {
-      await Navigator.of(context).push<void>(
-        MaterialPageRoute<void>(
-          builder: (_) => MachinesManagerScreen(controller: widget.controller),
-        ),
-      );
-    }
-    if (mounted) {
-      await _loadProfiles();
-    }
-  }
-
-  List<_SettingsMachineEntry> _buildMachineEntries(
-    FfiAppSnapshot? snapshot,
-    AppLocalizations l10n,
-  ) {
-    final joined = joinMachinesAndProfiles(
-      profiles: _profiles,
-      statuses: snapshot?.machines ?? const <FfiMachineStatus>[],
-      profilesFirst: false,
-    );
-
-    return joined.map((entry) {
-      final status = entry.status;
-      final profile = entry.profile;
-      final state = entry.state;
-      final isJump = profile?.jumpHostId != null ||
-          (status != null && !status.isDirect);
-      final trailingLabel = switch (state) {
-        FfiMachineConnectionState.connected =>
-          isJump ? l10n.settingsMachineJump : l10n.settingsMachineDirect,
-        FfiMachineConnectionState.connectingJump ||
-        FfiMachineConnectionState.connectingTarget ||
-        FfiMachineConnectionState.authenticating ||
-        FfiMachineConnectionState.handshaking =>
-          l10n.settingsMachineConnecting,
-        FfiMachineConnectionState.degraded => l10n.settingsMachineDegraded,
-        FfiMachineConnectionState.authPaused => l10n.settingsMachineAuth,
-        FfiMachineConnectionState.verifyingHostKey => l10n.settingsMachineVerify,
-        FfiMachineConnectionState.disconnected ||
-        FfiMachineConnectionState.suspended =>
-          profile != null
-              ? (isJump ? l10n.settingsMachineJump : l10n.settingsMachineDirect)
-              : l10n.settingsMachineOffline,
-      };
-      return _SettingsMachineEntry(
-        id: entry.id,
-        name: profile?.name ?? entry.id,
-        state: state,
-        trailingLabel: trailingLabel,
-      );
-    }).toList(growable: false);
   }
 
   String _dictationLabel(FfiVoiceEngine engine) {
@@ -188,7 +111,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
         );
         final demoEnabled = snapshot?.demoMode ?? false;
         final l10n = context.l10n;
-        final machines = _buildMachineEntries(snapshot, l10n);
 
         return Scaffold(
           backgroundColor: tokens.bgCanvas,
@@ -233,53 +155,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   const SizedBox(height: 10),
                 ],
 
-                // ---- Machines ----
+                // ---- Look ----
                 InstrumentSectionHeader(
-                  l10n.settingsSectionMachines,
+                  l10n.settingsSectionLook,
                   padding: const EdgeInsets.fromLTRB(4, 8, 4, 8),
                 ),
-                HerdrGroupCard.list(
-                  dividerIndent: 44,
-                  children: <Widget>[
-                    for (final m in machines)
-                      HerdrSettingsRow(
-                        key: ValueKey<String>('settings-machine-${m.id}'),
-                        leading: SizedBox(
-                          width: 16,
-                          child: Center(
-                            child: InstrumentStatusDot(
-                              color: tokens.colorForMachineState(m.state),
-                              size: 8,
-                            ),
-                          ),
-                        ),
-                        label: m.name,
-                        value: m.trailingLabel,
-                        onTap: _openMachines,
-                      ),
-                    HerdrSettingsRow(
-                      key: const ValueKey<String>('settings-add-machine'),
-                      leading: SizedBox(
-                        width: 16,
-                        child: Center(
-                          child: ExcludeSemantics(
-                            child: Icon(
-                              LucideIcons300.plus,
-                              size: 18,
-                              color: tokens.fgSecondary,
-                            ),
-                          ),
-                        ),
-                      ),
-                      label: l10n.settingsAddMachine,
-                      showChevron: false,
-                      onTap: _openMachines,
-                    ),
-                  ],
-                ),
-
-                // ---- Look ----
-                InstrumentSectionHeader(l10n.settingsSectionLook),
                 HerdrGroupCard.list(
                   dividerIndent: 52,
                   children: <Widget>[
@@ -449,18 +329,4 @@ class _SettingsScreenState extends State<SettingsScreen> {
       },
     );
   }
-}
-
-class _SettingsMachineEntry {
-  const _SettingsMachineEntry({
-    required this.id,
-    required this.name,
-    required this.state,
-    required this.trailingLabel,
-  });
-
-  final String id;
-  final String name;
-  final FfiMachineConnectionState state;
-  final String trailingLabel;
 }
