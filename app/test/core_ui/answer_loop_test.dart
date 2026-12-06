@@ -107,34 +107,16 @@ void main() {
     await _teardown(h);
   });
 
-  testWidgets('a blocked agent shows an answer strip that sends digits, esc, '
-      'and opens Compose', (tester) async {
+  testWidgets('a blocked agent shows no quick-reply answer strip and still '
+      'opens Compose from the key bar', (tester) async {
     final h = await _pumpShell(tester);
     await _openBlockedAgentFromInbox(tester);
 
-    final strip = find.byKey(const Key('answer-strip'));
-    expect(strip, findsOneWidget);
-    expect(
-      find.descendant(of: strip, matching: find.text('NEEDS YOU')),
-      findsOneWidget,
-    );
-    expect(
-      tester.getRect(strip).bottom,
-      lessThanOrEqualTo(
-        tester.getRect(find.byKey(const Key('keybar-strip'))).top,
-      ),
-    );
+    expect(find.byKey(const Key('answer-strip')), findsNothing);
+    expect(find.byKey(const ValueKey<String>('terminal-answer-strip')), findsNothing);
+    expect(find.text('NEEDS YOU'), findsNothing);
 
-    await tester.tap(find.descendant(of: strip, matching: find.text('1')));
-    await tester.pumpAndSettle();
-    expect(h.$1.recordedSentTexts, contains('1'));
-    expect(h.$1.recordedSentForcedTexts, <bool>[true]);
-
-    await tester.tap(find.descendant(of: strip, matching: find.text('esc')));
-    await tester.pumpAndSettle();
-    expect(h.$1.recordedSentKeys.last, <String>['escape']);
-
-    await tester.tap(find.descendant(of: strip, matching: find.text('Reply')));
+    await tester.tap(find.byKey(const Key('keybar-compose-btn')));
     await tester.pumpAndSettle();
     expect(find.byType(FloatingComposeCard), findsOneWidget);
     expect(find.byKey(const Key('answer-strip')), findsNothing);

@@ -363,7 +363,6 @@ class _TerminalScreenState extends State<TerminalScreen>
     final showConnectionBanner =
         machineStatus != null &&
         machineStatus.state != FfiMachineConnectionState.connected;
-    final needsYou = inboxItem?.effectiveBucket == FfiInboxBucket.needsYou;
 
     final prefs = snapshot?.preferences;
     final preset = AnywhereThemePresetMapping.of(context);
@@ -521,18 +520,7 @@ class _TerminalScreenState extends State<TerminalScreen>
                         terminalAddr: widget.terminalAddr,
                         onClose: _session.closeCompose,
                       )
-                    : (needsYou
-                          ? AnswerStrip(
-                              key: const ValueKey<String>(
-                                'terminal-answer-strip',
-                              ),
-                              controller: widget.controller,
-                              machineId: widget.machineId,
-                              terminalAddr: widget.terminalAddr,
-                              onReply: () =>
-                                  unawaited(_session.toggleCompose()),
-                            )
-                          : null),
+                    : null,
               ),
               TactileKeyBar(
                 controller: widget.controller,

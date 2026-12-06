@@ -29,7 +29,7 @@ class Motion {
   /// Press feedback and toggles.
   Duration get micro => _resolve(_micro);
 
-  /// State changes, fades, the answer strip.
+  /// State changes, fades, and revealed inline panels.
   Duration get short => _resolve(_short);
 
   /// Page pushes and Inbox ↔ Spaces.

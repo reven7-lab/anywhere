@@ -121,7 +121,6 @@ Space swatches: teal `#2BB5A0`, amber `#E0894A`, indigo `#6E8BF5`, slate `#9A93A
 6. **Terminal & Compose**:
    - Left-aligned header: back, the task title (falling back to the pane label), and a mono `program · space` subtitle (using friendly Machine display names) with pane dots; the pane map and grouped overflow menu sit on the right.
    - While a Machine is not `connected`, a quiet inline connection bar sits beneath the header with a spinner (while connecting) or a one-tap `Reconnect` action. While scrolled up in main-screen scrollback, a floating `↓` pill returns to the live bottom.
-   - The **Answer strip** shows while the agent needs you: amber `NEEDS YOU` · `1 2 3 esc` · filled amber `Reply`.
    - A flat, docked mono **Key bar** carries the keyboard and Compose buttons in the same strip.
    - **Compose** is a raised panel with a hairline edge and an inverted round send button.
 7. **Jump & Command palette, sheets, dialogs**: sheets are raised, with a left-aligned `title` and a drag handle; rows are flat, metadata is mono, and agent state uses `StatusGlyph`.
@@ -157,7 +156,6 @@ The UI ships in English and Simplified Chinese. Settings → **Language** offers
 | Pane Overview | 分屏总览 |
 | Terminal | 终端 |
 | Jump | 跳转 |
-| Answer strip · Reply | 作答条 · 回复 |
 | Compose · Key bar | 撰写 · 按键栏 |
 | Machine · SSH Profile · Jump Host | 机器 · SSH 配置 · 跳板机 |
 | SSH Credential · password · key | SSH 凭据 · 密码 · 密钥 |
@@ -173,7 +171,7 @@ Motion only says where something came from, where it went, or what changed. All 
 | Token | Duration | Used for |
 | --- | --- | --- |
 | `micro` | 120ms | Press feedback, toggles |
-| `short` | 200ms | Status changes, fades, the Answer strip, the demo chip, counts, row entrances |
+| `short` | 200ms | Status changes, fades, Compose reveal, the demo chip, counts, row entrances |
 | `medium` | 280ms | Page pushes and back, Inbox ↔ Spaces ↔ Machines |
 | `long` | 360ms | Sheets |
 
@@ -184,7 +182,7 @@ Motion only says where something came from, where it went, or what changed. All 
 - **Sheets:** rise in 360ms and leave in 270ms.
 - **Status glyphs:** cross-fade with a 0.8→1 scale. The `Needs you` halo breathes three times when it appears, then rests. It is the only repeating motion besides the working spinner.
 - **Rows:** a newly appearing Inbox or Space row (by key) rises 6dp while it fades in. Rows in one batch start 30ms apart, staggering at most six.
-- **Reveal:** the Answer strip and the demo chip rise 8dp and fade in, then leave with a quicker fade. The unread count fades between values.
+- **Reveal:** the Compose panel and the demo chip rise 8dp and fade in, then leave with a quicker fade. The unread count fades between values.
 - **Press:** rows, the Jump pill and the primary button scale to 0.98 while pressed. Ripples are off.
 - **Welcome:** wordmark, headline, body and buttons rise in 50ms apart.
 

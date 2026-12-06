@@ -167,17 +167,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get keybarReturn => 'Return';
 
   @override
-  String keybarAnswer(int n) {
-    return 'Answer $n';
-  }
-
-  @override
-  String get keybarDeclineEscape => 'Decline with Escape';
-
-  @override
-  String get composeReply => 'Reply';
-
-  @override
   String get composeVoiceDisabled => 'Voice dictation is disabled in Settings.';
 
   @override

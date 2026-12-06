@@ -392,24 +392,6 @@ abstract class AppLocalizations {
   /// **'Return'**
   String get keybarReturn;
 
-  /// No description provided for @keybarAnswer.
-  ///
-  /// In en, this message translates to:
-  /// **'Answer {n}'**
-  String keybarAnswer(int n);
-
-  /// No description provided for @keybarDeclineEscape.
-  ///
-  /// In en, this message translates to:
-  /// **'Decline with Escape'**
-  String get keybarDeclineEscape;
-
-  /// No description provided for @composeReply.
-  ///
-  /// In en, this message translates to:
-  /// **'Reply'**
-  String get composeReply;
-
   /// No description provided for @composeVoiceDisabled.
   ///
   /// In en, this message translates to:

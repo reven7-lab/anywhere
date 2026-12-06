@@ -640,46 +640,6 @@ void main() {
     },
   );
 
-  testWidgets(
-    'AnswerStrip forces blocked sends and reports refused deliveries via snackbar',
-    (WidgetTester tester) async {
-      final client = _RefusingSendClient();
-      final platform = PlatformServices.fake();
-      final controller = AnywhereController(client: client, platform: platform);
-      await controller.initialize(dbPath: ':memory:');
-
-      await tester.pumpWidget(
-        MaterialApp(
-          theme: buildAnywhereTheme(AnywhereThemePreset.graphite),
-          home: Scaffold(
-            body: Align(
-              alignment: Alignment.bottomCenter,
-              child: AnswerStrip(
-                controller: controller,
-                machineId: FakeAnywhereClient.demoMachineId,
-                terminalAddr: 't1',
-                onReply: () {},
-              ),
-            ),
-          ),
-        ),
-      );
-      await tester.pumpAndSettle();
-
-      await tester.tap(find.text('1'));
-      await tester.pumpAndSettle();
-
-      expect(client.lastForce, isTrue);
-      expect(find.byType(SnackBar), findsOneWidget);
-      expect(find.textContaining('program is blocked'), findsOneWidget);
-      expect(tester.takeException(), isNull);
-
-      controller.dispose();
-      await platform.dispose();
-      await client.dispose();
-    },
-  );
-
   group('ComposeSessionController target isolation', () {
     test(
       'cancels pending debounce save on switch, ignores stale draft loads, and clears empty target text and attachments',

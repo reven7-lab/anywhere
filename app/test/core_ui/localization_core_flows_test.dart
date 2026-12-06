@@ -50,7 +50,7 @@ Future<void> _teardown(
 }
 
 void main() {
-  testWidgets('in Chinese the inbox, spaces, overview and answer strip read '
+  testWidgets('in Chinese the inbox, spaces, overview and terminal read '
       'in Chinese while data stays as written', (tester) async {
     final h = await _pumpZhShell(tester, size: const Size(390, 844));
 
@@ -65,7 +65,8 @@ void main() {
     await tester.tap(find.text('Approve edit to src/retry.py'));
     await tester.pumpAndSettle();
     expect(find.byType(TerminalScreen), findsOneWidget);
-    expect(find.text('回复'), findsWidgets);
+    expect(find.byKey(const Key('answer-strip')), findsNothing);
+    expect(find.byTooltip('撰写回复'), findsOneWidget);
     expect(find.byTooltip('返回'), findsOneWidget);
     expect(find.byTooltip('分屏总览'), findsOneWidget);
 

@@ -84,16 +84,6 @@
   "keybarUp": "Up arrow",
   "keybarRight": "Right arrow",
   "keybarReturn": "Return",
-  "keybarAnswer": "Answer {n}",
-  "@keybarAnswer": {
-    "placeholders": {
-      "n": {
-        "type": "int"
-      }
-    }
-  },
-  "keybarDeclineEscape": "Decline with Escape",
-  "composeReply": "Reply",
   "composeVoiceDisabled": "Voice dictation is disabled in Settings.",
   "composeMicPermission": "Microphone permission required for dictation.",
   "composeRemoveAttachment": "Remove {name}",

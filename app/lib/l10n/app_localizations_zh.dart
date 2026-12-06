@@ -167,17 +167,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get keybarReturn => '回车';
 
   @override
-  String keybarAnswer(int n) {
-    return '回答 $n';
-  }
-
-  @override
-  String get keybarDeclineEscape => '按 Esc 拒绝';
-
-  @override
-  String get composeReply => '回复';
-
-  @override
   String get composeVoiceDisabled => '语音输入已在设置中关闭。';
 
   @override
